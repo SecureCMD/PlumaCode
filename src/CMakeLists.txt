@@ -1,0 +1,40 @@
+qt_add_executable(plumacode
+    main.cpp
+    app/StartupBench.cpp
+    app/StartupBench.h
+    core/LanguageRegistry.cpp
+    core/LanguageRegistry.h
+    editor/EditorView.cpp
+    editor/EditorView.h
+    ui/MainWindow.cpp
+    ui/MainWindow.h
+)
+
+target_include_directories(plumacode PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(plumacode PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
+target_link_libraries(plumacode PRIVATE Qt6::Widgets scintilla_qt lexilla)
+
+if(MSVC)
+    target_compile_options(plumacode PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(plumacode PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+set_target_properties(plumacode PROPERTIES
+    OUTPUT_NAME "PlumaCode"
+    WIN32_EXECUTABLE TRUE
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_BUNDLE_NAME "PlumaCode"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "com.plumacode.app"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+
+# Smoke test + startup benchmark: opens a file, waits for the first paint, reports and exits.
+add_test(NAME startup_smoke
+    COMMAND plumacode --bench-startup "${PROJECT_SOURCE_DIR}/CMakeLists.txt")
+set_tests_properties(startup_smoke PROPERTIES
+    TIMEOUT 30
+    PASS_REGULAR_EXPRESSION "first_paint_ms=")
+if(UNIX AND NOT APPLE)
+    set_tests_properties(startup_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
