@@ -32,5 +32,10 @@ endif()
 
 include(cmake/ThirdParty.cmake)
 
+option(PLUMACODE_BUILD_TOOLS "Build development tools and prototypes" ON)
+
 enable_testing()
 add_subdirectory(src)
+if(PLUMACODE_BUILD_TOOLS)
+    add_subdirectory(tools/plumamd-proto)
+endif()
