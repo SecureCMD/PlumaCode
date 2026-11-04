@@ -1,5 +1,7 @@
 qt_add_executable(plumacode
     main.cpp
+    app/StartupBench.cpp
+    app/StartupBench.h
     core/LanguageRegistry.cpp
     core/LanguageRegistry.h
     editor/EditorView.cpp

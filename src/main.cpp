@@ -3,94 +3,64 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
-#include <QElapsedTimer>
-#include <QEvent>
-#include <QTimer>
+#include <QFontDatabase>
+#include <QFontInfo>
 
-#include <cstdio>
+#include <memory>
+#include <thread>
 
-#if defined(Q_OS_UNIX)
-#include <sys/resource.h>
-#endif
-
+#include "app/StartupBench.h"
 #include "ui/MainWindow.h"
 
 namespace {
 
-// Peak resident set size in MiB, or -1 where not implemented.
-double peakRssMiB() {
-#if defined(Q_OS_MACOS)
-    rusage usage{};
-    getrusage(RUSAGE_SELF, &usage);
-    return static_cast<double>(usage.ru_maxrss) / (1024.0 * 1024.0);  // bytes on macOS
-#elif defined(Q_OS_UNIX)
-    rusage usage{};
-    getrusage(RUSAGE_SELF, &usage);
-    return static_cast<double>(usage.ru_maxrss) / 1024.0;  // KiB on Linux
-#else
-    return -1.0;
-#endif
-}
-
-// Reports the time from main() to the first paint of the editor, then quits.
-class FirstPaintProbe : public QObject {
-public:
-    explicit FirstPaintProbe(const QElapsedTimer& clock, QObject* parent = nullptr)
-        : QObject(parent), clock_(clock) {}
-
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override {
-        if (!reported_ && event->type() == QEvent::Paint) {
-            reported_ = true;
-            // Let the paint finish before reporting and quitting.
-            QTimer::singleShot(0, qApp, [this] {
-                std::printf("first_paint_ms=%lld peak_rss_mib=%.1f\n",
-                            static_cast<long long>(clock_.elapsed()), peakRssMiB());
-                std::fflush(stdout);
-                QApplication::quit();
-            });
-        }
-        return QObject::eventFilter(watched, event);
+bool hasArgument(int argc, char* argv[], const char* name) {
+    for (int i = 1; i < argc; ++i) {
+        if (qstrcmp(argv[i], name) == 0) return true;
     }
-
-private:
-    const QElapsedTimer& clock_;
-    bool reported_ = false;
-};
+    return false;
+}
 
 }  // namespace
 
 int main(int argc, char* argv[]) {
-    QElapsedTimer clock;
-    clock.start();
+    // Created before QApplication so its clock covers Qt's own initialization.
+    std::unique_ptr<StartupBench> bench;
+    if (hasArgument(argc, argv, "--bench-startup")) bench = std::make_unique<StartupBench>();
 
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("PlumaCode"));
     QApplication::setOrganizationName(QStringLiteral("PlumaCode"));
     QApplication::setOrganizationDomain(QStringLiteral("plumacode.app"));
     QApplication::setApplicationVersion(QStringLiteral(PLUMACODE_VERSION));
+    if (bench) bench->mark("qapplication");
+
+    // The first font lookup populates Qt's font database (~40 ms on macOS). QFontDatabase is
+    // thread-safe, so warm it up in the background while the main thread builds the window
+    // and the native menu bar. The editor then finds its font already resolved.
+    std::jthread fontWarmup([] {
+        QFontInfo(QFontDatabase::systemFont(QFontDatabase::FixedFont)).family();
+    });
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("PlumaCode code editor"));
     parser.addHelpOption();
     parser.addVersionOption();
-    const QCommandLineOption benchStartup(
-        QStringLiteral("bench-startup"),
-        QStringLiteral("Print time to first paint and peak memory, then exit."));
-    parser.addOption(benchStartup);
+    parser.addOption({QStringLiteral("bench-startup"),
+                      QStringLiteral("Print startup timings and memory usage, then exit.")});
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("File to open."));
     parser.process(app);
 
     MainWindow window;
+    if (bench) bench->mark("window");
+
     const QStringList files = parser.positionalArguments();
-    if (!files.isEmpty()) {
-        window.openFile(files.first());
-    }
+    if (!files.isEmpty()) window.openFile(files.first());
+    if (bench) bench->mark("file_loaded");
 
-    if (parser.isSet(benchStartup)) {
-        window.editorViewport()->installEventFilter(new FirstPaintProbe(clock, &app));
-    }
-
+    if (bench) bench->watchFirstPaint(window.editorViewport());
     window.show();
+    if (bench) bench->mark("shown");
+
     return QApplication::exec();
 }
