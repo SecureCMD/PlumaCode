@@ -38,9 +38,16 @@ int main(int argc, char* argv[]) {
     // The first font lookup populates Qt's font database (~40 ms on macOS). QFontDatabase is
     // thread-safe, so warm it up in the background while the main thread builds the window
     // and the native menu bar. The editor then finds its font already resolved.
-    std::jthread fontWarmup([] {
+    // std::thread + RAII join instead of std::jthread: older Apple libc++ (Xcode 15) lacks it.
+    std::thread fontWarmup([] {
         QFontInfo(QFontDatabase::systemFont(QFontDatabase::FixedFont)).family();
     });
+    struct JoinOnExit {
+        std::thread& thread;
+        ~JoinOnExit() {
+            if (thread.joinable()) thread.join();
+        }
+    } joinFontWarmup{fontWarmup};
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("PlumaCode code editor"));
