@@ -5,12 +5,12 @@
 
 #include <QTextEdit>
 
-namespace proto {
+namespace plumamd {
 
 class MdLayout;
 
-// Phase-0 prototype of the Markdown live-preview editor: a QTextEdit whose document holds the
-// raw Markdown text and whose layout is MdLayout.
+// Markdown live-preview editor: a QTextEdit whose document holds the raw Markdown text and
+// whose layout is MdLayout.
 class MarkdownView : public QTextEdit {
     Q_OBJECT
 
@@ -35,4 +35,4 @@ private:
     MdLayout* layout_ = nullptr;
 };
 
-}  // namespace proto
+}  // namespace plumamd

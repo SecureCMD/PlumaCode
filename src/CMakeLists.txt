@@ -1,3 +1,20 @@
+# plumamd: native Markdown live-preview engine (design decision 002).
+qt_add_library(plumamd STATIC
+    markdown/MarkdownView.cpp
+    markdown/MarkdownView.h
+    markdown/MdLayout.cpp
+    markdown/MdLayout.h
+    markdown/MdLineParser.cpp
+    markdown/MdLineParser.h
+)
+target_include_directories(plumamd PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(plumamd PUBLIC Qt6::Widgets)
+if(MSVC)
+    target_compile_options(plumamd PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(plumamd PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 qt_add_executable(plumacode
     main.cpp
     app/StartupBench.cpp

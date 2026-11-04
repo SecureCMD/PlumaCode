@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 SecureCMD
 //
-// Phase-0 prototype: a deliberately simple, line-based Markdown recognizer.
-// It only exists to feed the layout prototype; the real incremental CommonMark parser
-// comes in phase 1.
+// Interim line-based Markdown recognizer (regex based). It will be replaced by the
+// incremental CommonMark/GFM parser (MdParser).
 
 #pragma once
 
 #include <QList>
 #include <QString>
 
-namespace proto {
+namespace plumamd {
 
 enum class LineKind {
     Blank,
@@ -54,4 +53,4 @@ LineInfo parseLine(const QString& text, bool inFence);
 // Splits a table row "| a | b |" into trimmed cell texts.
 QStringList tableCells(const QString& row);
 
-}  // namespace proto
+}  // namespace plumamd
