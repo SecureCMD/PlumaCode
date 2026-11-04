@@ -21,10 +21,13 @@ constexpr qsizetype kBinaryProbeBytes = 8 * 1024;
 
 }  // namespace
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), editor_(new EditorView(this)) {
+MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+    // Menus first: building the native menu bar is slow on macOS and does not need fonts,
+    // so it overlaps with the font database warm-up started in main().
+    createMenus();
+    editor_ = new EditorView(this);
     setCentralWidget(editor_);
     resize(1000, 700);
-    createMenus();
     connect(editor_, &ScintillaEditBase::savePointChanged, this, [this](bool) { updateTitle(); });
     updateTitle();
 }
