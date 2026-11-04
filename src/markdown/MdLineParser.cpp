@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 SecureCMD
 
-#include "MdLineParser.h"
+#include "markdown/MdLineParser.h"
 
 #include <QRegularExpression>
 
-namespace proto {
+namespace plumamd {
 namespace {
 
 void mark(LineInfo& info, qsizetype start, qsizetype length, quint8 role) {
@@ -124,4 +124,4 @@ QStringList tableCells(const QString& row) {
     return cells;
 }
 
-}  // namespace proto
+}  // namespace plumamd
