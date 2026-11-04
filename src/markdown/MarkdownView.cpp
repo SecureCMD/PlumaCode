@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 SecureCMD
 
-#include "MarkdownView.h"
+#include "markdown/MarkdownView.h"
 
 #include <QApplication>
 #include <QFile>
@@ -12,9 +12,9 @@
 #include <QScrollBar>
 #include <QTextBlock>
 
-#include "MdLayout.h"
+#include "markdown/MdLayout.h"
 
-namespace proto {
+namespace plumamd {
 
 MarkdownView::MarkdownView(QWidget* parent) : QTextEdit(parent) {
     setAcceptRichText(false);
@@ -105,4 +105,4 @@ void MarkdownView::insertFromMimeData(const QMimeData* source) {
     if (source->hasText()) insertPlainText(source->text());
 }
 
-}  // namespace proto
+}  // namespace plumamd
