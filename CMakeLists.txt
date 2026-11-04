@@ -20,6 +20,16 @@ endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Core5Compat)
 qt_standard_project_setup()
 
+# Qt 6.8's FindWrapOpenGL links the AGL framework unconditionally, but AGL was removed
+# from recent macOS SDKs and Qt does not use it. Drop it so linking works with new Xcode.
+if(APPLE AND TARGET WrapOpenGL::WrapOpenGL)
+    get_target_property(_gl_libs WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
+    if(_gl_libs)
+        list(FILTER _gl_libs EXCLUDE REGEX "AGL")
+        set_target_properties(WrapOpenGL::WrapOpenGL PROPERTIES INTERFACE_LINK_LIBRARIES "${_gl_libs}")
+    endif()
+endif()
+
 include(cmake/ThirdParty.cmake)
 
 enable_testing()
