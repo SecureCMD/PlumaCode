@@ -1,0 +1,12 @@
+# Documentación interna (privada, solo en local)
+private/
+
+# Build
+build/
+out/
+
+# IDE / SO
+.DS_Store
+.vscode/
+.idea/
+*.user
