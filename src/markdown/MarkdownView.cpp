@@ -9,6 +9,7 @@
 #include <QFontDatabase>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QSaveFile>
 #include <QScrollBar>
 #include <QTextBlock>
 
@@ -37,14 +38,42 @@ MarkdownView::MarkdownView(QWidget* parent) : QTextEdit(parent) {
     connect(this, &QTextEdit::selectionChanged, this, &MarkdownView::updateActiveRange);
 }
 
-bool MarkdownView::openFile(const QString& path) {
+bool MarkdownView::openFile(const QString& path, QString* error) {
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return false;
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = file.errorString();
+        return false;
+    }
+    const plumacode::DecodedText decoded = plumacode::decodeText(file.readAll());
+    format_ = decoded.format;
     layout_->setBaseDirectory(QFileInfo(path).absolutePath());
-    setPlainText(QString::fromUtf8(file.readAll()));
+    setPlainText(decoded.text);
     document()->setModified(false);
     moveCursor(QTextCursor::Start);
     return true;
+}
+
+bool MarkdownView::saveFile(const QString& path, QString* error) {
+    const std::optional<QByteArray> bytes = plumacode::encodeText(text(), format_);
+    if (!bytes) {
+        if (error)
+            *error = tr("The text cannot be saved as %1.").arg(QLatin1StringView(plumacode::encodingName(format_.encoding)));
+        return false;
+    }
+    QSaveFile file(path);  // atomic: the old file stays intact if writing fails
+    if (!file.open(QIODevice::WriteOnly) || file.write(*bytes) != bytes->size() || !file.commit()) {
+        if (error) *error = file.errorString();
+        return false;
+    }
+    document()->setModified(false);
+    return true;
+}
+
+QString MarkdownView::text() const {
+    // toRawText() keeps every character; blocks are separated by U+2029.
+    QString raw = document()->toRawText();
+    raw.replace(QChar::ParagraphSeparator, u'\n');
+    return raw;
 }
 
 void MarkdownView::setSourceMode(bool on) {

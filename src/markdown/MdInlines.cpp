@@ -895,7 +895,8 @@ void InlineParser::mergeAdjacentText(int parent) {
     const QString& s = *subject_;
     auto plain = [this, &s](int n) {
         const Node& node = tree_[n];
-        return node.type == NodeType::Text && node.end - node.begin == node.literal.size() &&
+        return node.type == NodeType::Text && node.begin >= 0 && node.end <= s.size() &&
+               node.end - node.begin == node.literal.size() &&
                QStringView(s).sliced(node.begin, node.end - node.begin) == node.literal;
     };
     for (int child = tree_[parent].firstChild; child >= 0; child = tree_[child].next) {
