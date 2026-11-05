@@ -24,6 +24,8 @@ qt_add_library(plumamd STATIC
     markdown/MdLayout.h
     markdown/MdHtml.cpp
     markdown/MdHtml.h
+    markdown/MdImages.cpp
+    markdown/MdImages.h
     markdown/MdInlines.cpp
     markdown/MdInlines.h
     markdown/MdLines.cpp
@@ -36,7 +38,7 @@ qt_add_library(plumamd STATIC
     markdown/MdTree.h
 )
 target_include_directories(plumamd PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(plumamd PUBLIC Qt6::Widgets plumacore)
+target_link_libraries(plumamd PUBLIC Qt6::Widgets plumacore PRIVATE Qt6::Svg Qt6::Network)
 if(MSVC)
     target_compile_options(plumamd PRIVATE /W4 /permissive- /utf-8)
 else()

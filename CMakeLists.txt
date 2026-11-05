@@ -17,7 +17,7 @@ endif()
 
 # Qt is linked dynamically to comply with the LGPL-3.0.
 # Core5Compat is required by Scintilla's Qt platform layer (QTextCodec, legacy DBCS code pages only).
-find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Core5Compat)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Core5Compat Svg Network)
 qt_standard_project_setup()
 
 # Qt 6.8's FindWrapOpenGL links the AGL framework unconditionally, but AGL was removed
