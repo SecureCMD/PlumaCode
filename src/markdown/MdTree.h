@@ -32,6 +32,7 @@ enum class NodeType : quint8 {
     Table,
     TableRow,
     TableCell,
+    FrontMatter,  // YAML front matter ("---" at the start of the document), when enabled
     // Inlines
     Text,
     SoftBreak,

@@ -197,6 +197,7 @@ private:
                 }
             }
             break;
+        case NodeType::FrontMatter: break;  // metadata, not content
         case NodeType::TableCell: {
             const bool header = tree_[n.parent].header;
             if (entering) {

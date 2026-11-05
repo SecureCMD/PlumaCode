@@ -37,6 +37,10 @@ private slots:
     void enterAtTheStartOfALaidOutHeading();
     void randomEdits();
     void randomStructuralEditsOnAMultiChunkDocument();
+    void hitTestOnBlockElements_data();
+    void hitTestOnBlockElements();
+    void frontMatterFoldsAndUnfolds();
+    void randomEditsOnBlockElements();
 
 private:
     // Applies random edits; returns the first operation after which the cache is inconsistent.
@@ -257,6 +261,85 @@ void TestLayout::randomStructuralEditsOnAMultiChunkDocument() {
         QStringLiteral("*em* "),    QStringLiteral("`")};
     QString why;
     const int failure = applyRandomEdits(20261105, 600, snippets, &why);
+    QVERIFY2(failure < 0, qPrintable(QStringLiteral("edit %1: %2").arg(failure).arg(why)));
+}
+
+void TestLayout::hitTestOnBlockElements_data() {
+    QTest::addColumn<QString>("file");
+    QTest::newRow("lists, code, tables") << QStringLiteral("elements.md");
+    QTest::newRow("front matter") << QStringLiteral("frontmatter.md");
+}
+
+// Click <-> cursor on lists (hidden prefixes, drawn bullets), highlighted code and tables.
+void TestLayout::hitTestOnBlockElements() {
+    QFETCH(QString, file);
+    QVERIFY(view_->openFile(dataPath(file)));
+    QApplication::processEvents();
+    for (QTextBlock b = doc_->begin(); b.isValid(); b = b.next()) {
+        placeCursor(*view_, b.position() + std::min(6, b.length() - 1));
+        view_->ensureCursorVisible();
+        QApplication::processEvents();
+        const QRect r = view_->cursorRect();
+        const QPointF point = QPointF(r.center()) + QPointF(view_->horizontalScrollBar()->value(),
+                                                            view_->verticalScrollBar()->value());
+        const int hit = view_->mdLayout()->hitTest(point, Qt::FuzzyHit);
+        QVERIFY2(doc_->findBlock(hit).blockNumber() == b.blockNumber(),
+                 qPrintable(QStringLiteral("line %1 hit line %2").arg(b.blockNumber()).arg(doc_->findBlock(hit).blockNumber())));
+    }
+    QString why;
+    QVERIFY2(view_->mdLayout()->verifyConsistency(&why) == 0, qPrintable(why));
+}
+
+void TestLayout::frontMatterFoldsAndUnfolds() {
+    QVERIFY(view_->openFile(dataPath(QStringLiteral("frontmatter.md"))));
+    view_->moveCursor(QTextCursor::End);  // outside the front matter: drawn as "Properties"
+    paintNow(*view_);
+    plumamd::MdLayout* layout = view_->mdLayout();
+    const QTextBlock header = doc_->findBlockByNumber(0);
+    const QTextBlock firstField = doc_->findBlockByNumber(1);
+    QVERIFY(layout->blockBoundingRect(firstField).height() > 0);
+
+    auto clickHeader = [&] {
+        const QRectF rect = layout->blockBoundingRect(header);
+        const QPointF point(rect.left() + 20, rect.center().y());
+        QVERIFY(layout->frontMatterHeaderAt(point));
+        const QPoint viewportPoint = (point - QPointF(view_->horizontalScrollBar()->value(),
+                                                      view_->verticalScrollBar()->value())).toPoint();
+        QTest::mouseClick(view_->viewport(), Qt::LeftButton, {}, viewportPoint);
+        QApplication::processEvents();
+        paintNow(*view_);
+    };
+    const QString before = view_->text();
+    clickHeader();
+    QVERIFY(layout->frontMatterFolded());
+    QCOMPARE(view_->text(), before);  // folding never edits the text
+    QCOMPARE(layout->blockBoundingRect(firstField).height(), 0.0);
+    clickHeader();
+    QVERIFY(!layout->frontMatterFolded());
+    QVERIFY(layout->blockBoundingRect(firstField).height() > 0);
+
+    // Folded, then the cursor enters: the YAML is shown as source for editing.
+    clickHeader();
+    placeCursor(*view_, firstField.position());
+    paintNow(*view_);
+    QVERIFY(layout->blockBoundingRect(firstField).height() > 0);
+    QVERIFY(!layout->frontMatterHeaderAt(layout->blockBoundingRect(header).center()));
+    QString why;
+    QVERIFY2(layout->verifyConsistency(&why) == 0, qPrintable(why));
+}
+
+void TestLayout::randomEditsOnBlockElements() {
+    QString text = QString::fromUtf8(readFile(dataPath(QStringLiteral("frontmatter.md"))));
+    text += QString::fromUtf8(readFile(dataPath(QStringLiteral("elements.md"))));
+    view_->setPlainText(text);
+    QApplication::processEvents();
+    const QStringList snippets{
+        QStringLiteral("x"),      QStringLiteral("\n"),       QStringLiteral("---\n"),   QStringLiteral("```cpp\n"),
+        QStringLiteral("```\n"),  QStringLiteral("  - "),     QStringLiteral("1. "),     QStringLiteral("- [ ] "),
+        QStringLiteral("> "),     QStringLiteral("| a |\n"),  QStringLiteral("/* "),     QStringLiteral("\""),
+        QStringLiteral("key: v\n"), QStringLiteral("    ")};
+    QString why;
+    const int failure = applyRandomEdits(20261106, 400, snippets, &why);
     QVERIFY2(failure < 0, qPrintable(QStringLiteral("edit %1: %2").arg(failure).arg(why)));
 }
 
