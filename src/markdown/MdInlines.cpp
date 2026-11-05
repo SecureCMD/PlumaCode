@@ -815,7 +815,7 @@ void InlineParser::parseString() {
     addText(start, pos_);
 }
 
-int InlineParser::parseReference(const QString& subject, int pos, RefMap& refs) {
+int InlineParser::parseReference(const QString& subject, int pos, RefMap& refs, Definition* definition) {
     subject_ = &subject;
     pos_ = pos;
     const QString& s = subject;
@@ -858,6 +858,11 @@ int InlineParser::parseReference(const QString& subject, int pos, RefMap& refs) 
     const QString key = normalizeLabel(label);
     if (key.isEmpty()) return fail();
     if (!refs.contains(key)) refs.insert(key, {url, title});
+    if (definition) {
+        definition->label = key;
+        definition->url = url;
+        definition->title = title;
+    }
     const int consumed = pos_ - pos;
     subject_ = nullptr;
     return consumed;

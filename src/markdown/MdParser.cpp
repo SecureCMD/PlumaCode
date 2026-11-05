@@ -37,6 +37,7 @@ struct BlockData {
     std::vector<Segment> lines;
     int markerOffset = 0;  // Item: indentation of the list marker
     int padding = 0;       // Item: marker width plus the spaces after it
+    int markerLength = 0;  // Item: width of the list marker
     int fenceOffset = 0;   // fenced CodeBlock: indentation of the opening fence
     int contentSkip = 0;   // Paragraph: content characters taken by reference definitions
     std::vector<Align> aligns;  // Table
@@ -157,15 +158,73 @@ bool parseDelimiterRow(QStringView s, std::vector<Align>& aligns) {
     return true;
 }
 
+// Inline content of a leaf block, rebuilt from the per-line metadata.
+Content leafContent(const Tree& tree, const std::vector<LineMeta>& meta, const std::vector<int>& lineStarts,
+                    const std::vector<int>& lineEnds, int leaf) {
+    const QStringView src(tree.source);
+    const Node& node = tree[leaf];
+    Content c;
+    if (node.type == NodeType::TableCell) {
+        // "\|" is a literal pipe everywhere in a cell, even inside code spans.
+        int i = node.contentBegin;
+        c.map.addPiece(0, i);
+        while (i < node.contentEnd) {
+            if (src[i] == u'\\' && i + 1 < node.contentEnd && src[i + 1] == u'|') {
+                c.map.addPiece(int(c.text.size()), i + 1);
+                ++i;
+            }
+            c.text.append(src[i]);
+            ++i;
+        }
+        return c;
+    }
+    bool first = true;
+    for (int l = node.firstLine; l <= node.lastLine && l < int(meta.size()); ++l) {
+        const LineMeta& m = meta[size_t(l)];
+        if (m.node != leaf || !m.content) continue;
+        const int b = std::max(lineStarts[size_t(l)] + m.contentStart, node.contentBegin);
+        const int e = std::min(lineEnds[size_t(l)], node.contentEnd);
+        if (e < b) continue;
+        if (!first) c.text.append(u'\n');
+        first = false;
+        c.map.addPiece(int(c.text.size()), b);
+        c.text.append(src.sliced(b, e - b));
+    }
+    return c;
+}
+
+// Parses the inline content of `leaf` into `out` under `parent`. Returns the trimmed content
+// range (source offsets).
+std::pair<int, int> parseInlinesOf(const Tree& tree, const std::vector<LineMeta>& meta,
+                                   const std::vector<int>& lineStarts, const std::vector<int>& lineEnds, int leaf,
+                                   InlineParser& parser, int parent) {
+    const Content content = leafContent(tree, meta, lineStarts, lineEnds, leaf);
+    int b = 0;
+    int e = int(content.text.size());
+    while (b < e && (isSpaceOrTab(content.text[b]) || content.text[b] == u'\n')) ++b;
+    while (e > b && (isSpaceOrTab(content.text[e - 1]) || content.text[e - 1] == u'\n')) --e;
+    int cb = b;
+    int ce = e;
+    content.map.mapRange(cb, ce);
+    if (b < e) parser.parse(parent, content.text.mid(b, e - b), b, content.map);
+    return {cb, ce};
+}
+
 class BlockParser {
 public:
+    // Whole text.
     BlockParser(QStringView text, bool gfm) : gfm_(gfm), inline_(tree_, refs_, gfm) {
         tree_.source = text.toString();
         sanitize(tree_.source);
         src_ = tree_.source;
     }
+    // One chunk, reading lines from a provider.
+    BlockParser(const LineProvider& provider, int firstLine, int lineCount, const CutPredicate& cut, bool gfm)
+        : gfm_(gfm), inline_(tree_, refs_, gfm), provider_(&provider), cut_(&cut), firstLine_(firstLine),
+          lineCount_(lineCount) {}
 
     Tree run();
+    Chunk runChunk();
 
 private:
     enum class Start { None, Container, Leaf };
@@ -193,11 +252,23 @@ private:
     void addTableRow(int table, int from, int to, int line, bool header);
 
     void processInlines();
+    void begin();
+    void finish(int lastLine);
+    LineMeta& meta() { return meta_[size_t(lineNumber_)]; }
+    int lineOf(int offset) const {
+        return int(std::upper_bound(lineStarts_.begin(), lineStarts_.end(), offset) - lineStarts_.begin()) - 1;
+    }
 
     bool gfm_;
     Tree tree_;
     RefMap refs_;
     InlineParser inline_;
+    const LineProvider* provider_ = nullptr;
+    const CutPredicate* cut_ = nullptr;
+    int firstLine_ = 0;
+    int lineCount_ = 0;
+    std::vector<LineMeta> meta_;
+    std::vector<Definition> definitions_;
     QStringView src_;
     std::vector<BlockData> blockData_;
     std::vector<int> lineStarts_;
@@ -223,36 +294,77 @@ private:
     int nonspaceCacheFrom_ = 0;
 };
 
-Tree BlockParser::run() {
+void BlockParser::begin() {
     tree_.add(NodeType::Document);
     blockData_.resize(1);
     blockData_[0].open = true;
+}
 
+void BlockParser::finish(int lastLine) {
+    while (tip_ > 0) finalize(tip_, lastLine);
+    Node& doc = tree_[0];
+    doc.begin = 0;
+    doc.end = int(src_.size());
+    doc.firstLine = 0;
+    doc.lastLine = lastLine;
+}
+
+Tree BlockParser::run() {
+    begin();
     // Split lines on \n, \r\n or \r. A final line ending does not start another line.
-    std::vector<int>& lineEnds = lineEnds_;
     const int n = int(src_.size());
     for (int i = 0; i < n;) {
         lineStarts_.push_back(i);
         int e = i;
         while (e < n && src_[e] != u'\n' && src_[e] != u'\r') ++e;
-        lineEnds.push_back(e);
+        lineEnds_.push_back(e);
         i = (e + 1 < n && src_[e] == u'\r' && src_[e + 1] == u'\n') ? e + 2 : e + 1;
     }
+    meta_.resize(lineStarts_.size());
     for (size_t i = 0; i < lineStarts_.size(); ++i) {
         lineStart_ = lineStarts_[i];
-        line_ = src_.sliced(lineStart_, lineEnds[i] - lineStart_);
+        line_ = src_.sliced(lineStart_, lineEnds_[i] - lineStart_);
         incorporateLine(int(i));
     }
-    const int lastLine = std::max(0, int(lineStarts_.size()) - 1);
-    while (tip_ > 0) finalize(tip_, lastLine);
-    Node& doc = tree_[0];
-    doc.begin = 0;
-    doc.end = n;
-    doc.firstLine = 0;
-    doc.lastLine = lastLine;
-
+    finish(std::max(0, int(lineStarts_.size()) - 1));
     processInlines();
     return std::move(tree_);
+}
+
+Chunk BlockParser::runChunk() {
+    begin();
+    QString& text = tree_.source;
+    int local = 0;
+    for (int i = firstLine_; i < lineCount_; ++i, ++local) {
+        QString line = (*provider_)(i);
+        sanitize(line);
+        if (text.capacity() < text.size() + line.size() + 1) text.reserve((text.size() + line.size() + 1) * 2);
+        if (local > 0) text.append(u'\n');
+        lineStarts_.push_back(int(text.size()));
+        text.append(line);
+        lineEnds_.push_back(int(text.size()));
+        meta_.emplace_back();
+        src_ = text;  // the buffer may have moved
+        lineStart_ = lineStarts_.back();
+        line_ = src_.sliced(lineStart_, lineEnds_.back() - lineStart_);
+        incorporateLine(local);
+        // Cut when every block is closed: the next line starts from a fresh state. A top-level
+        // ATX/setext heading or thematic break is closed by any following line, so it counts too.
+        const bool closed = tip_ == 0 || (tree_[tip_].parent == 0 && (type(tip_) == NodeType::Heading ||
+                                                                       type(tip_) == NodeType::ThematicBreak));
+        if (closed && i + 1 < lineCount_ && (*cut_)(i + 1)) {
+            ++local;
+            break;
+        }
+    }
+    finish(std::max(0, local - 1));
+    Chunk chunk;
+    chunk.tree = std::move(tree_);
+    chunk.lineStarts = std::move(lineStarts_);
+    chunk.lineEnds = std::move(lineEnds_);
+    chunk.lines = std::move(meta_);
+    chunk.definitions = std::move(definitions_);
+    return chunk;
 }
 
 void BlockParser::findNextNonspace() {
@@ -327,6 +439,9 @@ void BlockParser::addLine() {
     }
     s.begin = lineStart_ + std::min(offset_, int(line_.size()));
     data(tip_).lines.push_back(s);
+    meta().node = tip_;
+    meta().contentStart = s.begin - lineStart_;
+    meta().content = true;
 }
 
 int BlockParser::addChild(NodeType t, int offset) {
@@ -367,6 +482,7 @@ void BlockParser::incorporateLine(int lineNumber) {
     blank_ = false;
     partiallyConsumedTab_ = false;
     oldtip_ = tip_;
+    meta().node = -1;
 
     // 1. Continue the open containers.
     int container = 0;
@@ -376,7 +492,11 @@ void BlockParser::incorporateLine(int lineNumber) {
         container = last;
         findNextNonspace();
         const int r = continueBlock(container);
-        if (r == 2) return;  // the line closed a fenced code block
+        if (r == 2) {  // the line closed a fenced code block
+            meta().node = container;
+            meta().contentStart = nextNonspace_;
+            return;
+        }
         if (r == 1) {
             container = tree_[container].parent;
             break;
@@ -434,6 +554,10 @@ void BlockParser::incorporateLine(int lineNumber) {
             addLine();
         }
     }
+    if (meta().node < 0) {  // blank line, or a line that only holds container markers
+        meta().node = container;
+        meta().contentStart = std::min(offset_, int(line_.size()));
+    }
     lastLineLength_ = int(line_.size());
 }
 
@@ -442,6 +566,7 @@ int BlockParser::continueBlock(int container) {
     switch (node.type) {
     case NodeType::BlockQuote:
         if (!indented_ && peek(nextNonspace_) == u'>') {
+            meta().quoteMarkers.append(nextNonspace_);
             advanceNextNonspace();
             advanceOffset(1, false);
             if (isSpaceOrTab(peek(offset_))) advanceOffset(1, true);
@@ -515,6 +640,7 @@ bool BlockParser::parseListMarker(int container, Node& list, BlockData& item) {
         list.marker = rest[digits].unicode();
         markerLength = digits + 1;
     }
+    item.markerLength = markerLength;
     // The marker must be followed by a space, a tab or the end of the line.
     const QChar next = peek(nextNonspace_ + markerLength);
     if (!(next.isNull() || next == u'\t' || next == u' ')) return false;
@@ -550,6 +676,7 @@ BlockParser::Start BlockParser::tryStarts(int container) {
     if (!indented_) {
         // Block quote
         if (c == u'>') {
+            meta().quoteMarkers.append(nextNonspace_);
             advanceNextNonspace();
             advanceOffset(1, false);
             if (isSpaceOrTab(peek(offset_))) advanceOffset(1, true);
@@ -585,6 +712,11 @@ BlockParser::Start BlockParser::tryStarts(int container) {
                     }
                 }
                 data(heading).lines.push_back({lineStart_ + b, lineStart_ + e, 0, lineNumber_});
+                tree_[heading].contentBegin = lineStart_ + b;
+                tree_[heading].contentEnd = lineStart_ + e;
+                meta().node = heading;
+                meta().contentStart = b;
+                meta().content = true;
                 advanceOffset(int(line_.size()) - offset_, false);
                 return Start::Leaf;
             }
@@ -639,6 +771,10 @@ BlockParser::Start BlockParser::tryStarts(int container) {
                     heading.type = NodeType::Heading;
                     heading.level = c == u'=' ? 1 : 2;
                     heading.setext = true;
+                    heading.contentBegin = content.map.toSource(data(container).contentSkip);
+                    heading.contentEnd = data(container).lines.back().end;
+                    meta().node = container;
+                    meta().contentStart = nextNonspace_;
                     advanceOffset(int(line_.size()) - offset_, false);
                     return Start::Leaf;
                 }
@@ -659,7 +795,8 @@ BlockParser::Start BlockParser::tryStarts(int container) {
             }
             if (ok && count >= 3) {
                 closeUnmatchedBlocks();
-                addChild(NodeType::ThematicBreak, nextNonspace_);
+                meta().node = addChild(NodeType::ThematicBreak, nextNonspace_);
+                meta().contentStart = nextNonspace_;
                 advanceOffset(int(line_.size()) - offset_, false);
                 return Start::Leaf;
             }
@@ -672,7 +809,10 @@ BlockParser::Start BlockParser::tryStarts(int container) {
         BlockData itemData;
         const int saveOffset = offset_;
         const int saveColumn = column_;
+        const int markerStart = nextNonspace_;
         if (parseListMarker(container, marker, itemData)) {
+            meta().listMarker = markerStart;
+            meta().listMarkerLength = itemData.markerLength;
             closeUnmatchedBlocks();
             const Node& tip = tree_[tip_];
             if (tip.type != NodeType::List || tip.ordered != marker.ordered || tip.marker != marker.marker) {
@@ -728,6 +868,8 @@ BlockParser::Start BlockParser::tryStarts(int container) {
                 data(table).aligns = aligns;
                 tree_[table].level = int(aligns.size());
                 addTableRow(table, header.begin, header.end, header.line, true);
+                meta().node = table;
+                meta().contentStart = nextNonspace_;
                 advanceOffset(int(line_.size()) - offset_, false);
                 return Start::Leaf;
             }
@@ -744,6 +886,10 @@ void BlockParser::addTableRow(int table, int from, int to, int line, bool header
     tree_[row].firstLine = tree_[row].lastLine = line;
     tree_[row].header = header;
     tree_.append(table, row);
+    LineMeta& m = meta_[size_t(line)];
+    m.node = row;
+    m.contentStart = from - lineStarts_[size_t(line)];
+    m.content = false;
     // Cells beyond the header's column count are dropped. Missing cells are not created (a
     // hostile table could otherwise produce rows x columns empty nodes); renderers pad them.
     const auto cells = splitRow(src_, from, to);
@@ -817,8 +963,11 @@ int BlockParser::extractReferences(int paragraph) {
     const Content content = buildContent(src_, d.lines);
     int skip = d.contentSkip;
     while (skip < content.text.size() && content.text[skip] == u'[') {
-        const int consumed = inline_.parseReference(content.text, skip, refs_);
+        Definition definition;
+        const int consumed = inline_.parseReference(content.text, skip, refs_, &definition);
         if (consumed == 0) break;
+        definition.line = lineOf(content.map.toSource(skip));
+        definitions_.push_back(std::move(definition));
         skip += consumed;
     }
     d.contentSkip = skip;
@@ -840,6 +989,8 @@ void BlockParser::finalizeParagraph(int block) {
         para.end = d.lines.back().end;
         para.lastLine = d.lines.back().line;
     }
+    para.contentBegin = content.map.toSource(skip);
+    para.contentEnd = para.end;
 
     // GFM task list item: "[ ]", "[x]" or "[X]" at the start of the item's first paragraph.
     const int parent = para.parent;
@@ -852,6 +1003,7 @@ void BlockParser::finalizeParagraph(int block) {
         item.checked = rest[1] != u' ';
         item.taskBox = content.map.toSource(skip);
         d.contentSkip = skip + std::min<int>(4, int(rest.size()));
+        tree_[block].contentBegin = content.map.toSource(d.contentSkip);
     }
 }
 
@@ -928,38 +1080,10 @@ void BlockParser::processInlines() {
         const NodeType t = type(node);
         if (t == NodeType::Paragraph || t == NodeType::Heading || t == NodeType::TableCell) leaves.push_back(node);
     }
-
     for (int leaf : leaves) {
-        Content content;
-        int skip = 0;
-        if (type(leaf) == NodeType::TableCell) {
-            // "\|" is a literal pipe everywhere in a cell, even inside code spans.
-            const Node& cell = tree_[leaf];
-            int i = cell.contentBegin;
-            content.map.addPiece(0, i);
-            while (i < cell.contentEnd) {
-                if (src_[i] == u'\\' && i + 1 < cell.contentEnd && src_[i + 1] == u'|') {
-                    content.map.addPiece(int(content.text.size()), i + 1);
-                    ++i;
-                }
-                content.text.append(src_[i]);
-                ++i;
-            }
-        } else {
-            content = buildContent(src_, data(leaf).lines);
-            skip = std::min(data(leaf).contentSkip, int(content.text.size()));
-        }
-        // Trim surrounding whitespace.
-        int b = skip;
-        int e = int(content.text.size());
-        while (b < e && (isSpaceOrTab(content.text[b]) || content.text[b] == u'\n')) ++b;
-        while (e > b && (isSpaceOrTab(content.text[e - 1]) || content.text[e - 1] == u'\n')) --e;
-        int cb = b;
-        int ce = e;
-        content.map.mapRange(cb, ce);
+        const auto [cb, ce] = parseInlinesOf(tree_, meta_, lineStarts_, lineEnds_, leaf, inline_, leaf);
         tree_[leaf].contentBegin = cb;
         tree_[leaf].contentEnd = ce;
-        if (b < e) inline_.parse(leaf, content.text.mid(b, e - b), b, content.map);
     }
 }
 
@@ -968,6 +1092,23 @@ void BlockParser::processInlines() {
 Tree parse(QStringView text, const ParseOptions& options) {
     BlockParser parser(text, options.gfm);
     return parser.run();
+}
+
+Chunk parseChunk(const LineProvider& lines, int firstLine, int lineCount, const CutPredicate& cut,
+                 const ParseOptions& options) {
+    BlockParser parser(lines, firstLine, lineCount, cut, options.gfm);
+    return parser.runChunk();
+}
+
+void addDefinitions(References& refs, const std::vector<Definition>& definitions) {
+    for (const Definition& d : definitions)
+        if (!refs.contains(d.label)) refs.insert(d.label, {d.url, d.title});
+}
+
+void parseLeafInlines(const Chunk& chunk, int leaf, const References& refs, const ParseOptions& options, Tree& out,
+                      int parent) {
+    InlineParser parser(out, refs, options.gfm);
+    parseInlinesOf(chunk.tree, chunk.lines, chunk.lineStarts, chunk.lineEnds, leaf, parser, parent);
 }
 
 }  // namespace plumamd

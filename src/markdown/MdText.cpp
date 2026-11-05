@@ -146,12 +146,18 @@ qsizetype matchEntity(QStringView s, qsizetype pos, QString* out) {
 
 void sanitize(QString& s) {
     const qsizetype n = s.size();
-    const QChar* data = s.constData();
+    const char16_t* data = reinterpret_cast<const char16_t*>(s.constData());
+    // Fast scan in blocks without early exit (vectorizable): most text needs no change and must
+    // not be detached.
+    auto suspicious = [](char16_t u) { return u == 0 || char16_t(u - 0xD800) < 0x800; };
     qsizetype i = 0;
-    // Fast scan: most text needs no change and must not be detached.
-    for (; i < n; ++i) {
-        const QChar c = data[i];
-        if (c.isNull() || c.isSurrogate()) break;
+    constexpr qsizetype kBlock = 32;
+    for (; i + kBlock <= n; i += kBlock) {
+        bool any = false;
+        for (qsizetype k = 0; k < kBlock; ++k) any |= suspicious(data[i + k]);
+        if (any) break;
+    }
+    for (; i < n && !suspicious(data[i]); ++i) {
     }
     for (; i < n; ++i) {
         const QChar c = s.at(i);
