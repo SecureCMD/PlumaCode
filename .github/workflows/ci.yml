@@ -92,6 +92,10 @@ jobs:
       - name: Build
         run: cmake --build --preset release
       - name: Test
+        # GitHub's macOS runners are slower than the reference Mac (mode switch 51 ms vs 32 ms);
+        # scale the benchmark targets like on the other CI machines.
+        env:
+          PLUMAMD_BENCH_FACTOR: "1.5"
         run: ctest --preset release
       - name: Report startup benchmark and bundle size
         run: |
