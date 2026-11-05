@@ -86,8 +86,17 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             if (paths.contains(tab->path())) checkDisk(tab);
         syncWatchedFiles();  // a replaced or deleted file is no longer watched
     });
-    // Watchers miss changes on some file systems (network drives): check again whenever the
-    // application comes back to the front.
+    // Watchers are not enough on their own: they miss changes on network drives, and on
+    // Windows Qt only reports a file whose modification time it sees change, which can lag
+    // behind the write. So the document on screen is also checked every two seconds (one
+    // stat() call), every document when the application comes back to the front, and each
+    // one when its tab is shown.
+    auto* poll = new QTimer(this);
+    poll->setInterval(2000);
+    connect(poll, &QTimer::timeout, this, [this] {
+        if (DocumentTab* tab = currentDocument()) checkDisk(tab);
+    });
+    poll->start();
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
         if (state == Qt::ApplicationActive) checkAllDisks();
     });
@@ -382,6 +391,7 @@ QWidget* MainWindow::editorViewport() const {
 
 void MainWindow::currentChanged() {
     DocumentTab* tab = currentDocument();
+    if (tab) checkDisk(tab);
     statusBar_->setDocument(tab);
     if (tab) tab->setFocus();
     updateTitle();
