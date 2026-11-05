@@ -67,3 +67,4 @@ plumacode_add_test(tst_fidelity markdown/tst_fidelity.cpp markdown/TestSupport.h
 plumacode_add_test(tst_layout markdown/tst_layout.cpp markdown/TestSupport.h)
 plumacode_add_test(tst_syntax core/tst_syntax.cpp)
 plumacode_add_test(tst_lines markdown/tst_lines.cpp)
+plumacode_add_test(tst_images markdown/tst_images.cpp markdown/TestSupport.h)
