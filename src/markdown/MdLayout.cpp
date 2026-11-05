@@ -4,6 +4,7 @@
 #include "markdown/MdLayout.h"
 
 #include "core/SyntaxHighlighter.h"
+#include "markdown/MdText.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -234,7 +235,10 @@ void MdLayout::reparse(int first, int lastNew, bool definitionsRemoved) {
     int start = std::clamp(first, 0, n);
     if (start > 0) {
         const Block& prev = blocks_[start - 1];
-        if (prev.chunk && prev.localLine + 1 < prev.chunk->lineCount()) start = start - 1 - prev.localLine;
+        // The edit starts a fresh chunk only if the previous chunk really ended at a cut there
+        // (a chunk that reached the end of the document may have blocks still open).
+        if (prev.chunk && (prev.localLine + 1 < prev.chunk->lineCount() || !prev.chunk->endsAtCut))
+            start = start - 1 - prev.localLine;
     }
     auto oldChunkStart = [this, lastNew](int i) {
         return i > lastNew && blocks_[i].chunk && blocks_[i].localLine == 0;
@@ -264,7 +268,9 @@ void MdLayout::reparse(int first, int lastNew, bool definitionsRemoved) {
             blk.chunk = chunk;
             blk.localLine = local;
             blk.mono = type == NodeType::CodeBlock || type == NodeType::HtmlBlock;
-            blk.hash = qHash(text);
+            // The chunk holds the sanitized text (lone surrogates replaced, same length); the
+            // cache key is the document's own text.
+            blk.hash = qHash(lines(i));
             blk.chars = static_cast<int>(text.size());
             blk.parsed = false;
             blk.exact = false;
@@ -1079,7 +1085,12 @@ int MdLayout::verifyConsistency(QString* report) const {
         const LineInfo& want = expected[static_cast<size_t>(i)];
         if (!blk.chunk || blk.localLine >= blk.chunk->lineCount()) {
             problem = "no chunk";
-        } else if (blk.chars != text.size() || blk.hash != qHash(text) || blk.chunk->line(blk.localLine) != text) {
+        } else if (blk.chars != text.size() || blk.hash != qHash(text) ||
+                   blk.chunk->line(blk.localLine) != [&] {
+                       QString sanitized = text;
+                       plumamd::text::sanitize(sanitized);
+                       return sanitized;
+                   }()) {
             problem = "text differs from the parsed line";
         } else if (blk.localLine != 0 && !(i > 0 && blocks_[i - 1].chunk == blk.chunk &&
                                            blocks_[i - 1].localLine == blk.localLine - 1)) {

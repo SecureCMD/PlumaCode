@@ -57,6 +57,9 @@ struct Chunk {
     std::vector<int> lineEnds;    // offset of the end of each line (without the line ending)
     std::vector<LineMeta> lines;
     std::vector<Definition> definitions;
+    // True when the chunk ended at a cut (every block closed). A chunk that reached the end of
+    // the document may end with blocks still open: text appended later continues them.
+    bool endsAtCut = false;
     int lineCount() const { return int(lines.size()); }
     QStringView line(int i) const {
         return QStringView(tree.source).sliced(lineStarts[size_t(i)], lineEnds[size_t(i)] - lineStarts[size_t(i)]);

@@ -41,6 +41,8 @@ private slots:
     void hitTestOnBlockElements();
     void frontMatterFoldsAndUnfolds();
     void randomEditsOnBlockElements();
+    void appendingToAnOpenBlockAtTheEnd();
+    void editInsideASurrogatePair();
 
 private:
     // Applies random edits; returns the first operation after which the cache is inconsistent.
@@ -214,9 +216,14 @@ int TestLayout::applyRandomEdits(quint32 seed, int operations, const QStringList
         c.setPosition(int(rng.bounded(doc_->characterCount())));
         const int kind = int(rng.bounded(5));
         if (kind == 1 && rng.bounded(2) == 0) c.movePosition(QTextCursor::StartOfBlock);
+        if (kind <= 1 && rng.bounded(6) == 0) c.movePosition(QTextCursor::End);  // open blocks at the end
         switch (kind) {
         case 0:
-        case 1: c.insertText(snippets.at(int(rng.bounded(snippets.size())))); break;
+        case 1: {
+            const QString snippet = snippets.at(int(rng.bounded(snippets.size())));
+            c.insertText(snippet);
+            break;
+        }
         case 2:
             c.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor, int(rng.bounded(1, 20)));
             c.removeSelectedText();
@@ -341,6 +348,38 @@ void TestLayout::randomEditsOnBlockElements() {
     QString why;
     const int failure = applyRandomEdits(20261106, 400, snippets, &why);
     QVERIFY2(failure < 0, qPrintable(QStringLiteral("edit %1: %2").arg(failure).arg(why)));
+}
+
+// Regression: a chunk that reaches the end of the document can end with blocks still open
+// (here a list); text appended after it must be parsed as their continuation.
+void TestLayout::appendingToAnOpenBlockAtTheEnd() {
+    for (const QString& base : {QStringLiteral("- a\n  - b"), QStringLiteral("> quote"), QStringLiteral("```\ncode"),
+                                QStringLiteral("para")}) {
+        view_->setPlainText(base);
+        QApplication::processEvents();
+        for (const QString& appended : {QStringLiteral("\n  - c"), QStringLiteral("\n> more"), QStringLiteral("\nnext"),
+                                        QStringLiteral("\n```")}) {
+            QTextCursor c(doc_);
+            c.movePosition(QTextCursor::End);
+            c.insertText(appended);
+            QString why;
+            QVERIFY2(view_->mdLayout()->verifyConsistency(&why) == 0,
+                     qPrintable(base + QStringLiteral(" + ") + appended + QStringLiteral(": ") + why));
+        }
+    }
+}
+
+// Regression: a programmatic edit can split a surrogate pair. The parser sees U+FFFD there (the
+// same length); the cache must still recognize the line.
+void TestLayout::editInsideASurrogatePair() {
+    view_->setPlainText(QStringLiteral("emoji \U0001F389 here\n\nnext"));
+    QTextCursor c(doc_);
+    c.setPosition(7);  // between the two halves of 🎉
+    c.insertText(QStringLiteral("x"));
+    paintNow(*view_);
+    QString why;
+    QVERIFY2(view_->mdLayout()->verifyConsistency(&why) == 0, qPrintable(why));
+    QCOMPARE(view_->mdLayout()->lineInfo(0)->roles.size(), doc_->firstBlock().text().size());
 }
 
 QTEST_MAIN(TestLayout)
