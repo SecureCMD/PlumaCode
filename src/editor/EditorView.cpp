@@ -38,6 +38,8 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
 
 void EditorView::applyDefaults() {
     send(SCI_SETCODEPAGE, SC_CP_UTF8);
+    // The buffer always uses '\n'; the file's own line endings are applied when saving (F-03).
+    send(SCI_SETEOLMODE, SC_EOL_LF);
     send(SCI_SETTECHNOLOGY, SC_TECHNOLOGY_DEFAULT);
     send(SCI_SETBUFFEREDDRAW, 0);  // Qt already double-buffers.
 
@@ -138,6 +140,37 @@ bool EditorView::isModified() const {
 
 void EditorView::markSaved() {
     send(SCI_SETSAVEPOINT);
+}
+
+bool EditorView::usesTabs() const {
+    return send(SCI_GETUSETABS) != 0;
+}
+
+int EditorView::indentWidth() const {
+    const auto indent = static_cast<int>(send(SCI_GETINDENT));
+    return indent > 0 ? indent : static_cast<int>(send(SCI_GETTABWIDTH));
+}
+
+void EditorView::setIndentation(bool tabs, int width) {
+    send(SCI_SETUSETABS, tabs ? 1 : 0);
+    send(SCI_SETTABWIDTH, width);
+    send(SCI_SETINDENT, width);
+}
+
+int EditorView::caretLine() const {
+    return static_cast<int>(send(SCI_LINEFROMPOSITION, send(SCI_GETCURRENTPOS))) + 1;
+}
+
+int EditorView::caretColumn() const {
+    return static_cast<int>(send(SCI_GETCOLUMN, send(SCI_GETCURRENTPOS))) + 1;
+}
+
+qsizetype EditorView::selectedCharacters() const {
+    qsizetype count = 0;
+    const auto selections = send(SCI_GETSELECTIONS);
+    for (sptr_t i = 0; i < selections; ++i)
+        count += send(SCI_COUNTCHARACTERS, send(SCI_GETSELECTIONNSTART, i), send(SCI_GETSELECTIONNEND, i));
+    return count;
 }
 
 void EditorView::updateLineNumberMargin() {

@@ -5,131 +5,408 @@
 
 #include <QApplication>
 #include <QCloseEvent>
-#include <QFile>
+#include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHash>
 #include <QKeySequence>
 #include <QMenuBar>
 #include <QMessageBox>
-#include <QSaveFile>
+#include <QMimeData>
+#include <QPushButton>
+#include <QTabBar>
+#include <QTabWidget>
 
 #include "editor/EditorView.h"
+#include "ui/DocumentTab.h"
+#include "ui/StatusBar.h"
 
 namespace {
 
-constexpr qsizetype kBinaryProbeBytes = 8 * 1024;
+QStringList localFiles(const QMimeData* mime) {
+    QStringList files;
+    if (!mime || !mime->hasUrls()) return files;
+    for (const QUrl& url : mime->urls())
+        if (url.isLocalFile()) files.append(url.toLocalFile());
+    return files;
+}
 
 }  // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Menus first: building the native menu bar is slow on macOS and does not need fonts,
-    // so it overlaps with the font database warm-up started in main().
+    // so it overlaps with the font database warm-up started in main(). The first widget
+    // created afterwards initializes the style and waits for the fonts (~40 ms if it comes
+    // before the menus).
     createMenus();
-    editor_ = new EditorView(this);
-    setCentralWidget(editor_);
-    resize(1000, 700);
-    connect(editor_, &ScintillaEditBase::savePointChanged, this, [this](bool) { updateTitle(); });
-    updateTitle();
-}
+    statusBar_ = new StatusBar(this);
+    for (QMenu* menu : {statusBar_->languageMenu(), statusBar_->indentationMenu(), statusBar_->lineEndingMenu(),
+                        statusBar_->encodingMenu()})
+        viewMenu_->insertMenu(viewTabsSeparator_, menu);
 
-QWidget* MainWindow::editorViewport() const {
-    return editor_->viewport();
+    tabs_ = new QTabWidget(this);
+    tabs_->setDocumentMode(true);
+    tabs_->setTabsClosable(true);
+    tabs_->setMovable(true);
+    tabs_->setElideMode(Qt::ElideMiddle);
+    tabs_->setUsesScrollButtons(true);
+    tabs_->tabBar()->installEventFilter(this);  // middle click closes a tab
+    setCentralWidget(tabs_);
+    setStatusBar(statusBar_);
+    setAcceptDrops(true);
+    resize(1000, 700);
+
+    connect(tabs_, &QTabWidget::tabCloseRequested, this, [this](int index) {
+        closeTab(qobject_cast<DocumentTab*>(tabs_->widget(index)));
+    });
+    connect(tabs_, &QTabWidget::currentChanged, this, &MainWindow::currentChanged);
+    connect(statusBar_, &StatusBar::reopenRequested, this, [this](plumacode::Encoding encoding) {
+        if (DocumentTab* tab = currentDocument()) reopen(tab, encoding);
+    });
+
+    newDocument();
 }
 
 void MainWindow::createMenus() {
     QMenu* file = menuBar()->addMenu(tr("&File"));
-    file->addAction(tr("&Open…"), QKeySequence::Open, this, [this] {
-        if (!confirmDiscard()) return;
-        const QString path = QFileDialog::getOpenFileName(this, tr("Open File"));
-        if (!path.isEmpty()) openFile(path);
-    });
-    file->addAction(tr("&Save"), QKeySequence::Save, this, [this] { save(); });
-    file->addAction(tr("Save &As…"), QKeySequence::SaveAs, this, [this] { saveAs(); });
+    file->addAction(tr("&New File"), QKeySequence::New, this, [this] { newDocument(); });
+    file->addAction(tr("&Open…"), QKeySequence::Open, this, [this] { openFiles(askOpenPaths()); });
     file->addSeparator();
+    file->addAction(tr("&Save"), QKeySequence::Save, this, [this] {
+        if (DocumentTab* tab = currentDocument()) save(tab);
+    });
+    file->addAction(tr("Save &As…"), QKeySequence::SaveAs, this, [this] {
+        if (DocumentTab* tab = currentDocument()) saveAs(tab);
+    });
+    file->addAction(tr("Save A&ll"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_S), this, [this] { saveAll(); });
+    file->addSeparator();
+    file->addAction(tr("&Close Tab"), QKeySequence::Close, this, [this] {
+        if (DocumentTab* tab = currentDocument()) closeTab(tab);
+    });
     file->addAction(tr("&Quit"), QKeySequence::Quit, qApp, &QApplication::closeAllWindows);
+
+    QMenu* view = menuBar()->addMenu(tr("&View"));
+    viewMenu_ = view;
+    viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
+    view->addAction(tr("&Next Tab"), QKeySequence::NextChild, this, [this] {
+        if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + 1) % tabs_->count());
+    });
+    view->addAction(tr("&Previous Tab"), QKeySequence::PreviousChild, this, [this] {
+        if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + tabs_->count() - 1) % tabs_->count());
+    });
+}
+
+DocumentTab* MainWindow::addTab() {
+    auto* tab = new DocumentTab(tabs_);
+    tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
+    connect(tab, &DocumentTab::modifiedChanged, this, [this] {
+        updateTabTitles();
+        updateTitle();
+    });
+    connect(tab, &DocumentTab::formatChanged, this, [this] {
+        updateTabTitles();  // the path may have changed (Save As)
+        updateTitle();
+    });
+    const int index = tabs_->currentIndex() + 1;  // next to the current tab, as in Sublime
+    tabs_->insertTab(index, tab, tab->fileName());
+    return tab;
+}
+
+DocumentTab* MainWindow::newDocument() {
+    DocumentTab* tab = addTab();
+    tab->startNew();
+    tabs_->setCurrentWidget(tab);
+    tab->setFocus();
+    updateTabTitles();
+    return tab;
+}
+
+DocumentTab* MainWindow::findTab(const QString& absolutePath) const {
+    for (DocumentTab* tab : documents())
+        if (!tab->isUntitled() && tab->path() == absolutePath) return tab;
+    return nullptr;
 }
 
 bool MainWindow::openFile(const QString& path) {
-    QFile file(path);
-    if (!file.exists()) {
-        // Non-existent path: start a new, unsaved document with that name (like `subl new.txt`).
-        path_ = QFileInfo(path).absoluteFilePath();
-        editor_->setLanguage(LanguageRegistry::forPath(path_));
-        editor_->setContent({});
-        updateTitle();
+    const QFileInfo info(path);
+    const QString absolute = info.absoluteFilePath();
+    if (DocumentTab* open = findTab(absolute)) {
+        tabs_->setCurrentWidget(open);
+        open->setFocus();
         return true;
     }
-    if (!file.open(QIODevice::ReadOnly)) {
-        QMessageBox::warning(this, tr("Open File"),
-                             tr("Cannot open %1:\n%2").arg(path, file.errorString()));
+    if (info.isDir()) {
+        showError(tr("Open File"), tr("%1 is a folder.").arg(QDir::toNativeSeparators(absolute)));
         return false;
     }
 
-    const QByteArray data = file.readAll();
-    // F-10: refuse binaries (NUL byte in the first 8 KiB). Encoding detection comes in phase 2.
-    if (data.left(kBinaryProbeBytes).contains('\0')) {
-        QMessageBox::warning(this, tr("Open File"),
-                             tr("%1 looks like a binary file and was not opened.").arg(path));
-        return false;
-    }
+    // An untitled, untouched tab is replaced instead of left behind.
+    DocumentTab* current = currentDocument();
+    DocumentTab* tab = current && current->isPristine() ? current : nullptr;
+    const bool created = tab == nullptr;
+    if (created) tab = addTab();
 
-    path_ = QFileInfo(path).absoluteFilePath();
-    editor_->setLanguage(LanguageRegistry::forPath(path_));
-    editor_->setContent(data);
-    updateTitle();
-    return true;
-}
-
-bool MainWindow::save() {
-    return path_.isEmpty() ? saveAs() : writeTo(path_);
-}
-
-bool MainWindow::saveAs() {
-    const QString path = QFileDialog::getSaveFileName(this, tr("Save As"), path_);
-    if (path.isEmpty()) return false;
-    if (!writeTo(path)) return false;
-    path_ = QFileInfo(path).absoluteFilePath();
-    editor_->setLanguage(LanguageRegistry::forPath(path_));
-    updateTitle();
-    return true;
-}
-
-bool MainWindow::writeTo(const QString& path) {
-    // NF-05: atomic save (write to a temporary file, then rename over the target).
-    QSaveFile out(path);
-    if (!out.open(QIODevice::WriteOnly)) {
-        QMessageBox::warning(this, tr("Save"), tr("Cannot save %1:\n%2").arg(path, out.errorString()));
-        return false;
-    }
-    const QByteArray data = editor_->content();
-    if (out.write(data) != data.size() || !out.commit()) {
-        QMessageBox::warning(this, tr("Save"), tr("Cannot save %1:\n%2").arg(path, out.errorString()));
-        return false;
-    }
-    editor_->markSaved();
-    return true;
-}
-
-bool MainWindow::confirmDiscard() {
-    if (!editor_->isModified()) return true;
-    const auto answer = QMessageBox::question(
-        this, tr("Unsaved Changes"), tr("Save changes before continuing?"),
-        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
-    if (answer == QMessageBox::Save) return save();
-    return answer == QMessageBox::Discard;
-}
-
-void MainWindow::closeEvent(QCloseEvent* event) {
-    if (confirmDiscard()) {
-        event->accept();
+    bool ok = true;
+    if (!info.exists()) {
+        tab->startNew(absolute);
     } else {
-        event->ignore();
+        QString error;
+        DocumentTab::LoadResult result = tab->load(absolute, &error);
+        if (result == DocumentTab::LoadResult::Binary) {
+            if (askOpenBinary(absolute))
+                result = tab->load(absolute, &error, true);
+            else
+                ok = false;  // declined: nothing to report
+        }
+        if (ok && result != DocumentTab::LoadResult::Ok) {
+            showError(tr("Open File"), tr("Cannot open %1:\n%2").arg(QDir::toNativeSeparators(absolute), error));
+            ok = false;
+        }
+    }
+    if (!ok) {
+        if (created) {
+            tabs_->removeTab(tabs_->indexOf(tab));
+            tab->deleteLater();
+        }
+        return false;
+    }
+    tabs_->setCurrentWidget(tab);
+    tab->setFocus();
+    updateTabTitles();
+    updateTitle();
+    return true;
+}
+
+void MainWindow::openFiles(const QStringList& paths) {
+    for (const QString& path : paths) openFile(path);
+}
+
+bool MainWindow::save(DocumentTab* tab) {
+    return tab->isUntitled() ? saveAs(tab) : writeTo(tab, tab->path());
+}
+
+bool MainWindow::saveAs(DocumentTab* tab) {
+    const QString path = askSavePath(tab);
+    if (path.isEmpty()) return false;
+    if (DocumentTab* other = findTab(QFileInfo(path).absoluteFilePath()); other && other != tab) {
+        showError(tr("Save As"), tr("%1 is open in another tab.").arg(QDir::toNativeSeparators(path)));
+        return false;
+    }
+    return writeTo(tab, path);
+}
+
+bool MainWindow::saveAll() {
+    for (DocumentTab* tab : documents()) {
+        if (!tab->isModified()) continue;
+        tabs_->setCurrentWidget(tab);  // so that a dialog shows which file it is about
+        if (!save(tab)) return false;
+    }
+    return true;
+}
+
+bool MainWindow::writeTo(DocumentTab* tab, const QString& path) {
+    QString error;
+    DocumentTab::SaveResult result = tab->save(path, &error);
+    if (result == DocumentTab::SaveResult::Unencodable) {
+        if (!askSaveAsUtf8(tab, error)) return false;
+        tab->setEncoding(plumacode::Encoding::Utf8);
+        result = tab->save(path, &error);
+    }
+    if (result != DocumentTab::SaveResult::Ok) {
+        showError(tr("Save"), tr("Cannot save %1:\n%2").arg(QDir::toNativeSeparators(path), error));
+        return false;
+    }
+    return true;
+}
+
+bool MainWindow::reopen(DocumentTab* tab, plumacode::Encoding encoding) {
+    if (tab->isUntitled()) return false;
+    if (tab->isModified()) {
+        tabs_->setCurrentWidget(tab);
+        if (askToSave(tab) != Answer::Discard) return false;  // reopening throws the changes away
+    }
+    QString error;
+    if (tab->load(tab->path(), &error, true, encoding) != DocumentTab::LoadResult::Ok) {
+        showError(tr("Reopen with Encoding"), error);
+        return false;
+    }
+    return true;
+}
+
+bool MainWindow::confirmClose(DocumentTab* tab) {
+    if (!tab->isModified()) return true;
+    tabs_->setCurrentWidget(tab);
+    switch (askToSave(tab)) {
+    case Answer::Save: return save(tab);
+    case Answer::Discard: return true;
+    case Answer::Cancel: return false;
+    }
+    return false;
+}
+
+bool MainWindow::closeTab(DocumentTab* tab) {
+    if (!tab || !confirmClose(tab)) return false;
+    tabs_->removeTab(tabs_->indexOf(tab));
+    tab->deleteLater();
+    if (tabs_->count() == 0) newDocument();  // the window always has a document
+    return true;
+}
+
+DocumentTab* MainWindow::currentDocument() const {
+    return qobject_cast<DocumentTab*>(tabs_->currentWidget());
+}
+
+QList<DocumentTab*> MainWindow::documents() const {
+    QList<DocumentTab*> list;
+    for (int i = 0; i < tabs_->count(); ++i)
+        if (auto* tab = qobject_cast<DocumentTab*>(tabs_->widget(i))) list.append(tab);
+    return list;
+}
+
+QWidget* MainWindow::editorViewport() const {
+    DocumentTab* tab = currentDocument();
+    return tab ? tab->viewport() : nullptr;
+}
+
+void MainWindow::currentChanged() {
+    DocumentTab* tab = currentDocument();
+    statusBar_->setDocument(tab);
+    if (tab) tab->setFocus();
+    updateTitle();
+}
+
+// Tab titles: the file name, its folder when two open files share a name, and "●" when the
+// document has unsaved changes.
+void MainWindow::updateTabTitles() {
+    const QList<DocumentTab*> tabs = documents();
+    QHash<QString, int> names;
+    for (DocumentTab* tab : tabs) ++names[tab->fileName()];
+    for (DocumentTab* tab : tabs) {
+        QString title = tab->fileName();
+        if (!tab->isUntitled() && names.value(title) > 1)
+            title += QStringLiteral(" — ") + QFileInfo(tab->path()).dir().dirName();
+        if (tab->isModified()) title += QStringLiteral(" ●");
+        const int index = tabs_->indexOf(tab);
+        if (tabs_->tabText(index) != title) tabs_->setTabText(index, title);
+        tabs_->setTabToolTip(index, tab->isUntitled() ? QString() : QDir::toNativeSeparators(tab->path()));
     }
 }
 
 void MainWindow::updateTitle() {
-    const QString name = path_.isEmpty() ? tr("untitled") : QFileInfo(path_).fileName();
-    setWindowFilePath(path_);
-    setWindowModified(editor_->isModified());
-    setWindowTitle(name + QStringLiteral("[*] — PlumaCode"));
+    DocumentTab* tab = currentDocument();
+    if (!tab) {
+        setWindowTitle(QStringLiteral("PlumaCode"));
+        return;
+    }
+    setWindowFilePath(tab->path());
+    setWindowModified(tab->isModified());
+    setWindowTitle(tab->fileName() + QStringLiteral("[*] — PlumaCode"));
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    for (DocumentTab* tab : documents()) {
+        if (!confirmClose(tab)) {
+            event->ignore();
+            return;
+        }
+    }
+    event->accept();
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
+    if (!localFiles(event->mimeData()).isEmpty()) event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent* event) {
+    const QStringList files = localFiles(event->mimeData());
+    if (files.isEmpty()) return;
+    event->acceptProposedAction();
+    openFiles(files);
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == tabs_->tabBar()) {
+        if (event->type() == QEvent::MouseButtonRelease) {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            if (mouse->button() == Qt::MiddleButton) {
+                const int index = tabs_->tabBar()->tabAt(mouse->position().toPoint());
+                if (index >= 0) closeTab(qobject_cast<DocumentTab*>(tabs_->widget(index)));
+                return true;
+            }
+        }
+        return QMainWindow::eventFilter(watched, event);
+    }
+    // F-02: files dropped on an editor are opened, not inserted as text.
+    switch (event->type()) {
+    case QEvent::DragEnter:
+    case QEvent::DragMove: {
+        auto* drag = static_cast<QDragMoveEvent*>(event);
+        if (!localFiles(drag->mimeData()).isEmpty()) {
+            drag->acceptProposedAction();
+            return true;
+        }
+        break;
+    }
+    case QEvent::Drop: {
+        auto* drop = static_cast<QDropEvent*>(event);
+        const QStringList files = localFiles(drop->mimeData());
+        if (!files.isEmpty()) {
+            drop->acceptProposedAction();
+            openFiles(files);
+            return true;
+        }
+        break;
+    }
+    default: break;
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+MainWindow::Answer MainWindow::askToSave(DocumentTab* tab) {
+    QMessageBox box(QMessageBox::Warning, tr("Unsaved Changes"),
+                    tr("Do you want to save the changes to %1?").arg(tab->fileName()),
+                    QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    box.setInformativeText(tr("Your changes will be lost if you don't save them."));
+    box.setDefaultButton(QMessageBox::Save);
+    switch (box.exec()) {
+    case QMessageBox::Save: return Answer::Save;
+    case QMessageBox::Discard: return Answer::Discard;
+    default: return Answer::Cancel;
+    }
+}
+
+bool MainWindow::askOpenBinary(const QString& path) {
+    QMessageBox box(QMessageBox::Warning, tr("Open File"),
+                    tr("%1 looks like a binary file.").arg(QFileInfo(path).fileName()), QMessageBox::Cancel, this);
+    box.setInformativeText(tr("Opening it as text may show unreadable characters, and saving it may damage it."));
+    QPushButton* open = box.addButton(tr("Open Anyway"), QMessageBox::AcceptRole);
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.exec();
+    return box.clickedButton() == open;
+}
+
+bool MainWindow::askSaveAsUtf8(DocumentTab* tab, const QString& reason) {
+    QMessageBox box(QMessageBox::Warning, tr("Save"), reason, QMessageBox::Cancel, this);
+    box.setInformativeText(tr("Save %1 as UTF-8 instead?").arg(tab->fileName()));
+    QPushButton* utf8 = box.addButton(tr("Save as UTF-8"), QMessageBox::AcceptRole);
+    box.setDefaultButton(utf8);
+    box.exec();
+    return box.clickedButton() == utf8;
+}
+
+QString MainWindow::askSavePath(DocumentTab* tab) {
+    const QString start = tab->isUntitled() ? QDir::homePath() + QLatin1Char('/') + tab->fileName() : tab->path();
+    return QFileDialog::getSaveFileName(this, tr("Save As"), start);
+}
+
+QStringList MainWindow::askOpenPaths() {
+    QString dir;
+    if (DocumentTab* tab = currentDocument(); tab && !tab->isUntitled()) dir = QFileInfo(tab->path()).absolutePath();
+    return QFileDialog::getOpenFileNames(this, tr("Open File"), dir);
+}
+
+void MainWindow::showError(const QString& title, const QString& text) {
+    QMessageBox::warning(this, title, text);
 }

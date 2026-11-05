@@ -80,6 +80,44 @@ DecodedText decodeText(const QByteArray& bytes) {
     return result;
 }
 
+std::optional<DecodedText> decodeTextAs(const QByteArray& bytes, Encoding encoding) {
+    DecodedText result;
+    result.format.encoding = encoding;
+    QString text;
+    QByteArrayView body(bytes);
+    switch (encoding) {
+    case Encoding::Utf8:
+    case Encoding::Utf8Bom:
+        if (body.startsWith(kUtf8Bom)) {
+            body = body.sliced(3);
+            result.format.encoding = Encoding::Utf8Bom;  // saving keeps the BOM it had
+        } else {
+            result.format.encoding = Encoding::Utf8;
+        }
+        if (!decodeStrict(QStringConverter::Utf8, body, text)) return std::nullopt;
+        break;
+    case Encoding::Utf16LE:
+    case Encoding::Utf16BE: {
+        const bool le = encoding == Encoding::Utf16LE;
+        if (body.startsWith(le ? "\xFF\xFE" : "\xFE\xFF")) body = body.sliced(2);
+        if (body.size() % 2 != 0) return std::nullopt;
+        if (!decodeStrict(le ? QStringConverter::Utf16LE : QStringConverter::Utf16BE, body, text)) return std::nullopt;
+        break;
+    }
+    case Encoding::Latin1:
+        text = QString::fromLatin1(body);
+        break;
+    }
+    result.format.lineEnding = detectLineEndings(text, result.format.mixedLineEndings);
+    result.text = normalizeLineEndings(text);
+    return result;
+}
+
+bool looksBinary(QByteArrayView bytes) {
+    if (bytes.startsWith("\xFF\xFE") || bytes.startsWith("\xFE\xFF")) return false;
+    return bytes.first(std::min<qsizetype>(bytes.size(), 8 * 1024)).contains('\0');
+}
+
 std::optional<QByteArray> encodeText(QStringView text, const TextFormat& format) {
     QString withEndings;
     if (format.lineEnding == LineEnding::LF) {
@@ -126,6 +164,15 @@ const char* encodingName(Encoding encoding) {
     case Encoding::Utf16LE: return "UTF-16 LE";
     case Encoding::Utf16BE: return "UTF-16 BE";
     case Encoding::Latin1: return "Latin-1";
+    }
+    return "";
+}
+
+const char* lineEndingName(LineEnding ending) {
+    switch (ending) {
+    case LineEnding::LF: return "LF";
+    case LineEnding::CRLF: return "CRLF";
+    case LineEnding::CR: return "CR";
     }
     return "";
 }

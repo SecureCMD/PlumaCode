@@ -6,6 +6,8 @@
 #include <QFileInfo>
 #include <QHash>
 
+#include <algorithm>
+
 namespace {
 
 constexpr const char* kCppKeywords =
@@ -128,4 +130,17 @@ Language LanguageRegistry::forName(const QString& name) {
     const QString key = name.trimmed().toLower();
     if (key.isEmpty()) return plainText();
     return bySuffix().value(aliases.value(key, key), plainText());
+}
+
+QList<Language> LanguageRegistry::all() {
+    QList<Language> list;
+    for (const Language& language : bySuffix()) {
+        const bool seen = std::any_of(list.cbegin(), list.cend(), [&](const Language& l) { return l.name == language.name; });
+        if (!seen) list.append(language);
+    }
+    std::sort(list.begin(), list.end(), [](const Language& a, const Language& b) {
+        return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+    });
+    list.prepend(plainText());
+    return list;
 }

@@ -55,19 +55,30 @@ else()
     target_compile_options(plumamd PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-qt_add_executable(plumacode
-    main.cpp
+# plumaapp: the editor application (windows, tabs, menus), as a library so tests can drive it.
+qt_add_library(plumaapp STATIC
     app/StartupBench.cpp
     app/StartupBench.h
     editor/EditorView.cpp
     editor/EditorView.h
+    ui/DocumentTab.cpp
+    ui/DocumentTab.h
     ui/MainWindow.cpp
     ui/MainWindow.h
+    ui/StatusBar.cpp
+    ui/StatusBar.h
 )
+target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(plumaapp PUBLIC Qt6::Widgets scintilla_qt plumacore)
+if(MSVC)
+    target_compile_options(plumaapp PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(plumaapp PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
-target_include_directories(plumacode PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+qt_add_executable(plumacode main.cpp)
 target_compile_definitions(plumacode PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
-target_link_libraries(plumacode PRIVATE Qt6::Widgets scintilla_qt plumacore)
+target_link_libraries(plumacode PRIVATE plumaapp)
 
 if(MSVC)
     target_compile_options(plumacode PRIVATE /W4 /permissive- /utf-8)
