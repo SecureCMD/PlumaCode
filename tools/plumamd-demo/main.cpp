@@ -312,8 +312,12 @@ int runBench(MarkdownView& view) {
     while (big.size() < 1'000'000) big += sample + QLatin1Char('\n');
 
     bool ok = true;
-    auto report = [&ok](const char* name, double value, double target) {
-        const bool pass = value < target;
+    // Slow CI machines (e.g. GitHub's Windows VMs) can scale the targets with
+    // PLUMAMD_BENCH_FACTOR; the reported targets are the requirements, unscaled.
+    const double factor = std::max(1.0, qEnvironmentVariable("PLUMAMD_BENCH_FACTOR", QStringLiteral("1")).toDouble());
+    if (factor > 1) std::printf("INFO  targets scaled by PLUMAMD_BENCH_FACTOR=%.2f\n", factor);
+    auto report = [&ok, factor](const char* name, double value, double target) {
+        const bool pass = value < target * factor;
         ok = ok && pass;
         std::printf("%s  %-44s %8.2f ms   (target < %.0f ms)\n", pass ? "PASS" : "FAIL", name, value, target);
     };

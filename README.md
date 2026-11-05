@@ -32,7 +32,17 @@ ctest --preset release
 If CMake cannot find Qt, pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/<platform>`.
 
 Scintilla and Lexilla are downloaded automatically at configure time from their official
-release tarballs, and verified by SHA-256.
+release tarballs, and verified by SHA-256. The tests also download the CommonMark and GFM spec
+files (pass `-DPLUMACODE_BUILD_TESTS=OFF` to build offline without tests).
+
+The Markdown parser is checked against every example of the CommonMark 0.31.2 spec and the
+GFM extension examples (tables, task lists, strikethrough, autolinks), plus pathological inputs
+and a fuzz test:
+
+```bash
+build/release/tests/plumamd-spec build/release/spec/commonmark-0.31.2.txt --verbose
+build/release/tests/plumamd-spec --pathological
+```
 
 ## License
 
