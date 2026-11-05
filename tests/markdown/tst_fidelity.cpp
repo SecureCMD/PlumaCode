@@ -111,7 +111,9 @@ void TestFidelity::specExamplesOpenAndSaveUnchanged() {
 }
 
 void TestFidelity::interactionsDoNotChangeTheFile() {
-    const QByteArray original = readFile(dataPath(QStringLiteral("sample.md")));
+    // Independent of how the data file was checked out (LF or CRLF).
+    QByteArray original = readFile(dataPath(QStringLiteral("sample.md")));
+    original.replace("\r\n", "\n");
     QByteArray crlf = original;
     crlf.replace("\n", "\r\n");
     for (const QByteArray& bytes : {original, QByteArray("\xEF\xBB\xBF") + crlf}) {
