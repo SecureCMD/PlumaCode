@@ -37,3 +37,56 @@ WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
 TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE
 OR PERFORMANCE OF THIS SOFTWARE.
 ```
+
+## commonmark.js and cmark-gfm (algorithms)
+
+The Markdown parser in `src/markdown/` (`MdParser.cpp`, `MdInlines.cpp`) is an independent C++
+implementation, but its block and inline algorithms closely follow the CommonMark reference
+implementation commonmark.js, and the GFM extended autolink rules follow cmark-gfm.
+
+- **commonmark.js:** https://github.com/commonmark/commonmark.js
+- **cmark-gfm:** https://github.com/github/cmark-gfm
+
+```
+Copyright (c) 2014, John MacFarlane
+Copyright (c) 2014, John MacFarlane (cmark), GitHub, Inc. (cmark-gfm extensions)
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, INCLUDING NEGLIGENCE OR STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE USE OR MISUSE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+## HTML named character references
+
+`src/markdown/MdEntities.inc` is generated from the WHATWG list of named character references
+(https://html.spec.whatwg.org/entities.json), part of the HTML Living Standard, licensed under
+the Creative Commons Attribution 4.0 International License (CC BY 4.0). Copyright © WHATWG
+(Apple, Google, Mozilla, Microsoft).
+
+## Test data (not distributed)
+
+The tests download the CommonMark spec (https://spec.commonmark.org, CC BY-SA 4.0) and the GFM
+spec (https://github.github.com/gfm/, CC BY-SA 4.0) at configure time. They are not part of the
+source tree or the binaries.

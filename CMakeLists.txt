@@ -33,9 +33,13 @@ endif()
 include(cmake/ThirdParty.cmake)
 
 option(PLUMACODE_BUILD_TOOLS "Build development tools and prototypes" ON)
+option(PLUMACODE_BUILD_TESTS "Build the tests (downloads the CommonMark/GFM spec files)" ON)
 
 enable_testing()
 add_subdirectory(src)
 if(PLUMACODE_BUILD_TOOLS)
     add_subdirectory(tools/plumamd-demo)
+endif()
+if(PLUMACODE_BUILD_TESTS)
+    add_subdirectory(tests)
 endif()

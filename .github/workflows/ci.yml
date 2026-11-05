@@ -88,4 +88,8 @@ jobs:
       - name: Build
         run: cmake --build --preset windows-msvc
       - name: Test
+        # GitHub's Windows VMs build a 1 MB QTextDocument ~2.5x slower than a Mac (Qt itself, not
+        # plumamd); scale the benchmark targets so that the check stays meaningful there.
+        env:
+          PLUMAMD_BENCH_FACTOR: "2"
         run: ctest --preset windows-msvc
