@@ -219,9 +219,10 @@ public:
         src_ = tree_.source;
     }
     // One chunk, reading lines from a provider.
-    BlockParser(const LineProvider& provider, int firstLine, int lineCount, const CutPredicate& cut, bool gfm)
-        : gfm_(gfm), inline_(tree_, refs_, gfm), provider_(&provider), cut_(&cut), firstLine_(firstLine),
-          lineCount_(lineCount) {}
+    BlockParser(const LineProvider& provider, int firstLine, int lineCount, const CutPredicate& cut,
+                const ParseOptions& options)
+        : gfm_(options.gfm), inline_(tree_, refs_, options.gfm), provider_(&provider), cut_(&cut),
+          firstLine_(firstLine), lineCount_(lineCount), frontMatter_(options.frontMatter) {}
 
     Tree run();
     Chunk runChunk();
@@ -252,6 +253,7 @@ private:
     void addTableRow(int table, int from, int to, int line, bool header);
 
     void processInlines();
+    int frontMatterEnd() const;
     void begin();
     void finish(int lastLine);
     LineMeta& meta() { return meta_[size_t(lineNumber_)]; }
@@ -267,6 +269,7 @@ private:
     const CutPredicate* cut_ = nullptr;
     int firstLine_ = 0;
     int lineCount_ = 0;
+    bool frontMatter_ = false;
     std::vector<LineMeta> meta_;
     std::vector<Definition> definitions_;
     QStringView src_;
@@ -331,10 +334,32 @@ Tree BlockParser::run() {
     return std::move(tree_);
 }
 
+// Last line of the YAML front matter that starts the document, or -1. Only "---" on the first
+// line opens it, and it needs a closing "---" or "..." within the first 1000 lines (otherwise the
+// "---" is a thematic break, as in plain CommonMark).
+int BlockParser::frontMatterEnd() const {
+    if (!frontMatter_ || firstLine_ != 0 || lineCount_ < 2) return -1;
+    auto fence = [](const QString& line, bool closing) {
+        const QString t = line.trimmed();
+        return line.startsWith(u'-') ? t == u"---" : closing && t == u"..." && line.startsWith(u'.');
+    };
+    if (!fence((*provider_)(0), false)) return -1;
+    for (int i = 1; i < std::min(lineCount_, 1000); ++i)
+        if (fence((*provider_)(i), true)) return i;
+    return -1;
+}
+
 Chunk BlockParser::runChunk() {
     begin();
     QString& text = tree_.source;
     int local = 0;
+    const int frontMatterLast = frontMatterEnd();
+    int frontMatter = -1;
+    if (frontMatterLast > 0) {
+        frontMatter = tree_.add(NodeType::FrontMatter);
+        blockData_.resize(tree_.nodes.size());
+        tree_.append(0, frontMatter);
+    }
     for (int i = firstLine_; i < lineCount_; ++i, ++local) {
         QString line = (*provider_)(i);
         sanitize(line);
@@ -347,6 +372,21 @@ Chunk BlockParser::runChunk() {
         src_ = text;  // the buffer may have moved
         lineStart_ = lineStarts_.back();
         line_ = src_.sliced(lineStart_, lineEnds_.back() - lineStart_);
+        if (local <= frontMatterLast) {
+            // Front matter lines are not Markdown.
+            LineMeta& m = meta_.back();
+            m.node = frontMatter;
+            m.content = local > 0 && local < frontMatterLast;
+            Node& fm = tree_[frontMatter];
+            if (local == 0) fm.begin = lineStart_;
+            fm.end = lineEnds_.back();
+            fm.lastLine = local;
+            if (local == frontMatterLast) {
+                fm.contentBegin = lineStarts_[1];
+                fm.contentEnd = lineStart_ > 0 ? lineStart_ - 1 : 0;
+            }
+            continue;
+        }
         incorporateLine(local);
         // Cut when every block is closed: the next line starts from a fresh state. A top-level
         // ATX/setext heading or thematic break is closed by any following line, so it counts too.
@@ -1096,7 +1136,7 @@ Tree parse(QStringView text, const ParseOptions& options) {
 
 Chunk parseChunk(const LineProvider& lines, int firstLine, int lineCount, const CutPredicate& cut,
                  const ParseOptions& options) {
-    BlockParser parser(lines, firstLine, lineCount, cut, options.gfm);
+    BlockParser parser(lines, firstLine, lineCount, cut, options);
     return parser.runChunk();
 }
 

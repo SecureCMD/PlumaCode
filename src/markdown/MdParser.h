@@ -25,7 +25,8 @@
 namespace plumamd {
 
 struct ParseOptions {
-    bool gfm = true;  // tables, task lists, strikethrough, extended autolinks
+    bool gfm = true;           // tables, task lists, strikethrough, extended autolinks
+    bool frontMatter = false;  // YAML front matter: "---" on the first line, closed by "---" or "..."
 };
 
 Tree parse(QStringView text, const ParseOptions& options = {});

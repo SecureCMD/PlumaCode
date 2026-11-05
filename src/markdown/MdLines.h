@@ -26,6 +26,7 @@ enum class LineKind : quint8 {
     TableRow,        // header or body row
     TableSeparator,  // delimiter row
     Definition,      // link reference definition
+    FrontMatter,     // YAML front matter, fences included
 };
 
 // Character-level role inside a line.
@@ -44,6 +45,7 @@ struct LineInfo {
     LineKind kind = LineKind::Blank;
     int headingLevel = 0;
     bool blockStart = false;  // first line of its block
+    bool blockEnd = false;    // last line of its block
     int quoteDepth = 0;     // number of enclosing block quotes
     int listDepth = 0;      // number of enclosing list items
     bool tableHeader = false;
@@ -53,6 +55,25 @@ struct LineInfo {
     QString imagePath;      // first image of the line (drawn below it)
     QString imageAlt;
     QList<quint8> roles;    // one entry per character of the line
+
+    // Lists: characters [0, prefixEnd) are container syntax (indentation, "- ", "> "), hidden
+    // and replaced by drawn bullets outside the active line.
+    int prefixEnd = 0;
+    int listMarker = -1;    // offset of the list item marker that starts on this line
+    int listMarkerLength = 0;
+    bool orderedList = false;
+
+    // Fenced code with a known language: one plumacode::Token per character (empty otherwise).
+    QList<quint8> syntax;
+
+    // Table rows: content range of each cell and its column alignment.
+    struct Cell {
+        int begin = 0;
+        int end = 0;
+        Align align = Align::None;
+        bool operator==(const Cell&) const = default;
+    };
+    QList<Cell> cells;
 
     bool operator==(const LineInfo&) const = default;
 };
