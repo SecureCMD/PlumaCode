@@ -39,6 +39,10 @@ jobs:
       - name: Build
         run: cmake --build --preset release
       - name: Test
+        # On this runner Qt alone needs ~145 ms to build a 1 MB QTextDocument (the Mac
+        # reference: 78 ms); scale the totals. The plumamd-only checks stay meaningful.
+        env:
+          PLUMAMD_BENCH_FACTOR: "1.5"
         run: ctest --preset release
       - name: Report startup benchmark
         run: QT_QPA_PLATFORM=offscreen ./build/release/src/PlumaCode --bench-startup CMakeLists.txt
