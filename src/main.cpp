@@ -12,6 +12,7 @@
 #include <memory>
 #include <thread>
 
+#include "app/RecoveryStore.h"
 #include "app/StartupBench.h"
 #include "ui/MainWindow.h"
 
@@ -64,6 +65,8 @@ int main(int argc, char* argv[]) {
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files to open."), QStringLiteral("[files...]"));
     parser.process(app);
 
+    // Declared before the window so that it outlives it: closing documents removes their copies.
+    RecoveryStore recovery(RecoveryStore::defaultRoot());
     MainWindow window;
     if (bench) bench->mark("window");
 
@@ -73,6 +76,16 @@ int main(int argc, char* argv[]) {
     if (bench) bench->watchFirstPaint(window.editorViewport());
     window.show();
     if (bench) bench->mark("shown");
+
+    // NF-05: after the first paint, back up unsaved work from now on and bring back what a
+    // previous instance left when it ended unexpectedly.
+    if (!bench && !parser.isSet(QStringLiteral("screenshot"))) {
+        QTimer::singleShot(0, &window, [&recovery, &window] {
+            if (!recovery.open()) return;
+            recovery.watch(&window);
+            recovery.recoverInto(&window);
+        });
+    }
 
     if (parser.isSet(QStringLiteral("screenshot"))) {
         const QString out = parser.value(QStringLiteral("screenshot"));

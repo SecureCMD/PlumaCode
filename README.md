@@ -47,7 +47,9 @@ files (pass `-DPLUMACODE_BUILD_TESTS=OFF` to build offline without tests).
 | `tst_fidelity` | A file opened in the Markdown view and saved is byte-identical, whatever happened in between |
 | `tst_layout` | Click <-> cursor, keyboard navigation, checkboxes, IME, and the incremental layout cache through random edits |
 | `tst_documenttab` | The code editor opens and saves files byte-exactly in every encoding and line ending; binaries need confirmation |
-| `tst_mainwindow` | Tabs, opening and saving, unsaved-changes prompts, the status bar and its menus, dropped files |
+| `tst_mainwindow` | Tabs, opening and saving, unsaved-changes prompts, the status bar and its menus, dropped files, files changed or deleted on disk |
+| `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents |
+| `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
 | `plumamd_bench`, `startup_smoke` | Performance targets |
 
 `cmake --preset asan && cmake --build --preset asan && ctest --preset asan` runs the same tests

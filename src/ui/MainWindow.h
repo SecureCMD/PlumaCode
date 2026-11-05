@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -11,7 +12,10 @@
 
 #include "core/TextFile.h"
 
-class DocumentTab;
+#include "ui/DocumentTab.h"
+
+class QFileSystemWatcher;
+class QTimer;
 class QAction;
 class QMenu;
 class QTabWidget;
@@ -38,6 +42,19 @@ public:
     // "Reopen with Encoding" (F-03).
     bool reopen(DocumentTab* tab, plumacode::Encoding encoding);
 
+    // Documents recovered after a crash (NF-05), shown as unsaved changes.
+    struct RecoveredDocument {
+        QString path;  // empty for an untitled document
+        plumacode::TextFormat format;
+        QString language;
+        QByteArray text;  // UTF-8
+        DocumentTab::DiskStamp stamp;
+    };
+    void restoreDocuments(const QList<RecoveredDocument>& recovered);
+
+    // F-05: compares open documents with their files and reacts (reload or ask).
+    void checkAllDisks();
+
     DocumentTab* currentDocument() const;
     QList<DocumentTab*> documents() const;
     QTabWidget* tabs() const { return tabs_; }
@@ -45,6 +62,9 @@ public:
     QWidget* editorViewport() const;
 
     enum class Answer { Save, Discard, Cancel };
+
+signals:
+    void documentAdded(DocumentTab* tab);
 
 protected:
     // User prompts. Virtual so that tests can answer them.
@@ -69,9 +89,15 @@ private:
     void currentChanged();
     void updateTabTitles();
     void updateTitle();
+    void checkDisk(DocumentTab* tab);
+    void syncWatchedFiles();
+    void discardTab(DocumentTab* tab);
 
     QTabWidget* tabs_ = nullptr;
     StatusBar* statusBar_ = nullptr;
+    QFileSystemWatcher* watcher_ = nullptr;
+    QTimer* diskCheckTimer_ = nullptr;
+    QSet<QString> pendingDiskChecks_;
     QMenu* viewMenu_ = nullptr;
     QAction* viewTabsSeparator_ = nullptr;
 };

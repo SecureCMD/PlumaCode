@@ -4,6 +4,7 @@
 #include "editor/EditorView.h"
 
 #include <ILexer.h>
+#include <ILoader.h>
 #include <Lexilla.h>
 #include <SciLexer.h>
 #include <Scintilla.h>
@@ -36,10 +37,16 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
     });
 }
 
-void EditorView::applyDefaults() {
+// Settings that Scintilla stores in the document, not in the view: they are applied again
+// when the view gets a new document (adoptDocument).
+void EditorView::applyDocumentSettings() {
     send(SCI_SETCODEPAGE, SC_CP_UTF8);
     // The buffer always uses '\n'; the file's own line endings are applied when saving (F-03).
     send(SCI_SETEOLMODE, SC_EOL_LF);
+}
+
+void EditorView::applyDefaults() {
+    applyDocumentSettings();
     send(SCI_SETTECHNOLOGY, SC_TECHNOLOGY_DEFAULT);
     send(SCI_SETBUFFEREDDRAW, 0);  // Qt already double-buffers.
 
@@ -51,8 +58,7 @@ void EditorView::applyDefaults() {
     send(SCI_SETRECTANGULARSELECTIONMODIFIER, SCMOD_ALT);
     send(SCI_SETVIRTUALSPACEOPTIONS, SCVS_RECTANGULARSELECTION);
 
-    send(SCI_SETTABWIDTH, 4);
-    send(SCI_SETUSETABS, 0);
+    setIndentation(false, 4);
     send(SCI_SETINDENTATIONGUIDES, SC_IV_LOOKBOTH);
     send(SCI_SETSCROLLWIDTHTRACKING, 1);
     send(SCI_SETSCROLLWIDTH, 1);
@@ -76,6 +82,9 @@ void EditorView::applyStyles() {
     send(SCI_STYLESETSIZE, STYLE_DEFAULT, 13);
     send(SCI_STYLESETFORE, STYLE_DEFAULT, bgr(e.foreground));
     send(SCI_STYLESETBACK, STYLE_DEFAULT, bgr(e.background));
+    // With a monospaced font, ASCII text is measured by arithmetic instead of shaping it with
+    // the platform (Qt shapes each run with HarfBuzz): long lines lay out ~10x faster.
+    send(SCI_STYLESETCHECKMONOSPACED, STYLE_DEFAULT, 1);
     send(SCI_STYLECLEARALL);
 
     send(SCI_STYLESETFORE, STYLE_LINENUMBER, bgr(e.lineNumber));
@@ -114,13 +123,52 @@ void EditorView::setLanguage(const Language& language) {
         send(SCI_SETILEXER, 0, 0);
     }
     applyStyles();
-    send(SCI_COLOURISE, 0, -1);
+    // Restyle lazily, only what is shown: SCI_COLOURISE(0, -1) would lex the whole document
+    // on the GUI thread (~300 ms for 20 MB of C++).
+    send(SCI_STARTSTYLING, 0);
 }
 
 void EditorView::setContent(const QByteArray& utf8) {
     send(SCI_CLEARALL);
     send(SCI_APPENDTEXT, static_cast<uptr_t>(utf8.size()),
          reinterpret_cast<sptr_t>(utf8.constData()));
+    send(SCI_EMPTYUNDOBUFFER);
+    send(SCI_SETSAVEPOINT);
+    send(SCI_GOTOPOS, 0);
+    updateLineNumberMargin();
+}
+
+Scintilla::ILoader* EditorView::createLoader(qsizetype expectedBytes) {
+    const auto lines = send(SCI_GETLINECOUNT);
+    auto* loader = reinterpret_cast<Scintilla::ILoader*>(send(SCI_CREATELOADER, uptr_t(expectedBytes), SC_DOCUMENTOPTION_DEFAULT));
+    if (lines > 1) {
+        // SCI_CREATELOADER also resets this view's line visibility (Scintilla 5.6.9: Editor.cxx,
+        // Message::CreateLoader), after which only the first line is displayed. Giving the view
+        // its own document again rebuilds it; the caret and scroll position are restored.
+        const auto caret = send(SCI_GETCURRENTPOS);
+        const auto anchor = send(SCI_GETANCHOR);
+        const auto firstLine = send(SCI_GETFIRSTVISIBLELINE);
+        const auto xOffset = send(SCI_GETXOFFSET);
+        const sptr_t document = send(SCI_GETDOCPOINTER);
+        send(SCI_ADDREFDOCUMENT, 0, document);
+        send(SCI_SETDOCPOINTER, 0, document);
+        send(SCI_RELEASEDOCUMENT, 0, document);
+        send(SCI_SETSEL, anchor, caret);
+        send(SCI_SETFIRSTVISIBLELINE, firstLine);
+        send(SCI_SETXOFFSET, xOffset);
+    }
+    return loader;
+}
+
+void EditorView::adoptDocument(void* document) {
+    const bool tabs = usesTabs();
+    const int width = indentWidth();
+    send(SCI_SETDOCPOINTER, 0, reinterpret_cast<sptr_t>(document));
+    send(SCI_RELEASEDOCUMENT, 0, reinterpret_cast<sptr_t>(document));  // the view holds it now
+    applyDocumentSettings();
+    setIndentation(tabs, width);
+    setLanguage(language_);  // the lexer belongs to the document
+    send(SCI_SETUNDOCOLLECTION, 1);  // loaders turn it off
     send(SCI_EMPTYUNDOBUFFER);
     send(SCI_SETSAVEPOINT);
     send(SCI_GOTOPOS, 0);

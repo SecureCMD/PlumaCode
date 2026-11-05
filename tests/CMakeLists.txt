@@ -79,3 +79,5 @@ endfunction()
 
 plumacode_add_app_test(tst_documenttab app/tst_documenttab.cpp)
 plumacode_add_app_test(tst_mainwindow app/tst_mainwindow.cpp)
+plumacode_add_app_test(tst_recovery app/tst_recovery.cpp)
+plumacode_add_app_test(tst_largefile app/tst_largefile.cpp)
