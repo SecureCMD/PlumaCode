@@ -28,6 +28,16 @@ public:
     bool isModified() const;
     void markSaved();
 
+    // Indentation (U-02; detection comes with E-03).
+    bool usesTabs() const;
+    int indentWidth() const;
+    void setIndentation(bool tabs, int width);
+
+    // 1-based line and column of the main caret (tabs expanded), and selected characters.
+    int caretLine() const;
+    int caretColumn() const;
+    qsizetype selectedCharacters() const;
+
 private:
     void applyDefaults();
     void applyStyles();

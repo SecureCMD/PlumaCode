@@ -5,6 +5,9 @@
 #include <QCommandLineParser>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QTimer>
+
+#include <cstdio>
 
 #include <memory>
 #include <thread>
@@ -55,19 +58,30 @@ int main(int argc, char* argv[]) {
     parser.addVersionOption();
     parser.addOption({QStringLiteral("bench-startup"),
                       QStringLiteral("Print startup timings and memory usage, then exit.")});
-    parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("File to open."));
+    parser.addOption({QStringLiteral("screenshot"),
+                      QStringLiteral("Save a picture of the window once it is shown, then exit (development)."),
+                      QStringLiteral("png")});
+    parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files to open."), QStringLiteral("[files...]"));
     parser.process(app);
 
     MainWindow window;
     if (bench) bench->mark("window");
 
-    const QStringList files = parser.positionalArguments();
-    if (!files.isEmpty()) window.openFile(files.first());
+    window.openFiles(parser.positionalArguments());
     if (bench) bench->mark("file_loaded");
 
     if (bench) bench->watchFirstPaint(window.editorViewport());
     window.show();
     if (bench) bench->mark("shown");
+
+    if (parser.isSet(QStringLiteral("screenshot"))) {
+        const QString out = parser.value(QStringLiteral("screenshot"));
+        QTimer::singleShot(300, &window, [&window, out] {
+            const bool ok = window.grab().save(out);
+            std::fprintf(ok ? stdout : stderr, ok ? "Saved %s\n" : "Cannot save %s\n", qPrintable(out));
+            QApplication::exit(ok ? 0 : 1);
+        });
+    }
 
     return QApplication::exec();
 }

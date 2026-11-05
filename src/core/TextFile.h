@@ -36,10 +36,17 @@ struct DecodedText {
 };
 
 DecodedText decodeText(const QByteArray& bytes);
+// Decodes as the given encoding ("Reopen with Encoding"). Returns nullopt if the bytes are not
+// valid in it. A leading BOM of that encoding is skipped.
+std::optional<DecodedText> decodeTextAs(const QByteArray& bytes, Encoding encoding);
+
+// F-10: a file that has a NUL byte in its first 8 KiB and no UTF-16 byte order mark.
+bool looksBinary(QByteArrayView bytes);
 
 // Returns nullopt if the text cannot be represented in the encoding (e.g. "日本" in Latin-1).
 std::optional<QByteArray> encodeText(QStringView text, const TextFormat& format);
 
 const char* encodingName(Encoding encoding);
+const char* lineEndingName(LineEnding ending);  // "LF", "CRLF", "CR"
 
 }  // namespace plumacode
