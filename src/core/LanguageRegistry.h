@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QList>
 #include <QString>
 
 // Maps a file to the Lexilla lexer used to highlight it.
@@ -19,4 +20,6 @@ public:
     // Language named in a Markdown code fence info string ("cpp", "c++", "python", "js"…).
     static Language forName(const QString& name);
     static Language plainText();
+    // Every language, sorted by name, with Plain Text first (for the language menu).
+    static QList<Language> all();
 };

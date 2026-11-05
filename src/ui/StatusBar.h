@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#pragma once
+
+#include <QPointer>
+#include <QStatusBar>
+
+#include <optional>
+
+#include "core/TextFile.h"
+
+class DocumentTab;
+class QLabel;
+class QMenu;
+class QToolButton;
+
+// U-02: caret position, indentation, encoding, line endings and language of the current
+// document. Each field except the position opens a menu to change it (F-03, L-02).
+class StatusBar : public QStatusBar {
+    Q_OBJECT
+
+public:
+    explicit StatusBar(QWidget* parent = nullptr);
+
+    void setDocument(DocumentTab* tab);
+
+    // The menus, shared with the main window's menu bar.
+    QMenu* indentationMenu() const { return indentationMenu_; }
+    QMenu* encodingMenu() const { return encodingMenu_; }
+    QMenu* lineEndingMenu() const { return lineEndingMenu_; }
+    QMenu* languageMenu() const { return languageMenu_; }
+
+    // Text of each field (tests).
+    QString positionText() const;
+    QString indentationText() const;
+    QString encodingText() const;
+    QString lineEndingText() const;
+    QString languageText() const;
+
+signals:
+    // "Reopen with Encoding": the main window handles it, since it may need to ask the user.
+    void reopenRequested(plumacode::Encoding encoding);
+
+private:
+    void updatePosition();
+    void updateFormat();
+    void buildMenus();
+    QToolButton* addField(QMenu* menu);
+
+    QPointer<DocumentTab> tab_;
+    QList<QMetaObject::Connection> connections_;
+    QLabel* position_ = nullptr;
+    QToolButton* indentation_ = nullptr;
+    QToolButton* encoding_ = nullptr;
+    QToolButton* lineEnding_ = nullptr;
+    QToolButton* language_ = nullptr;
+    QMenu* indentationMenu_ = nullptr;
+    QMenu* encodingMenu_ = nullptr;
+    QMenu* lineEndingMenu_ = nullptr;
+    QMenu* languageMenu_ = nullptr;
+};

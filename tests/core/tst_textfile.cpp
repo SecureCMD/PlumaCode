@@ -27,6 +27,8 @@ private slots:
     void mixedLineEndingsAreReportedAndNormalized();
     void latin1RejectsCharactersItCannotHold();
     void editedTextKeepsTheFileFormat();
+    void decodeAsForcedEncoding();
+    void binaryDetection();
 };
 
 void TestTextFile::roundTrip_data() {
@@ -157,6 +159,44 @@ void TestTextFile::editedTextKeepsTheFileFormat() {
     auto decoded = decodeText("\xEF\xBB\xBF" "a\r\nb\r\n");
     decoded.text.insert(2, QStringLiteral("new line\n"));
     QCOMPARE(encodeText(decoded.text, decoded.format).value(), QByteArray("\xEF\xBB\xBF" "a\r\nnew line\r\nb\r\n"));
+}
+
+
+void TestTextFile::decodeAsForcedEncoding() {
+    using plumacode::decodeTextAs;
+    // UTF-8 bytes read as Latin-1 give mojibake, and save back byte for byte.
+    const QByteArray utf8("a\xC3\xB1o\r\n");
+    const auto latin = decodeTextAs(utf8, Encoding::Latin1);
+    QVERIFY(latin);
+    QCOMPARE(latin->text, QStringLiteral("a\u00C3\u00B1o\n"));
+    QCOMPARE(latin->format.lineEnding, LineEnding::CRLF);
+    QCOMPARE(encodeText(latin->text, latin->format).value(), utf8);
+
+    // Latin-1 bytes are not valid UTF-8.
+    QVERIFY(!decodeTextAs(QByteArray("a\xF1o"), Encoding::Utf8));
+    // A BOM is kept when forcing UTF-8 on a file that has one.
+    const auto bom = decodeTextAs(QByteArray("\xEF\xBB\xBFx"), Encoding::Utf8);
+    QVERIFY(bom);
+    QCOMPARE(bom->format.encoding, Encoding::Utf8Bom);
+    QCOMPARE(bom->text, QStringLiteral("x"));
+    // UTF-16 without a BOM, and odd lengths.
+    const auto le = decodeTextAs(QByteArray("a\0b\0", 4), Encoding::Utf16LE);
+    QVERIFY(le);
+    QCOMPARE(le->text, QStringLiteral("ab"));
+    QVERIFY(!decodeTextAs(QByteArray("a\0b", 3), Encoding::Utf16LE));
+}
+
+void TestTextFile::binaryDetection() {
+    using plumacode::looksBinary;
+    QVERIFY(!looksBinary(QByteArray("plain text\n")));
+    QVERIFY(looksBinary(QByteArray("\x89PNG\r\n\x1A\n\0\0\0\rIHDR", 16)));
+    QVERIFY(!looksBinary(QByteArray("\xFF\xFE" "a\0", 4)));  // UTF-16 text has NUL bytes
+    // Only the first 8 KiB are looked at.
+    QByteArray late(9000, 'a');
+    late[8500] = '\0';
+    QVERIFY(!looksBinary(late));
+    late[100] = '\0';
+    QVERIFY(looksBinary(late));
 }
 
 QTEST_APPLESS_MAIN(TestTextFile)
