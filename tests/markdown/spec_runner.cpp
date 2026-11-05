@@ -158,9 +158,10 @@ std::vector<plumamd::LineInfo> describeAll(const QString& input, bool gfm, int m
     const plumamd::LineProvider provider = [&lines](int i) { return lines.at(i); };
     std::vector<plumamd::Chunk> chunks;
     plumamd::References refs;
+    const plumamd::ParseOptions options{gfm, true};  // the editor also parses front matter
     for (int line = 0; line < lines.size();) {
         const plumamd::CutPredicate cut = [line, minLines](int next) { return next - line >= minLines; };
-        chunks.push_back(plumamd::parseChunk(provider, line, int(lines.size()), cut, {gfm}));
+        chunks.push_back(plumamd::parseChunk(provider, line, int(lines.size()), cut, options));
         plumamd::addDefinitions(refs, chunks.back().definitions);
         line += chunks.back().lineCount();
     }
@@ -169,7 +170,7 @@ std::vector<plumamd::LineInfo> describeAll(const QString& input, bool gfm, int m
         const size_t base = infos.size();
         infos.resize(base + size_t(chunk.lineCount()));
         for (int l = 0; l < chunk.lineCount(); ++l)
-            plumamd::describeLines(chunk, l, refs, {gfm},
+            plumamd::describeLines(chunk, l, refs, options,
                                    [&](int local, plumamd::LineInfo&& info) { infos[base + size_t(local)] = std::move(info); });
     }
     return infos;

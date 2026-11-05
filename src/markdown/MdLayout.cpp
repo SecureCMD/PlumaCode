@@ -3,6 +3,8 @@
 
 #include "markdown/MdLayout.h"
 
+#include "core/SyntaxHighlighter.h"
+
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFontMetricsF>
@@ -25,7 +27,7 @@ constexpr qreal kTopPadding = 24;
 constexpr qreal kBottomPadding = 120;
 constexpr qreal kQuoteIndent = 16;
 constexpr qreal kCodeIndent = 12;
-constexpr qreal kTaskIndent = 26;
+constexpr qreal kListIndent = 24;  // per list level; the gutter holds the bullet or checkbox
 constexpr qreal kCheckboxSize = 14;
 constexpr qreal kCellPaddingH = 10;
 constexpr qreal kCellPaddingV = 6;
@@ -38,19 +40,13 @@ QColor mix(const QColor& a, const QColor& b, qreal t) {
                             a.blueF() + (b.blueF() - a.blueF()) * t);
 }
 
-// Cell text without the simplest inline markers. Rendered tables do not use the inline parse
-// yet (phase 1, block 4: cells drawn with their inline formatting).
-QString plainCell(QString cell) {
-    static const QRegularExpression markers(QStringLiteral("\\*\\*|__|`|~~"));
-    return cell.remove(markers);
-}
-
 // Minimum chunk size: re-parsing ~64 lines costs microseconds, and fewer chunks means less
 // bookkeeping memory.
 constexpr int kMinChunkLines = 64;
 
 bool isCodeKind(LineKind kind) {
-    return kind == LineKind::Code || kind == LineKind::FenceMarker || kind == LineKind::Html;
+    return kind == LineKind::Code || kind == LineKind::FenceMarker || kind == LineKind::Html ||
+           kind == LineKind::FrontMatter;
 }
 
 // Reads document lines in order without a lookup per line.
@@ -82,6 +78,7 @@ bool isTableKind(LineKind kind) {
 }  // namespace
 
 MdLayout::MdLayout(QTextDocument* document) : QAbstractTextDocumentLayout(document) {
+    options_.frontMatter = true;
     rebuildAll();
 }
 
@@ -310,15 +307,20 @@ void MdLayout::invalidateWithTable(int blockNumber) {
     if (blockNumber < 0 || blockNumber >= n) return;
     invalidate(blockNumber);
     ensureParsed(blockNumber);
-    if (!isTableKind(blocks_[blockNumber].info.kind)) return;
+    // Tables and the front matter are laid out as a unit: invalidate the whole run.
+    auto group = [](LineKind kind) {
+        return isTableKind(kind) ? 1 : kind == LineKind::FrontMatter ? 2 : 0;
+    };
+    const int g = group(blocks_[blockNumber].info.kind);
+    if (g == 0) return;
     for (int k = blockNumber - 1; k >= 0; --k) {
         ensureParsed(k);
-        if (!isTableKind(blocks_[k].info.kind)) break;
+        if (group(blocks_[k].info.kind) != g) break;
         invalidate(k);
     }
     for (int k = blockNumber + 1; k < n; ++k) {
         ensureParsed(k);
-        if (!isTableKind(blocks_[k].info.kind)) break;
+        if (group(blocks_[k].info.kind) != g) break;
         invalidate(k);
     }
 }
@@ -409,6 +411,29 @@ MdLayout::TableRange MdLayout::tableRange(int blockNumber) const {
     return {first, last};
 }
 
+MdLayout::TableRange MdLayout::frontMatterRange(int blockNumber) const {
+    ensureParsed(blockNumber);
+    if (blocks_[blockNumber].info.kind != LineKind::FrontMatter) return {};
+    int first = blockNumber;
+    while (first > 0 && !blocks_[first].info.blockStart) {
+        ensureParsed(first - 1);
+        --first;
+    }
+    int last = blockNumber;
+    const int n = static_cast<int>(blocks_.size());
+    while (last + 1 < n && !blocks_[last].info.blockEnd) {
+        ensureParsed(last + 1);
+        ++last;
+    }
+    return {first, last};
+}
+
+bool MdLayout::lineActive(int blockNumber, const QTextBlock& block) const {
+    if (const TableRange table = tableRange(blockNumber); table.valid()) return rangeActive(table.first, table.last);
+    if (const TableRange fm = frontMatterRange(blockNumber); fm.valid()) return rangeActive(fm.first, fm.last);
+    return isActive(block);
+}
+
 bool MdLayout::isActive(const QTextBlock& block) const {
     if (activeFrom_ < 0) return false;
     const int start = block.position();
@@ -437,9 +462,15 @@ void MdLayout::layoutBlock(int blockNumber) {
 
     const TableRange table = tableRange(blockNumber);
     const bool inTable = table.valid();
-    const bool active = inTable ? rangeActive(table.first, table.last) : isActive(b);
+    const TableRange frontMatter = frontMatterRange(blockNumber);
+    const bool active = lineActive(blockNumber, b);
     const bool showMarkers = active || source_;
     const bool renderedTable = !source_ && inTable && !active;
+    // Front matter outside editing: a "Properties" header, the YAML (unless folded), no fences.
+    const bool propertiesBox = !source_ && frontMatter.valid() && !active;
+    const bool foldHeader = propertiesBox && blockNumber == frontMatter.first;
+    const bool foldedAway = propertiesBox && !foldHeader &&
+                            (frontMatterFolded_ || blockNumber == frontMatter.last);
     const qreal width = contentWidth();
     const LineInfo& info = blk.info;
 
@@ -453,10 +484,18 @@ void MdLayout::layoutBlock(int blockNumber) {
     qreal indent = 0;
     qreal topPad = 0;
     if (!source_) {
-        indent = info.quoteDepth * kQuoteIndent;
-        if (info.task && !showMarkers) indent += kTaskIndent;
+        indent = info.quoteDepth * kQuoteIndent + info.listDepth * kListIndent;
+        if (showMarkers && info.prefixEnd > 0 && (info.quoteDepth > 0 || info.listDepth > 0)) {
+            // On the active line the container syntax ("> ", "  - ") is visible: move the line
+            // left by its width so that the content does not jump when the cursor enters.
+            const qreal prefix = QFontMetricsF(text_).horizontalAdvance(b.text().left(info.prefixEnd));
+            indent = std::max<qreal>(0, indent - prefix);
+        }
         switch (info.kind) {
         case LineKind::Code: indent += kCodeIndent; break;
+        case LineKind::FrontMatter:
+            if (!showMarkers) indent += kCodeIndent;
+            break;
         case LineKind::Heading:
             if (info.blockStart) topPad = info.headingLevel <= 2 ? textLineHeight_ * 0.6 : textLineHeight_ * 0.3;
             break;
@@ -466,7 +505,7 @@ void MdLayout::layoutBlock(int blockNumber) {
 
     qreal h = topPad;
     tl->beginLayout();
-    if (!renderedTable) {
+    if (!renderedTable && !foldHeader && !foldedAway) {
         const qreal lineWidth = std::max<qreal>(50, width - indent - (info.kind == LineKind::Code ? kCodeIndent : 0));
         for (QTextLine line = tl->createLine(); line.isValid(); line = tl->createLine()) {
             line.setLineWidth(lineWidth);
@@ -478,6 +517,13 @@ void MdLayout::layoutBlock(int blockNumber) {
     tl->setPosition(QPointF(0, 0));  // blocks are positioned through blockBoundingRect()
 
     blk.hidden = false;
+    blk.foldHeader = foldHeader;
+    if (foldHeader) {
+        h = textLineHeight_ * 1.6;
+    } else if (foldedAway) {
+        h = 0;
+        blk.hidden = true;
+    }
     blk.tableRows.clear();
     blk.columnWidths.clear();
     if (renderedTable) {
@@ -504,10 +550,16 @@ void MdLayout::layoutBlock(int blockNumber) {
     }
 
     blk.checkbox = QRectF();
-    if (info.task && !showMarkers && !source_ && tl->lineCount() > 0) {
+    blk.listMarker = QRectF();
+    if (!showMarkers && !source_ && tl->lineCount() > 0 && info.listDepth > 0) {
         const QTextLine firstLine = tl->lineAt(0);
-        blk.checkbox = QRectF(indent - kTaskIndent + 4, firstLine.y() + (firstLine.height() - kCheckboxSize) / 2,
-                              kCheckboxSize, kCheckboxSize);
+        const qreal gutter = indent - kListIndent;
+        if (info.task) {
+            blk.checkbox = QRectF(gutter + 4, firstLine.y() + (firstLine.height() - kCheckboxSize) / 2, kCheckboxSize,
+                                  kCheckboxSize);
+        } else if (info.listMarker >= 0) {
+            blk.listMarker = QRectF(gutter, firstLine.y(), kListIndent - 6, firstLine.height());
+        }
     }
 
     blk.textHeight = h;
@@ -590,6 +642,19 @@ int MdLayout::hitTest(const QPointF& point, Qt::HitTestAccuracy) const {
     return target.position();
 }
 
+bool MdLayout::frontMatterHeaderAt(const QPointF& point) const {
+    if (source_ || blocks_.empty()) return false;
+    const int i = blockAtY(point.y());
+    ensureLaidOut(i);
+    return blocks_[i].foldHeader && point.y() >= blockTop(i) && point.y() < blockTop(i) + blocks_[i].height();
+}
+
+void MdLayout::toggleFrontMatter() {
+    frontMatterFolded_ = !frontMatterFolded_;
+    if (!blocks_.empty()) invalidateWithTable(0);
+    notifyChanged();
+}
+
 int MdLayout::taskBlockAt(const QPointF& point) const {
     if (source_ || blocks_.empty()) return -1;
     const int i = blockAtY(point.y());
@@ -603,7 +668,7 @@ int MdLayout::taskBlockAt(const QPointF& point) const {
 // ---------------------------------------------------------------------------------------------
 // Formatting
 
-QTextCharFormat MdLayout::charFormat(const LineInfo& info, quint8 role, bool active,
+QTextCharFormat MdLayout::charFormat(const LineInfo& info, quint8 role, quint8 syntax, bool active,
                                      bool inTable) const {
     const bool codeLine = isCodeKind(info.kind);
     const bool sourceTable = !source_ && active && inTable;  // tables are edited as aligned source
@@ -639,6 +704,11 @@ QTextCharFormat MdLayout::charFormat(const LineInfo& info, quint8 role, bool act
         format.setFontUnderline(true);
     }
     if ((role & RoleCode) && !(role & RoleMarker) && !codeLine) format.setBackground(codeBg_);
+    if (syntax != 0 && !(role & RoleMarker)) {
+        const quint32 rgb = plumacode::tokenColor(plumacode::Token(syntax), background_.lightness() < 128);
+        if (rgb != 0) format.setForeground(QColor::fromRgb(rgb));
+        if (plumacode::Token(syntax) == plumacode::Token::Comment) format.setFontItalic(true);
+    }
     if (info.quoteDepth > 0 && !(role & RoleMarker) && !source_) {
         format.setForeground(mix(fg_, background_, 0.25));
     }
@@ -649,13 +719,16 @@ QList<QTextLayout::FormatRange> MdLayout::formatsFor(const LineInfo& info, bool 
                                                      bool inTable) const {
     QList<QTextLayout::FormatRange> ranges;
     const qsizetype n = info.roles.size();
+    const bool hasSyntax = info.syntax.size() == n;
+    auto syntaxAt = [&](qsizetype i) -> quint8 { return hasSyntax ? info.syntax.at(i) : 0; };
     qsizetype start = 0;
     while (start < n) {
         const quint8 role = info.roles.at(start);
+        const quint8 syntax = syntaxAt(start);
         qsizetype end = start + 1;
-        while (end < n && info.roles.at(end) == role) ++end;
+        while (end < n && info.roles.at(end) == role && syntaxAt(end) == syntax) ++end;
         ranges.append({static_cast<int>(start), static_cast<int>(end - start),
-                       charFormat(info, role, active, inTable)});
+                       charFormat(info, role, syntax, active, inTable)});
         start = end;
     }
     return ranges;
@@ -677,23 +750,43 @@ const QImage* MdLayout::image(const QString& path) const {
 // Painting
 
 void MdLayout::measureTable(Block& header, const TableRange& range) {
+    // One QTextLayout per cell, with the cell's inline formatting (markers hidden).
+    int columns = 0;
     QTextBlock b = document()->findBlockByNumber(range.first);
     for (int r = range.first; r <= range.last && b.isValid(); ++r, b = b.next()) {
-        if (r == range.first + 1) continue;  // separator row
-        header.tableRows.append(tableCells(b.text()));
+        if (r == range.first + 1) continue;  // delimiter row
+        ensureParsed(r);
+        const LineInfo& info = blocks_[r].info;
+        const QString text = b.text();
+        QList<TableCell> row;
+        for (const LineInfo::Cell& c : info.cells) {
+            TableCell cell;
+            cell.align = c.align;
+            cell.layout = std::make_shared<QTextLayout>(text.mid(c.begin, c.end - c.begin), text_);
+            QList<QTextLayout::FormatRange> formats;
+            for (int i = c.begin; i < c.end;) {
+                int j = i + 1;
+                while (j < c.end && info.roles.at(j) == info.roles.at(i)) ++j;
+                const quint8 role = info.roles.at(i) | (info.tableHeader ? RoleBold : 0);
+                formats.append({i - c.begin, j - i, charFormat(info, role, 0, false, false)});
+                i = j;
+            }
+            cell.layout->setFormats(formats);
+            cell.layout->beginLayout();
+            QTextLine line = cell.layout->createLine();
+            if (line.isValid()) line.setLineWidth(1e6);
+            cell.layout->endLayout();
+            row.append(cell);
+        }
+        if (header.tableRows.isEmpty()) columns = int(row.size());  // the header defines the columns
+        header.tableRows.append(row);
     }
 
-    QFont bold = text_;
-    bold.setBold(true);
-    const QFontMetricsF fm(text_);
-    const QFontMetricsF fmBold(bold);
-    qsizetype columns = 0;
-    for (const QStringList& row : header.tableRows) columns = std::max(columns, row.size());
     header.columnWidths.fill(0, columns);
-    for (qsizetype r = 0; r < header.tableRows.size(); ++r) {
-        const QFontMetricsF& m = r == 0 ? fmBold : fm;
-        for (qsizetype c = 0; c < header.tableRows.at(r).size(); ++c) {
-            const qreal w = m.horizontalAdvance(plainCell(header.tableRows.at(r).at(c))) + 2 * kCellPaddingH;
+    for (const QList<TableCell>& row : header.tableRows) {
+        for (qsizetype c = 0; c < row.size() && c < columns; ++c) {
+            const QTextLine line = row.at(c).layout->lineAt(0);
+            const qreal w = (line.isValid() ? line.naturalTextWidth() : 0) + 2 * kCellPaddingH;
             header.columnWidths[c] = std::max(header.columnWidths.at(c), w);
         }
     }
@@ -703,13 +796,11 @@ void MdLayout::measureTable(Block& header, const TableRange& range) {
         const qreal scale = contentWidth() / total;
         for (qreal& w : header.columnWidths) w *= scale;
     }
-    header.rowHeight = fm.height() + 2 * kCellPaddingV;
+    header.rowHeight = QFontMetricsF(text_).height() + 2 * kCellPaddingV;
 }
 
 void MdLayout::drawTable(QPainter* painter, const Block& header, qreal y) const {
     painter->save();
-    QFont bold = text_;
-    bold.setBold(true);
     const qreal left = contentLeft();
     const qreal gridTop = y + kTableMargin;
     qreal totalWidth = 0;
@@ -717,17 +808,26 @@ void MdLayout::drawTable(QPainter* painter, const Block& header, qreal y) const 
 
     painter->fillRect(QRectF(left, gridTop, totalWidth, header.rowHeight), codeBg_);
     qreal top = gridTop;
-    for (qsizetype r = 0; r < header.tableRows.size(); ++r) {
+    for (const QList<TableCell>& row : header.tableRows) {
         qreal x = left;
-        painter->setFont(r == 0 ? bold : text_);
-        painter->setPen(fg_);
         for (qsizetype c = 0; c < header.columnWidths.size(); ++c) {
-            const QRectF cell(x, top, header.columnWidths.at(c), header.rowHeight);
-            const QStringList& row = header.tableRows.at(r);
-            const QString text = c < row.size() ? plainCell(row.at(c)) : QString();
-            painter->drawText(cell.adjusted(kCellPaddingH, 0, -kCellPaddingH, 0),
-                              Qt::AlignVCenter | Qt::AlignLeft, text);
-            x += header.columnWidths.at(c);
+            const qreal w = header.columnWidths.at(c);
+            if (c < row.size()) {
+                const TableCell& cell = row.at(c);
+                const QTextLine line = cell.layout->lineAt(0);
+                const qreal textWidth = line.isValid() ? line.naturalTextWidth() : 0;
+                const qreal room = w - 2 * kCellPaddingH;
+                qreal dx = kCellPaddingH;
+                if (cell.align == Align::Right) dx += std::max<qreal>(0, room - textWidth);
+                if (cell.align == Align::Center) dx += std::max<qreal>(0, (room - textWidth) / 2);
+                const qreal dy = (header.rowHeight - (line.isValid() ? line.height() : 0)) / 2;
+                painter->save();
+                painter->setClipRect(QRectF(x, top, w, header.rowHeight));
+                painter->setPen(fg_);
+                cell.layout->draw(painter, QPointF(x + dx, top + dy));
+                painter->restore();
+            }
+            x += w;
         }
         top += header.rowHeight;
     }
@@ -743,6 +843,31 @@ void MdLayout::drawTable(QPainter* painter, const Block& header, qreal y) const 
     for (qreal w : header.columnWidths) {
         x += w;
         painter->drawLine(QPointF(x, gridTop), QPointF(x, gridBottom));
+    }
+    painter->restore();
+}
+
+void MdLayout::drawListMarker(QPainter* painter, const QRectF& box, const LineInfo& info,
+                              const QTextBlock& block) const {
+    painter->save();
+    if (info.orderedList) {
+        // The number as written ("3." or "3)"), right-aligned in the gutter.
+        painter->setFont(text_);
+        painter->setPen(faint_);
+        painter->drawText(box, Qt::AlignRight | Qt::AlignVCenter,
+                          block.text().mid(info.listMarker, info.listMarkerLength));
+    } else {
+        // Bullets by depth: filled circle, hollow circle, filled square.
+        painter->setRenderHint(QPainter::Antialiasing);
+        const QPointF c(box.right() - 6, box.center().y());
+        const qreal r = 2.6;
+        const int style = (info.listDepth - 1) % 3;
+        painter->setPen(style == 1 ? QPen(fg_, 1.1) : Qt::NoPen);
+        painter->setBrush(style == 1 ? QBrush(Qt::NoBrush) : QBrush(fg_));
+        if (style == 2)
+            painter->drawRect(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r));
+        else
+            painter->drawEllipse(c, r, r);
     }
     painter->restore();
 }
@@ -793,7 +918,20 @@ void MdLayout::draw(QPainter* painter, const PaintContext& context) {
             const qreal quoteIndent = blk.info.quoteDepth * kQuoteIndent;
             for (int q = 0; q < blk.info.quoteDepth; ++q)
                 painter->fillRect(QRectF(left + q * kQuoteIndent, top, 3, blk.height()), quoteBar_);
-            if (kind == LineKind::Code || kind == LineKind::FenceMarker) {
+            if (kind == LineKind::FrontMatter) {
+                painter->fillRect(QRectF(left - 4, top, width + 8, blk.height()), codeBg_);
+                if (blk.foldHeader) {
+                    QFont font = text_;
+                    font.setPointSizeF(text_.pointSizeF() * 0.85);
+                    font.setBold(true);
+                    painter->setFont(font);
+                    painter->setPen(faint_);
+                    const QString label = (frontMatterFolded_ ? QStringLiteral("\u25B8  ") : QStringLiteral("\u25BE  ")) +
+                                          tr("Properties");
+                    painter->drawText(QRectF(left + 8, top, width, blk.height()), Qt::AlignVCenter | Qt::AlignLeft, label);
+                    continue;
+                }
+            } else if (kind == LineKind::Code || kind == LineKind::FenceMarker) {
                 painter->fillRect(QRectF(left + quoteIndent - 4, top, width - quoteIndent + 8, blk.height()), codeBg_);
             } else if (kind == LineKind::Rule && !isActive(b)) {
                 painter->setPen(QPen(quoteBar_, 1));
@@ -823,6 +961,7 @@ void MdLayout::draw(QPainter* painter, const PaintContext& context) {
         if (!blk.checkbox.isNull()) {
             drawCheckbox(painter, blk.checkbox.translated(origin), blk.info.taskChecked);
         }
+        if (!blk.listMarker.isNull()) drawListMarker(painter, blk.listMarker.translated(origin), blk.info, b);
         if (blk.imageHeight > 0) {
             if (const QImage* img = image(blk.info.imagePath)) {
                 const QRectF target(left, top + blk.textHeight + 6, blk.imageWidth, blk.imageHeight - 12);
@@ -911,12 +1050,10 @@ int MdLayout::verifyConsistency(QString* report) const {
             problem = "cached chunk describes the line differently than a fresh parse";
         } else if (blk.parsed && !(blk.info == want)) {
             problem = "stored description differs from a fresh parse";
-        } else if (blk.exact && !blk.hidden && blk.tableRows.isEmpty()) {
+        } else if (blk.exact && !blk.hidden && !blk.foldHeader && blk.tableRows.isEmpty()) {
             // A block marked as laid out must own a laid-out QTextLayout (catches cache entries
             // that ended up attached to a different QTextBlock).
-            const TableRange table = tableRange(i);
-            const bool active = table.valid() ? rangeActive(table.first, table.last) : isActive(b);
-            const auto formats = formatsFor(blk.info, active || source_, table.valid());
+            const auto formats = formatsFor(blk.info, lineActive(i, b) || source_, tableRange(i).valid());
             if (b.layout()->lineCount() == 0 || b.layout()->formats() != formats) problem = "layout formats are stale";
         }
         if (problem && mismatches++ == 0 && report) {

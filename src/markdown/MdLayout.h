@@ -62,6 +62,10 @@ public:
 
     // Block number of the task checkbox at `point` (document coordinates), or -1.
     int taskBlockAt(const QPointF& point) const;
+    // YAML front matter (MD-09): drawn as a foldable "Properties" box outside editing.
+    bool frontMatterHeaderAt(const QPointF& point) const;
+    void toggleFrontMatter();
+    bool frontMatterFolded() const { return frontMatterFolded_; }
     // Classification of a block (parsed on demand).
     const LineInfo* lineInfo(int blockNumber) const;
 
@@ -83,6 +87,11 @@ protected:
     void documentChanged(int from, int charsRemoved, int charsAdded) override;
 
 private:
+    // A rendered table cell: its text laid out on one line with its inline formats.
+    struct TableCell {
+        std::shared_ptr<QTextLayout> layout;
+        Align align = Align::None;
+    };
     struct Block {
         LineInfo info;
         std::shared_ptr<const Chunk> chunk;  // parse result covering this line
@@ -92,13 +101,15 @@ private:
         int chars = 0;             // length of the line, without the paragraph separator
         bool parsed = false;       // `info` is valid
         bool exact = false;        // laid out with the current width, mode and active state
-        bool hidden = false;       // body row of a rendered table
+        bool hidden = false;       // body row of a rendered table, folded front matter line
+        bool foldHeader = false;   // first line of the front matter, drawn as the "Properties" header
         qreal textHeight = 0;      // exact or estimated
         qreal imageHeight = 0;
         qreal imageWidth = 0;
         QRectF checkbox;           // relative to the block's top-left corner
+        QRectF listMarker;         // gutter box of a drawn bullet or number (relative), or null
         // Rendered table metrics (header block only)
-        QList<QStringList> tableRows;
+        QList<QList<TableCell>> tableRows;
         QList<qreal> columnWidths;
         qreal rowHeight = 0;
         qreal height() const { return textHeight + imageHeight; }
@@ -126,8 +137,11 @@ private:
     void layoutBlock(int blockNumber);
     qreal estimateHeight(int chars, bool mono) const;
     TableRange tableRange(int blockNumber) const;
+    TableRange frontMatterRange(int blockNumber) const;
     bool isActive(const QTextBlock& block) const;
     bool rangeActive(int firstBlock, int lastBlock) const;
+    // Whether the block shows its markers: tables and the front matter activate as a whole.
+    bool lineActive(int blockNumber, const QTextBlock& block) const;
     bool blockShowsMarkers(int blockNumber, const QTextBlock& block) const;
 
     // Geometry
@@ -138,7 +152,8 @@ private:
 
     // Formatting and painting
     QList<QTextLayout::FormatRange> formatsFor(const LineInfo& info, bool active, bool inTable) const;
-    QTextCharFormat charFormat(const LineInfo& info, quint8 role, bool active, bool inTable) const;
+    QTextCharFormat charFormat(const LineInfo& info, quint8 role, quint8 syntax, bool active, bool inTable) const;
+    void drawListMarker(QPainter* painter, const QRectF& box, const LineInfo& info, const QTextBlock& block) const;
     void measureTable(Block& header, const TableRange& range);
     void drawTable(QPainter* painter, const Block& header, qreal y) const;
     void drawCheckbox(QPainter* painter, const QRectF& rect, bool checked) const;
@@ -162,6 +177,7 @@ private:
     int activeFrom_ = -1;
     int activeTo_ = -1;
     bool source_ = false;
+    bool frontMatterFolded_ = false;
     QString baseDir_;
     QFont text_;
     QFont mono_;

@@ -5,6 +5,8 @@
 
 #include <algorithm>
 
+#include "core/SyntaxHighlighter.h"
+
 namespace plumamd {
 
 namespace {
@@ -58,6 +60,7 @@ void LineDescriber::describeBlock(int line) {
     li.roles.fill(RoleText, lineEnd - lineStart);
     // The document is not a block: its first line depends on where the chunk starts.
     li.blockStart = m.node != 0 && line == n.firstLine;
+    li.blockEnd = m.node != 0 && line == n.lastLine;
 
     // Containers.
     const bool linked = m.node == 0 || n.parent >= 0;
@@ -84,6 +87,20 @@ void LineDescriber::describeBlock(int line) {
         int to = t[item].taskBox + 3;
         if (to < lineEnd && t.source[to] == u' ') ++to;
         mark(from, std::min(to, lineEnd), RoleMarker);
+    }
+
+    // Container syntax before the block's content on this line.
+    if (n.type == NodeType::CodeBlock && n.level > 0 && line == n.firstLine)
+        li.prefixEnd = n.begin - lineStart;  // opening fence: keep the fence itself
+    else
+        li.prefixEnd = std::clamp(m.contentStart, 0, lineEnd - lineStart);
+    if (li.listDepth > 0) {
+        mark(lineStart, lineStart + li.prefixEnd, RoleMarker);
+        if (m.listMarker >= 0) {
+            li.listMarker = m.listMarker;
+            li.listMarkerLength = m.listMarkerLength;
+            li.orderedList = item >= 0 && t[item].ordered;
+        }
     }
 
     switch (n.type) {
@@ -121,9 +138,15 @@ void LineDescriber::describeBlock(int line) {
         mark(lineStart + m.contentStart, lineEnd, RoleMarker);
         break;
     case NodeType::Table: li.kind = LineKind::TableSeparator; break;
+    case NodeType::FrontMatter:
+        li.kind = LineKind::FrontMatter;
+        if (!m.content) mark(lineStart, lineEnd, RoleMarker);  // the "---" fences
+        break;
     case NodeType::TableRow:
         li.kind = LineKind::TableRow;
         li.tableHeader = n.header;
+        for (int c = n.firstChild; c >= 0; c = t[c].next)
+            li.cells.append({t[c].contentBegin - lineStart, t[c].contentEnd - lineStart, t[c].align});
         break;
     default: li.kind = LineKind::Blank; break;
     }
@@ -203,8 +226,15 @@ void describeLines(const Chunk& chunk, int line, const References& refs, const P
     const int node = chunk.lines[size_t(line)].node;
     const Node& n = t[node];
     const bool leaf = (n.type == NodeType::Paragraph || n.type == NodeType::Heading) && n.parent >= 0;
-    const int first = leaf ? n.firstLine : line;
-    const int last = leaf ? n.lastLine : line;
+    // Fenced code in a known language is highlighted as a whole (lexer state spans lines).
+    const Language language =
+        n.type == NodeType::FrontMatter ? LanguageRegistry::forName(QStringLiteral("yaml"))
+        : n.type == NodeType::CodeBlock && n.level > 0
+            ? LanguageRegistry::forName(n.info.section(u' ', 0, 0, QString::SectionSkipEmpty))
+            : LanguageRegistry::plainText();
+    const bool code = language.lexer != nullptr;
+    const int first = leaf || code ? n.firstLine : line;
+    const int last = leaf || code ? n.lastLine : line;
 
     LineDescriber d(chunk, first, last);
     for (int l = first; l <= last; ++l) d.describeBlock(l);
@@ -223,6 +253,31 @@ void describeLines(const Chunk& chunk, int line, const References& refs, const P
             }
         }
         d.applyInlines(inlines, 0);
+    }
+    if (code) {
+        // Join the content lines (not the fences), lex, and spread the tokens back.
+        QString text;
+        std::vector<std::pair<int, int>> spans;  // per line: offset in `text`, start in the line
+        for (int l = first; l <= last; ++l) {
+            const LineMeta& m = chunk.lines[size_t(l)];
+            if (m.node != node || !m.content || (n.type == NodeType::CodeBlock && l == n.firstLine)) {
+                spans.emplace_back(-1, 0);
+                continue;
+            }
+            const int start = std::clamp(m.contentStart, 0, int(chunk.line(l).size()));
+            spans.emplace_back(int(text.size()), start);
+            text += chunk.line(l).sliced(start);
+            text += u'\n';
+        }
+        const std::vector<plumacode::Token> tokens = plumacode::highlight(text, language);
+        for (int l = first; l <= last && !tokens.empty(); ++l) {
+            const auto [offset, start] = spans[size_t(l - first)];
+            if (offset < 0) continue;
+            LineInfo& li = d.info(l);
+            li.syntax.fill(0, li.roles.size());
+            for (int i = start; i < li.roles.size() && offset + i - start < int(tokens.size()); ++i)
+                li.syntax[i] = quint8(tokens[size_t(offset + i - start)]);
+        }
     }
     for (int l = first; l <= last; ++l) sink(l, std::move(d.info(l)));
 }

@@ -9,6 +9,8 @@
 #include <Scintilla.h>
 
 #include <QFontDatabase>
+
+#include "core/SyntaxHighlighter.h"
 #include <QPalette>
 
 namespace {
@@ -92,64 +94,28 @@ void EditorView::applyStyles() {
         return;
     }
 
-    const std::string lexer = language_.lexer;
     auto style = [this](int id, int rgb, bool bold = false, bool italic = false) {
         send(SCI_STYLESETFORE, id, bgr(rgb));
         if (bold) send(SCI_STYLESETBOLD, id, 1);
         if (italic) send(SCI_STYLESETITALIC, id, 1);
     };
-
-    if (lexer == "cpp") {
-        for (int id : {SCE_C_COMMENT, SCE_C_COMMENTLINE, SCE_C_COMMENTDOC, SCE_C_COMMENTLINEDOC})
-            style(id, pal.comment, false, true);
-        style(SCE_C_WORD, pal.keyword, true);
-        for (int id : {SCE_C_STRING, SCE_C_CHARACTER, SCE_C_STRINGRAW, SCE_C_VERBATIM,
-                       SCE_C_TRIPLEVERBATIM})
-            style(id, pal.string);
-        style(SCE_C_NUMBER, pal.number);
-        style(SCE_C_PREPROCESSOR, pal.keyword);
-        style(SCE_C_OPERATOR, pal.op);
-    } else if (lexer == "python") {
-        for (int id : {SCE_P_COMMENTLINE, SCE_P_COMMENTBLOCK}) style(id, pal.comment, false, true);
-        style(SCE_P_WORD, pal.keyword, true);
-        for (int id : {SCE_P_STRING, SCE_P_CHARACTER, SCE_P_TRIPLE, SCE_P_TRIPLEDOUBLE,
-                       SCE_P_FSTRING, SCE_P_FCHARACTER, SCE_P_FTRIPLE, SCE_P_FTRIPLEDOUBLE})
-            style(id, pal.string);
-        style(SCE_P_NUMBER, pal.number);
-        style(SCE_P_DECORATOR, pal.keyword);
-    } else if (lexer == "rust") {
-        for (int id : {SCE_RUST_COMMENTBLOCK, SCE_RUST_COMMENTLINE, SCE_RUST_COMMENTBLOCKDOC,
-                       SCE_RUST_COMMENTLINEDOC})
-            style(id, pal.comment, false, true);
-        style(SCE_RUST_WORD, pal.keyword, true);
-        for (int id : {SCE_RUST_STRING, SCE_RUST_STRINGR, SCE_RUST_CHARACTER})
-            style(id, pal.string);
-        style(SCE_RUST_NUMBER, pal.number);
-    } else if (lexer == "markdown") {
-        for (int id : {SCE_MARKDOWN_HEADER1, SCE_MARKDOWN_HEADER2, SCE_MARKDOWN_HEADER3,
-                       SCE_MARKDOWN_HEADER4, SCE_MARKDOWN_HEADER5, SCE_MARKDOWN_HEADER6})
-            style(id, pal.keyword, true);
-        style(SCE_MARKDOWN_STRONG1, pal.foreground, true);
-        style(SCE_MARKDOWN_STRONG2, pal.foreground, true);
-        style(SCE_MARKDOWN_EM1, pal.foreground, false, true);
-        style(SCE_MARKDOWN_EM2, pal.foreground, false, true);
-        for (int id : {SCE_MARKDOWN_CODE, SCE_MARKDOWN_CODE2, SCE_MARKDOWN_CODEBK})
-            style(id, pal.string);
-        style(SCE_MARKDOWN_LINK, pal.number);
-    } else if (lexer == "json") {
-        style(SCE_JSON_PROPERTYNAME, pal.keyword);
-        style(SCE_JSON_STRING, pal.string);
-        style(SCE_JSON_NUMBER, pal.number);
-        style(SCE_JSON_KEYWORD, pal.keyword, true);
-        for (int id : {SCE_JSON_LINECOMMENT, SCE_JSON_BLOCKCOMMENT})
-            style(id, pal.comment, false, true);
-    } else if (lexer == "bash") {
-        style(SCE_SH_COMMENTLINE, pal.comment, false, true);
-        style(SCE_SH_WORD, pal.keyword, true);
-        for (int id : {SCE_SH_STRING, SCE_SH_CHARACTER}) style(id, pal.string);
-        style(SCE_SH_NUMBER, pal.number);
+    // Lexilla styles 0-31 and 40-127 (32-39 are Scintilla's predefined styles), classified by
+    // the shared token mapping (also used by the Markdown code blocks).
+    for (int id = 0; id < 128; ++id) {
+        if (id >= STYLE_DEFAULT && id <= STYLE_LASTPREDEFINED) continue;
+        switch (plumacode::tokenForStyle(language_.lexer, id)) {
+        case plumacode::Token::Comment: style(id, pal.comment, false, true); break;
+        case plumacode::Token::Keyword:
+        case plumacode::Token::Heading: style(id, pal.keyword, true); break;
+        case plumacode::Token::Preprocessor: style(id, pal.keyword); break;
+        case plumacode::Token::String: style(id, pal.string); break;
+        case plumacode::Token::Number:
+        case plumacode::Token::Link: style(id, pal.number); break;
+        case plumacode::Token::Operator: style(id, pal.op); break;
+        case plumacode::Token::Emphasis: style(id, pal.foreground, false, true); break;
+        case plumacode::Token::Default: break;
+        }
     }
-    // Remaining lexers use the default style until themes land in phase 2.
 
     updateLineNumberMargin();
 }
