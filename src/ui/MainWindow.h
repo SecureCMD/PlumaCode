@@ -44,8 +44,9 @@ public:
     StatusBar* statusBarWidget() const { return statusBar_; }
     QWidget* editorViewport() const;
 
-protected:
     enum class Answer { Save, Discard, Cancel };
+
+protected:
     // User prompts. Virtual so that tests can answer them.
     virtual Answer askToSave(DocumentTab* tab);
     virtual bool askOpenBinary(const QString& path);

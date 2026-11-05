@@ -52,7 +52,6 @@ bool trigger(QMenu* menu, const QStringList& path) {
 
 class ScriptedWindow : public MainWindow {
 public:
-    using MainWindow::Answer;
     Answer saveAnswer = Answer::Cancel;
     bool openBinary = false;
     bool saveAsUtf8 = false;
