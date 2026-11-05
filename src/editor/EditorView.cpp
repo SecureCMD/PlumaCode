@@ -11,22 +11,13 @@
 #include <QFontDatabase>
 
 #include "core/SyntaxHighlighter.h"
+#include "core/Theme.h"
 #include <QPalette>
 
 namespace {
 
-// Minimal phase-0 palette. Themes will move to resources/themes/*.jsonc.
-struct Palette {
-    int background, foreground, comment, keyword, string, number, op, lineNumberBg, lineNumberFg;
-};
-
-constexpr Palette kLight{0xFFFFFF, 0x24292F, 0x6E7781, 0xCF222E, 0x0A3069, 0x0550AE,
-                         0x24292F, 0xF6F8FA, 0x8C959F};
-constexpr Palette kDark{0x1E1E1E, 0xD4D4D4, 0x6A9955, 0x569CD6, 0xCE9178, 0xB5CEA8,
-                        0xD4D4D4, 0x1E1E1E, 0x858585};
-
 // Scintilla colours are 0xBBGGRR.
-constexpr sptr_t bgr(int rgb) {
+constexpr sptr_t bgr(plumacode::Rgb rgb) {
     return ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF);
 }
 
@@ -73,48 +64,39 @@ void EditorView::applyDefaults() {
 }
 
 void EditorView::applyStyles() {
-    const Palette& pal = systemIsDark(this) ? kDark : kLight;
+    // Colours from the built-in theme of the system's light/dark setting (U-03).
+    const plumacode::Theme& theme = plumacode::Theme::builtin(systemIsDark(this));
+    const plumacode::Theme::Editor& e = theme.editor;
     const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     const QByteArray family = mono.family().toUtf8();
 
     send(SCI_STYLESETFONT, STYLE_DEFAULT, reinterpret_cast<sptr_t>(family.constData()));
     send(SCI_STYLESETSIZE, STYLE_DEFAULT, 13);
-    send(SCI_STYLESETFORE, STYLE_DEFAULT, bgr(pal.foreground));
-    send(SCI_STYLESETBACK, STYLE_DEFAULT, bgr(pal.background));
+    send(SCI_STYLESETFORE, STYLE_DEFAULT, bgr(e.foreground));
+    send(SCI_STYLESETBACK, STYLE_DEFAULT, bgr(e.background));
     send(SCI_STYLECLEARALL);
 
-    send(SCI_STYLESETFORE, STYLE_LINENUMBER, bgr(pal.lineNumberFg));
-    send(SCI_STYLESETBACK, STYLE_LINENUMBER, bgr(pal.lineNumberBg));
-    send(SCI_SETCARETFORE, bgr(pal.foreground));
-    send(SCI_SETCARETLINEBACK, bgr(systemIsDark(this) ? 0x2A2A2A : 0xF5F5F5));
-    send(SCI_SETSELBACK, 1, bgr(systemIsDark(this) ? 0x264F78 : 0xADD6FF));
+    send(SCI_STYLESETFORE, STYLE_LINENUMBER, bgr(e.lineNumber));
+    send(SCI_STYLESETBACK, STYLE_LINENUMBER, bgr(e.lineNumberBackground));
+    send(SCI_SETCARETFORE, bgr(e.caret));
+    send(SCI_SETCARETLINEBACK, bgr(e.currentLine));
+    send(SCI_SETSELBACK, 1, bgr(e.selection));
 
     if (language_.lexer == nullptr) {
         updateLineNumberMargin();
         return;
     }
 
-    auto style = [this](int id, int rgb, bool bold = false, bool italic = false) {
-        send(SCI_STYLESETFORE, id, bgr(rgb));
-        if (bold) send(SCI_STYLESETBOLD, id, 1);
-        if (italic) send(SCI_STYLESETITALIC, id, 1);
-    };
     // Lexilla styles 0-31 and 40-127 (32-39 are Scintilla's predefined styles), classified by
     // the shared token mapping (also used by the Markdown code blocks).
     for (int id = 0; id < 128; ++id) {
         if (id >= STYLE_DEFAULT && id <= STYLE_LASTPREDEFINED) continue;
-        switch (plumacode::tokenForStyle(language_.lexer, id)) {
-        case plumacode::Token::Comment: style(id, pal.comment, false, true); break;
-        case plumacode::Token::Keyword:
-        case plumacode::Token::Heading: style(id, pal.keyword, true); break;
-        case plumacode::Token::Preprocessor: style(id, pal.keyword); break;
-        case plumacode::Token::String: style(id, pal.string); break;
-        case plumacode::Token::Number:
-        case plumacode::Token::Link: style(id, pal.number); break;
-        case plumacode::Token::Operator: style(id, pal.op); break;
-        case plumacode::Token::Emphasis: style(id, pal.foreground, false, true); break;
-        case plumacode::Token::Default: break;
-        }
+        const plumacode::Token token = plumacode::tokenForStyle(language_.lexer, id);
+        if (token == plumacode::Token::Default) continue;
+        const plumacode::TextStyle& style = theme.style(token);
+        if (style.hasColor) send(SCI_STYLESETFORE, id, bgr(style.color));
+        if (style.bold) send(SCI_STYLESETBOLD, id, 1);
+        if (style.italic) send(SCI_STYLESETITALIC, id, 1);
     }
 
     updateLineNumberMargin();

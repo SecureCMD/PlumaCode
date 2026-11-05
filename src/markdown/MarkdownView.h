@@ -6,6 +6,7 @@
 #include <QTextEdit>
 
 #include "core/TextFile.h"
+#include "core/Theme.h"
 
 namespace plumamd {
 
@@ -19,9 +20,10 @@ class MarkdownView : public QTextEdit {
 public:
     explicit MarkdownView(QWidget* parent = nullptr);
 
-    // The first time a line needs a fallback font (CJK, emoji…) the platform looks it up, which
-    // can take tens of milliseconds. Call this early (e.g. when a Markdown file is about to be
-    // opened) to do that work on a background thread. Returns immediately.
+    // The first time a font face is used (a fallback font for CJK or emoji, the monospace font
+    // of source mode…) the platform loads it, which can take tens of milliseconds. Call this
+    // early (e.g. when a Markdown file is about to be opened) to do that work on a background
+    // thread. Returns immediately.
     static void prepareFontsInBackground();
 
     // Opens and saves files byte-exactly: encoding, BOM and line endings are kept (MD-04, F-03).
@@ -44,6 +46,12 @@ public:
     MdLayout* mdLayout() const { return layout_; }
     void toggleTask(int blockNumber);
 
+    // Theme (MD-05, U-03). By default the view follows the system's light/dark setting with
+    // the built-in themes; setTheme() picks one explicitly.
+    void setTheme(const plumacode::Theme& theme);
+    void followSystemTheme();
+    static bool systemIsDark();
+
     // Markdown editing commands (also bound to keys, see keyPressEvent). Each one is a single
     // undo step.
     void toggleBold() { toggleWrap(QStringLiteral("**")); }   // Ctrl/Cmd+B
@@ -61,6 +69,7 @@ protected:
 
 private:
     void updateActiveRange();
+    void applyTheme(const plumacode::Theme& theme);
     void toggleWrap(const QString& marker);
     void renumberAfter(int blockNumber);
     // Saves or copies an image into the attachments folder; returns its link path ("" on error).
@@ -70,6 +79,7 @@ private:
 
     MdLayout* layout_ = nullptr;
     plumacode::TextFormat format_;
+    bool followSystemTheme_ = true;
     QString filePath_;
     QString attachmentsFolder_ = QStringLiteral("attachments");
 };

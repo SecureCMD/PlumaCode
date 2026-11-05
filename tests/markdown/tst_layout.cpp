@@ -43,6 +43,7 @@ private slots:
     void randomEditsOnBlockElements();
     void appendingToAnOpenBlockAtTheEnd();
     void editInsideASurrogatePair();
+    void themesChangeColoursSpacingAndWidth();
 
 private:
     // Applies random edits; returns the first operation after which the cache is inconsistent.
@@ -380,6 +381,28 @@ void TestLayout::editInsideASurrogatePair() {
     QString why;
     QVERIFY2(view_->mdLayout()->verifyConsistency(&why) == 0, qPrintable(why));
     QCOMPARE(view_->mdLayout()->lineInfo(0)->roles.size(), doc_->firstBlock().text().size());
+}
+
+void TestLayout::themesChangeColoursSpacingAndWidth() {
+    view_->resize(1400, 1000);
+    QApplication::processEvents();
+    plumamd::MdLayout* layout = view_->mdLayout();
+    const QTextBlock paragraph = doc_->findBlockByNumber(2);
+    view_->setTheme(plumacode::Theme::builtin(false));
+    paintNow(*view_);
+    const QRectF lightRect = layout->blockBoundingRect(paragraph);
+
+    auto custom = plumacode::Theme::fromJsonc(R"({"dark": true, "markdown": {"maxWidth": 500, "lineHeight": 2.0}})");
+    QVERIFY(custom);
+    view_->setTheme(*custom);
+    paintNow(*view_);
+    QCOMPARE(layout->theme().markdown.maxWidth, 500.0);
+    QCOMPARE(layout->blockBoundingRect(paragraph).width(), 500.0);
+    QVERIFY(layout->blockBoundingRect(paragraph).height() > lightRect.height());  // more line spacing
+    QCOMPARE(view_->palette().color(QPalette::Base), QColor::fromRgb(QRgb(custom->markdown.colors.background)));
+    QCOMPARE(view_->text(), original_);  // a theme never touches the text
+    QString why;
+    QVERIFY2(layout->verifyConsistency(&why) == 0, qPrintable(why));
 }
 
 QTEST_MAIN(TestLayout)

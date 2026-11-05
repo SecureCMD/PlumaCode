@@ -1,0 +1,53 @@
+// PlumaCode dark theme. A user theme only needs the keys it changes: missing keys are taken
+// from the built-in theme of the same kind ("dark": true -> this file).
+{
+    "name": "Dark",
+    "dark": true,
+
+    "editor": {
+        "background": "#1E1E1E",
+        "foreground": "#D4D4D4",
+        "caret": "#D4D4D4",
+        "selection": "#264F78",
+        "currentLine": "#2A2A2A",
+        "lineNumber": "#858585",
+        "lineNumberBackground": "#1E1E1E",
+    },
+
+    "syntax": {
+        "comment":      { "color": "#6A9955", "italic": true },
+        "keyword":      { "color": "#569CD6", "bold": true },
+        "string":       { "color": "#CE9178" },
+        "number":       { "color": "#B5CEA8" },
+        "operator":     { "color": "#D4D4D4" },
+        "preprocessor": { "color": "#C586C0" },
+        "heading":      { "color": "#569CD6", "bold": true },
+        "emphasis":     { "italic": true },
+        "link":         { "color": "#4FC1FF" },
+    },
+
+    "markdown": {
+        "fontFamily": "",
+        "fontSize": 15,
+        "monoFontFamily": "",
+        "monoFontSize": 13,
+        "lineHeight": 1.45,
+        "codeLineHeight": 1.25,
+        "maxWidth": 760,
+        "headingScale": [2.0, 1.6, 1.35, 1.15, 1.0, 0.95],
+        "colors": {
+            "background": "#1E1E1E",
+            "text": "#D4D4D4",
+            "heading": "#E6E6E6",
+            "marker": "#6E7681",
+            "link": "#4493F8",
+            "codeBackground": "#262626",
+            "quoteBar": "#3D444D",
+            "quoteText": "#9198A1",
+            "tableBorder": "#3D444D",
+            "tableHeaderBackground": "#262626",
+            "checkbox": "#4493F8",
+            "selection": "#264F78",
+        },
+    },
+}

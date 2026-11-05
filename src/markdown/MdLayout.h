@@ -30,6 +30,7 @@
 #include <memory>
 #include <vector>
 
+#include "core/Theme.h"
 #include "markdown/MdImages.h"
 #include "markdown/MdLines.h"
 #include "markdown/MdParser.h"
@@ -62,8 +63,10 @@ public:
     // MD-07: the placeholder of a blocked remote image at `point`; clicking it allows them.
     bool remoteImageAt(const QPointF& point) const;
     void setRemoteImagesAllowed(bool allowed) { images_->setRemoteAllowed(allowed); }
-    void setFonts(const QFont& text, const QFont& mono);
-    void setColors(const QPalette& palette);
+    // Fonts, colours, line spacing and content width (MD-05).
+    void setTheme(const plumacode::Theme& theme);
+    const plumacode::Theme& theme() const { return theme_; }
+    const QFont& textFont() const { return text_; }
 
     // Block number of the task checkbox at `point` (document coordinates), or -1.
     int taskBlockAt(const QPointF& point) const;
@@ -192,7 +195,12 @@ private:
     qreal textCharWidth_ = 8;
     qreal monoLineHeight_ = 16;
     qreal monoCharWidth_ = 8;
-    QColor fg_, faint_, codeBg_, quoteBar_, accent_, background_;
+    plumacode::Theme theme_;
+    qreal lineHeight_ = 1.45;      // multiples of the font height
+    qreal codeLineHeight_ = 1.25;
+    qreal maxWidth_ = 760;
+    QColor fg_, faint_, codeBg_, quoteBar_, accent_, background_, heading_, quoteText_, tableBorder_,
+        tableHeaderBg_, checkbox_;
 };
 
 }  // namespace plumamd
