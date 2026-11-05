@@ -3,10 +3,12 @@
 //
 // plumamd-demo: standalone app to develop and test the native Markdown live-preview engine.
 //
-//   plumamd-demo [file.md]                 interactive; Ctrl/Cmd+E toggles source mode
-//   plumamd-demo --selftest                behaviour checks, prints PASS/FAIL, exit code 0/1
+//   plumamd-demo [file.md] [--theme light|dark|theme.jsonc]   interactive; Ctrl/Cmd+E toggles
+//                                                             source mode, Ctrl/Cmd+S saves
 //   plumamd-demo --bench                   performance checks against the MD-NF targets
-//   plumamd-demo --screenshot out.png [--source] [--cursor-line N] [file.md]
+//   plumamd-demo --dump-lines [file.md]    prints how every line is classified
+//   plumamd-demo --screenshot out.png [--source] [--cursor-line N] [--theme T] [file.md]
+// Behaviour tests live in tests/ (tst_layout, tst_editing, tst_fidelity…).
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -252,6 +254,7 @@ int main(int argc, char* argv[]) {
     parser.addOption({QStringLiteral("bench"), QStringLiteral("Run performance checks and exit.")});
     parser.addOption({QStringLiteral("screenshot"), QStringLiteral("Save a screenshot and exit."), QStringLiteral("png")});
     parser.addOption({QStringLiteral("source"), QStringLiteral("Start in source mode.")});
+    parser.addOption({QStringLiteral("theme"), QStringLiteral("Theme: light, dark or a .jsonc file."), QStringLiteral("theme")});
     parser.addOption({QStringLiteral("dump-lines"), QStringLiteral("Print the description of every line and exit.")});
     parser.addOption({QStringLiteral("cursor-line"), QStringLiteral("Put the cursor on this line (0-based)."), QStringLiteral("n")});
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Markdown file to open."));
@@ -284,6 +287,20 @@ int main(int argc, char* argv[]) {
     });
     QObject::connect(view.document(), &QTextDocument::contentsChanged, &view, updateTitle);
 
+    if (parser.isSet(QStringLiteral("theme"))) {
+        const QString name = parser.value(QStringLiteral("theme"));
+        if (name == u"light" || name == u"dark") {
+            view.setTheme(plumacode::Theme::builtin(name == u"dark"));
+        } else {
+            QString error;
+            const auto theme = plumacode::Theme::load(name, &error);
+            if (!theme) {
+                std::fprintf(stderr, "Cannot load theme %s: %s\n", qPrintable(name), qPrintable(error));
+                return 1;
+            }
+            view.setTheme(*theme);
+        }
+    }
     if (parser.isSet(QStringLiteral("source"))) view.setSourceMode(true);
     view.show();
     updateTitle();
