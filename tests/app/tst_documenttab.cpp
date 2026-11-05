@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <ILoader.h>
 #include <Scintilla.h>
 
 #include "editor/EditorView.h"
@@ -57,6 +58,13 @@ private slots:
     void reopenWithEncoding();
     void pastedLineEndingsBecomeTheBufferFormat();
     void languageFollowsTheFileName();
+    void backgroundLoad();
+    void backgroundLoadFailureKeepsTheDocument();
+    void backgroundLoadCanBeAbandoned();
+    void reloadKeepsTheCaretLine();
+    void loaderKeepsTheViewIntact();
+    void diskState();
+    void cleanup() { DocumentTab::setBackgroundLoadThreshold(1024 * 1024); }
 
 private:
     QTemporaryDir dir_;
@@ -242,6 +250,141 @@ void TestDocumentTab::languageFollowsTheFileName() {
     tab.setLanguage(LanguageRegistry::forName(QStringLiteral("rust")));
     QCOMPARE(tab.save(dir_.filePath(QStringLiteral("other.py"))), DocumentTab::SaveResult::Ok);
     QCOMPARE(tab.language().name, QStringLiteral("Rust"));
+}
+
+
+namespace {
+
+QByteArray numberedLines(int count, const char* ending = "\n") {
+    QByteArray out;
+    for (int i = 0; i < count; ++i) out += "line " + QByteArray::number(i) + " ñ" + ending;
+    return out;
+}
+
+}  // namespace
+
+void TestDocumentTab::backgroundLoad() {
+    DocumentTab::setBackgroundLoadThreshold(1024);
+    const QString path = dir_.filePath(QStringLiteral("big.txt"));
+    const QByteArray bytes = numberedLines(20000, "\r\n");
+    QVERIFY(writeFile(path, bytes));
+
+    DocumentTab tab;
+    tab.startNew();
+    QSignalSpy finished(&tab, &DocumentTab::loadFinished);
+    QCOMPARE(tab.load(path), DocumentTab::LoadResult::Loading);
+    QVERIFY(tab.isLoading());
+    QVERIFY(!tab.isPristine());  // opening another file must not take this tab
+    QCOMPARE(tab.loadingPath(), QFileInfo(path).absoluteFilePath());
+    QCOMPARE(tab.fileName(), QStringLiteral("big.txt"));
+    QCOMPARE(tab.save(path), DocumentTab::SaveResult::Busy);
+    QVERIFY(tab.editor()->send(SCI_GETREADONLY));  // typing now would be lost
+
+    QVERIFY(finished.wait(10000));
+    QCOMPARE(finished.first().at(0).toBool(), true);
+    QVERIFY(!tab.isLoading());
+    QVERIFY(!tab.isModified());
+    QVERIFY(!tab.editor()->send(SCI_GETREADONLY));
+    QCOMPARE(tab.path(), QFileInfo(path).absoluteFilePath());
+    QCOMPARE(tab.format().lineEnding, LineEnding::CRLF);
+    QCOMPARE(tab.editor()->content(), numberedLines(20000));
+    // The loaded document is a normal one: undo works and the save point is set.
+    typeAtEnd(tab.editor(), "x");
+    QVERIFY(tab.isModified());
+    tab.editor()->send(SCI_UNDO);
+    QVERIFY(!tab.isModified());
+    QCOMPARE(tab.save(path), DocumentTab::SaveResult::Ok);
+    QCOMPARE(readFile(path), bytes);
+}
+
+void TestDocumentTab::backgroundLoadFailureKeepsTheDocument() {
+    DocumentTab::setBackgroundLoadThreshold(1024);
+    const QString path = dir_.filePath(QStringLiteral("latin-big.txt"));
+    QVERIFY(writeFile(path, numberedLines(1000).replace("ñ", "\xF1")));  // Latin-1
+    DocumentTab tab;
+    QSignalSpy finished(&tab, &DocumentTab::loadFinished);
+    QCOMPARE(tab.load(path), DocumentTab::LoadResult::Loading);
+    QVERIFY(finished.wait(10000));
+    QCOMPARE(tab.format().encoding, Encoding::Latin1);
+    const QByteArray before = tab.editor()->content();
+
+    // Reopening as UTF-8 fails late, on the worker: the document stays as it was.
+    QCOMPARE(tab.load(path, nullptr, false, Encoding::Utf8), DocumentTab::LoadResult::Loading);
+    QVERIFY(finished.wait(10000));
+    QCOMPARE(finished.last().at(0).toBool(), false);
+    QVERIFY(finished.last().at(1).toString().contains(QLatin1String("UTF-8")));
+    QCOMPARE(tab.editor()->content(), before);
+    QCOMPARE(tab.format().encoding, Encoding::Latin1);
+    QVERIFY(!tab.editor()->send(SCI_GETREADONLY));
+}
+
+// Closing a tab or opening something else while a large file loads stops the worker.
+void TestDocumentTab::backgroundLoadCanBeAbandoned() {
+    DocumentTab::setBackgroundLoadThreshold(1024);
+    const QString path = dir_.filePath(QStringLiteral("abandon.txt"));
+    QVERIFY(writeFile(path, numberedLines(400000)));
+    for (int i = 0; i < 20; ++i) {
+        auto* tab = new DocumentTab;
+        QCOMPARE(tab->load(path), DocumentTab::LoadResult::Loading);
+        if (i % 3 == 1) QTest::qWait(i);
+        if (i % 2 == 0) {
+            delete tab;  // waits for the worker, which then reports to nobody
+        } else {
+            QSignalSpy finished(tab, &DocumentTab::loadFinished);
+            tab->startNew();
+            QVERIFY(!tab->isLoading());
+            QTest::qWait(20);
+            QCOMPARE(finished.count(), 0);  // the abandoned load never lands
+            QVERIFY(tab->isPristine());
+            delete tab;
+        }
+    }
+    QCoreApplication::processEvents();  // results posted for deleted tabs are dropped
+}
+
+void TestDocumentTab::reloadKeepsTheCaretLine() {
+    const QString path = dir_.filePath(QStringLiteral("reload.txt"));
+    QVERIFY(writeFile(path, numberedLines(300)));
+    DocumentTab tab;
+    QCOMPARE(tab.load(path), DocumentTab::LoadResult::Ok);
+    tab.editor()->send(SCI_GOTOLINE, 150);
+    QVERIFY(writeFile(path, "new first line\n" + numberedLines(300)));
+    QCOMPARE(tab.reload(), DocumentTab::LoadResult::Ok);
+    QVERIFY(tab.editor()->content().startsWith("new first line\n"));
+    QCOMPARE(tab.editor()->caretLine(), 151);  // 1-based
+}
+
+// Regression: SCI_CREATELOADER resets the view's line visibility; only line 0 stayed visible.
+void TestDocumentTab::loaderKeepsTheViewIntact() {
+    DocumentTab tab;
+    tab.startNew();
+    tab.editor()->setContent("a\nb\nc\nd\n");
+    tab.editor()->send(SCI_GOTOPOS, 4);
+    Scintilla::ILoader* loader = tab.editor()->createLoader(10);
+    QCOMPARE(tab.editor()->send(SCI_VISIBLEFROMDOCLINE, 3), sptr_t(3));
+    QCOMPARE(tab.editor()->send(SCI_GETCURRENTPOS), sptr_t(4));
+    loader->Release();
+}
+
+void TestDocumentTab::diskState() {
+    const QString path = dir_.filePath(QStringLiteral("disk.txt"));
+    QVERIFY(writeFile(path, "one\n"));
+    DocumentTab tab;
+    QCOMPARE(tab.checkDisk(), DocumentTab::DiskState::Unchanged);  // untitled
+    QCOMPARE(tab.load(path), DocumentTab::LoadResult::Ok);
+    QCOMPARE(tab.checkDisk(), DocumentTab::DiskState::Unchanged);
+    QVERIFY(writeFile(path, "one two\n"));
+    QCOMPARE(tab.checkDisk(), DocumentTab::DiskState::Changed);
+    tab.acknowledgeDisk();
+    QCOMPARE(tab.checkDisk(), DocumentTab::DiskState::Unchanged);
+    QVERIFY(QFile::remove(path));
+    QCOMPARE(tab.checkDisk(), DocumentTab::DiskState::Deleted);
+    tab.setMissingOnDisk(true);
+    QVERIFY(tab.isModified());
+    QCOMPARE(tab.save(path), DocumentTab::SaveResult::Ok);  // saving brings it back
+    QVERIFY(!tab.isModified());
+    QVERIFY(!tab.isMissingOnDisk());
+    QCOMPARE(tab.checkDisk(), DocumentTab::DiskState::Unchanged);  // our own save is no change
 }
 
 QTEST_MAIN(TestDocumentTab)

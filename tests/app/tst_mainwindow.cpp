@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QMenu>
 #include <QMimeData>
+#include <QScopeGuard>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
@@ -17,6 +18,7 @@
 
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
+#include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
 #include "ui/StatusBar.h"
 
@@ -107,6 +109,11 @@ private slots:
     void statusBarMenusChangeTheDocument();
     void reopenWithEncodingDiscardsChanges();
     void droppedFilesAreOpened();
+    void unmodifiedDocumentFollowsItsFile();
+    void modifiedDocumentAsksBeforeReloading();
+    void deletedFileIsReported();
+    void ownSaveIsNotAChangeOnDisk();
+    void largeFileOpensInTheBackground();
 
 private:
     QString file(const QString& name, const QByteArray& bytes = "text\n");
@@ -414,6 +421,115 @@ void TestMainWindow::droppedFilesAreOpened() {
     QCOMPARE(w.tabs()->count(), 2);  // the pristine tab was reused for the first file
     QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("drop-b.txt"));
     QVERIFY(w.documents()[0]->editor()->content() == "text\n");  // the paths were not inserted
+}
+
+
+// F-05. The file watcher reports asynchronously; QTRY_ waits for it (and the debounce).
+void TestMainWindow::unmodifiedDocumentFollowsItsFile() {
+    ScriptedWindow w;
+    const QString path = file(QStringLiteral("follow.txt"), "first\n");
+    QVERIFY(w.openFile(path));
+    DocumentTab* tab = w.currentDocument();
+    QVERIFY(writeFile(path, "changed elsewhere\n"));
+    QTRY_COMPARE_WITH_TIMEOUT(tab->editor()->content(), QByteArray("changed elsewhere\n"), 5000);
+    QVERIFY(!tab->isModified());
+    QVERIFY(tab->infoBar()->isHidden());  // silently
+
+    // Atomic replacement (write elsewhere, rename over), as many editors save.
+    const QString temp = dir_.filePath(QStringLiteral("follow.tmp"));
+    QVERIFY(writeFile(temp, "replaced atomically\n"));
+    QVERIFY(QFile::remove(path));
+    QVERIFY(QFile::rename(temp, path));
+    QTRY_COMPARE_WITH_TIMEOUT(tab->editor()->content(), QByteArray("replaced atomically\n"), 5000);
+    QVERIFY(!tab->isModified());
+    // And the replaced file is still watched.
+    QVERIFY(writeFile(path, "third version\n"));
+    QTRY_COMPARE_WITH_TIMEOUT(tab->editor()->content(), QByteArray("third version\n"), 5000);
+}
+
+void TestMainWindow::modifiedDocumentAsksBeforeReloading() {
+    ScriptedWindow w;
+    const QString path = file(QStringLiteral("ask.txt"), "disk\n");
+    QVERIFY(w.openFile(path));
+    DocumentTab* tab = w.currentDocument();
+    type(tab, "mine ");
+    QVERIFY(writeFile(path, "disk changed\n"));
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->infoBar()->isHidden(), 5000);
+    QCOMPARE(tab->infoBar()->actionTexts(), (QStringList{QStringLiteral("Reload"), QStringLiteral("Keep Mine")}));
+    QCOMPARE(tab->editor()->content(), QByteArray("mine disk\n"));  // nothing was lost
+
+    QVERIFY(tab->infoBar()->trigger(QStringLiteral("Keep Mine")));
+    QVERIFY(tab->isModified());
+    QTest::qWait(400);
+    QVERIFY(tab->infoBar()->isHidden());  // not asked again for the same change
+
+    QVERIFY(writeFile(path, "disk changed again\n"));
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->infoBar()->isHidden(), 5000);
+    QVERIFY(tab->infoBar()->trigger(QStringLiteral("Reload")));
+    QCOMPARE(tab->editor()->content(), QByteArray("disk changed again\n"));
+    QVERIFY(!tab->isModified());
+}
+
+void TestMainWindow::deletedFileIsReported() {
+    ScriptedWindow w;
+    const QString path = file(QStringLiteral("gone.txt"), "keep me\n");
+    QVERIFY(w.openFile(path));
+    DocumentTab* tab = w.currentDocument();
+    QVERIFY(QFile::remove(path));
+    QTRY_VERIFY_WITH_TIMEOUT(tab->isMissingOnDisk(), 5000);
+    QVERIFY(tab->isModified());  // closing it now asks to save
+    QVERIFY(w.tabs()->tabText(0).endsWith(QStringLiteral("●")));
+    QCOMPARE(tab->editor()->content(), QByteArray("keep me\n"));
+    QVERIFY(tab->infoBar()->trigger(QStringLiteral("Save")));
+    QCOMPARE(readFile(path), QByteArray("keep me\n"));
+    QVERIFY(!tab->isModified());
+
+    // A file that comes back unchanged (e.g. restored by git) is simply found again.
+    QVERIFY(QFile::rename(path, path + QStringLiteral(".bak")));
+    QTRY_VERIFY_WITH_TIMEOUT(tab->isMissingOnDisk(), 5000);
+    QVERIFY(QFile::rename(path + QStringLiteral(".bak"), path));
+    w.checkAllDisks();
+    QVERIFY(!tab->isMissingOnDisk());
+    QVERIFY(!tab->isModified());
+}
+
+void TestMainWindow::ownSaveIsNotAChangeOnDisk() {
+    ScriptedWindow w;
+    const QString path = file(QStringLiteral("own.txt"), "x\n");
+    QVERIFY(w.openFile(path));
+    DocumentTab* tab = w.currentDocument();
+    type(tab, "edit ");
+    QVERIFY(w.save(tab));
+    type(tab, "more ");
+    QTest::qWait(600);  // the watcher reports our own save
+    QVERIFY(tab->infoBar()->isHidden());
+    QCOMPARE(tab->editor()->content(), QByteArray("edit more x\n"));
+}
+
+void TestMainWindow::largeFileOpensInTheBackground() {
+    DocumentTab::setBackgroundLoadThreshold(1024);
+    auto restore = qScopeGuard([] { DocumentTab::setBackgroundLoadThreshold(1024 * 1024); });
+    ScriptedWindow w;
+    QByteArray bytes;
+    for (int i = 0; i < 50000; ++i) bytes += "row " + QByteArray::number(i) + "\n";
+    const QString path = file(QStringLiteral("large.txt"), bytes);
+    QVERIFY(w.openFile(path));
+    DocumentTab* tab = w.currentDocument();
+    QVERIFY(tab->isLoading());
+    QCOMPARE(w.tabs()->count(), 1);  // it took the pristine tab
+    QCOMPARE(w.tabs()->tabText(0), QStringLiteral("large.txt"));
+    QVERIFY(w.openFile(path));  // opening it again while it loads goes to the same tab
+    QCOMPARE(w.tabs()->count(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->isLoading(), 10000);
+    QCOMPARE(tab->editor()->content(), bytes);
+    QCOMPARE(w.statusBarWidget()->encodingText(), QStringLiteral("UTF-8"));
+
+    // A file that cannot be read in the background reports it and its new tab goes away.
+    const QString bad = file(QStringLiteral("bad.txt"), QByteArray(5000, '\xF1'));  // not UTF-8
+    DocumentTab* fresh = w.newDocument();
+    QCOMPARE(fresh->load(bad, nullptr, false, plumacode::Encoding::Utf8), DocumentTab::LoadResult::Loading);
+    QTRY_COMPARE_WITH_TIMEOUT(w.errors.size(), 1, 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(w.tabs()->count(), 1, 1000);
 }
 
 QTEST_MAIN(TestMainWindow)

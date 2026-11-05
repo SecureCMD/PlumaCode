@@ -17,6 +17,7 @@
 #include <QString>
 #include <QStringView>
 
+#include <functional>
 #include <optional>
 
 namespace plumacode {
@@ -39,6 +40,21 @@ DecodedText decodeText(const QByteArray& bytes);
 // Decodes as the given encoding ("Reopen with Encoding"). Returns nullopt if the bytes are not
 // valid in it. A leading BOM of that encoding is skipped.
 std::optional<DecodedText> decodeTextAs(const QByteArray& bytes, Encoding encoding);
+
+// Streaming decoder for large files (F-04). Converts `bytes` to UTF-8 with '\n' line endings
+// and hands the result to `sink` in pieces, without ever holding the whole text as a QString.
+// The text and format are exactly those of decodeText(bytes) (or decodeTextAs with
+// `encoding`, returning nullopt if the bytes are invalid in it). With `verbatim`, the bytes are
+// read as Latin-1 and line endings are left alone (binary files opened anyway).
+// `sink` receives each piece and the number of input bytes consumed so far; returning false
+// cancels the conversion (the result is then nullopt).
+struct DecodeOptions {
+    std::optional<Encoding> encoding;
+    bool verbatim = false;
+    qsizetype chunkSize = 1 << 20;  // input bytes per piece
+};
+using Utf8Sink = std::function<bool(QByteArrayView utf8, qsizetype consumed)>;
+std::optional<TextFormat> decodeToUtf8(QByteArrayView bytes, const DecodeOptions& options, const Utf8Sink& sink);
 
 // F-10: a file that has a NUL byte in its first 8 KiB and no UTF-16 byte order mark.
 bool looksBinary(QByteArrayView bytes);

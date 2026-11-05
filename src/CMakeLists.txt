@@ -57,12 +57,16 @@ endif()
 
 # plumaapp: the editor application (windows, tabs, menus), as a library so tests can drive it.
 qt_add_library(plumaapp STATIC
+    app/RecoveryStore.cpp
+    app/RecoveryStore.h
     app/StartupBench.cpp
     app/StartupBench.h
     editor/EditorView.cpp
     editor/EditorView.h
     ui/DocumentTab.cpp
     ui/DocumentTab.h
+    ui/InfoBar.cpp
+    ui/InfoBar.h
     ui/MainWindow.cpp
     ui/MainWindow.h
     ui/StatusBar.cpp

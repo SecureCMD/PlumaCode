@@ -29,6 +29,9 @@ private slots:
     void editedTextKeepsTheFileFormat();
     void decodeAsForcedEncoding();
     void binaryDetection();
+    void streamingMatchesWholeDecoding();
+    void streamingForcedAndVerbatim();
+    void streamingCanBeCancelled();
 };
 
 void TestTextFile::roundTrip_data() {
@@ -197,6 +200,103 @@ void TestTextFile::binaryDetection() {
     QVERIFY(!looksBinary(late));
     late[100] = '\0';
     QVERIFY(looksBinary(late));
+}
+
+
+namespace {
+
+struct Streamed {
+    std::optional<plumacode::TextFormat> format;
+    QByteArray utf8;
+    qsizetype lastConsumed = 0;
+};
+
+Streamed stream(const QByteArray& bytes, plumacode::DecodeOptions options) {
+    Streamed result;
+    result.format = plumacode::decodeToUtf8(bytes, options, [&](QByteArrayView piece, qsizetype consumed) {
+        result.utf8 += piece;
+        if (consumed < result.lastConsumed) qFatal("progress went backwards");
+        result.lastConsumed = consumed;
+        return true;
+    });
+    return result;
+}
+
+bool sameFormat(const plumacode::TextFormat& a, const plumacode::TextFormat& b) {
+    return a.encoding == b.encoding && a.lineEnding == b.lineEnding && a.mixedLineEndings == b.mixedLineEndings;
+}
+
+// Random inputs that hit every path: BOMs, invalid UTF-8, UTF-16, surrogates and CR/LF at
+// piece boundaries.
+QByteArray randomInput(QRandomGenerator& rng) {
+    static const QByteArray pieces[] = {
+        "a", "\r", "\n", "\r\n", "\xC3\xB1", "\xE6\x97\xA5", "\xF0\x9F\x8E\x89", "\xEF\xBB\xBF", "\xFF\xFE", "\xFE\xFF",
+        QByteArray("\0", 1), "\xE9", "\xED\xA0\x80", "\xC0\xAF", "\xF4\x90\x80\x80", "\x80", "\xE6\x97",
+        QByteArray("\x3D\xD8", 2), QByteArray("\x89\xDF", 2), QByteArray("\0\r\0\n", 4), QByteArray("\r\0\n\0", 4)};
+    QByteArray out;
+    const int kind = rng.bounded(4);
+    if (kind == 1) out = "\xEF\xBB\xBF";
+    if (kind == 2) out = "\xFF\xFE";
+    if (kind == 3) out = "\xFE\xFF";
+    const int n = rng.bounded(60);
+    for (int i = 0; i < n; ++i) out += pieces[rng.bounded(int(std::size(pieces)))];
+    return out;
+}
+
+}  // namespace
+
+void TestTextFile::streamingMatchesWholeDecoding() {
+    QRandomGenerator rng(20261105);
+    for (int i = 0; i < 20000; ++i) {
+        const QByteArray bytes = randomInput(rng);
+        const plumacode::DecodeOptions options{std::nullopt, false, 16 + rng.bounded(9)};
+        const Streamed streamed = stream(bytes, options);
+        const plumacode::DecodedText whole = decodeText(bytes);
+        QVERIFY(streamed.format);
+        if (streamed.utf8 != whole.text.toUtf8() || !sameFormat(*streamed.format, whole.format)) {
+            qWarning() << "input" << bytes.toHex(' ') << "chunk" << options.chunkSize;
+            QCOMPARE(streamed.utf8, whole.text.toUtf8());
+            QCOMPARE(int(streamed.format->encoding), int(whole.format.encoding));
+            QCOMPARE(int(streamed.format->lineEnding), int(whole.format.lineEnding));
+            QCOMPARE(streamed.format->mixedLineEndings, whole.format.mixedLineEndings);
+        }
+        if (!streamed.utf8.isEmpty()) QCOMPARE(streamed.lastConsumed, bytes.size());
+    }
+    // A large valid file in the default piece size.
+    QByteArray big;
+    for (int i = 0; i < 300000; ++i) big += "línea número " + QByteArray::number(i) + "\r\n";
+    const Streamed streamed = stream(big, {});
+    QCOMPARE(streamed.utf8, decodeText(big).text.toUtf8());
+    QCOMPARE(streamed.format->lineEnding, LineEnding::CRLF);
+}
+
+void TestTextFile::streamingForcedAndVerbatim() {
+    QRandomGenerator rng(7);
+    for (int i = 0; i < 5000; ++i) {
+        const QByteArray bytes = randomInput(rng);
+        for (Encoding encoding : {Encoding::Utf8, Encoding::Utf16LE, Encoding::Utf16BE, Encoding::Latin1}) {
+            const Streamed streamed = stream(bytes, {encoding, false, 16 + rng.bounded(5)});
+            const auto whole = plumacode::decodeTextAs(bytes, encoding);
+            QCOMPARE(streamed.format.has_value(), whole.has_value());
+            if (!whole) continue;
+            QCOMPARE(streamed.utf8, whole->text.toUtf8());
+            QVERIFY(sameFormat(*streamed.format, whole->format));
+        }
+        // Verbatim: Latin-1, line endings untouched.
+        const Streamed verbatim = stream(bytes, {std::nullopt, true, 16});
+        QCOMPARE(verbatim.utf8, QString::fromLatin1(bytes).toUtf8());
+        QVERIFY(sameFormat(*verbatim.format, {Encoding::Latin1, LineEnding::LF, false}));
+    }
+}
+
+void TestTextFile::streamingCanBeCancelled() {
+    const QByteArray bytes(1000, 'x');
+    int calls = 0;
+    const auto result = plumacode::decodeToUtf8(bytes, {std::nullopt, false, 100}, [&](QByteArrayView, qsizetype) {
+        return ++calls < 3;
+    });
+    QVERIFY(!result);
+    QCOMPARE(calls, 3);
 }
 
 QTEST_APPLESS_MAIN(TestTextFile)
