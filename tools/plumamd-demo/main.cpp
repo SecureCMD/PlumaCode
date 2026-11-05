@@ -245,13 +245,10 @@ int runSelfTest(MarkdownView& view) {
     }
 
     // 9. Random edits (fixed seed): the layout cache stays consistent after every operation.
-    {
-        QRandomGenerator rng(20261104);
-        const QStringList snippets{QStringLiteral("x"), QStringLiteral("\n"), QStringLiteral("```"),
-                                   QStringLiteral("# "), QStringLiteral("| a | b |"), QStringLiteral("|---|---|"),
-                                   QStringLiteral("- [ ] "), QStringLiteral("**b**"), QStringLiteral("\n\n")};
-        int firstFailure = -1;
-        for (int op = 0; op < 300 && firstFailure < 0; ++op) {
+    // Returns the number of the first inconsistent operation, or -1.
+    auto randomEdits = [&view, doc](quint32 seed, int operations, const QStringList& snippets) {
+        QRandomGenerator rng(seed);
+        for (int op = 0; op < operations; ++op) {
             QTextCursor c(doc);
             const int len = doc->characterCount() - 1;
             c.setPosition(static_cast<int>(rng.bounded(len + 1)));
@@ -266,15 +263,43 @@ int runSelfTest(MarkdownView& view) {
             case 4: doc->redo(); break;
             }
             view.setTextCursor(c);  // also moves the active range
+            if (op % 7 == 0) paintNowForTest(view);
             QApplication::processEvents();
             QString why;
             if (view.mdLayout()->verifyConsistency(&why) != 0) {
-                firstFailure = op;
                 std::printf("      op %d (kind %d at %d): %s\n", op, kind, pos, qPrintable(why));
+                return op;
             }
         }
-        check(firstFailure < 0, firstFailure < 0 ? QStringLiteral("300 random edits keep the layout cache consistent")
-                                                 : QStringLiteral("layout cache inconsistent after random edit #%1").arg(firstFailure));
+        return -1;
+    };
+    {
+        const QStringList snippets{QStringLiteral("x"), QStringLiteral("\n"), QStringLiteral("```"),
+                                   QStringLiteral("# "), QStringLiteral("| a | b |"), QStringLiteral("|---|---|"),
+                                   QStringLiteral("- [ ] "), QStringLiteral("**b**"), QStringLiteral("\n\n")};
+        const int failure = randomEdits(20261104, 300, snippets);
+        check(failure < 0, failure < 0 ? QStringLiteral("300 random edits keep the layout cache consistent")
+                                       : QStringLiteral("layout cache inconsistent after random edit #%1").arg(failure));
+    }
+    // A document of several parse chunks, with edits that change the block structure far away
+    // (fences, quotes, lists, link reference definitions).
+    {
+        const QString base = doc->toPlainText();
+        QString big;
+        for (int i = 0; i < 10; ++i) big += base + QStringLiteral("\n[ref%1]: https://example.com/%1\n\n").arg(i);
+        view.setPlainText(big);
+        QApplication::processEvents();
+        const QStringList snippets{
+            QStringLiteral("x"),         QStringLiteral("\n"),           QStringLiteral("```"),
+            QStringLiteral("~~~\n"),     QStringLiteral("> "),            QStringLiteral("- "),
+            QStringLiteral("1. "),       QStringLiteral("    "),          QStringLiteral("\n\n"),
+            QStringLiteral("[ref3]"),    QStringLiteral("[ref3]: /new\n"), QStringLiteral("<div>\n"),
+            QStringLiteral("\n---\n"),   QStringLiteral("===\n"),        QStringLiteral("| a | b |\n|---|---|\n"),
+            QStringLiteral("*em* "),     QStringLiteral("`")};
+        const int failure = randomEdits(20261105, 600, snippets);
+        check(failure < 0, failure < 0 ? QStringLiteral("600 structural edits on a multi-chunk document stay consistent")
+                                       : QStringLiteral("multi-chunk layout inconsistent after edit #%1").arg(failure));
+        view.setPlainText(original);
     }
 
     std::printf("%s (%d failures)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
@@ -398,6 +423,9 @@ int runBench(MarkdownView& view) {
     }
 
     report("open 1 MB and paint (MD-NF-2)", openMs, 150);
+    // Our own share of opening (parsing into chunks, per-line bookkeeping). On slow machines the
+    // total is dominated by Qt building the QTextDocument; this keeps plumamd's part in check.
+    report("open 1 MB: MdLayout share", layoutChangeMs, 30);
     report("keystroke p95 (MD-NF-4)", keys.percentile(0.95), 16);
     std::printf("INFO  keystroke median %.2f ms, max %.2f ms; slowest:", keys.percentile(0.5), keys.percentile(1.0));
     for (size_t k = keys.ms.size() - std::min<size_t>(5, keys.ms.size()); k < keys.ms.size(); ++k) std::printf(" %.2f", keys.ms[k]);
@@ -421,6 +449,7 @@ int main(int argc, char* argv[]) {
     parser.addOption({QStringLiteral("bench"), QStringLiteral("Run performance checks and exit.")});
     parser.addOption({QStringLiteral("screenshot"), QStringLiteral("Save a screenshot and exit."), QStringLiteral("png")});
     parser.addOption({QStringLiteral("source"), QStringLiteral("Start in source mode.")});
+    parser.addOption({QStringLiteral("dump-lines"), QStringLiteral("Print the description of every line and exit.")});
     parser.addOption({QStringLiteral("cursor-line"), QStringLiteral("Put the cursor on this line (0-based)."), QStringLiteral("n")});
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Markdown file to open."));
     parser.process(app);
@@ -450,6 +479,32 @@ int main(int argc, char* argv[]) {
     view.show();
     updateTitle();
 
+    if (parser.isSet(QStringLiteral("dump-lines"))) {
+        // kind, then one character per text character: '.' text, 'm' marker, 'b' bold, 'i' italic,
+        // 'c' code, 's' strike, 'l' link, 'f' faint (definition); upper case = marker too.
+        static const char* const kKinds[] = {"blank", "para", "heading", "fence", "code", "html",
+                                             "rule", "row", "sep", "def"};
+        QTextDocument* doc = view.document();
+        for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+            const plumamd::LineInfo* info = view.mdLayout()->lineInfo(b.blockNumber());
+            QString roles;
+            for (quint8 r : info->roles) {
+                QChar c = u'.';
+                if (r & plumamd::RoleBold) c = u'b';
+                else if (r & plumamd::RoleItalic) c = u'i';
+                else if (r & plumamd::RoleCode) c = u'c';
+                else if (r & plumamd::RoleStrike) c = u's';
+                else if (r & plumamd::RoleLink) c = u'l';
+                else if (r & plumamd::RoleMeta) c = u'f';
+                if (r & plumamd::RoleMarker) c = c == u'.' ? u'm' : c.toUpper();
+                roles += c;
+            }
+            std::printf("%3d %-7s q%d l%d%s%s | %s\n   %*s | %s\n", b.blockNumber(), kKinds[int(info->kind)],
+                        info->quoteDepth, info->listDepth, info->task ? (info->taskChecked ? " [x]" : " [ ]") : "",
+                        info->imagePath.isEmpty() ? "" : " img", qPrintable(b.text()), 14, "", qPrintable(roles));
+        }
+        return 0;
+    }
     if (parser.isSet(QStringLiteral("selftest"))) {
         QTimer::singleShot(0, &view, [&view] { QApplication::exit(runSelfTest(view)); });
     } else if (parser.isSet(QStringLiteral("bench"))) {

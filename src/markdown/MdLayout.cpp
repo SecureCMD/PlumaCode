@@ -38,18 +38,42 @@ QColor mix(const QColor& a, const QColor& b, qreal t) {
                             a.blueF() + (b.blueF() - a.blueF()) * t);
 }
 
-// Cell text without the simplest inline markers (until the real inline parser lands).
+// Cell text without the simplest inline markers. Rendered tables do not use the inline parse
+// yet (phase 1, block 4: cells drawn with their inline formatting).
 QString plainCell(QString cell) {
     static const QRegularExpression markers(QStringLiteral("\\*\\*|__|`|~~"));
     return cell.remove(markers);
 }
 
-// Cheap check used to propagate fenced-code state without a full parse.
-bool isFenceLine(QStringView text) {
-    qsizetype i = 0;
-    while (i < text.size() && i < 3 && text.at(i) == QLatin1Char(' ')) ++i;
-    return text.mid(i).startsWith(QLatin1String("```"));
+// Minimum chunk size: re-parsing ~64 lines costs microseconds, and fewer chunks means less
+// bookkeeping memory.
+constexpr int kMinChunkLines = 64;
+
+bool isCodeKind(LineKind kind) {
+    return kind == LineKind::Code || kind == LineKind::FenceMarker || kind == LineKind::Html;
 }
+
+// Reads document lines in order without a lookup per line.
+class DocumentLines {
+public:
+    explicit DocumentLines(QTextDocument* doc, bool bulk) : doc_(doc) {
+        if (bulk) lines_ = doc->toRawText().split(QChar::ParagraphSeparator);
+    }
+    QString operator()(int i) {
+        if (!lines_.isEmpty()) return lines_.value(i);
+        if (!(block_.isValid() && number_ == i)) {
+            block_ = (block_.isValid() && number_ + 1 == i) ? block_.next() : doc_->findBlockByNumber(i);
+            number_ = i;
+        }
+        return block_.text();
+    }
+
+private:
+    QTextDocument* doc_;
+    QStringList lines_;
+    QTextBlock block_;
+    int number_ = -1;
+};
 
 bool isTableKind(LineKind kind) {
     return kind == LineKind::TableRow || kind == LineKind::TableSeparator;
@@ -131,7 +155,8 @@ void MdLayout::rebuildAll() {
     tops_.assign(n + 1, 0);
     tops_[0] = kTopPadding;
     topsValid_ = 1;
-    propagateFenceState(0, n - 1);
+    refsDirty_ = true;
+    reparse(0, n - 1, false);
 }
 
 void MdLayout::documentChanged(int from, int /*charsRemoved*/, int charsAdded) {
@@ -180,6 +205,12 @@ void MdLayout::documentChanged(int from, int /*charsRemoved*/, int charsAdded) {
 }
 
 void MdLayout::spliceBlocks(int first, int lastOld, int lastNew) {
+    // Definitions inside removed lines may disappear from the reference map.
+    bool definitionsRemoved = false;
+    for (int i = first; i <= lastOld; ++i) {
+        const Block& blk = blocks_[i];
+        if (blk.chunk && !blk.chunk->definitions.empty()) definitionsRemoved = true;
+    }
     if (lastOld >= first) blocks_.erase(blocks_.begin() + first, blocks_.begin() + lastOld + 1);
     if (lastNew >= first) {
         blocks_.insert(blocks_.begin() + first, static_cast<size_t>(lastNew - first + 1), Block{});
@@ -187,49 +218,83 @@ void MdLayout::spliceBlocks(int first, int lastOld, int lastNew) {
     tops_.resize(blocks_.size() + 1);
     topsValid_ = std::min(topsValid_, static_cast<size_t>(first) + 1);
 
-    propagateFenceState(first, lastNew);
+    reparse(first, lastNew, definitionsRemoved);
 
     // Table membership around the edit may have changed (a separator typed or deleted). Inner
     // blocks are new and not laid out yet; only runs of table lines crossing the edges matter.
     for (int k : {first - 1, first, lastNew, lastNew + 1}) invalidateWithTable(k);
 }
 
-// Recomputes `fenceIn` from `from` downwards. Blocks up to `changedUpTo` are always reset;
-// below that, propagation stops at the first block whose incoming state did not change.
-void MdLayout::propagateFenceState(int from, int changedUpTo) {
-    if (blocks_.empty()) return;
-    QTextDocument* doc = document();
-    QTextBlock block = doc->findBlockByNumber(from);
-    bool fence = false;
-    if (from > 0) {
-        const QTextBlock prev = block.previous();
-        const Block& p = blocks_[from - 1];
-        fence = isFenceLine(prev.text()) ? !p.fenceIn : p.fenceIn;
-    }
-    // For large ranges (opening a file), read the whole text once instead of building one
-    // QString per block. Block positions map 1:1 to offsets in toPlainText().
-    const bool bulk = changedUpTo - from > 1000;
-    const QString all = bulk ? doc->toPlainText() : QString();
-
+// Blocks [first, lastNew] are new (no chunk); the others keep the chunks of the previous
+// parse. Parses again from the start of the chunk that contained the line before the edit, and
+// stops at the first boundary after the edit where an old chunk starts: from there on, the old
+// parse is still valid because both parses start from the same state (only the document open).
+void MdLayout::reparse(int first, int lastNew, bool definitionsRemoved) {
     const int n = static_cast<int>(blocks_.size());
-    for (int i = from; i < n && block.isValid(); ++i, block = block.next()) {
-        Block& blk = blocks_[i];
-        const bool reset = i <= changedUpTo;
-        if (!reset && blk.fenceIn == fence) break;
-        const int chars = block.length() - 1;
-        const QString single = bulk ? QString() : block.text();
-        const QStringView text = bulk ? QStringView(all).mid(block.position(), chars) : QStringView(single);
-        const bool fenceLine = isFenceLine(text);
-        blk.fenceIn = fence;
-        blk.hash = qHash(text);
-        blk.chars = chars;
-        blk.parsed = false;
-        blk.exact = false;
-        blk.imageHeight = 0;
-        blk.textHeight = estimateHeight(chars, fence);
-        heightChanged(i);
-        if (fenceLine) fence = !fence;
+    if (n == 0) return;
+    int start = std::clamp(first, 0, n);
+    if (start > 0) {
+        const Block& prev = blocks_[start - 1];
+        if (prev.chunk && prev.localLine + 1 < prev.chunk->lineCount()) start = start - 1 - prev.localLine;
     }
+    auto oldChunkStart = [this, lastNew](int i) {
+        return i > lastNew && blocks_[i].chunk && blocks_[i].localLine == 0;
+    };
+
+    DocumentLines lines(document(), lastNew - start > 1000);
+    const LineProvider provider = [&lines](int i) { return lines(i); };
+    bool definitionsChanged = definitionsRemoved;
+    int line = start;
+    while (line < n) {
+        const int chunkStart = line;
+        const CutPredicate cut = [&](int next) { return oldChunkStart(next) || next - chunkStart >= kMinChunkLines; };
+        auto chunk = std::make_shared<const Chunk>(parseChunk(provider, line, n, cut, options_));
+        if (!chunk->definitions.empty()) definitionsChanged = true;
+        const int end = line + chunk->lineCount();
+        const Chunk* previous = nullptr;
+        for (int i = line; i < end; ++i) {
+            Block& blk = blocks_[i];
+            if (blk.chunk && blk.chunk.get() != previous) {
+                previous = blk.chunk.get();
+                if (!previous->definitions.empty()) definitionsChanged = true;
+            }
+            const int local = i - line;
+            const LineMeta& meta = chunk->lines[size_t(local)];
+            const NodeType type = chunk->tree[meta.node].type;
+            const QStringView text = chunk->line(local);
+            blk.chunk = chunk;
+            blk.localLine = local;
+            blk.mono = type == NodeType::CodeBlock || type == NodeType::HtmlBlock;
+            blk.hash = qHash(text);
+            blk.chars = static_cast<int>(text.size());
+            blk.parsed = false;
+            blk.exact = false;
+            blk.imageHeight = 0;
+            blk.textHeight = estimateHeight(blk.chars, blk.mono);
+            heightChanged(i);
+        }
+        line = end;
+        if (line > lastNew && (line >= n || oldChunkStart(line))) break;
+    }
+
+    if (definitionsChanged) {
+        // Link references resolve across the whole document: every description may change.
+        refsDirty_ = true;
+        for (Block& blk : blocks_) {
+            blk.parsed = false;
+            blk.exact = false;
+        }
+    }
+}
+
+const References& MdLayout::references() const {
+    if (refsDirty_) {
+        refs_.clear();
+        for (const Block& blk : blocks_)
+            if (blk.chunk && blk.localLine == 0) addDefinitions(refs_, blk.chunk->definitions);
+        refsDirty_ = false;
+    }
+    return refs_;
 }
 
 void MdLayout::invalidate(int blockNumber) {
@@ -264,7 +329,7 @@ void MdLayout::invalidateAll() {
     for (Block& blk : blocks_) {
         blk.exact = false;
         blk.imageHeight = 0;
-        blk.textHeight = estimateHeight(blk.chars, blk.fenceIn);
+        blk.textHeight = estimateHeight(blk.chars, blk.mono);
     }
     topsValid_ = 1;
 }
@@ -281,11 +346,24 @@ void MdLayout::ensureParsed(int blockNumber) const {
     Block& blk = blocks_[blockNumber];
     if (blk.parsed) return;
     const QString text = document()->findBlockByNumber(blockNumber).text();
-    blk.info = parseLine(text, blk.fenceIn);
     // Qt may query the layout in the middle of an edit, before documentChanged() reports it
-    // (e.g. during setPlainText). Only cache a result that matches the block's known content.
-    blk.parsed = inSync() && qHash(text) == blk.hash;
-    ++stats_.blocksParsed;
+    // (e.g. during setPlainText). The parse is stale then: answer with plain text, uncached.
+    if (!inSync() || !blk.chunk || qHash(text) != blk.hash) {
+        blk.info = LineInfo{};
+        blk.info.kind = LineKind::Paragraph;
+        blk.info.roles.fill(RoleText, text.size());
+        ++stats_.blocksParsed;
+        return;
+    }
+    // Describe the whole paragraph at once: its inline content spans its lines.
+    const int base = blockNumber - blk.localLine;
+    describeLines(*blk.chunk, blk.localLine, references(), options_, [this, base](int local, LineInfo&& info) {
+        Block& b = blocks_[base + local];
+        if (b.parsed) return;
+        b.info = std::move(info);
+        b.parsed = true;
+        ++stats_.blocksParsed;
+    });
 }
 
 bool MdLayout::inSync() const {
@@ -298,8 +376,8 @@ const LineInfo* MdLayout::lineInfo(int blockNumber) const {
     return &blocks_[blockNumber].info;
 }
 
-qreal MdLayout::estimateHeight(int chars, bool fenceIn) const {
-    const bool mono = source_ || fenceIn;
+qreal MdLayout::estimateHeight(int chars, bool monoLine) const {
+    const bool mono = source_ || monoLine;
     const qreal charWidth = mono ? monoCharWidth_ : textCharWidth_;
     const qreal lineHeight = mono ? monoLineHeight_ : textLineHeight_;
     const int perLine = std::max(1, static_cast<int>(contentWidth() / std::max<qreal>(1, charWidth)));
@@ -375,12 +453,12 @@ void MdLayout::layoutBlock(int blockNumber) {
     qreal indent = 0;
     qreal topPad = 0;
     if (!source_) {
+        indent = info.quoteDepth * kQuoteIndent;
+        if (info.task && !showMarkers) indent += kTaskIndent;
         switch (info.kind) {
-        case LineKind::Quote: indent = kQuoteIndent; break;
-        case LineKind::Code: indent = kCodeIndent; break;
-        case LineKind::Task: indent = showMarkers ? 0 : kTaskIndent; break;
+        case LineKind::Code: indent += kCodeIndent; break;
         case LineKind::Heading:
-            topPad = info.headingLevel <= 2 ? textLineHeight_ * 0.6 : textLineHeight_ * 0.3;
+            if (info.blockStart) topPad = info.headingLevel <= 2 ? textLineHeight_ * 0.6 : textLineHeight_ * 0.3;
             break;
         default: break;
         }
@@ -389,8 +467,7 @@ void MdLayout::layoutBlock(int blockNumber) {
     qreal h = topPad;
     tl->beginLayout();
     if (!renderedTable) {
-        const qreal lineWidth =
-            std::max<qreal>(50, width - indent - (info.kind == LineKind::Code ? kCodeIndent : 0));
+        const qreal lineWidth = std::max<qreal>(50, width - indent - (info.kind == LineKind::Code ? kCodeIndent : 0));
         for (QTextLine line = tl->createLine(); line.isValid(); line = tl->createLine()) {
             line.setLineWidth(lineWidth);
             line.setPosition(QPointF(indent, h));
@@ -417,7 +494,7 @@ void MdLayout::layoutBlock(int blockNumber) {
 
     blk.imageHeight = 0;
     blk.imageWidth = 0;
-    if (!source_ && info.kind == LineKind::Image) {
+    if (!source_ && !info.imagePath.isEmpty()) {
         if (const QImage* img = image(info.imagePath)) {
             const qreal dpr = img->devicePixelRatio();
             const qreal natural = img->width() / dpr;
@@ -427,9 +504,9 @@ void MdLayout::layoutBlock(int blockNumber) {
     }
 
     blk.checkbox = QRectF();
-    if (info.kind == LineKind::Task && !showMarkers && tl->lineCount() > 0) {
+    if (info.task && !showMarkers && !source_ && tl->lineCount() > 0) {
         const QTextLine firstLine = tl->lineAt(0);
-        blk.checkbox = QRectF(4, firstLine.y() + (firstLine.height() - kCheckboxSize) / 2,
+        blk.checkbox = QRectF(indent - kTaskIndent + 4, firstLine.y() + (firstLine.height() - kCheckboxSize) / 2,
                               kCheckboxSize, kCheckboxSize);
     }
 
@@ -528,7 +605,7 @@ int MdLayout::taskBlockAt(const QPointF& point) const {
 
 QTextCharFormat MdLayout::charFormat(const LineInfo& info, quint8 role, bool active,
                                      bool inTable) const {
-    const bool codeLine = info.kind == LineKind::Code || info.kind == LineKind::FenceMarker;
+    const bool codeLine = isCodeKind(info.kind);
     const bool sourceTable = !source_ && active && inTable;  // tables are edited as aligned source
     QFont font = (source_ || codeLine || sourceTable || (role & RoleCode)) ? mono_ : text_;
 
@@ -555,14 +632,14 @@ QTextCharFormat MdLayout::charFormat(const LineInfo& info, quint8 role, bool act
 
     format.setFont(font);
     format.setForeground(fg_);
-    if (role & RoleMarker) {
+    if (role & (RoleMarker | RoleMeta)) {
         format.setForeground(faint_);
     } else if (role & RoleLink) {
         format.setForeground(accent_);
         format.setFontUnderline(true);
     }
     if ((role & RoleCode) && !(role & RoleMarker) && !codeLine) format.setBackground(codeBg_);
-    if (info.kind == LineKind::Quote && !(role & RoleMarker) && !source_) {
+    if (info.quoteDepth > 0 && !(role & RoleMarker) && !source_) {
         format.setForeground(mix(fg_, background_, 0.25));
     }
     return format;
@@ -713,10 +790,11 @@ void MdLayout::draw(QPainter* painter, const PaintContext& context) {
 
         const LineKind kind = blk.info.kind;
         if (!source_) {
+            const qreal quoteIndent = blk.info.quoteDepth * kQuoteIndent;
+            for (int q = 0; q < blk.info.quoteDepth; ++q)
+                painter->fillRect(QRectF(left + q * kQuoteIndent, top, 3, blk.height()), quoteBar_);
             if (kind == LineKind::Code || kind == LineKind::FenceMarker) {
-                painter->fillRect(QRectF(left - 4, top, width + 8, blk.height()), codeBg_);
-            } else if (kind == LineKind::Quote) {
-                painter->fillRect(QRectF(left, top, 3, blk.height()), quoteBar_);
+                painter->fillRect(QRectF(left + quoteIndent - 4, top, width - quoteIndent + 8, blk.height()), codeBg_);
             } else if (kind == LineKind::Rule && !isActive(b)) {
                 painter->setPen(QPen(quoteBar_, 1));
                 const qreal ly = top + blk.textHeight / 2;
@@ -765,35 +843,83 @@ void MdLayout::draw(QPainter* painter, const PaintContext& context) {
 
 int MdLayout::verifyConsistency(QString* report) const {
     QTextDocument* doc = document();
-    if (static_cast<int>(blocks_.size()) != doc->blockCount()) return doc->blockCount();
+    const int n = doc->blockCount();
+    if (static_cast<int>(blocks_.size()) != n) return n;
+
+    // Fresh parse of the whole document.
+    DocumentLines lines(doc, true);
+    const LineProvider provider = [&lines](int i) { return lines(i); };
+    std::vector<std::shared_ptr<const Chunk>> fresh;
+    References refs;
+    for (int line = 0; line < n;) {
+        const int chunkStart = line;
+        const CutPredicate cut = [chunkStart](int next) { return next - chunkStart >= kMinChunkLines; };
+        fresh.push_back(std::make_shared<const Chunk>(parseChunk(provider, line, n, cut, options_)));
+        addDefinitions(refs, fresh.back()->definitions);
+        line += fresh.back()->lineCount();
+    }
+    std::vector<LineInfo> expected(static_cast<size_t>(n));
+    int base = 0;
+    for (const auto& chunk : fresh) {
+        for (int l = 0; l < chunk->lineCount();) {
+            int last = l;
+            describeLines(*chunk, l, refs, options_, [&](int local, LineInfo&& info) {
+                expected[static_cast<size_t>(base + local)] = std::move(info);
+                last = std::max(last, local);
+            });
+            l = last + 1;
+        }
+        base += chunk->lineCount();
+    }
+
+    // What the cached chunks say about every line, parsed or not (stale chunks after an edit
+    // must be caught even where nothing has been drawn yet).
+    std::vector<LineInfo> cached(static_cast<size_t>(n));
+    for (int k = 0; k < n;) {
+        const Block& blk = blocks_[k];
+        if (!blk.chunk || blk.localLine != 0) {
+            ++k;
+            continue;
+        }
+        const Chunk& chunk = *blk.chunk;
+        for (int l = 0; l < chunk.lineCount() && k + l < n;) {
+            int last = l;
+            describeLines(chunk, l, references(), options_, [&](int local, LineInfo&& info) {
+                if (k + local < n) cached[static_cast<size_t>(k + local)] = std::move(info);
+                last = std::max(last, local);
+            });
+            l = last + 1;
+        }
+        k += chunk.lineCount();
+    }
+
     int mismatches = 0;
-    bool fence = false;
     int i = 0;
     for (QTextBlock b = doc->begin(); b.isValid(); b = b.next(), ++i) {
         const Block& blk = blocks_[i];
         const QString text = b.text();
-        bool ok = blk.fenceIn == fence && blk.chars == text.size() && blk.hash == qHash(text);
+        bool ok = blk.chunk && blk.chars == text.size() && blk.hash == qHash(text) &&
+                  blk.localLine < blk.chunk->lineCount() && blk.chunk->line(blk.localLine) == text &&
+                  (blk.localLine == 0 || (i > 0 && blocks_[i - 1].chunk == blk.chunk &&
+                                          blocks_[i - 1].localLine == blk.localLine - 1));
+        if (ok) ok = cached[static_cast<size_t>(i)] == expected[static_cast<size_t>(i)];
+        if (ok && blk.parsed) ok = blk.info == expected[static_cast<size_t>(i)];
         // A block marked as laid out must own a laid-out QTextLayout (catches cache entries that
         // ended up attached to a different QTextBlock).
         if (ok && blk.exact && !blk.hidden && blk.tableRows.isEmpty()) {
             const TableRange table = tableRange(i);
             const bool active = table.valid() ? rangeActive(table.first, table.last) : isActive(b);
-            const auto expected = formatsFor(blk.info, active || source_, table.valid());
-            ok = b.layout()->lineCount() > 0 && b.layout()->formats() == expected;
-        }
-        if (ok && blk.parsed) {
-            const LineInfo fresh = parseLine(text, fence);
-            ok = fresh.kind == blk.info.kind && fresh.roles == blk.info.roles &&
-                 fresh.headingLevel == blk.info.headingLevel && fresh.taskChecked == blk.info.taskChecked;
+            const auto formats = formatsFor(blk.info, active || source_, table.valid());
+            ok = b.layout()->lineCount() > 0 && b.layout()->formats() == formats;
         }
         if (!ok && mismatches++ == 0 && report) {
-            *report = QStringLiteral("block %1 \"%2\": cached fenceIn=%3 chars=%4 parsed=%5 kind=%6; "
-                                     "expected fenceIn=%8 chars=%9 (exact=%10, layout lines=%11)")
-                          .arg(i).arg(text.left(40)).arg(blk.fenceIn).arg(blk.chars).arg(blk.parsed)
-                          .arg(static_cast<int>(blk.info.kind)).arg(fence).arg(text.size())
-                          .arg(blk.exact).arg(b.layout()->lineCount());
+            const LineInfo& e = expected[static_cast<size_t>(i)];
+            *report = QStringLiteral("block %1 \"%2\": cached chars=%3 parsed=%4 kind=%5 exact=%6; "
+                                     "expected chars=%7 kind=%8 (layout lines=%9)")
+                          .arg(i).arg(text.left(40)).arg(blk.chars).arg(blk.parsed)
+                          .arg(static_cast<int>(blk.info.kind)).arg(blk.exact).arg(text.size())
+                          .arg(static_cast<int>(e.kind)).arg(b.layout()->lineCount());
         }
-        if (isFenceLine(text)) fence = !fence;
     }
     return mismatches;
 }
