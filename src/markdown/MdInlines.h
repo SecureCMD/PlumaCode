@@ -42,8 +42,8 @@ class InlineParser {
 public:
     InlineParser(Tree& tree, const RefMap& refs, bool gfm) : tree_(tree), refs_(refs), gfm_(gfm) {}
 
-    // Parses `subject` and appends the inline nodes to `parent`. Position i of the subject is
-    // position `base + i` of the content that `map` describes.
+    // Parses `subject` and appends the inline nodes to `parent`, which must have no children
+    // yet. Position i of the subject is position `base + i` of the content that `map` describes.
     void parse(int parent, const QString& subject, int base, const SourceMap& map);
 
     // Link reference definition at subject[pos]. Returns the number of characters consumed

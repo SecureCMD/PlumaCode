@@ -1,3 +1,16 @@
+# plumacore: platform-independent building blocks shared by the editors.
+qt_add_library(plumacore STATIC
+    core/TextFile.cpp
+    core/TextFile.h
+)
+target_include_directories(plumacore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(plumacore PUBLIC Qt6::Core)
+if(MSVC)
+    target_compile_options(plumacore PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(plumacore PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 # plumamd: native Markdown live-preview engine (design decision 002).
 qt_add_library(plumamd STATIC
     markdown/MarkdownView.cpp
@@ -18,7 +31,7 @@ qt_add_library(plumamd STATIC
     markdown/MdTree.h
 )
 target_include_directories(plumamd PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(plumamd PUBLIC Qt6::Widgets)
+target_link_libraries(plumamd PUBLIC Qt6::Widgets plumacore)
 if(MSVC)
     target_compile_options(plumamd PRIVATE /W4 /permissive- /utf-8)
 else()

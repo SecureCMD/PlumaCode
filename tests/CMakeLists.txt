@@ -38,3 +38,30 @@ add_test(NAME plumamd_pathological COMMAND plumamd-spec --pathological)
 set_tests_properties(plumamd_pathological PROPERTIES TIMEOUT 120 PASS_REGULAR_EXPRESSION "PATHOLOGICAL PASSED")
 add_test(NAME plumamd_fuzz COMMAND plumamd-spec --fuzz 100000)
 set_tests_properties(plumamd_fuzz PROPERTIES TIMEOUT 300 PASS_REGULAR_EXPRESSION "FUZZ PASSED")
+
+# --- Unit and widget tests (Qt Test) ---
+find_package(Qt6 REQUIRED COMPONENTS Test)
+
+function(plumacode_add_test name)
+    qt_add_executable(${name} ${ARGN})
+    target_link_libraries(${name} PRIVATE plumamd Qt6::Test)
+    target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/markdown")
+    target_compile_definitions(${name} PRIVATE
+        PLUMAMD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/markdown/data"
+        PLUMAMD_COMMONMARK_SPEC="${COMMONMARK_SPEC}")
+    set_target_properties(${name} PROPERTIES MACOSX_BUNDLE FALSE WIN32_EXECUTABLE FALSE)
+    if(MSVC)
+        target_compile_options(${name} PRIVATE /W4 /permissive- /utf-8)
+    else()
+        target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 300)
+    if(UNIX AND NOT APPLE)
+        set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
+endfunction()
+
+plumacode_add_test(tst_textfile core/tst_textfile.cpp)
+plumacode_add_test(tst_fidelity markdown/tst_fidelity.cpp markdown/TestSupport.h)
+plumacode_add_test(tst_layout markdown/tst_layout.cpp markdown/TestSupport.h)
