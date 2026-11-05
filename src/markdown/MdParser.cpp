@@ -270,6 +270,7 @@ private:
     int firstLine_ = 0;
     int lineCount_ = 0;
     bool frontMatter_ = false;
+    bool endsAtCut_ = false;
     std::vector<LineMeta> meta_;
     std::vector<Definition> definitions_;
     QStringView src_;
@@ -394,6 +395,7 @@ Chunk BlockParser::runChunk() {
                                                                        type(tip_) == NodeType::ThematicBreak));
         if (closed && i + 1 < lineCount_ && (*cut_)(i + 1)) {
             ++local;
+            endsAtCut_ = true;
             break;
         }
     }
@@ -404,6 +406,7 @@ Chunk BlockParser::runChunk() {
     chunk.lineEnds = std::move(lineEnds_);
     chunk.lines = std::move(meta_);
     chunk.definitions = std::move(definitions_);
+    chunk.endsAtCut = endsAtCut_;
     return chunk;
 }
 

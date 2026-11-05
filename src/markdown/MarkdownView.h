@@ -44,7 +44,15 @@ public:
     MdLayout* mdLayout() const { return layout_; }
     void toggleTask(int blockNumber);
 
+    // Markdown editing commands (also bound to keys, see keyPressEvent). Each one is a single
+    // undo step.
+    void toggleBold() { toggleWrap(QStringLiteral("**")); }   // Ctrl/Cmd+B
+    void toggleItalic() { toggleWrap(QStringLiteral("*")); }  // Ctrl/Cmd+I
+    void newLine(bool continueItem);                         // Enter / Shift+Enter
+    void indentLines(bool indent);                           // Tab / Shift+Tab
+
 protected:
+    void keyPressEvent(QKeyEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     bool canInsertFromMimeData(const QMimeData* source) const override;
@@ -53,6 +61,8 @@ protected:
 
 private:
     void updateActiveRange();
+    void toggleWrap(const QString& marker);
+    void renumberAfter(int blockNumber);
     // Saves or copies an image into the attachments folder; returns its link path ("" on error).
     QString storeAttachment(const QImage& image);
     QString copyAttachment(const QString& file);
