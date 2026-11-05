@@ -32,7 +32,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates git cmake ninja-build g++ \
-            qt6-base-dev qt6-5compat-dev libgl-dev
+            qt6-base-dev qt6-5compat-dev qt6-svg-dev libgl-dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
         run: cmake --preset release
@@ -63,7 +63,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates git cmake ninja-build g++ \
-            qt6-base-dev qt6-5compat-dev libgl-dev
+            qt6-base-dev qt6-5compat-dev qt6-svg-dev libgl-dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
         run: cmake --preset asan

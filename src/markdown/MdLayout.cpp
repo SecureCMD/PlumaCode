@@ -79,6 +79,8 @@ bool isTableKind(LineKind kind) {
 
 MdLayout::MdLayout(QTextDocument* document) : QAbstractTextDocumentLayout(document) {
     options_.frontMatter = true;
+    images_ = new ImageStore(this);
+    connect(images_, &ImageStore::changed, this, &MdLayout::imageChanged);
     rebuildAll();
 }
 
@@ -541,11 +543,16 @@ void MdLayout::layoutBlock(int blockNumber) {
     blk.imageHeight = 0;
     blk.imageWidth = 0;
     if (!source_ && !info.imagePath.isEmpty()) {
-        if (const QImage* img = image(info.imagePath)) {
-            const qreal dpr = img->devicePixelRatio();
-            const qreal natural = img->width() / dpr;
-            blk.imageWidth = std::min(natural, width);
-            blk.imageHeight = img->height() / dpr * (blk.imageWidth / natural) + 12;
+        // Never decodes here: a missing image is requested and arrives later (imageChanged).
+        const ImageStore::Entry& entry = images_->request(info.imagePath);
+        blk.imageState = entry.state;
+        if (entry.state == ImageStore::State::Ready) {
+            const QSizeF natural = entry.image.deviceIndependentSize();
+            blk.imageWidth = std::min(natural.width(), width);
+            blk.imageHeight = natural.height() * (blk.imageWidth / std::max<qreal>(1, natural.width())) + 12;
+        } else if (entry.state != ImageStore::State::Loading) {
+            blk.imageWidth = width;
+            blk.imageHeight = textLineHeight_ * 2 + 12;  // placeholder box
         }
     }
 
@@ -734,16 +741,40 @@ QList<QTextLayout::FormatRange> MdLayout::formatsFor(const LineInfo& info, bool 
     return ranges;
 }
 
-const QImage* MdLayout::image(const QString& path) const {
-    // MD-07: remote resources are never fetched implicitly.
-    if (path.startsWith(QLatin1String("http://")) || path.startsWith(QLatin1String("https://"))) {
-        return nullptr;
+// An image finished loading (or failed): lay out again the lines that show it.
+void MdLayout::imageChanged(const QString& url) {
+    bool any = false;
+    for (Block& blk : blocks_) {
+        if (blk.parsed && blk.info.imagePath == url) {
+            blk.exact = false;
+            any = true;
+        }
     }
-    auto it = images_.find(path);
-    if (it == images_.end()) {
-        it = images_.insert(path, QImage(QDir(baseDir_).absoluteFilePath(path)));
-    }
-    return it->isNull() ? nullptr : &it.value();
+    if (any) notifyChanged();
+}
+
+bool MdLayout::remoteImageAt(const QPointF& point) const {
+    if (source_ || blocks_.empty()) return false;
+    const int i = blockAtY(point.y());
+    ensureLaidOut(i);
+    const Block& blk = blocks_[i];
+    if (blk.imageHeight <= 0 || blk.imageState != ImageStore::State::Blocked) return false;
+    const QRectF rect(contentLeft(), blockTop(i) + blk.textHeight + 6, blk.imageWidth, blk.imageHeight - 12);
+    return rect.contains(point);
+}
+
+void MdLayout::drawImagePlaceholder(QPainter* painter, const QRectF& rect, const QString& text) const {
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(QPen(quoteBar_, 1, Qt::DashLine));
+    painter->setBrush(codeBg_);
+    painter->drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+    QFont font = text_;
+    font.setPointSizeF(text_.pointSizeF() * 0.85);
+    painter->setFont(font);
+    painter->setPen(faint_);
+    painter->drawText(rect.adjusted(12, 0, -12, 0), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap, text);
+    painter->restore();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -963,10 +994,17 @@ void MdLayout::draw(QPainter* painter, const PaintContext& context) {
         }
         if (!blk.listMarker.isNull()) drawListMarker(painter, blk.listMarker.translated(origin), blk.info, b);
         if (blk.imageHeight > 0) {
-            if (const QImage* img = image(blk.info.imagePath)) {
-                const QRectF target(left, top + blk.textHeight + 6, blk.imageWidth, blk.imageHeight - 12);
+            const QRectF target(left, top + blk.textHeight + 6, blk.imageWidth, blk.imageHeight - 12);
+            const ImageStore::Entry& entry = images_->request(blk.info.imagePath);
+            if (entry.state == ImageStore::State::Ready) {
                 painter->setRenderHint(QPainter::SmoothPixmapTransform);
-                painter->drawImage(target, *img);
+                painter->drawImage(target, entry.image);
+            } else if (entry.state == ImageStore::State::Blocked) {
+                drawImagePlaceholder(painter, target,
+                                     tr("Remote image not loaded: %1 \u2014 click to load remote images in this document")
+                                         .arg(blk.info.imagePath));
+            } else if (entry.state == ImageStore::State::Failed) {
+                drawImagePlaceholder(painter, target, entry.error);
             }
         }
         if (context.cursorPosition >= start && context.cursorPosition < start + length) {

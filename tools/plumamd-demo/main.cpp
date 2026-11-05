@@ -246,6 +246,7 @@ int runBench(MarkdownView& view) {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
+    MarkdownView::prepareFontsInBackground();
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption({QStringLiteral("bench"), QStringLiteral("Run performance checks and exit.")});
@@ -328,6 +329,10 @@ int main(int argc, char* argv[]) {
                 QApplication::processEvents();
                 view.verticalScrollBar()->setValue(0);
             }
+            QApplication::processEvents();
+            // Images load in the background: wait for them so that they appear in the capture.
+            view.mdLayout()->imageStore()->waitForIdle();
+            QApplication::processEvents();
             QApplication::processEvents();
             view.grab().save(out);
             QApplication::quit();
