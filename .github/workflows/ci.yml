@@ -47,6 +47,31 @@ jobs:
       - name: Report startup benchmark
         run: QT_QPA_PLATFORM=offscreen ./build/release/src/PlumaCode --bench-startup CMakeLists.txt
 
+  linux-sanitizers:
+    # Every test except the timing benchmarks, built with AddressSanitizer + UBSan. Memory errors
+    # in the parser and the layout do not always show up as wrong results.
+    name: Linux sanitizers (ASan + UBSan)
+    runs-on: [self-hosted, Linux, X64, plumacode]
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      LANG: C.UTF-8
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git cmake ninja-build g++ \
+            qt6-base-dev qt6-5compat-dev libgl-dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Configure
+        run: cmake --preset asan
+      - name: Build
+        run: cmake --build --preset asan
+      - name: Test
+        run: ctest --preset asan
+
   macos:
     name: macOS (Qt 6.8)
     if: >-

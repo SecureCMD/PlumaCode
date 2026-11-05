@@ -17,6 +17,7 @@
 #include <cstdio>
 
 #include "markdown/MdHtml.h"
+#include "markdown/MdLines.h"
 #include "markdown/MdParser.h"
 
 namespace {
@@ -150,6 +151,30 @@ QString chunkedHtml(const QString& input, bool gfm, int minLines) {
     return html;
 }
 
+// Per-line descriptions (what the editor draws) with chunks of at least `minLines` lines. Must
+// not depend on how the document was cut into chunks.
+std::vector<plumamd::LineInfo> describeAll(const QString& input, bool gfm, int minLines) {
+    const QStringList lines = input.split(u'\n');
+    const plumamd::LineProvider provider = [&lines](int i) { return lines.at(i); };
+    std::vector<plumamd::Chunk> chunks;
+    plumamd::References refs;
+    for (int line = 0; line < lines.size();) {
+        const plumamd::CutPredicate cut = [line, minLines](int next) { return next - line >= minLines; };
+        chunks.push_back(plumamd::parseChunk(provider, line, int(lines.size()), cut, {gfm}));
+        plumamd::addDefinitions(refs, chunks.back().definitions);
+        line += chunks.back().lineCount();
+    }
+    std::vector<plumamd::LineInfo> infos;
+    for (const plumamd::Chunk& chunk : chunks) {
+        const size_t base = infos.size();
+        infos.resize(base + size_t(chunk.lineCount()));
+        for (int l = 0; l < chunk.lineCount(); ++l)
+            plumamd::describeLines(chunk, l, refs, {gfm},
+                                   [&](int local, plumamd::LineInfo&& info) { infos[base + size_t(local)] = std::move(info); });
+    }
+    return infos;
+}
+
 // Inputs that make naive Markdown parsers quadratic or overflow the stack (most of them from
 // cmark's test/pathological_tests.py). Each one must parse in well under a second.
 int runPathological() {
@@ -235,6 +260,8 @@ int runFuzz(int iterations) {
                 if (problem.isEmpty() && chunkedHtml(input, gfm, minLines) != html)
                     problem = QStringLiteral("chunked parse (min %1 lines) differs from the full parse").arg(minLines);
             }
+            if (problem.isEmpty() && describeAll(input, gfm, 1) != describeAll(input, gfm, 1000))
+                problem = QStringLiteral("line descriptions depend on the chunking");
             if (!problem.isEmpty()) {
                 QString escaped = input;
                 escaped.replace(u'\n', QStringLiteral("\\n")).replace(u'\t', QStringLiteral("\\t"));

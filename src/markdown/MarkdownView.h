@@ -5,6 +5,8 @@
 
 #include <QTextEdit>
 
+#include "core/TextFile.h"
+
 namespace plumamd {
 
 class MdLayout;
@@ -17,7 +19,15 @@ class MarkdownView : public QTextEdit {
 public:
     explicit MarkdownView(QWidget* parent = nullptr);
 
-    bool openFile(const QString& path);
+    // Opens and saves files byte-exactly: encoding, BOM and line endings are kept (MD-04, F-03).
+    bool openFile(const QString& path, QString* error = nullptr);
+    bool saveFile(const QString& path, QString* error = nullptr);
+    const plumacode::TextFormat& textFormat() const { return format_; }
+
+    // The document text exactly as it will be saved ('\n' line endings). Unlike
+    // QTextDocument::toPlainText(), non-breaking spaces are kept.
+    QString text() const;
+
     void setSourceMode(bool on);
     bool sourceMode() const;
     MdLayout* mdLayout() const { return layout_; }
@@ -33,6 +43,7 @@ private:
     void updateActiveRange();
 
     MdLayout* layout_ = nullptr;
+    plumacode::TextFormat format_;
 };
 
 }  // namespace plumamd

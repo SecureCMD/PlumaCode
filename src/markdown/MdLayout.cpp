@@ -898,27 +898,33 @@ int MdLayout::verifyConsistency(QString* report) const {
     for (QTextBlock b = doc->begin(); b.isValid(); b = b.next(), ++i) {
         const Block& blk = blocks_[i];
         const QString text = b.text();
-        bool ok = blk.chunk && blk.chars == text.size() && blk.hash == qHash(text) &&
-                  blk.localLine < blk.chunk->lineCount() && blk.chunk->line(blk.localLine) == text &&
-                  (blk.localLine == 0 || (i > 0 && blocks_[i - 1].chunk == blk.chunk &&
-                                          blocks_[i - 1].localLine == blk.localLine - 1));
-        if (ok) ok = cached[static_cast<size_t>(i)] == expected[static_cast<size_t>(i)];
-        if (ok && blk.parsed) ok = blk.info == expected[static_cast<size_t>(i)];
-        // A block marked as laid out must own a laid-out QTextLayout (catches cache entries that
-        // ended up attached to a different QTextBlock).
-        if (ok && blk.exact && !blk.hidden && blk.tableRows.isEmpty()) {
+        const char* problem = nullptr;
+        const LineInfo& want = expected[static_cast<size_t>(i)];
+        if (!blk.chunk || blk.localLine >= blk.chunk->lineCount()) {
+            problem = "no chunk";
+        } else if (blk.chars != text.size() || blk.hash != qHash(text) || blk.chunk->line(blk.localLine) != text) {
+            problem = "text differs from the parsed line";
+        } else if (blk.localLine != 0 && !(i > 0 && blocks_[i - 1].chunk == blk.chunk &&
+                                           blocks_[i - 1].localLine == blk.localLine - 1)) {
+            problem = "chunk lines out of sequence";
+        } else if (!(cached[static_cast<size_t>(i)] == want)) {
+            problem = "cached chunk describes the line differently than a fresh parse";
+        } else if (blk.parsed && !(blk.info == want)) {
+            problem = "stored description differs from a fresh parse";
+        } else if (blk.exact && !blk.hidden && blk.tableRows.isEmpty()) {
+            // A block marked as laid out must own a laid-out QTextLayout (catches cache entries
+            // that ended up attached to a different QTextBlock).
             const TableRange table = tableRange(i);
             const bool active = table.valid() ? rangeActive(table.first, table.last) : isActive(b);
             const auto formats = formatsFor(blk.info, active || source_, table.valid());
-            ok = b.layout()->lineCount() > 0 && b.layout()->formats() == formats;
+            if (b.layout()->lineCount() == 0 || b.layout()->formats() != formats) problem = "layout formats are stale";
         }
-        if (!ok && mismatches++ == 0 && report) {
-            const LineInfo& e = expected[static_cast<size_t>(i)];
-            *report = QStringLiteral("block %1 \"%2\": cached chars=%3 parsed=%4 kind=%5 exact=%6; "
-                                     "expected chars=%7 kind=%8 (layout lines=%9)")
-                          .arg(i).arg(text.left(40)).arg(blk.chars).arg(blk.parsed)
-                          .arg(static_cast<int>(blk.info.kind)).arg(blk.exact).arg(text.size())
-                          .arg(static_cast<int>(e.kind)).arg(b.layout()->lineCount());
+        if (problem && mismatches++ == 0 && report) {
+            const LineInfo& have = blk.parsed ? blk.info : cached[static_cast<size_t>(i)];
+            *report = QStringLiteral("line %1 \"%2\": %3 (kind %4 vs %5, quote %6 vs %7, list %8 vs %9, parsed=%10)")
+                          .arg(i).arg(text.left(40)).arg(QLatin1StringView(problem))
+                          .arg(int(have.kind)).arg(int(want.kind)).arg(have.quoteDepth).arg(want.quoteDepth)
+                          .arg(have.listDepth).arg(want.listDepth).arg(blk.parsed);
         }
     }
     return mismatches;

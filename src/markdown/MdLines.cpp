@@ -56,7 +56,8 @@ void LineDescriber::describeBlock(int line) {
     const int lineEnd = chunk_.lineEnds[size_t(line)];
     LineInfo& li = info(line);
     li.roles.fill(RoleText, lineEnd - lineStart);
-    li.blockStart = line == n.firstLine;
+    // The document is not a block: its first line depends on where the chunk starts.
+    li.blockStart = m.node != 0 && line == n.firstLine;
 
     // Containers.
     const bool linked = m.node == 0 || n.parent >= 0;
@@ -174,6 +175,9 @@ void LineDescriber::applyInlines(const Tree& tree, int root) {
             }
             continue;
         }
+        case NodeType::TableCell:  // holder of a cell's inlines (see describeLines)
+            for (int c = n.lastChild; c >= 0; c = tree[c].prev) stack.push_back({c, role});
+            continue;
         case NodeType::Emph: childRole |= RoleItalic; break;
         case NodeType::Strong: childRole |= RoleBold; break;
         case NodeType::Strike: childRole |= RoleStrike; break;
@@ -211,8 +215,12 @@ void describeLines(const Chunk& chunk, int line, const References& refs, const P
         if (leaf) {
             parseLeafInlines(chunk, node, refs, options, inlines, 0);
         } else {
-            for (int cell = n.firstChild; cell >= 0; cell = t[cell].next)
-                parseLeafInlines(chunk, cell, refs, options, inlines, 0);
+            // One parent per cell: the inline parser works on the children of its parent.
+            for (int cell = n.firstChild; cell >= 0; cell = t[cell].next) {
+                const int holder = inlines.add(NodeType::TableCell);
+                inlines.append(0, holder);
+                parseLeafInlines(chunk, cell, refs, options, inlines, holder);
+            }
         }
         d.applyInlines(inlines, 0);
     }

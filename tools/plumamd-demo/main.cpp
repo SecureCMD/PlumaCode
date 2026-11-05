@@ -110,203 +110,6 @@ QString writeSample() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Self-test
-
-int failures = 0;
-
-void check(bool ok, const QString& what) {
-    std::printf("%s  %s\n", ok ? "PASS" : "FAIL", qPrintable(what));
-    if (!ok) ++failures;
-}
-
-void paintNowForTest(MarkdownView& view) {
-    QPixmap target(view.viewport()->size());
-    view.viewport()->render(&target);
-}
-
-void placeCursor(MarkdownView& view, int position) {
-    QTextCursor c = view.textCursor();
-    c.setPosition(position);
-    view.setTextCursor(c);
-    QApplication::processEvents();
-}
-
-int runSelfTest(MarkdownView& view) {
-    QTextDocument* doc = view.document();
-    const QString original = doc->toPlainText();
-
-    // 0. After opening, the cache matches the document and the first line is a heading.
-    {
-        QString why;
-        const bool consistent = view.mdLayout()->verifyConsistency(&why) == 0;
-        if (!consistent) std::printf("      %s\n", qPrintable(why));
-        check(consistent && view.mdLayout()->lineInfo(0)->kind == plumamd::LineKind::Heading,
-              QStringLiteral("after open: layout cache is consistent and line 0 is a heading"));
-    }
-
-    // 1. Fidelity: moving the cursor and switching modes never changes the text.
-    for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) placeCursor(view, b.position());
-    view.setSourceMode(true);
-    view.setSourceMode(false);
-    check(doc->toPlainText() == original, QStringLiteral("fidelity: cursor moves and mode switches keep the text byte-identical"));
-
-    // 2. Hit-test round trip: the cursor rectangle maps back to the same position's block.
-    int mismatches = 0;
-    int tested = 0;
-    for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
-        const int pos = b.position() + std::min(2, b.length() - 1);
-        placeCursor(view, pos);
-        view.ensureCursorVisible();
-        QApplication::processEvents();
-        const QRect r = view.cursorRect();
-        const QPointF docPoint = QPointF(r.center()) + QPointF(view.horizontalScrollBar()->value(),
-                                                               view.verticalScrollBar()->value());
-        const int hit = view.mdLayout()->hitTest(docPoint, Qt::FuzzyHit);
-        ++tested;
-        if (doc->findBlock(hit).blockNumber() != b.blockNumber()) {
-            ++mismatches;
-            std::printf("      block %d: cursor rect %d,%d hit block %d\n", b.blockNumber(), r.x(),
-                        r.y(), doc->findBlock(hit).blockNumber());
-        }
-    }
-    check(mismatches == 0, QStringLiteral("hit-test round trip on %1 blocks (%2 mismatches)").arg(tested).arg(mismatches));
-
-    // 3. Down-arrow navigation visits every block in order (tables included) without sticking.
-    placeCursor(view, 0);
-    int last = 0;
-    bool monotonic = true;
-    for (int step = 0; step < doc->blockCount() * 3; ++step) {
-        view.moveCursor(QTextCursor::Down);
-        QApplication::processEvents();
-        const int n = view.textCursor().blockNumber();
-        if (n < last) monotonic = false;
-        last = n;
-    }
-    check(monotonic && last == doc->blockCount() - 1,
-          QStringLiteral("Down arrow reaches the last block monotonically (reached %1 of %2)").arg(last).arg(doc->blockCount() - 1));
-
-    // 4. Checkbox toggle edits exactly one character and is undoable.
-    int taskBlock = -1;
-    for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
-        if (b.text().startsWith(QLatin1String("- [ ]"))) { taskBlock = b.blockNumber(); break; }
-    }
-    placeCursor(view, 0);
-    const QString before = doc->toPlainText();
-    view.toggleTask(taskBlock);
-    const QString after = doc->toPlainText();
-    int diff = 0;
-    for (qsizetype i = 0; i < std::min(before.size(), after.size()); ++i) diff += before.at(i) != after.at(i);
-    check(taskBlock >= 0 && before.size() == after.size() && diff == 1,
-          QStringLiteral("checkbox toggle changes exactly one character"));
-    doc->undo();
-    check(doc->toPlainText() == before, QStringLiteral("undo restores the checkbox"));
-
-    // 5. IME: a composed accent (preedit "´" then commit "á") lands in the text.
-    placeCursor(view, doc->lastBlock().position());
-    {
-        QInputMethodEvent preedit(QStringLiteral("´"), {});
-        QApplication::sendEvent(&view, &preedit);
-        QInputMethodEvent commit;
-        commit.setCommitString(QStringLiteral("á"));
-        QApplication::sendEvent(&view, &commit);
-    }
-    check(doc->lastBlock().text().startsWith(QStringLiteral("á")), QStringLiteral("IME composition commits 'á'"));
-    doc->undo();
-
-    // 6. Typing in the middle relays out and stays consistent.
-    placeCursor(view, doc->findBlockByNumber(2).position());
-    view.insertPlainText(QStringLiteral("Typed **live** text\n"));
-    check(doc->toPlainText().contains(QStringLiteral("Typed **live** text")), QStringLiteral("typing inserts raw Markdown"));
-    doc->undo();
-    check(doc->toPlainText() == original, QStringLiteral("undo after typing restores the original text"));
-
-    // 7. Structural edits keep the layout in sync with the document.
-    placeCursor(view, doc->findBlockByNumber(5).position());
-    view.insertPlainText(QStringLiteral("```\ninside a new fence\n"));
-    const plumamd::LineInfo* fenced = view.mdLayout()->lineInfo(6);
-    check(fenced != nullptr && fenced->kind == plumamd::LineKind::Code,
-          QStringLiteral("typing ``` re-classifies the following lines as code"));
-    doc->undo();
-    const plumamd::LineInfo* restored = view.mdLayout()->lineInfo(5);
-    check(restored != nullptr && restored->kind == plumamd::LineKind::Heading && doc->toPlainText() == original,
-          QStringLiteral("undo restores the classification and the text"));
-
-    // 8. Enter at the start of a laid-out heading moves its text to another QTextBlock.
-    {
-        QTextBlock heading = doc->findBlockByNumber(5);  // "## Formatting"
-        placeCursor(view, doc->lastBlock().position());
-        paintNowForTest(view);
-        QTextCursor c(heading);
-        c.insertText(QStringLiteral("\n"));
-        paintNowForTest(view);
-        QString why;
-        check(view.mdLayout()->verifyConsistency(&why) == 0, QStringLiteral("Enter at the start of a laid-out heading keeps the layout consistent %1").arg(why));
-        doc->undo();
-    }
-
-    // 9. Random edits (fixed seed): the layout cache stays consistent after every operation.
-    // Returns the number of the first inconsistent operation, or -1.
-    auto randomEdits = [&view, doc](quint32 seed, int operations, const QStringList& snippets) {
-        QRandomGenerator rng(seed);
-        for (int op = 0; op < operations; ++op) {
-            QTextCursor c(doc);
-            const int len = doc->characterCount() - 1;
-            c.setPosition(static_cast<int>(rng.bounded(len + 1)));
-            const int kind = static_cast<int>(rng.bounded(5));
-            const int pos = c.position();
-            if (kind == 1 && rng.bounded(2) == 0) c.movePosition(QTextCursor::StartOfBlock);  // Enter at line start
-            switch (kind) {
-            case 0:
-            case 1: c.insertText(snippets.at(static_cast<int>(rng.bounded(snippets.size())))); break;
-            case 2: c.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor, static_cast<int>(rng.bounded(1, 20))); c.removeSelectedText(); break;
-            case 3: doc->undo(); break;
-            case 4: doc->redo(); break;
-            }
-            view.setTextCursor(c);  // also moves the active range
-            if (op % 7 == 0) paintNowForTest(view);
-            QApplication::processEvents();
-            QString why;
-            if (view.mdLayout()->verifyConsistency(&why) != 0) {
-                std::printf("      op %d (kind %d at %d): %s\n", op, kind, pos, qPrintable(why));
-                return op;
-            }
-        }
-        return -1;
-    };
-    {
-        const QStringList snippets{QStringLiteral("x"), QStringLiteral("\n"), QStringLiteral("```"),
-                                   QStringLiteral("# "), QStringLiteral("| a | b |"), QStringLiteral("|---|---|"),
-                                   QStringLiteral("- [ ] "), QStringLiteral("**b**"), QStringLiteral("\n\n")};
-        const int failure = randomEdits(20261104, 300, snippets);
-        check(failure < 0, failure < 0 ? QStringLiteral("300 random edits keep the layout cache consistent")
-                                       : QStringLiteral("layout cache inconsistent after random edit #%1").arg(failure));
-    }
-    // A document of several parse chunks, with edits that change the block structure far away
-    // (fences, quotes, lists, link reference definitions).
-    {
-        const QString base = doc->toPlainText();
-        QString big;
-        for (int i = 0; i < 10; ++i) big += base + QStringLiteral("\n[ref%1]: https://example.com/%1\n\n").arg(i);
-        view.setPlainText(big);
-        QApplication::processEvents();
-        const QStringList snippets{
-            QStringLiteral("x"),         QStringLiteral("\n"),           QStringLiteral("```"),
-            QStringLiteral("~~~\n"),     QStringLiteral("> "),            QStringLiteral("- "),
-            QStringLiteral("1. "),       QStringLiteral("    "),          QStringLiteral("\n\n"),
-            QStringLiteral("[ref3]"),    QStringLiteral("[ref3]: /new\n"), QStringLiteral("<div>\n"),
-            QStringLiteral("\n---\n"),   QStringLiteral("===\n"),        QStringLiteral("| a | b |\n|---|---|\n"),
-            QStringLiteral("*em* "),     QStringLiteral("`")};
-        const int failure = randomEdits(20261105, 600, snippets);
-        check(failure < 0, failure < 0 ? QStringLiteral("600 structural edits on a multi-chunk document stay consistent")
-                                       : QStringLiteral("multi-chunk layout inconsistent after edit #%1").arg(failure));
-        view.setPlainText(original);
-    }
-
-    std::printf("%s (%d failures)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
-    return failures == 0 ? 0 : 1;
-}
-
-// ---------------------------------------------------------------------------------------------
 // Benchmark (MD-NF-2, MD-NF-3, MD-NF-4)
 
 struct Samples {
@@ -445,7 +248,6 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QCommandLineParser parser;
     parser.addHelpOption();
-    parser.addOption({QStringLiteral("selftest"), QStringLiteral("Run automatic checks and exit.")});
     parser.addOption({QStringLiteral("bench"), QStringLiteral("Run performance checks and exit.")});
     parser.addOption({QStringLiteral("screenshot"), QStringLiteral("Save a screenshot and exit."), QStringLiteral("png")});
     parser.addOption({QStringLiteral("source"), QStringLiteral("Start in source mode.")});
@@ -468,6 +270,12 @@ int main(int argc, char* argv[]) {
                                      view.sourceMode() ? QStringLiteral("Source") : QStringLiteral("Live preview"))
                                 .arg(view.mdLayout()->stats().lastChangeMicros));
     };
+    // Save (byte-exact: encoding, BOM and line endings are kept; see tests/markdown/tst_fidelity).
+    auto* save = new QShortcut(QKeySequence::Save, &view);
+    QObject::connect(save, &QShortcut::activated, &view, [&view, path] {
+        QString error;
+        if (!view.saveFile(path, &error)) std::fprintf(stderr, "Cannot save %s: %s\n", qPrintable(path), qPrintable(error));
+    });
     auto* toggle = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_E), &view);
     QObject::connect(toggle, &QShortcut::activated, &view, [&view, updateTitle] {
         view.setSourceMode(!view.sourceMode());
@@ -505,9 +313,7 @@ int main(int argc, char* argv[]) {
         }
         return 0;
     }
-    if (parser.isSet(QStringLiteral("selftest"))) {
-        QTimer::singleShot(0, &view, [&view] { QApplication::exit(runSelfTest(view)); });
-    } else if (parser.isSet(QStringLiteral("bench"))) {
+    if (parser.isSet(QStringLiteral("bench"))) {
         QTimer::singleShot(0, &view, [&view] { QApplication::exit(runBench(view)); });
     } else if (parser.isSet(QStringLiteral("screenshot"))) {
         const QString out = parser.value(QStringLiteral("screenshot"));
