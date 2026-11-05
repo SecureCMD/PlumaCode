@@ -30,6 +30,7 @@
 #include <memory>
 #include <vector>
 
+#include "markdown/MdImages.h"
 #include "markdown/MdLines.h"
 #include "markdown/MdParser.h"
 
@@ -56,7 +57,11 @@ public:
     void setActiveRange(int from, int to);
     void setSourceMode(bool on);
     bool sourceMode() const { return source_; }
-    void setBaseDirectory(const QString& dir) { baseDir_ = dir; }
+    void setBaseDirectory(const QString& dir) { images_->setBaseDirectory(dir); }
+    ImageStore* imageStore() const { return images_; }
+    // MD-07: the placeholder of a blocked remote image at `point`; clicking it allows them.
+    bool remoteImageAt(const QPointF& point) const;
+    void setRemoteImagesAllowed(bool allowed) { images_->setRemoteAllowed(allowed); }
     void setFonts(const QFont& text, const QFont& mono);
     void setColors(const QPalette& palette);
 
@@ -106,6 +111,7 @@ private:
         qreal textHeight = 0;      // exact or estimated
         qreal imageHeight = 0;
         qreal imageWidth = 0;
+        ImageStore::State imageState = ImageStore::State::Loading;
         QRectF checkbox;           // relative to the block's top-left corner
         QRectF listMarker;         // gutter box of a drawn bullet or number (relative), or null
         // Rendered table metrics (header block only)
@@ -157,7 +163,8 @@ private:
     void measureTable(Block& header, const TableRange& range);
     void drawTable(QPainter* painter, const Block& header, qreal y) const;
     void drawCheckbox(QPainter* painter, const QRectF& rect, bool checked) const;
-    const QImage* image(const QString& path) const;
+    void imageChanged(const QString& url);
+    void drawImagePlaceholder(QPainter* painter, const QRectF& rect, const QString& text) const;
 
     void notifyChanged();
     void scheduleSizeNotification() const;
@@ -167,7 +174,7 @@ private:
     mutable std::vector<qreal> tops_;  // tops_[i] = y of block i; tops_[n] = end of content
     mutable size_t topsValid_ = 1;     // tops_[0, topsValid_) are up to date
     mutable bool sizeNotificationPending_ = false;
-    mutable QHash<QString, QImage> images_;
+    ImageStore* images_ = nullptr;
     mutable Stats stats_;
     mutable References refs_;
     mutable bool refsDirty_ = true;
@@ -178,7 +185,6 @@ private:
     int activeTo_ = -1;
     bool source_ = false;
     bool frontMatterFolded_ = false;
-    QString baseDir_;
     QFont text_;
     QFont mono_;
     qreal hiddenAdvance_ = 0;
