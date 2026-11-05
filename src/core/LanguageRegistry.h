@@ -16,5 +16,7 @@ struct Language {
 class LanguageRegistry {
 public:
     static Language forPath(const QString& path);
+    // Language named in a Markdown code fence info string ("cpp", "c++", "python", "js"…).
+    static Language forName(const QString& name);
     static Language plainText();
 };

@@ -112,3 +112,20 @@ Language LanguageRegistry::forPath(const QString& path) {
     const QString suffix = QFileInfo(path).suffix().toLower();
     return bySuffix().value(suffix, plainText());
 }
+
+Language LanguageRegistry::forName(const QString& name) {
+    static const QHash<QString, QString> aliases{
+        {QStringLiteral("c++"), QStringLiteral("cpp")},        {QStringLiteral("cplusplus"), QStringLiteral("cpp")},
+        {QStringLiteral("objc"), QStringLiteral("m")},          {QStringLiteral("objective-c"), QStringLiteral("m")},
+        {QStringLiteral("javascript"), QStringLiteral("js")},  {QStringLiteral("node"), QStringLiteral("js")},
+        {QStringLiteral("typescript"), QStringLiteral("ts")},  {QStringLiteral("python"), QStringLiteral("py")},
+        {QStringLiteral("python3"), QStringLiteral("py")},     {QStringLiteral("rust"), QStringLiteral("rs")},
+        {QStringLiteral("golang"), QStringLiteral("go")},      {QStringLiteral("shell"), QStringLiteral("sh")},
+        {QStringLiteral("console"), QStringLiteral("sh")},     {QStringLiteral("shellscript"), QStringLiteral("sh")},
+        {QStringLiteral("jsonc"), QStringLiteral("json")},     {QStringLiteral("markdown"), QStringLiteral("md")},
+        {QStringLiteral("xhtml"), QStringLiteral("html")},
+    };
+    const QString key = name.trimmed().toLower();
+    if (key.isEmpty()) return plainText();
+    return bySuffix().value(aliases.value(key, key), plainText());
+}

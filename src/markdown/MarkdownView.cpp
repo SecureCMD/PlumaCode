@@ -108,6 +108,11 @@ void MarkdownView::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
         const QPointF docPos = event->position() + QPointF(horizontalScrollBar()->value(),
                                                            verticalScrollBar()->value());
+        if (layout_->frontMatterHeaderAt(docPos)) {
+            layout_->toggleFrontMatter();
+            event->accept();
+            return;
+        }
         const int block = layout_->taskBlockAt(docPos);
         if (block >= 0) {
             toggleTask(block);

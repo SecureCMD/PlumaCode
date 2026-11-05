@@ -1,10 +1,15 @@
 # plumacore: platform-independent building blocks shared by the editors.
 qt_add_library(plumacore STATIC
+    core/LanguageRegistry.cpp
+    core/LanguageRegistry.h
+    core/SyntaxHighlighter.cpp
+    core/SyntaxHighlighter.h
     core/TextFile.cpp
     core/TextFile.h
 )
 target_include_directories(plumacore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(plumacore PUBLIC Qt6::Core)
+target_include_directories(plumacore PRIVATE "${scintilla_SOURCE_DIR}/include")
+target_link_libraries(plumacore PUBLIC Qt6::Core lexilla)
 if(MSVC)
     target_compile_options(plumacore PRIVATE /W4 /permissive- /utf-8)
 else()
@@ -42,8 +47,6 @@ qt_add_executable(plumacode
     main.cpp
     app/StartupBench.cpp
     app/StartupBench.h
-    core/LanguageRegistry.cpp
-    core/LanguageRegistry.h
     editor/EditorView.cpp
     editor/EditorView.h
     ui/MainWindow.cpp
@@ -52,7 +55,7 @@ qt_add_executable(plumacode
 
 target_include_directories(plumacode PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(plumacode PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
-target_link_libraries(plumacode PRIVATE Qt6::Widgets scintilla_qt lexilla)
+target_link_libraries(plumacode PRIVATE Qt6::Widgets scintilla_qt plumacore)
 
 if(MSVC)
     target_compile_options(plumacode PRIVATE /W4 /permissive- /utf-8)

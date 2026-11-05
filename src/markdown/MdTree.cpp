@@ -6,7 +6,7 @@
 namespace plumamd {
 
 bool isBlock(NodeType type) {
-    return type <= NodeType::TableCell;
+    return type <= NodeType::FrontMatter;
 }
 
 namespace {
@@ -15,6 +15,7 @@ namespace {
 bool isContainer(NodeType type) {
     switch (type) {
     case NodeType::CodeBlock:
+    case NodeType::FrontMatter:
     case NodeType::HtmlBlock:
     case NodeType::ThematicBreak:
     case NodeType::Text:
