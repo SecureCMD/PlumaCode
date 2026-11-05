@@ -35,13 +35,25 @@ Scintilla and Lexilla are downloaded automatically at configure time from their 
 release tarballs, and verified by SHA-256. The tests also download the CommonMark and GFM spec
 files (pass `-DPLUMACODE_BUILD_TESTS=OFF` to build offline without tests).
 
-The Markdown parser is checked against every example of the CommonMark 0.31.2 spec and the
-GFM extension examples (tables, task lists, strikethrough, autolinks), plus pathological inputs
-and a fuzz test:
+### Tests
+
+`ctest --preset release` runs:
+
+| Test | What it checks |
+|---|---|
+| `commonmark_spec`, `gfm_extensions_spec` | Every example of the CommonMark 0.31.2 spec and the GFM extension examples (tables, task lists, strikethrough, autolinks) |
+| `plumamd_pathological`, `plumamd_fuzz` | Inputs that make naive parsers quadratic; random inputs (source positions, chunked vs. whole-document parsing) |
+| `tst_textfile` | Encodings, BOMs and line endings round-trip byte-exactly |
+| `tst_fidelity` | A file opened in the Markdown view and saved is byte-identical, whatever happened in between |
+| `tst_layout` | Click <-> cursor, keyboard navigation, checkboxes, IME, and the incremental layout cache through random edits |
+| `plumamd_bench`, `startup_smoke` | Performance targets |
+
+`cmake --preset asan && cmake --build --preset asan && ctest --preset asan` runs the same tests
+(without the timing ones) under AddressSanitizer and UndefinedBehaviorSanitizer.
 
 ```bash
 build/release/tests/plumamd-spec build/release/spec/commonmark-0.31.2.txt --verbose
-build/release/tests/plumamd-spec --pathological
+build/release/tools/plumamd-demo/plumamd-demo --dump-lines notes.md
 ```
 
 ## License

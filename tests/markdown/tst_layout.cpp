@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// Interaction tests of the live-preview layout: click <-> cursor, keyboard navigation,
+// checkboxes, IME, and the incremental cache staying consistent through edits.
+
+#include <QInputMethodEvent>
+#include <QRandomGenerator>
+#include <QScrollBar>
+#include <QTest>
+#include <QTextBlock>
+
+#include "TestSupport.h"
+#include "markdown/MdLayout.h"
+
+using namespace testsupport;
+using plumamd::LineKind;
+using plumamd::MarkdownView;
+
+class TestLayout : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+
+    void consistentAfterOpen();
+    void hitTestRoundTrip_data();
+    void hitTestRoundTrip();
+    void downArrowVisitsEveryLine();
+    void upArrowVisitsEveryLine();
+    void clickingACheckboxTogglesIt();
+    void checkboxToggleIsOneUndoableCharacter();
+    void imeCompositionCommits();
+    void typingAndUndo();
+    void typingAFenceReclassifiesTheFollowingLines();
+    void enterAtTheStartOfALaidOutHeading();
+    void randomEdits();
+    void randomStructuralEditsOnAMultiChunkDocument();
+
+private:
+    // Applies random edits; returns the first operation after which the cache is inconsistent.
+    int applyRandomEdits(quint32 seed, int operations, const QStringList& snippets, QString* why);
+
+    MarkdownView* view_ = nullptr;
+    QTextDocument* doc_ = nullptr;
+    QString original_;
+};
+
+void TestLayout::init() {
+    view_ = new MarkdownView;
+    prepare(*view_);
+    QVERIFY(view_->openFile(dataPath(QStringLiteral("sample.md"))));
+    QApplication::processEvents();
+    doc_ = view_->document();
+    original_ = view_->text();
+}
+
+void TestLayout::cleanup() {
+    delete view_;
+    view_ = nullptr;
+}
+
+void TestLayout::consistentAfterOpen() {
+    QString why;
+    QCOMPARE(view_->mdLayout()->verifyConsistency(&why), 0);
+    QCOMPARE(view_->mdLayout()->lineInfo(0)->kind, LineKind::Heading);
+}
+
+void TestLayout::hitTestRoundTrip_data() {
+    QTest::addColumn<bool>("source");
+    QTest::newRow("live preview") << false;
+    QTest::newRow("source") << true;
+}
+
+// The cursor rectangle of a position maps back (hit test) to the same line.
+void TestLayout::hitTestRoundTrip() {
+    QFETCH(bool, source);
+    view_->setSourceMode(source);
+    for (QTextBlock b = doc_->begin(); b.isValid(); b = b.next()) {
+        placeCursor(*view_, b.position() + std::min(2, b.length() - 1));
+        view_->ensureCursorVisible();
+        QApplication::processEvents();
+        const QRect r = view_->cursorRect();
+        const QPointF point = QPointF(r.center()) + QPointF(view_->horizontalScrollBar()->value(),
+                                                            view_->verticalScrollBar()->value());
+        const int hit = view_->mdLayout()->hitTest(point, Qt::FuzzyHit);
+        QVERIFY2(doc_->findBlock(hit).blockNumber() == b.blockNumber(),
+                 qPrintable(QStringLiteral("line %1 hit line %2").arg(b.blockNumber()).arg(doc_->findBlock(hit).blockNumber())));
+    }
+}
+
+void TestLayout::downArrowVisitsEveryLine() {
+    placeCursor(*view_, 0);
+    int last = 0;
+    for (int step = 0; step < doc_->blockCount() * 3; ++step) {
+        view_->moveCursor(QTextCursor::Down);
+        QApplication::processEvents();
+        const int n = view_->textCursor().blockNumber();
+        QVERIFY2(n >= last, "the cursor moved backwards");
+        last = n;
+    }
+    QCOMPARE(last, doc_->blockCount() - 1);
+}
+
+void TestLayout::upArrowVisitsEveryLine() {
+    view_->moveCursor(QTextCursor::End);
+    int last = doc_->blockCount() - 1;
+    for (int step = 0; step < doc_->blockCount() * 3; ++step) {
+        view_->moveCursor(QTextCursor::Up);
+        QApplication::processEvents();
+        const int n = view_->textCursor().blockNumber();
+        QVERIFY2(n <= last, "the cursor moved forwards");
+        last = n;
+    }
+    QCOMPARE(last, 0);
+}
+
+void TestLayout::clickingACheckboxTogglesIt() {
+    int task = -1;
+    for (QTextBlock b = doc_->begin(); b.isValid() && task < 0; b = b.next())
+        if (view_->mdLayout()->lineInfo(b.blockNumber())->task) task = b.blockNumber();
+    QVERIFY(task >= 0);
+    placeCursor(*view_, 0);  // keep the task line inactive: the checkbox is drawn
+    const QTextBlock block = doc_->findBlockByNumber(task);
+    view_->ensureCursorVisible();
+    paintNow(*view_);
+    // Find the checkbox inside the line's rectangle.
+    const QRectF rect = view_->mdLayout()->blockBoundingRect(block);
+    QPointF target;
+    for (qreal x = rect.left(); x < rect.left() + 40 && target.isNull(); x += 1)
+        if (view_->mdLayout()->taskBlockAt(QPointF(x, rect.center().y())) == task) target = QPointF(x, rect.center().y());
+    QVERIFY2(!target.isNull(), "no checkbox found");
+    const QPoint viewportPoint = (target - QPointF(view_->horizontalScrollBar()->value(),
+                                                   view_->verticalScrollBar()->value())).toPoint();
+    const bool before = view_->mdLayout()->lineInfo(task)->taskChecked;
+    QTest::mouseClick(view_->viewport(), Qt::LeftButton, {}, viewportPoint);
+    QApplication::processEvents();
+    QCOMPARE(view_->mdLayout()->lineInfo(task)->taskChecked, !before);
+}
+
+void TestLayout::checkboxToggleIsOneUndoableCharacter() {
+    int task = -1;
+    for (QTextBlock b = doc_->begin(); b.isValid() && task < 0; b = b.next())
+        if (b.text().startsWith(QLatin1String("- [ ]"))) task = b.blockNumber();
+    QVERIFY(task >= 0);
+    const QString before = view_->text();
+    view_->toggleTask(task);
+    const QString after = view_->text();
+    QCOMPARE(after.size(), before.size());
+    int diff = 0;
+    for (qsizetype i = 0; i < before.size(); ++i) diff += before.at(i) != after.at(i);
+    QCOMPARE(diff, 1);
+    doc_->undo();
+    QCOMPARE(view_->text(), before);
+}
+
+void TestLayout::imeCompositionCommits() {
+    placeCursor(*view_, doc_->lastBlock().position());
+    QInputMethodEvent preedit(QStringLiteral("´"), {});
+    QApplication::sendEvent(view_, &preedit);
+    QInputMethodEvent commit;
+    commit.setCommitString(QStringLiteral("á"));
+    QApplication::sendEvent(view_, &commit);
+    QVERIFY(doc_->lastBlock().text().startsWith(QStringLiteral("á")));
+    doc_->undo();
+    QCOMPARE(view_->text(), original_);
+}
+
+void TestLayout::typingAndUndo() {
+    placeCursor(*view_, doc_->findBlockByNumber(2).position());
+    view_->insertPlainText(QStringLiteral("Typed **live** text\n"));
+    QVERIFY(view_->text().contains(QStringLiteral("Typed **live** text")));
+    const plumamd::LineInfo* typed = view_->mdLayout()->lineInfo(2);
+    QVERIFY(typed->roles.at(6) & plumamd::RoleMarker);  // the first '*'
+    QVERIFY(typed->roles.at(8) & plumamd::RoleBold);
+    doc_->undo();
+    QCOMPARE(view_->text(), original_);
+    QString why;
+    QVERIFY2(view_->mdLayout()->verifyConsistency(&why) == 0, qPrintable(why));
+}
+
+void TestLayout::typingAFenceReclassifiesTheFollowingLines() {
+    placeCursor(*view_, doc_->findBlockByNumber(5).position());
+    view_->insertPlainText(QStringLiteral("```\ninside a new fence\n"));
+    QCOMPARE(view_->mdLayout()->lineInfo(6)->kind, LineKind::Code);
+    QCOMPARE(view_->mdLayout()->lineInfo(7)->kind, LineKind::Code);  // the old heading is code now
+    doc_->undo();
+    QCOMPARE(view_->mdLayout()->lineInfo(5)->kind, LineKind::Heading);
+    QCOMPARE(view_->text(), original_);
+}
+
+// Enter at the start of a laid-out line moves its text to another QTextBlock.
+void TestLayout::enterAtTheStartOfALaidOutHeading() {
+    const QTextBlock heading = doc_->findBlockByNumber(5);  // "## Formatting"
+    placeCursor(*view_, doc_->lastBlock().position());
+    paintNow(*view_);
+    QTextCursor c(heading);
+    c.insertText(QStringLiteral("\n"));
+    paintNow(*view_);
+    QString why;
+    QVERIFY2(view_->mdLayout()->verifyConsistency(&why) == 0, qPrintable(why));
+    QCOMPARE(view_->mdLayout()->lineInfo(6)->kind, LineKind::Heading);
+}
+
+int TestLayout::applyRandomEdits(quint32 seed, int operations, const QStringList& snippets, QString* why) {
+    QRandomGenerator rng(seed);
+    for (int op = 0; op < operations; ++op) {
+        QTextCursor c(doc_);
+        c.setPosition(int(rng.bounded(doc_->characterCount())));
+        const int kind = int(rng.bounded(5));
+        if (kind == 1 && rng.bounded(2) == 0) c.movePosition(QTextCursor::StartOfBlock);
+        switch (kind) {
+        case 0:
+        case 1: c.insertText(snippets.at(int(rng.bounded(snippets.size())))); break;
+        case 2:
+            c.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor, int(rng.bounded(1, 20)));
+            c.removeSelectedText();
+            break;
+        case 3: doc_->undo(); break;
+        case 4: doc_->redo(); break;
+        }
+        view_->setTextCursor(c);  // also moves the active range
+        if (op % 7 == 0) paintNow(*view_);
+        QApplication::processEvents();
+        if (view_->mdLayout()->verifyConsistency(why) != 0) return op;
+    }
+    return -1;
+}
+
+void TestLayout::randomEdits() {
+    const QStringList snippets{QStringLiteral("x"),         QStringLiteral("\n"),        QStringLiteral("```"),
+                               QStringLiteral("# "),        QStringLiteral("| a | b |"), QStringLiteral("|---|---|"),
+                               QStringLiteral("- [ ] "),    QStringLiteral("**b**"),     QStringLiteral("\n\n")};
+    QString why;
+    const int failure = applyRandomEdits(20261104, 300, snippets, &why);
+    QVERIFY2(failure < 0, qPrintable(QStringLiteral("edit %1: %2").arg(failure).arg(why)));
+}
+
+// Several parse chunks, and edits that change the block structure far away (fences, quotes,
+// lists, link reference definitions).
+void TestLayout::randomStructuralEditsOnAMultiChunkDocument() {
+    QString big;
+    for (int i = 0; i < 10; ++i) big += original_ + QStringLiteral("\n[ref%1]: https://example.com/%1\n\n").arg(i);
+    view_->setPlainText(big);
+    QApplication::processEvents();
+    {
+        QString why;
+        QVERIFY2(view_->mdLayout()->verifyConsistency(&why) == 0, qPrintable(QStringLiteral("after setPlainText: ") + why));
+    }
+    const QStringList snippets{
+        QStringLiteral("x"),        QStringLiteral("\n"),              QStringLiteral("```"),
+        QStringLiteral("~~~\n"),    QStringLiteral("> "),              QStringLiteral("- "),
+        QStringLiteral("1. "),      QStringLiteral("    "),            QStringLiteral("\n\n"),
+        QStringLiteral("[ref3]"),   QStringLiteral("[ref3]: /new\n"),  QStringLiteral("<div>\n"),
+        QStringLiteral("\n---\n"),  QStringLiteral("===\n"),           QStringLiteral("| a | b |\n|---|---|\n"),
+        QStringLiteral("*em* "),    QStringLiteral("`")};
+    QString why;
+    const int failure = applyRandomEdits(20261105, 600, snippets, &why);
+    QVERIFY2(failure < 0, qPrintable(QStringLiteral("edit %1: %2").arg(failure).arg(why)));
+}
+
+QTEST_MAIN(TestLayout)
+#include "tst_layout.moc"
