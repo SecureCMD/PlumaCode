@@ -1,0 +1,40 @@
+# Conformance tests for the Markdown parser against the official spec examples.
+#
+# The spec files are downloaded at configure time (pinned by SHA-256) instead of being
+# vendored: the CommonMark spec is CC-BY-SA 4.0 and the GFM spec is CC-BY-SA 4.0 as well.
+set(PLUMAMD_SPEC_DIR "${CMAKE_BINARY_DIR}/spec")
+set(COMMONMARK_SPEC "${PLUMAMD_SPEC_DIR}/commonmark-0.31.2.txt")
+set(GFM_SPEC "${PLUMAMD_SPEC_DIR}/gfm-0.29.0.gfm.13.txt")
+
+if(NOT EXISTS "${COMMONMARK_SPEC}")
+    file(DOWNLOAD
+        "https://raw.githubusercontent.com/commonmark/commonmark-spec/0.31.2/spec.txt"
+        "${COMMONMARK_SPEC}"
+        EXPECTED_HASH SHA256=257c41ad946f7a1414a499aca402a1aa8fdac3678532266611348c1cf54f4b80
+        TLS_VERIFY ON)
+endif()
+if(NOT EXISTS "${GFM_SPEC}")
+    file(DOWNLOAD
+        "https://raw.githubusercontent.com/github/cmark-gfm/0.29.0.gfm.13/test/spec.txt"
+        "${GFM_SPEC}"
+        EXPECTED_HASH SHA256=7d8e5814befec287ac116786d81ff14e0adc9b13295b4494649e995408fd871c
+        TLS_VERIFY ON)
+endif()
+
+qt_add_executable(plumamd-spec markdown/spec_runner.cpp)
+target_link_libraries(plumamd-spec PRIVATE plumamd)
+set_target_properties(plumamd-spec PROPERTIES MACOSX_BUNDLE FALSE WIN32_EXECUTABLE FALSE)
+if(MSVC)
+    target_compile_options(plumamd-spec PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(plumamd-spec PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_test(NAME commonmark_spec COMMAND plumamd-spec "${COMMONMARK_SPEC}" --min-pass 95)
+add_test(NAME gfm_extensions_spec
+    COMMAND plumamd-spec "${GFM_SPEC}" --gfm --extensions table,tasklist,strikethrough,autolink,tagfilter)
+set_tests_properties(commonmark_spec gfm_extensions_spec PROPERTIES PASS_REGULAR_EXPRESSION "SPEC PASSED")
+add_test(NAME plumamd_pathological COMMAND plumamd-spec --pathological)
+set_tests_properties(plumamd_pathological PROPERTIES TIMEOUT 120 PASS_REGULAR_EXPRESSION "PATHOLOGICAL PASSED")
+add_test(NAME plumamd_fuzz COMMAND plumamd-spec --fuzz 100000)
+set_tests_properties(plumamd_fuzz PROPERTIES TIMEOUT 300 PASS_REGULAR_EXPRESSION "FUZZ PASSED")

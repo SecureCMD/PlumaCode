@@ -4,8 +4,18 @@ qt_add_library(plumamd STATIC
     markdown/MarkdownView.h
     markdown/MdLayout.cpp
     markdown/MdLayout.h
+    markdown/MdHtml.cpp
+    markdown/MdHtml.h
+    markdown/MdInlines.cpp
+    markdown/MdInlines.h
     markdown/MdLineParser.cpp
     markdown/MdLineParser.h
+    markdown/MdParser.cpp
+    markdown/MdParser.h
+    markdown/MdText.cpp
+    markdown/MdText.h
+    markdown/MdTree.cpp
+    markdown/MdTree.h
 )
 target_include_directories(plumamd PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(plumamd PUBLIC Qt6::Widgets)
