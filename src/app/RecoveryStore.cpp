@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#include "app/RecoveryStore.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QUuid>
+
+#include "editor/EditorView.h"
+#include "ui/DocumentTab.h"
+
+namespace {
+
+bool writeAtomically(const QString& path, const QByteArray& bytes) {
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+}
+
+QJsonObject describe(const DocumentTab* tab) {
+    const plumacode::TextFormat& f = tab->format();
+    const DocumentTab::DiskStamp stamp = tab->diskStamp();
+    return QJsonObject{
+        {QStringLiteral("path"), tab->path()},
+        {QStringLiteral("encoding"), int(f.encoding)},
+        {QStringLiteral("lineEnding"), int(f.lineEnding)},
+        {QStringLiteral("mixedLineEndings"), f.mixedLineEndings},
+        {QStringLiteral("language"), tab->language().name},
+        {QStringLiteral("diskExists"), stamp.exists},
+        {QStringLiteral("diskSize"), stamp.size},
+        {QStringLiteral("diskModified"), stamp.modified.isValid() ? stamp.modified.toMSecsSinceEpoch() : qint64(-1)},
+    };
+}
+
+std::optional<MainWindow::RecoveredDocument> readEntry(const QDir& session, const QString& id) {
+    QFile meta(session.filePath(id + QStringLiteral(".json")));
+    QFile text(session.filePath(id + QStringLiteral(".txt")));
+    if (!meta.open(QIODevice::ReadOnly) || !text.open(QIODevice::ReadOnly)) return std::nullopt;
+    const QJsonObject o = QJsonDocument::fromJson(meta.readAll()).object();
+    if (o.isEmpty()) return std::nullopt;
+    MainWindow::RecoveredDocument doc;
+    doc.path = o.value(QStringLiteral("path")).toString();
+    doc.format.encoding = plumacode::Encoding(std::clamp(o.value(QStringLiteral("encoding")).toInt(), 0, 4));
+    doc.format.lineEnding = plumacode::LineEnding(std::clamp(o.value(QStringLiteral("lineEnding")).toInt(), 0, 2));
+    doc.format.mixedLineEndings = o.value(QStringLiteral("mixedLineEndings")).toBool();
+    doc.language = o.value(QStringLiteral("language")).toString();
+    doc.stamp.exists = o.value(QStringLiteral("diskExists")).toBool();
+    doc.stamp.size = o.value(QStringLiteral("diskSize")).toInteger(-1);
+    const qint64 ms = o.value(QStringLiteral("diskModified")).toInteger(-1);
+    if (ms >= 0) doc.stamp.modified = QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::UTC);
+    doc.text = text.readAll();
+    return doc;
+}
+
+}  // namespace
+
+RecoveryStore::RecoveryStore(const QString& root, QObject* parent) : QObject(parent), root_(root) {
+    writer_.setMaxThreadCount(1);
+    timer_ = new QTimer(this);
+    timer_->setSingleShot(true);
+    connect(timer_, &QTimer::timeout, this, &RecoveryStore::writeDue);
+}
+
+RecoveryStore::~RecoveryStore() {
+    writer_.waitForDone();
+    // Normal exit: every document was saved, discarded or closed, so nothing is left to keep.
+    if (lock_ && tracked_.isEmpty()) {
+        lock_->unlock();
+        QDir(session_).removeRecursively();
+    }
+}
+
+QString RecoveryStore::defaultRoot() {
+    // GenericDataLocation + "PlumaCode" rather than AppDataLocation, which would nest the
+    // organization and application names (".../PlumaCode/PlumaCode").
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
+           QStringLiteral("/PlumaCode/Recovery");
+}
+
+bool RecoveryStore::open() {
+    session_ = QDir(root_).filePath(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    if (!QDir().mkpath(session_)) return false;
+    lock_ = std::make_unique<QLockFile>(QDir(session_).filePath(QStringLiteral("lock")));
+    lock_->setStaleLockTime(0);  // stale only when its process is gone, however old
+    if (!lock_->tryLock(0)) {
+        lock_.reset();
+        return false;
+    }
+    return true;
+}
+
+void RecoveryStore::setDelays(int quietMs, int maxMs) {
+    quietMs_ = quietMs;
+    maxMs_ = maxMs;
+}
+
+void RecoveryStore::watch(MainWindow* window) {
+    for (DocumentTab* tab : window->documents()) track(tab);
+    connect(window, &MainWindow::documentAdded, this, &RecoveryStore::track);
+}
+
+void RecoveryStore::track(DocumentTab* tab) {
+    if (tracked_.contains(tab)) return;
+    tracked_.insert(tab, {QString::number(nextId_++), false});
+    connect(tab, &DocumentTab::contentChanged, this, [this, tab] { changed(tab); });
+    connect(tab, &DocumentTab::modifiedChanged, this, [this, tab] { changed(tab); });
+    connect(tab, &DocumentTab::formatChanged, this, [this, tab] { changed(tab); });
+    // A closed document was saved or discarded on purpose: its copy goes.
+    connect(tab, &QObject::destroyed, this, [this, tab] {
+        const Tracked tracked = tracked_.take(tab);
+        dirty_.remove(tab);
+        if (tracked.backedUp) remove(tracked.id);
+    });
+}
+
+void RecoveryStore::changed(DocumentTab* tab) {
+    if (!lock_) return;
+    dirty_.insert(tab);
+    if (!timer_->isActive()) firstDirty_.start();
+    // One second after the last change, but never more than five after the first one.
+    const qint64 left = std::max<qint64>(0, maxMs_ - firstDirty_.elapsed());
+    timer_->start(int(std::min<qint64>(quietMs_, left)));
+}
+
+void RecoveryStore::writeDue() {
+    const QSet<DocumentTab*> dirty = std::exchange(dirty_, {});
+    for (DocumentTab* tab : dirty) backup(tab);
+}
+
+void RecoveryStore::backup(DocumentTab* tab) {
+    auto it = tracked_.find(tab);
+    if (it == tracked_.end()) return;
+    if (!tab->isModified() || tab->isLoading()) {
+        if (it->backedUp) remove(it->id);
+        it->backedUp = false;
+        return;
+    }
+    it->backedUp = true;
+    const QDir session(session_);
+    const QString textPath = session.filePath(it->id + QStringLiteral(".txt"));
+    const QString metaPath = session.filePath(it->id + QStringLiteral(".json"));
+    const QByteArray meta = QJsonDocument(describe(tab)).toJson(QJsonDocument::Compact);
+    QByteArray text = tab->editor()->content();  // a snapshot; the disk work is done off the GUI thread
+    writer_.start([this, textPath, metaPath, meta, text = std::move(text)] {
+        // The text first: a copy is only recovered when its description exists.
+        if (writeAtomically(textPath, text)) writeAtomically(metaPath, meta);
+        QMetaObject::invokeMethod(this, &RecoveryStore::written, Qt::QueuedConnection);
+    });
+}
+
+void RecoveryStore::remove(const QString& id) {
+    const QDir session(session_);
+    const QString textPath = session.filePath(id + QStringLiteral(".txt"));
+    const QString metaPath = session.filePath(id + QStringLiteral(".json"));
+    writer_.start([this, textPath, metaPath] {
+        QFile::remove(metaPath);
+        QFile::remove(textPath);
+        QMetaObject::invokeMethod(this, &RecoveryStore::written, Qt::QueuedConnection);
+    });
+}
+
+void RecoveryStore::flush() {
+    timer_->stop();
+    writeDue();
+    writer_.waitForDone();
+}
+
+int RecoveryStore::recoverInto(MainWindow* window) {
+    if (!lock_) return 0;
+    QList<MainWindow::RecoveredDocument> recovered;
+    QStringList orphanedSessions;
+    QList<std::shared_ptr<QLockFile>> held;
+    const QDir root(root_);
+    for (const QString& name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const QString path = root.filePath(name);
+        if (path == session_) continue;
+        auto lock = std::make_shared<QLockFile>(QDir(path).filePath(QStringLiteral("lock")));
+        lock->setStaleLockTime(0);
+        if (!lock->tryLock(0)) continue;  // another PlumaCode is running with it
+        held.append(lock);
+        orphanedSessions.append(path);
+        const QDir session(path);
+        QStringList ids = session.entryList({QStringLiteral("*.json")}, QDir::Files);
+        std::sort(ids.begin(), ids.end(), [](const QString& a, const QString& b) {
+            return a.section(u'.', 0, 0).toInt() < b.section(u'.', 0, 0).toInt();  // tab order
+        });
+        for (const QString& file : ids)
+            if (auto doc = readEntry(session, file.section(u'.', 0, 0))) recovered.append(std::move(*doc));
+    }
+    if (!recovered.isEmpty()) {
+        window->restoreDocuments(recovered);
+        flush();  // safe in this session before the old copies go
+    }
+    for (int i = 0; i < orphanedSessions.size(); ++i) {
+        held[i]->unlock();
+        QDir(orphanedSessions[i]).removeRecursively();
+    }
+    return int(recovered.size());
+}

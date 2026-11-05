@@ -10,6 +10,9 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
+#include <QGuiApplication>
+#include <QTimer>
 #include <QHash>
 #include <QKeySequence>
 #include <QMenuBar>
@@ -21,6 +24,7 @@
 
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
+#include "ui/InfoBar.h"
 #include "ui/StatusBar.h"
 
 namespace {
@@ -66,6 +70,37 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         if (DocumentTab* tab = currentDocument()) reopen(tab, encoding);
     });
 
+    // F-05: changes on disk. Editors often save in several steps (write a temporary file,
+    // delete, rename), so changes are looked at once things have settled.
+    watcher_ = new QFileSystemWatcher(this);
+    diskCheckTimer_ = new QTimer(this);
+    diskCheckTimer_->setSingleShot(true);
+    diskCheckTimer_->setInterval(200);
+    connect(watcher_, &QFileSystemWatcher::fileChanged, this, [this](const QString& path) {
+        pendingDiskChecks_.insert(path);
+        diskCheckTimer_->start();
+    });
+    connect(diskCheckTimer_, &QTimer::timeout, this, [this] {
+        const QSet<QString> paths = std::exchange(pendingDiskChecks_, {});
+        for (DocumentTab* tab : documents())
+            if (paths.contains(tab->path())) checkDisk(tab);
+        syncWatchedFiles();  // a replaced or deleted file is no longer watched
+    });
+    // Watchers are not enough on their own: they miss changes on network drives, and on
+    // Windows Qt only reports a file whose modification time it sees change, which can lag
+    // behind the write. So the document on screen is also checked every two seconds (one
+    // stat() call), every document when the application comes back to the front, and each
+    // one when its tab is shown.
+    auto* poll = new QTimer(this);
+    poll->setInterval(2000);
+    connect(poll, &QTimer::timeout, this, [this] {
+        if (DocumentTab* tab = currentDocument()) checkDisk(tab);
+    });
+    poll->start();
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive) checkAllDisks();
+    });
+
     newDocument();
 }
 
@@ -108,9 +143,18 @@ DocumentTab* MainWindow::addTab() {
     connect(tab, &DocumentTab::formatChanged, this, [this] {
         updateTabTitles();  // the path may have changed (Save As)
         updateTitle();
+        syncWatchedFiles();
+    });
+    connect(tab, &DocumentTab::loadFinished, this, [this, tab](bool ok, const QString& error) {
+        if (ok) return;
+        showError(tr("Open File"), tr("Cannot open %1:\n%2").arg(tab->fileName(), error));
+        // A tab opened for this file goes away; one that had a document keeps it.
+        if (tab->isPristine()) closeTab(tab);
+        else updateTabTitles();
     });
     const int index = tabs_->currentIndex() + 1;  // next to the current tab, as in Sublime
     tabs_->insertTab(index, tab, tab->fileName());
+    emit documentAdded(tab);
     return tab;
 }
 
@@ -125,7 +169,7 @@ DocumentTab* MainWindow::newDocument() {
 
 DocumentTab* MainWindow::findTab(const QString& absolutePath) const {
     for (DocumentTab* tab : documents())
-        if (!tab->isUntitled() && tab->path() == absolutePath) return tab;
+        if ((!tab->isUntitled() && tab->path() == absolutePath) || tab->loadingPath() == absolutePath) return tab;
     return nullptr;
 }
 
@@ -160,7 +204,7 @@ bool MainWindow::openFile(const QString& path) {
             else
                 ok = false;  // declined: nothing to report
         }
-        if (ok && result != DocumentTab::LoadResult::Ok) {
+        if (ok && result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
             showError(tr("Open File"), tr("Cannot open %1:\n%2").arg(QDir::toNativeSeparators(absolute), error));
             ok = false;
         }
@@ -199,7 +243,7 @@ bool MainWindow::saveAs(DocumentTab* tab) {
 
 bool MainWindow::saveAll() {
     for (DocumentTab* tab : documents()) {
-        if (!tab->isModified()) continue;
+        if (!tab->isModified() || tab->isLoading()) continue;
         tabs_->setCurrentWidget(tab);  // so that a dialog shows which file it is about
         if (!save(tab)) return false;
     }
@@ -228,11 +272,88 @@ bool MainWindow::reopen(DocumentTab* tab, plumacode::Encoding encoding) {
         if (askToSave(tab) != Answer::Discard) return false;  // reopening throws the changes away
     }
     QString error;
-    if (tab->load(tab->path(), &error, true, encoding) != DocumentTab::LoadResult::Ok) {
+    const DocumentTab::LoadResult result = tab->load(tab->path(), &error, true, encoding);
+    if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
         showError(tr("Reopen with Encoding"), error);
         return false;
     }
     return true;
+}
+
+void MainWindow::restoreDocuments(const QList<RecoveredDocument>& recovered) {
+    for (const RecoveredDocument& doc : recovered) {
+        DocumentTab* current = currentDocument();
+        DocumentTab* tab = current && current->isPristine() ? current : addTab();
+        tab->restore(doc.path, doc.format, doc.language, doc.text, doc.stamp);
+        tab->infoBar()->showMessage(tr("Unsaved changes recovered after PlumaCode closed unexpectedly."),
+                                    {{tr("OK"), nullptr}});
+        tabs_->setCurrentWidget(tab);
+        checkDisk(tab);  // the file may have changed since
+    }
+    updateTabTitles();
+    updateTitle();
+}
+
+void MainWindow::syncWatchedFiles() {
+    QStringList wanted;
+    for (DocumentTab* tab : documents())
+        if (!tab->isUntitled() && QFileInfo::exists(tab->path())) wanted.append(tab->path());
+    const QStringList watched = watcher_->files();
+    QStringList stale;
+    for (const QString& path : watched)
+        if (!wanted.contains(path)) stale.append(path);
+    if (!stale.isEmpty()) watcher_->removePaths(stale);
+    QStringList added;
+    for (const QString& path : wanted)
+        if (!watched.contains(path)) added.append(path);
+    if (!added.isEmpty()) watcher_->addPaths(added);
+}
+
+void MainWindow::checkAllDisks() {
+    for (DocumentTab* tab : documents()) checkDisk(tab);
+    syncWatchedFiles();
+}
+
+// F-05: an unmodified document follows its file; a modified one asks, without blocking.
+void MainWindow::checkDisk(DocumentTab* tab) {
+    if (tab->isLoading()) return;
+    switch (tab->checkDisk()) {
+    case DocumentTab::DiskState::Unchanged:
+        if (tab->isMissingOnDisk()) {  // it came back (another editor's save, or an undo)
+            tab->setMissingOnDisk(false);
+            tab->acknowledgeDisk();
+        }
+        return;
+    case DocumentTab::DiskState::Deleted:
+        if (tab->isMissingOnDisk()) return;
+        tab->setMissingOnDisk(true);
+        tab->infoBar()->showMessage(tr("%1 was deleted from disk.").arg(tab->fileName()),
+                                    {{tr("Save"), [this, tab] { save(tab); }},
+                                     {tr("Close"), [this, tab] { discardTab(tab); }}});
+        return;
+    case DocumentTab::DiskState::Changed:
+        break;
+    }
+    tab->setMissingOnDisk(false);
+    if (!tab->isModified()) {
+        QString error;
+        const DocumentTab::LoadResult result = tab->reload(&error);
+        if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
+            tab->acknowledgeDisk();  // do not try again until the next change
+            tab->infoBar()->showMessage(tr("%1 changed on disk and could not be reloaded: %2").arg(tab->fileName(), error),
+                                        {{tr("OK"), nullptr}});
+        }
+        return;
+    }
+    tab->acknowledgeDisk();  // asked once per change
+    tab->infoBar()->showMessage(tr("%1 changed on disk, and it has unsaved changes here.").arg(tab->fileName()),
+                                {{tr("Reload"), [tab] { tab->reload(); }}, {tr("Keep Mine"), nullptr}});
+}
+
+void MainWindow::discardTab(DocumentTab* tab) {
+    tabs_->removeTab(tabs_->indexOf(tab));
+    tab->deleteLater();
+    if (tabs_->count() == 0) newDocument();
 }
 
 bool MainWindow::confirmClose(DocumentTab* tab) {
@@ -248,9 +369,7 @@ bool MainWindow::confirmClose(DocumentTab* tab) {
 
 bool MainWindow::closeTab(DocumentTab* tab) {
     if (!tab || !confirmClose(tab)) return false;
-    tabs_->removeTab(tabs_->indexOf(tab));
-    tab->deleteLater();
-    if (tabs_->count() == 0) newDocument();  // the window always has a document
+    discardTab(tab);  // the window always keeps a document
     return true;
 }
 
@@ -272,6 +391,7 @@ QWidget* MainWindow::editorViewport() const {
 
 void MainWindow::currentChanged() {
     DocumentTab* tab = currentDocument();
+    if (tab) checkDisk(tab);
     statusBar_->setDocument(tab);
     if (tab) tab->setFocus();
     updateTitle();

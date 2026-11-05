@@ -11,6 +11,10 @@
 #include "core/LanguageRegistry.h"
 
 // Code editor widget: Scintilla configured with PlumaCode defaults.
+namespace Scintilla {
+class ILoader;
+}
+
 class EditorView : public ScintillaEditBase {
     Q_OBJECT
 
@@ -19,6 +23,14 @@ public:
 
     // Replaces the buffer content (UTF-8) and resets undo history and save point.
     void setContent(const QByteArray& utf8);
+
+    // Loading without blocking (F-04): createLoader() returns a Scintilla loader whose
+    // AddData() may be called from any thread; adoptDocument() then shows the loaded document
+    // (from ILoader::ConvertToDocument()) in place of the current one, on the GUI thread, with
+    // empty undo history and the editor's settings. A loader that is not adopted must be
+    // released with ILoader::Release().
+    Scintilla::ILoader* createLoader(qsizetype expectedBytes);
+    void adoptDocument(void* document);
     // Returns the buffer content as UTF-8 without copying it twice.
     QByteArray content() const;
 
@@ -40,6 +52,7 @@ public:
 
 private:
     void applyDefaults();
+    void applyDocumentSettings();
     void applyStyles();
     void updateLineNumberMargin();
 
