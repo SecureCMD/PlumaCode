@@ -126,3 +126,19 @@ jobs:
         env:
           PLUMAMD_BENCH_FACTOR: "2"
         run: ctest --preset windows-msvc --output-on-failure
+      - name: Details of failed tests
+        # A test process that dies abruptly loses its buffered output; run the failed ones
+        # again with QtTest writing to a file, which it flushes line by line.
+        if: failure()
+        shell: bash
+        run: |
+          failed=build/windows-msvc/Testing/Temporary/LastTestsFailed.log
+          [ -f "$failed" ] || exit 0
+          for name in $(cut -d: -f2 "$failed"); do
+            exe=build/windows-msvc/Release/$name.exe
+            [ -f "$exe" ] || continue
+            echo "::group::$name"
+            "$exe" -o "$name.log,txt" || echo "exit code $?"
+            cat "$name.log" || true
+            echo "::endgroup::"
+          done
