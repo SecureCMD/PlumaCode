@@ -237,23 +237,6 @@ Token tokenForStyle(const char* lexerName, int s) {
     return Token::Default;
 }
 
-quint32 tokenColor(Token token, bool dark) {
-    // Same palette as the code editor (GitHub light / VS Code dark).
-    switch (token) {
-    case Token::Comment: return dark ? 0x6A9955 : 0x6E7781;
-    case Token::Keyword:
-    case Token::Heading: return dark ? 0x569CD6 : 0xCF222E;
-    case Token::Preprocessor: return dark ? 0xC586C0 : 0x8250DF;
-    case Token::String: return dark ? 0xCE9178 : 0x0A3069;
-    case Token::Number:
-    case Token::Link: return dark ? 0xB5CEA8 : 0x0550AE;
-    case Token::Operator:
-    case Token::Emphasis:
-    case Token::Default: return 0;
-    }
-    return 0;
-}
-
 std::vector<Token> highlight(QByteArrayView utf8, const Language& language) {
     if (!language.lexer || utf8.isEmpty()) return {};
     Scintilla::ILexer5* lexer = CreateLexer(language.lexer);
