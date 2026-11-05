@@ -338,6 +338,7 @@ Chunk BlockParser::runChunk() {
     for (int i = firstLine_; i < lineCount_; ++i, ++local) {
         QString line = (*provider_)(i);
         sanitize(line);
+        if (text.capacity() < text.size() + line.size() + 1) text.reserve((text.size() + line.size() + 1) * 2);
         if (local > 0) text.append(u'\n');
         lineStarts_.push_back(int(text.size()));
         text.append(line);

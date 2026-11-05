@@ -423,6 +423,9 @@ int runBench(MarkdownView& view) {
     }
 
     report("open 1 MB and paint (MD-NF-2)", openMs, 150);
+    // Our own share of opening (parsing into chunks, per-line bookkeeping). On slow machines the
+    // total is dominated by Qt building the QTextDocument; this keeps plumamd's part in check.
+    report("open 1 MB: MdLayout share", layoutChangeMs, 30);
     report("keystroke p95 (MD-NF-4)", keys.percentile(0.95), 16);
     std::printf("INFO  keystroke median %.2f ms, max %.2f ms; slowest:", keys.percentile(0.5), keys.percentile(1.0));
     for (size_t k = keys.ms.size() - std::min<size_t>(5, keys.ms.size()); k < keys.ms.size(); ++k) std::printf(" %.2f", keys.ms[k]);

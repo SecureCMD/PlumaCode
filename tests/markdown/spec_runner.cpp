@@ -266,6 +266,24 @@ int runBench(const QString& specPath) {
     }
     std::printf("parse %lld chars: %.1f ms (best of 5), %zu nodes, %zu bytes per node\n", qlonglong(big.size()), best,
                 nodes, sizeof(plumamd::Node));
+
+    // Block structure only, in editor chunks (what opening a file costs).
+    const QStringList lines = big.split(u'\n');
+    const plumamd::LineProvider provider = [&lines](int i) { return lines.at(i); };
+    best = 1e9;
+    const int rounds = qEnvironmentVariableIntValue("PLUMAMD_BENCH_ROUNDS") > 0 ? qEnvironmentVariableIntValue("PLUMAMD_BENCH_ROUNDS") : 5;
+    for (int r = 0; r < rounds; ++r) {
+        QElapsedTimer t;
+        t.start();
+        size_t chunks = 0;
+        for (int line = 0; line < lines.size(); ++chunks) {
+            const plumamd::CutPredicate cut = [line](int next) { return next - line >= 64; };
+            line += plumamd::parseChunk(provider, line, int(lines.size()), cut).lineCount();
+        }
+        best = std::min(best, t.nsecsElapsed() / 1e6);
+        if (r == 0) std::printf("chunks: %zu\n", chunks);
+    }
+    std::printf("block parse in chunks: %.1f ms (best of %d)\n", best, rounds);
     return 0;
 }
 
