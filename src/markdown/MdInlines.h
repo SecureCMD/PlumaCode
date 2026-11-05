@@ -11,15 +11,13 @@
 
 #include <vector>
 
+#include "markdown/MdParser.h"
 #include "markdown/MdTree.h"
 
 namespace plumamd::detail {
 
-struct Reference {
-    QString url;
-    QString title;
-};
-using RefMap = QHash<QString, Reference>;  // key: normalizeLabel(label); first definition wins
+using Reference = LinkReference;
+using RefMap = References;  // key: normalizeLabel(label); first definition wins
 
 // Maps positions of a leaf block's content string back to source offsets. The content is
 // built from pieces of source text; each piece may start with `pad` synthetic spaces (from a
@@ -50,7 +48,8 @@ public:
 
     // Link reference definition at subject[pos]. Returns the number of characters consumed
     // (0 if there is none) and adds the definition to `refs` unless the label already exists.
-    int parseReference(const QString& subject, int pos, RefMap& refs);
+    // `definition` (optional) receives the parsed label, destination and title.
+    int parseReference(const QString& subject, int pos, RefMap& refs, Definition* definition = nullptr);
 
 private:
     struct Delimiter {

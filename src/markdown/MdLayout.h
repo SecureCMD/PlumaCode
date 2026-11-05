@@ -8,9 +8,11 @@
 // variable line heights, and replaced content (images, tables, checkboxes).
 //
 // Incremental model:
-//  - Each block caches its classification (LineInfo) and its laid-out height.
-//  - Edits only re-classify the touched blocks; fenced-code state is propagated downwards
-//    until it stabilizes.
+//  - The text is parsed (MdParser) in chunks: runs of lines that end where every Markdown block
+//    is closed. An edit re-parses from the start of the chunk it touches until the new chunks
+//    line up again with an old chunk boundary.
+//  - Each block caches its description (LineInfo: kind and per-character roles), computed
+//    lazily from its chunk, and its laid-out height.
 //  - Blocks are laid out lazily, when they are drawn, hit-tested or asked for their rectangle.
 //    Until then they use an estimated height derived from their length.
 //  - Vertical positions are prefix sums of block heights, recomputed lazily from the first
@@ -25,9 +27,11 @@
 #include <QImage>
 #include <QTextLayout>
 
+#include <memory>
 #include <vector>
 
-#include "markdown/MdLineParser.h"
+#include "markdown/MdLines.h"
+#include "markdown/MdParser.h"
 
 class QPalette;
 
@@ -70,8 +74,8 @@ public:
     const Stats& stats() const { return stats_; }
     void resetStats() { stats_ = {}; }
 
-    // Test helper: compares every cached block (fence state, length, classification) with a
-    // fresh analysis of the document. Returns the number of mismatching blocks.
+    // Test helper: compares every cached block (length, hash, description, layout formats) with
+    // a fresh parse of the whole document. Returns the number of mismatching blocks.
     // `report` receives a description of the first mismatch.
     int verifyConsistency(QString* report = nullptr) const;
 
@@ -81,8 +85,10 @@ protected:
 private:
     struct Block {
         LineInfo info;
-        bool fenceIn = false;      // inside a fenced code block when this line starts
-        size_t hash = 0;           // qHash of the line text when last classified
+        std::shared_ptr<const Chunk> chunk;  // parse result covering this line
+        int localLine = 0;         // line number inside `chunk`
+        bool mono = false;         // code or raw HTML line (for height estimates)
+        size_t hash = 0;           // qHash of the line text when parsed
         int chars = 0;             // length of the line, without the paragraph separator
         bool parsed = false;       // `info` is valid
         bool exact = false;        // laid out with the current width, mode and active state
@@ -106,7 +112,8 @@ private:
     // Structure maintenance
     void rebuildAll();
     void spliceBlocks(int first, int lastOld, int lastNew);
-    void propagateFenceState(int from, int changedUpTo);
+    void reparse(int first, int lastNew, bool definitionsRemoved);
+    const References& references() const;
     void invalidate(int blockNumber);
     void invalidateWithTable(int blockNumber);
     void invalidateAll();
@@ -117,7 +124,7 @@ private:
     bool inSync() const;
     void ensureLaidOut(int blockNumber) const;
     void layoutBlock(int blockNumber);
-    qreal estimateHeight(int chars, bool fenceIn) const;
+    qreal estimateHeight(int chars, bool mono) const;
     TableRange tableRange(int blockNumber) const;
     bool isActive(const QTextBlock& block) const;
     bool rangeActive(int firstBlock, int lastBlock) const;
@@ -147,6 +154,9 @@ private:
     mutable bool sizeNotificationPending_ = false;
     mutable QHash<QString, QImage> images_;
     mutable Stats stats_;
+    mutable References refs_;
+    mutable bool refsDirty_ = true;
+    ParseOptions options_;
 
     qreal viewportWidth_ = 800;
     int activeFrom_ = -1;

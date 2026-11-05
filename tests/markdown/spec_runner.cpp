@@ -113,6 +113,43 @@ QString checkPositions(const plumamd::Tree& tree) {
     return problem;
 }
 
+// Parses `input` the way the editor does (chunks of at least `minLines` lines, inline content
+// leaf by leaf with the references of the whole document) and renders it to HTML. Must be
+// identical to toHtml(parse(input)).
+QString chunkedHtml(const QString& input, bool gfm, int minLines) {
+    QStringList lines;
+    for (qsizetype i = 0, n = input.size(); i < n;) {
+        qsizetype e = i;
+        while (e < n && input[e] != u'\n' && input[e] != u'\r') ++e;
+        lines.append(input.mid(i, e - i));
+        i = (e + 1 < n && input[e] == u'\r' && input[e + 1] == u'\n') ? e + 2 : e + 1;
+    }
+    const plumamd::LineProvider provider = [&lines](int i) { return lines.at(i); };
+    std::vector<plumamd::Chunk> chunks;
+    plumamd::References refs;
+    for (int line = 0; line < lines.size();) {
+        const plumamd::CutPredicate cut = [line, minLines](int next) { return next - line >= minLines; };
+        chunks.push_back(plumamd::parseChunk(provider, line, int(lines.size()), cut, {gfm}));
+        plumamd::addDefinitions(refs, chunks.back().definitions);
+        line += chunks.back().lineCount();
+    }
+    QString html;
+    for (const plumamd::Chunk& chunk : chunks) {
+        plumamd::Tree tree = chunk.tree;
+        plumamd::Walker walker(chunk.tree, 0);
+        int node;
+        bool entering;
+        while (walker.next(node, entering)) {
+            const plumamd::NodeType t = chunk.tree[node].type;
+            if (entering && (t == plumamd::NodeType::Paragraph || t == plumamd::NodeType::Heading ||
+                             t == plumamd::NodeType::TableCell))
+                plumamd::parseLeafInlines(chunk, node, refs, {gfm}, tree, node);
+        }
+        html += plumamd::toHtml(tree, {gfm});
+    }
+    return html;
+}
+
 // Inputs that make naive Markdown parsers quadratic or overflow the stack (most of them from
 // cmark's test/pathological_tests.py). Each one must parse in well under a second.
 int runPathological() {
@@ -192,8 +229,12 @@ int runFuzz(int iterations) {
         if (next() % 8 == 0 && !input.isEmpty()) input[int(next() % input.size())] = QChar(0xD800);  // lone surrogate
         for (bool gfm : {false, true}) {
             const plumamd::Tree tree = plumamd::parse(input, {gfm});
-            const QString problem = checkPositions(tree);
-            plumamd::toHtml(tree, {gfm});
+            QString problem = checkPositions(tree);
+            const QString html = plumamd::toHtml(tree, {gfm});
+            for (int minLines : {1, 3}) {
+                if (problem.isEmpty() && chunkedHtml(input, gfm, minLines) != html)
+                    problem = QStringLiteral("chunked parse (min %1 lines) differs from the full parse").arg(minLines);
+            }
             if (!problem.isEmpty()) {
                 QString escaped = input;
                 escaped.replace(u'\n', QStringLiteral("\\n")).replace(u'\t', QStringLiteral("\\t"));
@@ -277,6 +318,11 @@ int main(int argc, char* argv[]) {
             if (verbose || positionFailures <= 10)
                 std::printf("POSITIONS example %d (%s): %s\n", ex.number, qPrintable(ex.section), qPrintable(positions));
         }
+        if (chunkedHtml(ex.markdown, gfm, 1) != html) {
+            ++positionFailures;
+            std::printf("CHUNKS example %d (%s): chunked parse differs from the full parse\n", ex.number,
+                        qPrintable(ex.section));
+        }
         const bool ok = html == ex.html;
         ++total;
         auto& s = bySection[ex.section];
@@ -298,7 +344,7 @@ int main(int argc, char* argv[]) {
     const double rate = total > 0 ? 100.0 * passed / total : 0;
     std::printf("passed %d / %d (%.1f %%) in %.1f ms\n", passed, total, rate, ms);
     const double minPass = cli.isSet(QStringLiteral("min-pass")) ? cli.value(QStringLiteral("min-pass")).toDouble() : 100;
-    if (positionFailures > 0) std::printf("%d examples with wrong source positions\n", positionFailures);
+    if (positionFailures > 0) std::printf("%d examples with wrong positions or chunking\n", positionFailures);
     if (rate + 1e-9 < minPass || positionFailures > 0) {
         std::printf("SPEC FAILED (minimum %.1f %%)\n", minPass);
         return 1;
