@@ -32,9 +32,6 @@ enum class Token : quint8 {
 // Token kind of Lexilla style `style` of lexer `lexer` (e.g. "cpp", SCE_C_COMMENT).
 Token tokenForStyle(const char* lexer, int style);
 
-// Colour (0xRRGGBB) of a token kind in the default light or dark theme; 0 = the text colour.
-quint32 tokenColor(Token token, bool dark);
-
 // Lexes UTF-8 text with the language's lexer. Returns one token kind per byte (empty when the
 // language has no lexer).
 std::vector<Token> highlight(QByteArrayView utf8, const Language& language);

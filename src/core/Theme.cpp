@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#include "core/Theme.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonObject>
+
+#include "core/Jsonc.h"
+
+namespace plumacode {
+
+namespace {
+
+// "#RRGGBB" or "#RGB".
+std::optional<Rgb> parseColor(const QString& text) {
+    if (!text.startsWith(u'#')) return std::nullopt;
+    QString hex = text.mid(1);
+    if (hex.size() == 3) {
+        const QChar short3[3] = {hex[0], hex[1], hex[2]};
+        hex.clear();
+        for (QChar ch : short3) hex += QString(2, ch);
+    }
+    if (hex.size() != 6) return std::nullopt;
+    bool ok = false;
+    const uint value = hex.toUInt(&ok, 16);
+    return ok ? std::optional<Rgb>(value) : std::nullopt;
+}
+
+class Reader {
+public:
+    explicit Reader(QString* error) : error_(error) {}
+    bool ok() const { return ok_; }
+
+    void color(const QJsonObject& o, const char* key, Rgb& out) {
+        const QJsonValue v = o.value(QLatin1StringView(key));
+        if (v.isUndefined()) return;
+        const auto c = parseColor(v.toString());
+        if (c)
+            out = *c;
+        else
+            fail(QStringLiteral("\"%1\" is not a colour (#RRGGBB)").arg(QLatin1StringView(key)));
+    }
+    void number(const QJsonObject& o, const char* key, double& out, double min, double max) {
+        const QJsonValue v = o.value(QLatin1StringView(key));
+        if (v.isUndefined()) return;
+        if (!v.isDouble() || v.toDouble() < min || v.toDouble() > max)
+            fail(QStringLiteral("\"%1\" must be a number between %2 and %3").arg(QLatin1StringView(key)).arg(min).arg(max));
+        else
+            out = v.toDouble();
+    }
+    void string(const QJsonObject& o, const char* key, QString& out) {
+        const QJsonValue v = o.value(QLatin1StringView(key));
+        if (v.isString()) out = v.toString();
+    }
+    void style(const QJsonObject& o, const char* key, TextStyle& out) {
+        const QJsonValue v = o.value(QLatin1StringView(key));
+        if (!v.isObject()) return;
+        const QJsonObject s = v.toObject();
+        if (s.contains(QLatin1StringView("color"))) {
+            color(s, "color", out.color);
+            out.hasColor = true;
+        }
+        if (s.contains(QLatin1StringView("bold"))) out.bold = s.value(QLatin1StringView("bold")).toBool();
+        if (s.contains(QLatin1StringView("italic"))) out.italic = s.value(QLatin1StringView("italic")).toBool();
+    }
+
+private:
+    void fail(const QString& message) {
+        if (ok_ && error_) *error_ = message;
+        ok_ = false;
+    }
+    QString* error_;
+    bool ok_ = true;
+};
+
+Theme loadBuiltin(bool dark) {
+    QFile file(dark ? QStringLiteral(":/themes/dark.jsonc") : QStringLiteral(":/themes/light.jsonc"));
+    Theme fallback;
+    fallback.dark = dark;
+    if (!file.open(QIODevice::ReadOnly)) return fallback;
+    QString error;
+    const auto theme = Theme::fromJsonc(file.readAll(), &error, &fallback);
+    Q_ASSERT_X(theme, "Theme::builtin", qPrintable(error));
+    return theme ? *theme : fallback;
+}
+
+}  // namespace
+
+const Theme& Theme::builtin(bool dark) {
+    static const Theme light = loadBuiltin(false);
+    static const Theme darkTheme = loadBuiltin(true);
+    return dark ? darkTheme : light;
+}
+
+std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, const Theme* base) {
+    QString parseError;
+    const QJsonDocument doc = parseJsonc(jsonc, &parseError);
+    if (!doc.isObject()) {
+        if (error) *error = parseError.isEmpty() ? QStringLiteral("a theme must be a JSON object") : parseError;
+        return std::nullopt;
+    }
+    const QJsonObject root = doc.object();
+    const bool dark = root.value(QLatin1StringView("dark")).toBool(base ? base->dark : false);
+    Theme theme = base ? *base : builtin(dark);
+    theme.dark = dark;
+    Reader r(error);
+    r.string(root, "name", theme.name);
+
+    const QJsonObject editor = root.value(QLatin1StringView("editor")).toObject();
+    r.color(editor, "background", theme.editor.background);
+    r.color(editor, "foreground", theme.editor.foreground);
+    r.color(editor, "caret", theme.editor.caret);
+    r.color(editor, "selection", theme.editor.selection);
+    r.color(editor, "currentLine", theme.editor.currentLine);
+    r.color(editor, "lineNumber", theme.editor.lineNumber);
+    r.color(editor, "lineNumberBackground", theme.editor.lineNumberBackground);
+
+    const QJsonObject syntax = root.value(QLatin1StringView("syntax")).toObject();
+    static const char* const kTokens[kTokenKinds] = {"default",  "comment",      "keyword", "string",   "number",
+                                                     "operator", "preprocessor", "heading", "emphasis", "link"};
+    for (int i = 0; i < kTokenKinds; ++i) r.style(syntax, kTokens[i], theme.syntax[size_t(i)]);
+
+    const QJsonObject md = root.value(QLatin1StringView("markdown")).toObject();
+    Markdown& m = theme.markdown;
+    r.string(md, "fontFamily", m.fontFamily);
+    r.number(md, "fontSize", m.fontSize, 6, 72);
+    r.string(md, "monoFontFamily", m.monoFontFamily);
+    r.number(md, "monoFontSize", m.monoFontSize, 6, 72);
+    r.number(md, "lineHeight", m.lineHeight, 1, 3);
+    r.number(md, "codeLineHeight", m.codeLineHeight, 1, 3);
+    r.number(md, "maxWidth", m.maxWidth, 200, 10000);
+    const QJsonArray scale = md.value(QLatin1StringView("headingScale")).toArray();
+    for (qsizetype i = 0; i < scale.size() && i < 6; ++i) m.headingScale[size_t(i)] = scale[i].toDouble(m.headingScale[size_t(i)]);
+    const QJsonObject c = md.value(QLatin1StringView("colors")).toObject();
+    r.color(c, "background", m.colors.background);
+    r.color(c, "text", m.colors.text);
+    r.color(c, "heading", m.colors.heading);
+    r.color(c, "marker", m.colors.marker);
+    r.color(c, "link", m.colors.link);
+    r.color(c, "codeBackground", m.colors.codeBackground);
+    r.color(c, "quoteBar", m.colors.quoteBar);
+    r.color(c, "quoteText", m.colors.quoteText);
+    r.color(c, "tableBorder", m.colors.tableBorder);
+    r.color(c, "tableHeaderBackground", m.colors.tableHeaderBackground);
+    r.color(c, "checkbox", m.colors.checkbox);
+    r.color(c, "selection", m.colors.selection);
+
+    if (!r.ok()) return std::nullopt;
+    return theme;
+}
+
+std::optional<Theme> Theme::load(const QString& path, QString* error) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = file.errorString();
+        return std::nullopt;
+    }
+    return fromJsonc(file.readAll(), error);
+}
+
+}  // namespace plumacode

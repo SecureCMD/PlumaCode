@@ -4,6 +4,7 @@
 #include "markdown/MarkdownView.h"
 
 #include <QApplication>
+#include <QStyleHints>
 #include <QDateTime>
 #include <QDir>
 #include <QImageReader>
@@ -32,30 +33,81 @@ MarkdownView::MarkdownView(QWidget* parent) : QTextEdit(parent) {
     setFrameShape(QFrame::NoFrame);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
-    QFont text = QApplication::font();
-    text.setPointSizeF(15);
-    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    mono.setPointSizeF(13);
-    document()->setDefaultFont(text);
-
     layout_ = new MdLayout(document());
-    layout_->setFonts(text, mono);
-    layout_->setColors(palette());
     document()->setDocumentLayout(layout_);
+    applyTheme(plumacode::Theme::builtin(systemIsDark()));
 
     connect(this, &QTextEdit::cursorPositionChanged, this, &MarkdownView::updateActiveRange);
     connect(this, &QTextEdit::selectionChanged, this, &MarkdownView::updateActiveRange);
+    // U-03: follow the system's light/dark setting until a theme is chosen explicitly.
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
+        if (followSystemTheme_) applyTheme(plumacode::Theme::builtin(systemIsDark()));
+    });
+}
+
+bool MarkdownView::systemIsDark() {
+    return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+}
+
+void MarkdownView::setTheme(const plumacode::Theme& theme) {
+    followSystemTheme_ = false;
+    applyTheme(theme);
+}
+
+void MarkdownView::followSystemTheme() {
+    followSystemTheme_ = true;
+    applyTheme(plumacode::Theme::builtin(systemIsDark()));
+}
+
+void MarkdownView::applyTheme(const plumacode::Theme& theme) {
+    const auto& c = theme.markdown.colors;
+    QPalette p = palette();
+    p.setColor(QPalette::Base, QColor::fromRgb(QRgb(c.background)));
+    p.setColor(QPalette::Window, QColor::fromRgb(QRgb(c.background)));
+    p.setColor(QPalette::Text, QColor::fromRgb(QRgb(c.text)));
+    p.setColor(QPalette::Highlight, QColor::fromRgb(QRgb(c.selection)));
+    p.setColor(QPalette::HighlightedText, QColor::fromRgb(QRgb(c.text)));
+    setPalette(p);
+    layout_->setTheme(theme);
+    document()->setDefaultFont(layout_->textFont());
 }
 
 void MarkdownView::prepareFontsInBackground() {
-    QThreadPool::globalInstance()->start([] {
-        // Text layout works on any thread; the font fallback caches it fills are shared.
-        QFont font = QApplication::font();
-        font.setPointSizeF(15);
-        QTextLayout layout(QStringLiteral("Aa ñ é ü — “” 日本語 中文 한국어 русский ελληνικά עברית العربية हिन्दी ไทย 🎉✅👍"), font);
-        layout.beginLayout();
-        layout.createLine();
-        layout.endLayout();
+    // Font families and sizes as the default theme sets them up (MdLayout::setTheme).
+    const plumacode::Theme::Markdown& m = plumacode::Theme::builtin(systemIsDark()).markdown;
+    QFont text = QApplication::font();
+    if (!m.fontFamily.isEmpty()) text.setFamilies(m.fontFamily.split(u',', Qt::SkipEmptyParts));
+    text.setPointSizeF(m.fontSize);
+    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    if (!m.monoFontFamily.isEmpty()) mono.setFamilies(m.monoFontFamily.split(u',', Qt::SkipEmptyParts));
+    mono.setPointSizeF(m.monoFontSize);
+    QThreadPool::globalInstance()->start([text, mono] {
+        // Text layout works on any thread; the font caches it fills are shared. Warms the
+        // fallback fonts (CJK, emoji…) and the monospace faces used by code and source mode.
+        auto layOut = [](const QString& s, const QFont& f) {
+            QTextLayout layout(s, f);
+            layout.beginLayout();
+            layout.createLine();
+            layout.endLayout();
+        };
+        // Fallback fonts are looked up per primary family: both the text and the mono font.
+        const QString scripts = QStringLiteral("Aa ñ é ü — “” 日本語 中文 한국어 русский ελληνικά 🎉✅👍");
+        layOut(scripts, text);
+        layOut(scripts, mono);
+        QString ascii;
+        for (char16_t c = 0x20; c < 0x7F; ++c) ascii += QChar(c);
+        for (bool bold : {false, true}) {
+            for (bool italic : {false, true}) {
+                QFont f = mono;
+                f.setBold(bold);
+                f.setItalic(italic);
+                layOut(ascii, f);
+                QFont t = text;
+                t.setBold(bold);
+                t.setItalic(italic);
+                layOut(ascii, t);
+            }
+        }
     });
 }
 
@@ -125,9 +177,6 @@ void MarkdownView::resizeEvent(QResizeEvent* event) {
 
 void MarkdownView::changeEvent(QEvent* event) {
     QTextEdit::changeEvent(event);
-    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange) {
-        layout_->setColors(palette());
-    }
 }
 
 void MarkdownView::mousePressEvent(QMouseEvent* event) {

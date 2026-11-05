@@ -6,6 +6,8 @@
 #include "core/SyntaxHighlighter.h"
 #include "markdown/MdText.h"
 
+#include <QApplication>
+#include <QFontDatabase>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFontMetricsF>
@@ -23,7 +25,6 @@ namespace plumamd {
 namespace {
 
 constexpr qreal kSidePadding = 32;
-constexpr qreal kMaxContentWidth = 760;
 constexpr qreal kTopPadding = 24;
 constexpr qreal kBottomPadding = 120;
 constexpr qreal kQuoteIndent = 16;
@@ -33,13 +34,7 @@ constexpr qreal kCheckboxSize = 14;
 constexpr qreal kCellPaddingH = 10;
 constexpr qreal kCellPaddingV = 6;
 constexpr qreal kTableMargin = 8;
-constexpr std::array<qreal, 6> kHeadingScale{2.0, 1.6, 1.35, 1.15, 1.0, 0.95};
 
-QColor mix(const QColor& a, const QColor& b, qreal t) {
-    return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t,
-                            a.greenF() + (b.greenF() - a.greenF()) * t,
-                            a.blueF() + (b.blueF() - a.blueF()) * t);
-}
 
 // Minimum chunk size: re-parsing ~64 lines costs microseconds, and fewer chunks means less
 // bookkeeping memory.
@@ -88,7 +83,15 @@ MdLayout::MdLayout(QTextDocument* document) : QAbstractTextDocumentLayout(docume
 // ---------------------------------------------------------------------------------------------
 // Configuration
 
-void MdLayout::setFonts(const QFont& text, const QFont& mono) {
+void MdLayout::setTheme(const plumacode::Theme& theme) {
+    theme_ = theme;
+    const plumacode::Theme::Markdown& m = theme.markdown;
+    QFont text = QApplication::font();
+    if (!m.fontFamily.isEmpty()) text.setFamilies(m.fontFamily.split(u',', Qt::SkipEmptyParts));
+    text.setPointSizeF(m.fontSize);
+    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    if (!m.monoFontFamily.isEmpty()) mono.setFamilies(m.monoFontFamily.split(u',', Qt::SkipEmptyParts));
+    mono.setPointSizeF(m.monoFontSize);
     text_ = text;
     mono_ = mono;
     QFont hidden = mono_;
@@ -100,18 +103,25 @@ void MdLayout::setFonts(const QFont& text, const QFont& mono) {
     textCharWidth_ = tm.averageCharWidth();
     monoLineHeight_ = mm.height();
     monoCharWidth_ = mm.averageCharWidth();
-    invalidateAll();
-    notifyChanged();
-}
+    lineHeight_ = m.lineHeight;
+    codeLineHeight_ = m.codeLineHeight;
+    maxWidth_ = m.maxWidth;
 
-void MdLayout::setColors(const QPalette& palette) {
-    fg_ = palette.color(QPalette::Text);
-    background_ = palette.color(QPalette::Base);
-    faint_ = mix(background_, fg_, 0.45);
-    codeBg_ = mix(background_, fg_, 0.06);
-    quoteBar_ = mix(background_, fg_, 0.25);
-    accent_ = palette.color(QPalette::Link);
-    invalidateAll();  // colours are baked into the block formats
+    auto color = [](plumacode::Rgb rgb) { return QColor::fromRgb(QRgb(rgb)); };
+    const plumacode::Theme::Markdown::Colors& c = m.colors;
+    background_ = color(c.background);
+    fg_ = color(c.text);
+    heading_ = color(c.heading);
+    faint_ = color(c.marker);
+    accent_ = color(c.link);
+    codeBg_ = color(c.codeBackground);
+    quoteBar_ = color(c.quoteBar);
+    quoteText_ = color(c.quoteText);
+    tableBorder_ = color(c.tableBorder);
+    tableHeaderBg_ = color(c.tableHeaderBackground);
+    checkbox_ = color(c.checkbox);
+
+    invalidateAll();  // fonts, colours and spacing are baked into the block layouts
     notifyChanged();
 }
 
@@ -389,7 +399,7 @@ const LineInfo* MdLayout::lineInfo(int blockNumber) const {
 qreal MdLayout::estimateHeight(int chars, bool monoLine) const {
     const bool mono = source_ || monoLine;
     const qreal charWidth = mono ? monoCharWidth_ : textCharWidth_;
-    const qreal lineHeight = mono ? monoLineHeight_ : textLineHeight_;
+    const qreal lineHeight = mono ? monoLineHeight_ * codeLineHeight_ : textLineHeight_ * lineHeight_;
     const int perLine = std::max(1, static_cast<int>(contentWidth() / std::max<qreal>(1, charWidth)));
     const int lines = std::max(1, (chars + perLine - 1) / perLine);
     return lines * lineHeight;
@@ -515,10 +525,13 @@ void MdLayout::layoutBlock(int blockNumber) {
     tl->beginLayout();
     if (!renderedTable && !foldHeader && !foldedAway) {
         const qreal lineWidth = std::max<qreal>(50, width - indent - (info.kind == LineKind::Code ? kCodeIndent : 0));
+        // Line spacing: each line gets `factor` times its height, the text centred in it.
+        const qreal factor = (source_ || isCodeKind(info.kind)) ? codeLineHeight_ : lineHeight_;
         for (QTextLine line = tl->createLine(); line.isValid(); line = tl->createLine()) {
             line.setLineWidth(lineWidth);
-            line.setPosition(QPointF(indent, h));
-            h += line.height();
+            const qreal lh = line.height();
+            line.setPosition(QPointF(indent, h + lh * (factor - 1) / 2));
+            h += lh * factor;
         }
     }
     tl->endLayout();
@@ -585,7 +598,7 @@ void MdLayout::layoutBlock(int blockNumber) {
 // Geometry
 
 qreal MdLayout::contentWidth() const {
-    return std::max<qreal>(200, std::min(viewportWidth_ - 2 * kSidePadding, kMaxContentWidth));
+    return std::max<qreal>(200, std::min(viewportWidth_ - 2 * kSidePadding, maxWidth_));
 }
 
 qreal MdLayout::contentLeft() const {
@@ -689,7 +702,7 @@ QTextCharFormat MdLayout::charFormat(const LineInfo& info, quint8 role, quint8 s
 
     if (info.kind == LineKind::Heading) {
         font.setBold(true);
-        if (!source_) font.setPointSizeF(text_.pointSizeF() * kHeadingScale.at(info.headingLevel - 1));
+        if (!source_) font.setPointSizeF(text_.pointSizeF() * theme_.markdown.headingScale.at(info.headingLevel - 1));
     }
     if (role & RoleBold) font.setBold(true);
     if (role & RoleItalic) font.setItalic(true);
@@ -709,7 +722,7 @@ QTextCharFormat MdLayout::charFormat(const LineInfo& info, quint8 role, quint8 s
     }
 
     format.setFont(font);
-    format.setForeground(fg_);
+    format.setForeground(info.kind == LineKind::Heading && !source_ ? heading_ : fg_);
     if (role & (RoleMarker | RoleMeta)) {
         format.setForeground(faint_);
     } else if (role & RoleLink) {
@@ -718,12 +731,13 @@ QTextCharFormat MdLayout::charFormat(const LineInfo& info, quint8 role, quint8 s
     }
     if ((role & RoleCode) && !(role & RoleMarker) && !codeLine) format.setBackground(codeBg_);
     if (syntax != 0 && !(role & RoleMarker)) {
-        const quint32 rgb = plumacode::tokenColor(plumacode::Token(syntax), background_.lightness() < 128);
-        if (rgb != 0) format.setForeground(QColor::fromRgb(rgb));
-        if (plumacode::Token(syntax) == plumacode::Token::Comment) format.setFontItalic(true);
+        const plumacode::TextStyle& style = theme_.style(plumacode::Token(syntax));
+        if (style.hasColor) format.setForeground(QColor::fromRgb(QRgb(style.color)));
+        if (style.bold) format.setFontWeight(QFont::Bold);
+        if (style.italic) format.setFontItalic(true);
     }
     if (info.quoteDepth > 0 && !(role & RoleMarker) && !source_) {
-        format.setForeground(mix(fg_, background_, 0.25));
+        format.setForeground(quoteText_);
     }
     return format;
 }
@@ -843,7 +857,7 @@ void MdLayout::drawTable(QPainter* painter, const Block& header, qreal y) const 
     qreal totalWidth = 0;
     for (qreal w : header.columnWidths) totalWidth += w;
 
-    painter->fillRect(QRectF(left, gridTop, totalWidth, header.rowHeight), codeBg_);
+    painter->fillRect(QRectF(left, gridTop, totalWidth, header.rowHeight), tableHeaderBg_);
     qreal top = gridTop;
     for (const QList<TableCell>& row : header.tableRows) {
         qreal x = left;
@@ -869,7 +883,7 @@ void MdLayout::drawTable(QPainter* painter, const Block& header, qreal y) const 
         top += header.rowHeight;
     }
 
-    painter->setPen(QPen(quoteBar_, 1));
+    painter->setPen(QPen(tableBorder_, 1));
     const qreal gridBottom = gridTop + header.tableRows.size() * header.rowHeight;
     for (qsizetype r = 0; r <= header.tableRows.size(); ++r) {
         const qreal ly = gridTop + r * header.rowHeight;
@@ -914,7 +928,7 @@ void MdLayout::drawCheckbox(QPainter* painter, const QRectF& rect, bool checked)
     painter->setRenderHint(QPainter::Antialiasing);
     if (checked) {
         painter->setPen(Qt::NoPen);
-        painter->setBrush(accent_);
+        painter->setBrush(checkbox_);
         painter->drawRoundedRect(rect, 3, 3);
         QPainterPath tick;
         tick.moveTo(rect.left() + rect.width() * 0.25, rect.top() + rect.height() * 0.52);
