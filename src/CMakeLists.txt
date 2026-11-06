@@ -6,6 +6,8 @@ qt_add_library(plumacore STATIC
     core/Jsonc.h
     core/LanguageRegistry.cpp
     core/LanguageRegistry.h
+    core/Settings.cpp
+    core/Settings.h
     core/SyntaxHighlighter.cpp
     core/SyntaxHighlighter.h
     core/TextFile.cpp
@@ -21,6 +23,11 @@ qt_add_resources(plumacore "themes"
     FILES
         "${PROJECT_SOURCE_DIR}/resources/themes/light.jsonc"
         "${PROJECT_SOURCE_DIR}/resources/themes/dark.jsonc")
+qt_add_resources(plumacore "settings"
+    PREFIX "/settings"
+    BASE "${PROJECT_SOURCE_DIR}/resources/settings"
+    FILES
+        "${PROJECT_SOURCE_DIR}/resources/settings/default-settings.jsonc")
 target_include_directories(plumacore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(plumacore PRIVATE "${scintilla_SOURCE_DIR}/include")
 target_link_libraries(plumacore PUBLIC Qt6::Core lexilla)
@@ -63,6 +70,8 @@ endif()
 qt_add_library(plumaapp STATIC
     app/RecoveryStore.cpp
     app/RecoveryStore.h
+    app/SettingsStore.cpp
+    app/SettingsStore.h
     app/StartupBench.cpp
     app/StartupBench.h
     editor/EditorView.cpp

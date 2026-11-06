@@ -266,7 +266,7 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
     if (!samePath) {
         // A reload keeps the language and indentation the user may have chosen.
         setLanguage(LanguageRegistry::forFile(path_, firstLine()));
-        editor_->detectIndentation();
+        applyIndentation(detectIndentation_);
     }
 
     if (view) {
@@ -289,6 +289,7 @@ void DocumentTab::startNew(const QString& path) {
     missing_ = false;
     stamp_ = {};
     editor_->setContent({});
+    applyIndentation(false);
     setLanguage(path_.isEmpty() ? LanguageRegistry::plainText() : LanguageRegistry::forPath(path_));
     setFormatDirty(false);
     emit formatChanged();
@@ -309,7 +310,7 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
     for (const Language& l : LanguageRegistry::all())
         if (l.name == language) chosen = l;
     setLanguage(chosen);
-    editor_->detectIndentation();
+    applyIndentation(detectIndentation_);
     recovered_ = true;
     emit formatChanged();
     emit modifiedChanged();
@@ -353,6 +354,23 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error) {
     emit formatChanged();
     emit modifiedChanged();
     return SaveResult::Ok;
+}
+
+void DocumentTab::applySettings(const plumacode::Settings& settings, const plumacode::Theme& theme, int zoom) {
+    const bool indentChanged = settings.indentUsingSpaces != indentUsingSpaces_ || settings.tabSize != tabSize_;
+    indentUsingSpaces_ = settings.indentUsingSpaces;
+    tabSize_ = settings.tabSize;
+    detectIndentation_ = settings.detectIndentation;
+    // An empty new document has nothing to keep: it takes the new indentation too.
+    if (indentChanged && isPristine()) applyIndentation(false);
+    editor_->setAppearance(theme, settings.fontFamily, settings.fontSize);
+    editor_->setZoom(zoom);
+    emit formatChanged();  // the status bar shows the indentation
+}
+
+void DocumentTab::applyIndentation(bool detect) {
+    if (detect && editor_->detectIndentation()) return;
+    editor_->setIndentation(!indentUsingSpaces_, tabSize_);
 }
 
 QByteArrayView DocumentTab::firstLine() const {

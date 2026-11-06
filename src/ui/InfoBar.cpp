@@ -60,3 +60,8 @@ bool InfoBar::trigger(const QString& text) {
     }
     return false;
 }
+
+void InfoBar::dismiss() {
+    hide();
+    actions_.clear();
+}

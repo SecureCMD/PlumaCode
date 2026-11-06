@@ -74,12 +74,13 @@ plumacode_add_test(tst_textsearch core/tst_textsearch.cpp)
 
 # Application tests (windows, tabs, files).
 function(plumacode_add_app_test name)
-    plumacode_add_test(${name} ${ARGN})
+    plumacode_add_test(${name} ${ARGN} app/AppTestSupport.cpp)
     target_link_libraries(${name} PRIVATE plumaapp)
 endfunction()
 
 plumacode_add_app_test(tst_documenttab app/tst_documenttab.cpp)
 plumacode_add_app_test(tst_mainwindow app/tst_mainwindow.cpp)
 plumacode_add_app_test(tst_editcommands app/tst_editcommands.cpp)
+plumacode_add_app_test(tst_settings app/tst_settings.cpp)
 plumacode_add_app_test(tst_recovery app/tst_recovery.cpp)
 plumacode_add_app_test(tst_largefile app/tst_largefile.cpp)

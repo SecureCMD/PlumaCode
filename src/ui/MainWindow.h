@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -23,6 +24,8 @@ class QVBoxLayout;
 class FindBar;
 class GoToLineBar;
 class StatusBar;
+class SettingsStore;
+class InfoBar;
 
 // Main window: one document per tab (U-01), menus and status bar (U-02).
 class MainWindow : public QMainWindow {
@@ -67,6 +70,14 @@ public:
     FindBar* findBar();
     GoToLineBar* goToLineBar();
 
+    // Settings (C-01, U-03, U-04).
+    SettingsStore* settings() const { return settings_; }
+    // Opens the user's settings file in a tab, creating it first if needed.
+    bool openSettings();
+    const plumacode::Theme& theme() const { return theme_; }
+    void setZoom(int points);
+    int zoom() const { return zoom_; }
+
     enum class Answer { Save, Discard, Cancel };
 
 signals:
@@ -98,11 +109,20 @@ private:
     void checkDisk(DocumentTab* tab);
     void syncWatchedFiles();
     void discardTab(DocumentTab* tab);
+    void applySettings();
+    void resolveTheme();
+    void showSettingsProblems();
+    bool systemIsDark() const;
 
     QTabWidget* tabs_ = nullptr;
     QVBoxLayout* central_ = nullptr;
     FindBar* findBar_ = nullptr;
     GoToLineBar* goToLineBar_ = nullptr;
+    SettingsStore* settings_ = nullptr;
+    plumacode::Theme theme_;
+    int zoom_ = 0;
+    bool forcedColorScheme_ = false;  // the theme set the light/dark appearance, not the system
+    QPointer<InfoBar> settingsMessage_;  // where the settings problems are shown
     StatusBar* statusBar_ = nullptr;
     QFileSystemWatcher* watcher_ = nullptr;
     QTimer* diskCheckTimer_ = nullptr;

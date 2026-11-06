@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#pragma once
+
+#include <QByteArray>
+#include <QString>
+#include <QStringList>
+
+#include <optional>
+
+#include "core/Theme.h"
+
+namespace plumacode {
+
+// The user's settings (C-01): resources/settings/default-settings.jsonc, then the user's
+// settings.jsonc on top. Each key is checked on its own: a wrong value is reported and keeps
+// the default, so a mistake never takes the other settings with it.
+struct Settings {
+    enum class ThemeChoice { System, Light, Dark, File };
+    ThemeChoice theme = ThemeChoice::System;
+    QString themeFile;  // with ThemeChoice::File, as written (relative to the settings folder)
+
+    QString fontFamily;  // empty: the system's fixed-width font
+    double fontSize = 13;
+
+    int tabSize = 4;
+    bool indentUsingSpaces = true;
+    bool detectIndentation = true;
+
+    struct Markdown {
+        bool sourceByDefault = false;
+        double maxWidth = 0;  // 0: the theme's
+        QString fontFamily;   // empty: the theme's
+        double fontSize = 0;  // 0: the theme's
+        bool remoteImagesAlways = false;
+        bool operator==(const Markdown&) const = default;
+    } markdown;
+
+    bool operator==(const Settings&) const = default;
+
+    // The built-in defaults.
+    static const Settings& defaults();
+    static QByteArray defaultsJsonc();
+
+    // `jsonc` on top of `base`. nullopt if it is not a JSON object (with the error and its
+    // line in `problems`); otherwise the settings, and one entry in `problems` for each key
+    // that was ignored.
+    static std::optional<Settings> fromJsonc(const QByteArray& jsonc, const Settings& base, QStringList* problems);
+
+    // The theme to use: the chosen one, or the built-in one for the system's appearance.
+    // `settingsDir` resolves a relative theme path. A theme file that cannot be loaded adds
+    // a problem and falls back to the built-in theme.
+    Theme resolveTheme(bool systemDark, const QString& settingsDir, QStringList* problems = nullptr) const;
+};
+
+}  // namespace plumacode

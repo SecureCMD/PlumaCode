@@ -40,6 +40,7 @@ bool systemIsDark(const QWidget* w) {
 }  // namespace
 
 EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
+    theme_ = plumacode::Theme::builtin(systemIsDark(this));
     applyDefaults();
     applyStyles();
     connect(this, &ScintillaEditBase::linesAdded, this, [this](Scintilla::Position) {
@@ -108,14 +109,16 @@ void EditorView::applyDefaults() {
 }
 
 void EditorView::applyStyles() {
-    // Colours from the built-in theme of the system's light/dark setting (U-03).
-    const plumacode::Theme& theme = plumacode::Theme::builtin(systemIsDark(this));
+    // Colours from the theme chosen in the settings (U-03); by default, the built-in theme of
+    // the system's light/dark setting.
+    const plumacode::Theme& theme = theme_;
     const plumacode::Theme::Editor& e = theme.editor;
-    const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    const QByteArray family = mono.family().toUtf8();
+    const QByteArray family = fontFamily_.isEmpty()
+                                  ? QFontDatabase::systemFont(QFontDatabase::FixedFont).family().toUtf8()
+                                  : fontFamily_.toUtf8();
 
     send(SCI_STYLESETFONT, STYLE_DEFAULT, reinterpret_cast<sptr_t>(family.constData()));
-    send(SCI_STYLESETSIZE, STYLE_DEFAULT, 13);
+    send(SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, sptr_t(fontSize_ * SC_FONT_SIZE_MULTIPLIER));
     send(SCI_STYLESETFORE, STYLE_DEFAULT, bgr(e.foreground));
     send(SCI_STYLESETBACK, STYLE_DEFAULT, bgr(e.background));
     // With a monospaced font, ASCII text is measured by arithmetic instead of shaping it with
@@ -153,6 +156,22 @@ void EditorView::applyStyles() {
     }
 
     updateLineNumberMargin();
+}
+
+void EditorView::setAppearance(const plumacode::Theme& theme, const QString& fontFamily, double fontSize) {
+    theme_ = theme;
+    fontFamily_ = fontFamily;
+    fontSize_ = fontSize;
+    applyStyles();  // the text keeps its style numbers; only what they look like changes
+}
+
+void EditorView::setZoom(int points) {
+    send(SCI_SETZOOM, points);
+    updateLineNumberMargin();
+}
+
+int EditorView::zoom() const {
+    return int(send(SCI_GETZOOM));
 }
 
 void EditorView::setLanguage(const Language& language) {
