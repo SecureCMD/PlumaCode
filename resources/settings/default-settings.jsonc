@@ -19,6 +19,10 @@
     // Typing (, [, {, " , ' or ` also types the closing one, or wraps the selection in them.
     "autoCloseBrackets": true,
 
+    // Closing PlumaCode keeps unsaved changes without asking and brings them back next time,
+    // with the open tabs. false: ask to save each modified document when closing.
+    "hotExit": true,
+
     "markdown": {
         // How .md files open: "preview" (live preview) or "source".
         "defaultMode": "preview",

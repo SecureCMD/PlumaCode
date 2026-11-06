@@ -78,6 +78,8 @@ qt_add_library(plumaapp STATIC
     app/Keymap.h
     app/RecoveryStore.cpp
     app/RecoveryStore.h
+    app/SessionStore.cpp
+    app/SessionStore.h
     app/SettingsStore.cpp
     app/SettingsStore.h
     app/StartupBench.cpp

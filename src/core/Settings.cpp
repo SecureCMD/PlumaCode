@@ -142,6 +142,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.boolean("indentUsingSpaces", s.indentUsingSpaces);
     r.boolean("detectIndentation", s.detectIndentation);
     r.boolean("autoCloseBrackets", s.autoCloseBrackets);
+    r.boolean("hotExit", s.hotExit);
 
     const QJsonValue markdown = r.take("markdown");
     if (markdown.isObject()) {
