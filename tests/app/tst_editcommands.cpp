@@ -573,7 +573,7 @@ private slots:
         QTest::keyClicks(bar->findField(), QStringLiteral("apple"));
         QCOMPARE(bar->status(), QStringLiteral("1 of 2"));
         DocumentTab* second = w.newDocument();
-        QCOMPARE(bar->editor(), second->editor());
+        QCOMPARE(bar->target(), static_cast<TextTarget*>(second->editor()));
         setText(second->editor(), "|apple");
         QVERIFY(bar->findNext());
         QCOMPARE(bar->status(), QStringLiteral("1 of 1"));
@@ -635,8 +635,13 @@ private slots:
         QTemporaryDir dir;
         const QString path = dir.filePath(file);
         QVERIFY(writeFile(path, code));
+        // Markdown opens in the live preview; its highlighting in the code editor is what the
+        // source of large files (and other views) shows.
+        const qint64 limit = DocumentTab::markdownSizeLimit();
+        DocumentTab::setMarkdownSizeLimit(0);
         DocumentTab tab;
         QCOMPARE(tab.load(path), DocumentTab::LoadResult::Ok);
+        DocumentTab::setMarkdownSizeLimit(limit);
         QVERIFY2(tab.language().lexer != nullptr, qPrintable(tab.language().name));
         EditorView* e = tab.editor();
         QVERIFY(e->send(SCI_GETLEXERLANGUAGE) >= 0);

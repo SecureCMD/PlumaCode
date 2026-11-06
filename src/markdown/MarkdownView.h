@@ -28,6 +28,19 @@ public:
 
     // Opens and saves files byte-exactly: encoding, BOM and line endings are kept (MD-04, F-03).
     bool openFile(const QString& path, QString* error = nullptr);
+    // Shows `text` ('\n' line endings) as a new document: empty undo history, unmodified.
+    // Relative images are looked up in `baseDirectory`. (For editors that read files
+    // themselves.)
+    void setMarkdown(const QString& text, const QString& baseDirectory);
+    void setBaseDirectory(const QString& directory);
+
+    // Views created so far in this process, and whether fonts were prepared (MD-NF-1: an
+    // editor that opens no Markdown file creates none).
+    static int instancesCreated();
+    static bool fontsPrepared();
+
+    // The link at a document position (MD-08), or "".
+    QString linkAt(int position) const;
     bool saveFile(const QString& path, QString* error = nullptr);
     const plumacode::TextFormat& textFormat() const { return format_; }
     QString filePath() const { return filePath_; }
@@ -59,8 +72,13 @@ public:
     void newLine(bool continueItem);                         // Enter / Shift+Enter
     void indentLines(bool indent);                           // Tab / Shift+Tab
 
+signals:
+    // Cmd/Ctrl+click on a link (MD-08). `url` is as written in the document.
+    void linkActivated(const QString& url);
+
 protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     bool canInsertFromMimeData(const QMimeData* source) const override;

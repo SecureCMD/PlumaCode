@@ -1,0 +1,404 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// Markdown in the editor's tabs (phase 2, block 5): the live preview in a tab and Cmd/Ctrl+E
+// (MD-06), no Markdown work at startup (MD-NF-1), large files as source (MD-NF-6), links
+// (MD-08), the outline (MD-11), no network without permission (NF-06), and find, go to line
+// and the Edit menu in the Markdown view.
+
+#include <QAction>
+#include <QDir>
+#include <QDockWidget>
+#include <QFile>
+#include <QLineEdit>
+#include <QMenuBar>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTextBlock>
+#include <QTreeWidget>
+#include <QUrl>
+
+#include <Scintilla.h>
+
+#include "app/RecoveryStore.h"
+#include "app/SettingsStore.h"
+#include "editor/EditorView.h"
+#include "markdown/MarkdownView.h"
+#include "markdown/MdImages.h"
+#include "markdown/MdLayout.h"
+#include "markdown/MdOutline.h"
+#include "ui/DocumentTab.h"
+#include "ui/FindBar.h"
+#include "ui/GoToLineBar.h"
+#include "ui/InfoBar.h"
+#include "ui/MainWindow.h"
+#include "ui/StatusBar.h"
+
+namespace {
+
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+}
+
+QByteArray readFile(const QString& path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+QAction* menuAction(QMainWindow* w, const QString& action) {
+    for (QAction* m : w->menuBar()->actions()) {
+        if (!m->menu()) continue;
+        for (QAction* a : m->menu()->actions())
+            if (a->text().remove(u'&') == action) return a;
+    }
+    return nullptr;
+}
+
+class Window : public MainWindow {
+public:
+    QList<QUrl> external;
+    QStringList errors;
+
+protected:
+    Answer askToSave(DocumentTab*) override { return Answer::Discard; }
+    bool askOpenBinary(const QString&) override { return false; }
+    bool askSaveAsUtf8(DocumentTab*, const QString&) override { return false; }
+    QString askSavePath(DocumentTab*) override { return savePath; }
+    void showError(const QString& title, const QString& text) override { errors << title + QStringLiteral(": ") + text; }
+    void openExternal(const QUrl& url) override { external << url; }
+
+public:
+    QString savePath;
+};
+
+}  // namespace
+
+class TestMarkdownTabs : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init() {
+        QVERIFY(dir_.isValid());
+        settings_ = dir_.filePath(QStringLiteral("config/settings.jsonc"));
+        QFile::remove(settings_);
+        SettingsStore::setUserPathForTesting(settings_);
+        DocumentTab::setMarkdownSizeLimit(5 * 1024 * 1024);
+    }
+
+    // First: nothing has created a Markdown view in this process yet.
+    void startupDoesNoMarkdownWork() {
+        QCOMPARE(plumamd::MarkdownView::instancesCreated(), 0);
+        Window w;
+        w.show();
+        QVERIFY(w.openFile(file(QStringLiteral("a.txt"), "text\n")));
+        QVERIFY(w.openFile(file(QStringLiteral("b.cpp"), "int x;\n")));
+        menuAction(&w, QStringLiteral("Find…"))->trigger();
+        QCOMPARE(plumamd::MarkdownView::instancesCreated(), 0);
+        QVERIFY(!plumamd::MarkdownView::fontsPrepared());
+        // The first Markdown file creates one, and prepares its fonts.
+        QVERIFY(w.openFile(file(QStringLiteral("c.md"), "# C\n")));
+        QCOMPARE(plumamd::MarkdownView::instancesCreated(), 1);
+        QVERIFY(plumamd::MarkdownView::fontsPrepared());
+    }
+
+    void markdownOpensInThePreview() {
+        Window w;
+        const QByteArray bytes = "\xEF\xBB\xBF# Title\r\n\r\nSome *text*.\r\n";
+        const QString path = file(QStringLiteral("notes.md"), bytes);
+        QVERIFY(w.openFile(path));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(tab->isMarkdownView());
+        QVERIFY(!tab->markdownSourceMode());
+        QCOMPARE(tab->content(), QByteArray("# Title\n\nSome *text*.\n"));
+        QCOMPARE(tab->editor()->send(SCI_GETLENGTH), 0);  // no second copy in the code editor
+        QVERIFY(!tab->isModified());
+        QCOMPARE(w.statusBarWidget()->languageText(), QStringLiteral("Markdown — Preview"));
+        // Saved byte for byte, BOM and CRLF included.
+        QVERIFY(w.save(tab));
+        QCOMPARE(readFile(path), bytes);
+        // An edit marks it modified, and is saved in the file's format.
+        QTextCursor c(tab->markdownView()->document());
+        c.movePosition(QTextCursor::End);
+        c.insertText(QStringLiteral("More.\n"));
+        QVERIFY(tab->isModified());
+        QVERIFY(w.tabs()->tabText(w.tabs()->currentIndex()).endsWith(QStringLiteral("●")));
+        QVERIFY(w.save(tab));
+        QCOMPARE(readFile(path), QByteArray("\xEF\xBB\xBF# Title\r\n\r\nSome *text*.\r\nMore.\r\n"));
+        QVERIFY(!tab->isModified());
+    }
+
+    void toggleIsRememberedPerFile() {
+        Window w;
+        const QString a = file(QStringLiteral("a.md"), "# A\n");
+        const QString b = file(QStringLiteral("b.md"), "# B\n");
+        QAction* toggle = menuAction(&w, QStringLiteral("Toggle Markdown Preview"));
+        QVERIFY(toggle);
+        QCOMPARE(toggle->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_E));
+        QVERIFY(w.openFile(a));
+        toggle->trigger();
+        QVERIFY(w.currentDocument()->markdownSourceMode());
+        QCOMPARE(w.statusBarWidget()->languageText(), QStringLiteral("Markdown — Source"));
+        QVERIFY(w.closeTab(w.currentDocument()));
+        QVERIFY(w.openFile(b));
+        QVERIFY(!w.currentDocument()->markdownSourceMode());  // another file: the default
+        QVERIFY(w.openFile(a));
+        QVERIFY(w.currentDocument()->markdownSourceMode());  // remembered
+    }
+
+    void defaultModeComesFromTheSettings() {
+        QVERIFY(writeFile(settings_, R"({"markdown": {"defaultMode": "source"}})"));
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("s.md"), "# S\n")));
+        QVERIFY(w.currentDocument()->isMarkdownView());
+        QVERIFY(w.currentDocument()->markdownSourceMode());
+    }
+
+    void codeEditorMovesToThePreview() {
+        Window w;
+        DocumentTab* tab = w.currentDocument();
+        tab->editor()->setContent("# Draft\n");
+        tab->editor()->send(SCI_APPENDTEXT, 6, reinterpret_cast<sptr_t>("more.\n"));  // an unsaved change
+        QVERIFY(!w.toggleMarkdownMode());  // plain text: nothing to do
+        tab->setLanguage(LanguageRegistry::forPath(QStringLiteral("x.md")));
+        QVERIFY(w.toggleMarkdownMode());
+        QVERIFY(tab->isMarkdownView());
+        QCOMPARE(tab->content(), QByteArray("# Draft\nmore.\n"));
+        QVERIFY(tab->isModified());  // the change came along
+        // Another language takes it back to the code editor.
+        tab->setLanguage(LanguageRegistry::forPath(QStringLiteral("x.txt")));
+        QVERIFY(!tab->isMarkdownView());
+        QCOMPARE(tab->editor()->content(), QByteArray("# Draft\nmore.\n"));
+        QVERIFY(tab->isModified());
+    }
+
+    void saveAsMarkdownKeepsTheCodeEditor() {
+        Window w;
+        DocumentTab* tab = w.currentDocument();
+        tab->editor()->setContent("# New\n");
+        w.savePath = dir_.filePath(QStringLiteral("new.md"));
+        QVERIFY(w.saveAs(tab));
+        QCOMPARE(tab->language().name, QStringLiteral("Markdown"));
+        QVERIFY(!tab->isMarkdownView());  // Cmd+E moves it when wanted
+        QVERIFY(w.toggleMarkdownMode());
+        QVERIFY(tab->isMarkdownView());
+        QVERIFY(!tab->isModified());
+    }
+
+    void largeMarkdownOpensAsSource() {
+        DocumentTab::setMarkdownSizeLimit(64);
+        Window w;
+        QByteArray big = "# Big\n";
+        while (big.size() < 200) big += "Some text in a long Markdown file.\n";
+        QVERIFY(w.openFile(file(QStringLiteral("big.md"), big)));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(!tab->isMarkdownView());
+        QCOMPARE(tab->editor()->content(), big);
+        QVERIFY2(tab->infoBar()->text().contains(QStringLiteral("source code")), qPrintable(tab->infoBar()->text()));
+        tab->infoBar()->dismiss();
+        QVERIFY(!w.toggleMarkdownMode());
+        QVERIFY(!tab->isMarkdownView());
+        QVERIFY(!tab->infoBar()->text().isEmpty());
+    }
+
+    void links() {
+        Window w;
+        file(QStringLiteral("docs/other.md"), "# Other\n");
+        file(QStringLiteral("docs/pic.png"), QByteArray("\x89PNG\r\n\x1A\n\0\0\0\rIHDR", 16));
+        const QString main = file(QStringLiteral("docs/main.md"), "# Main\n\nText\n\n## Second Heading\n\nEnd\n");
+        QVERIFY(w.openFile(main));
+        DocumentTab* tab = w.currentDocument();
+
+        w.openLink(tab, QStringLiteral("https://example.com/page"));
+        QCOMPARE(w.external, QList<QUrl>{QUrl(QStringLiteral("https://example.com/page"))});
+
+        w.openLink(tab, QStringLiteral("#second-heading"));
+        QCOMPARE(tab->caretLine(), 5);
+
+        w.openLink(tab, QStringLiteral("pic.png"));  // not text: its own application
+        QCOMPARE(w.external.last(), QUrl::fromLocalFile(QFileInfo(dir_.filePath(QStringLiteral("docs/pic.png"))).absoluteFilePath()));
+
+        w.openLink(tab, QStringLiteral("missing.md"));
+        QVERIFY(tab->infoBar()->text().startsWith(QStringLiteral("Cannot find")));
+
+        w.openLink(tab, QStringLiteral("other.md#other"));
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("other.md"));
+        QVERIFY(w.currentDocument()->isMarkdownView());
+        QCOMPARE(w.tabs()->count(), 2);
+    }
+
+    void cmdClickActivatesALink() {
+        Window w;
+        w.resize(800, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        const QString path = file(QStringLiteral("click.md"), "Intro line\n\nSee [the site](https://example.org/x) now.\n");
+        QVERIFY(w.openFile(path));
+        plumamd::MarkdownView* view = w.currentDocument()->markdownView();
+        QVERIFY(view);
+        QCOMPARE(view->linkAt(view->document()->findBlockByNumber(2).position() + 8), QStringLiteral("https://example.org/x"));
+        QCOMPARE(view->linkAt(1), QString());
+        // Click the middle of "the site" with Cmd/Ctrl.
+        QTextCursor c(view->document()->findBlockByNumber(2));
+        c.setPosition(c.position() + 8);
+        const QPoint at = view->cursorRect(c).center();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::ControlModifier, at);
+        QCOMPARE(w.external, QList<QUrl>{QUrl(QStringLiteral("https://example.org/x"))});
+        // A plain click only moves the caret.
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+        QCOMPARE(w.external.size(), 1);
+    }
+
+    void referenceLinks() {
+        const QString text = QStringLiteral("Go to [the docs][ref].\n\nMore text.\n\n[ref]: https://example.com/docs\n");
+        QCOMPARE(plumamd::linkAt(text, 9), QStringLiteral("https://example.com/docs"));
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("ref.md"), text.toUtf8())));
+        QCOMPARE(w.currentDocument()->markdownView()->linkAt(9), QStringLiteral("https://example.com/docs"));
+    }
+
+    void outline() {
+        Window w;
+        const QString md = file(QStringLiteral("o.md"), "---\ntitle: x\n---\n# One\n\ntext\n\n## Two *em*\n\n### Three\n\n# Four\n");
+        QVERIFY(w.openFile(md));
+        QAction* action = menuAction(&w, QStringLiteral("Outline"));
+        QVERIFY(action);
+        action->trigger();
+        QVERIFY(w.outlinePanel()->isVisibleTo(&w));
+        QTreeWidget* tree = w.outlineTree();
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("One"));
+        QCOMPARE(tree->topLevelItem(0)->child(0)->text(0), QStringLiteral("Two *em*"));
+        QCOMPARE(tree->topLevelItem(0)->child(0)->child(0)->text(0), QStringLiteral("Three"));
+        QCOMPARE(tree->topLevelItem(1)->text(0), QStringLiteral("Four"));
+        // Clicking a heading goes there.
+        emit tree->itemActivated(tree->topLevelItem(1), 0);
+        QCOMPARE(w.currentDocument()->caretLine(), 12);
+        // It follows edits.
+        QTextCursor c(w.currentDocument()->markdownView()->document());
+        c.movePosition(QTextCursor::End);
+        c.insertText(QStringLiteral("\n# Five\n"));
+        QTRY_COMPARE(tree->topLevelItemCount(), 3);
+        // Other documents have no outline.
+        w.newDocument();
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QVERIFY(!(tree->topLevelItem(0)->flags() & Qt::ItemIsEnabled));
+    }
+
+    void findAndReplaceInThePreview() {
+        Window w;
+        w.show();
+        QVERIFY(w.openFile(file(QStringLiteral("f.md"), "# Café\n\nUn café, otro café y más CAFÉ.\n")));
+        DocumentTab* tab = w.currentDocument();
+        FindBar* bar = w.findBar();
+        QCOMPARE(bar->target(), tab->textTarget());
+        bar->showReplace();
+        bar->findField()->setText(QStringLiteral("café"));  // QTest cannot type "é"
+        emit bar->findField()->textEdited(bar->findField()->text());
+        QCOMPARE(bar->status(), QStringLiteral("1 of 4"));
+        QCOMPARE(tab->markdownView()->textCursor().selectedText(), QStringLiteral("Café"));
+        QTest::keyClick(bar->findField(), Qt::Key_Return);
+        QCOMPARE(bar->status(), QStringLiteral("2 of 4"));
+        QCOMPARE(tab->markdownView()->textCursor().selectionStart(), 11);  // UTF-16 position
+        bar->replaceField()->setText(QStringLiteral("té"));
+        QCOMPARE(bar->replaceAll(), 4);
+        QCOMPARE(tab->content(), QByteArray("# té\n\nUn té, otro té y más té.\n"));
+        // One undo step, through the Edit menu.
+        tab->markdownView()->setFocus();
+        menuAction(&w, QStringLiteral("Undo"))->trigger();
+        QCOMPARE(tab->content(), QByteArray("# Café\n\nUn café, otro café y más CAFÉ.\n"));
+    }
+
+    void goToLineInThePreview() {
+        Window w;
+        QByteArray text;
+        for (int i = 1; i <= 300; ++i) text += "Line " + QByteArray::number(i) + "\n\n";
+        QVERIFY(w.openFile(file(QStringLiteral("g.md"), text)));
+        w.goToLineBar()->open();
+        QTest::keyClicks(w.goToLineBar()->field(), QStringLiteral("201:3"));
+        QTest::keyClick(w.goToLineBar()->field(), Qt::Key_Return);
+        QCOMPARE(w.currentDocument()->caretLine(), 201);
+        QCOMPARE(w.currentDocument()->caretColumn(), 3);
+    }
+
+    void remoteImagesNeedPermission() {
+        const QByteArray md = "# Pics\n\n![remote](https://example.com/a.png)\n";
+        {
+            Window w;
+            w.show();
+            QVERIFY(w.openFile(file(QStringLiteral("r.md"), md)));
+            plumamd::ImageStore* images = w.currentDocument()->markdownView()->mdLayout()->imageStore();
+            QTest::qWait(50);
+            QVERIFY(!images->remoteAllowed());
+            QCOMPARE(images->remoteRequests(), 0);  // NF-06: nothing went to the network
+        }
+        QVERIFY(writeFile(settings_, R"({"markdown": {"remoteImages": "always"}})"));
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("r2.md"), md)));
+        QVERIFY(w.currentDocument()->markdownView()->mdLayout()->imageStore()->remoteAllowed());
+    }
+
+    void appearanceFollowsSettingsAndZoom() {
+        QVERIFY(writeFile(settings_, R"({"theme": "dark", "markdown": {"maxWidth": 600, "fontSize": 16}})"));
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("z.md"), "# Z\n")));
+        plumamd::MdLayout* layout = w.currentDocument()->markdownView()->mdLayout();
+        QVERIFY(layout->theme().dark);
+        QCOMPARE(layout->theme().markdown.maxWidth, 600.0);
+        QCOMPARE(layout->theme().markdown.fontSize, 16.0);
+        w.setZoom(2);
+        QCOMPARE(layout->theme().markdown.fontSize, 18.0);
+        w.setZoom(0);
+        QCOMPARE(layout->theme().markdown.fontSize, 16.0);
+    }
+
+    void changesOnDiskReloadThePreview() {
+        Window w;
+        const QString path = file(QStringLiteral("d.md"), "# One\n");
+        QVERIFY(w.openFile(path));
+        QTest::qWait(1100);  // a different modification time
+        QVERIFY(writeFile(path, "# Two\n"));
+        w.checkAllDisks();
+        QVERIFY(w.currentDocument()->isMarkdownView());
+        QCOMPARE(w.currentDocument()->content(), QByteArray("# Two\n"));
+        QVERIFY(!w.currentDocument()->isModified());
+    }
+
+    void unsavedMarkdownIsBackedUp() {
+        QTemporaryDir recoveryRoot;
+        RecoveryStore store(recoveryRoot.path());
+        QVERIFY(store.open());
+        Window w;
+        store.watch(&w);
+        QVERIFY(w.openFile(file(QStringLiteral("backup.md"), "# Saved\n")));
+        QTextCursor c(w.currentDocument()->markdownView()->document());
+        c.movePosition(QTextCursor::End);
+        c.insertText(QStringLiteral("Unsaved line\n"));
+        store.flush();
+        QStringList texts;
+        for (const QFileInfo& f : QDir(store.sessionPath()).entryInfoList({QStringLiteral("*.txt")}, QDir::Files))
+            texts << QString::fromUtf8(readFile(f.absoluteFilePath()));
+        QCOMPARE(texts, QStringList{QStringLiteral("# Saved\nUnsaved line\n")});
+    }
+
+    void newMarkdownFileFromTheCommandLine() {
+        Window w;
+        QVERIFY(w.openFile(dir_.filePath(QStringLiteral("brand-new.md"))));
+        QVERIFY(w.currentDocument()->isMarkdownView());
+        QVERIFY(w.currentDocument()->content().isEmpty());
+    }
+
+private:
+    QString file(const QString& name, const QByteArray& bytes) {
+        const QString path = dir_.filePath(name);
+        writeFile(path, bytes);
+        return path;
+    }
+
+    QTemporaryDir dir_;
+    QString settings_;
+};
+
+QTEST_MAIN(TestMarkdownTabs)
+#include "tst_markdowntabs.moc"
