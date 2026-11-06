@@ -11,6 +11,7 @@
 #include <optional>
 
 #include "core/LanguageRegistry.h"
+#include "core/Settings.h"
 #include "core/TextFile.h"
 
 class EditorView;
@@ -94,6 +95,10 @@ public:
     const Language& language() const;
     void setLanguage(const Language& language);
 
+    // Settings (C-01): colours, font and zoom apply at once; the indentation settings apply to
+    // documents created or opened from now on.
+    void applySettings(const plumacode::Settings& settings, const plumacode::Theme& theme, int zoom);
+
     EditorView* editor() const { return editor_; }
     InfoBar* infoBar() const { return infoBar_; }
     // Widget that receives drops and the first paint.
@@ -120,6 +125,8 @@ private:
     void setFormatDirty(bool dirty);
     void setReadOnly(bool readOnly);
     QByteArrayView firstLine() const;
+    // The indentation of a document that does not tell (or of every one, without detection).
+    void applyIndentation(bool detect);
 
     EditorView* editor_ = nullptr;
     InfoBar* infoBar_ = nullptr;
@@ -135,4 +142,7 @@ private:
     bool missing_ = false;      // the file was deleted from disk
     DiskStamp stamp_;
     std::shared_ptr<LoadJob> job_;
+    bool indentUsingSpaces_ = true;
+    int tabSize_ = 4;
+    bool detectIndentation_ = true;
 };

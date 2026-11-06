@@ -26,6 +26,9 @@
 
 #include <Scintilla.h>
 
+#include <QStyleHints>
+
+#include "app/SettingsStore.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
@@ -51,6 +54,17 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // created afterwards initializes the style and waits for the fonts (~40 ms if it comes
     // before the menus).
     createMenus();
+    // Settings before the first document, so that it starts with them.
+    settings_ = new SettingsStore(SettingsStore::userPath(), this);
+    resolveTheme();
+    connect(settings_, &SettingsStore::changed, this, [this] {
+        applySettings();
+        showSettingsProblems();
+    });
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
+        // The system switched between light and dark.
+        if (settings_->settings().theme == plumacode::Settings::ThemeChoice::System) applySettings();
+    });
     statusBar_ = new StatusBar(this);
     for (QMenu* menu : {statusBar_->languageMenu(), statusBar_->indentationMenu(), statusBar_->lineEndingMenu(),
                         statusBar_->encodingMenu()})
@@ -114,6 +128,74 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     });
 
     newDocument();
+    showSettingsProblems();
+}
+
+bool MainWindow::systemIsDark() const {
+    const Qt::ColorScheme scheme = QGuiApplication::styleHints()->colorScheme();
+    if (scheme != Qt::ColorScheme::Unknown) return scheme == Qt::ColorScheme::Dark;
+    const QPalette p = palette();
+    return p.color(QPalette::Window).lightness() < p.color(QPalette::WindowText).lightness();
+}
+
+// The theme from the settings, and the matching light or dark appearance for the rest of the
+// window (tabs, menus, bars), which Qt takes from the system unless told otherwise.
+void MainWindow::resolveTheme() {
+    using Choice = plumacode::Settings::ThemeChoice;
+    const plumacode::Settings& s = settings_->settings();
+    QStyleHints* hints = QGuiApplication::styleHints();
+    // Back to the system's appearance first, if an earlier theme had set one.
+    if (forcedColorScheme_) {
+        hints->unsetColorScheme();
+        forcedColorScheme_ = false;
+    }
+    if (s.theme == Choice::Light || s.theme == Choice::Dark) {
+        hints->setColorScheme(s.theme == Choice::Dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+        forcedColorScheme_ = true;
+    }
+    theme_ = s.resolveTheme(systemIsDark(), settings_->folder());
+    if (s.theme == Choice::File) {
+        hints->setColorScheme(theme_.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+        forcedColorScheme_ = true;
+    }
+}
+
+void MainWindow::applySettings() {
+    resolveTheme();
+    for (DocumentTab* tab : documents()) tab->applySettings(settings_->settings(), theme_, zoom_);
+}
+
+void MainWindow::setZoom(int points) {
+    zoom_ = std::clamp(points, -8, 30);
+    for (DocumentTab* tab : documents()) tab->editor()->setZoom(zoom_);
+}
+
+bool MainWindow::openSettings() {
+    QString error;
+    if (!settings_->ensureFile(&error)) {
+        showError(tr("Settings"), tr("Cannot create %1:\n%2").arg(QDir::toNativeSeparators(settings_->path()), error));
+        return false;
+    }
+    if (!openFile(settings_->path())) return false;
+    showSettingsProblems();  // next to the file, where they can be fixed
+    return true;
+}
+
+// Problems in the settings file show in a bar: on the settings file's tab when it is open,
+// else on the current document. Fixing them hides it.
+void MainWindow::showSettingsProblems() {
+    const QStringList& problems = settings_->problems();
+    if (settingsMessage_) settingsMessage_->dismiss();
+    if (problems.isEmpty()) return;
+    DocumentTab* settingsTab = findTab(QFileInfo(settings_->path()).absoluteFilePath());
+    DocumentTab* tab = settingsTab ? settingsTab : currentDocument();
+    if (!tab) return;
+    const QString text = tr("Problems in settings.jsonc (the other settings apply): %1").arg(problems.join(QStringLiteral("; ")));
+    QList<InfoBar::Action> actions;
+    if (!settingsTab) actions.append({tr("Open Settings"), [this] { openSettings(); }});
+    actions.append({tr("OK"), nullptr});
+    tab->infoBar()->showMessage(text, actions);
+    settingsMessage_ = tab->infoBar();
 }
 
 void MainWindow::createMenus() {
@@ -132,6 +214,10 @@ void MainWindow::createMenus() {
     file->addAction(tr("&Close Tab"), QKeySequence::Close, this, [this] {
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
     });
+    file->addSeparator();
+    // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
+    QAction* preferences = file->addAction(tr("Se&ttings…"), QKeySequence::Preferences, this, [this] { openSettings(); });
+    preferences->setMenuRole(QAction::PreferencesRole);
     file->addAction(tr("&Quit"), QKeySequence::Quit, qApp, &QApplication::closeAllWindows);
 
     // Edit actions go to the find field when it has the focus, else to the document.
@@ -184,6 +270,12 @@ void MainWindow::createMenus() {
     QMenu* view = menuBar()->addMenu(tr("&View"));
     viewMenu_ = view;
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
+    // U-04: zoom, for every document, until the window closes (the size itself is a setting).
+    QAction* zoomIn = view->addAction(tr("Zoom &In"), this, [this] { setZoom(zoom_ + 1); });
+    zoomIn->setShortcuts({QKeySequence::ZoomIn, QKeySequence(Qt::CTRL | Qt::Key_Equal)});
+    view->addAction(tr("Zoom &Out"), QKeySequence::ZoomOut, this, [this] { setZoom(zoom_ - 1); });
+    view->addAction(tr("&Actual Size"), QKeySequence(Qt::CTRL | Qt::Key_0), this, [this] { setZoom(0); });
+    view->addSeparator();
     view->addAction(tr("&Next Tab"), QKeySequence::NextChild, this, [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + 1) % tabs_->count());
     });
@@ -194,7 +286,12 @@ void MainWindow::createMenus() {
 
 DocumentTab* MainWindow::addTab() {
     auto* tab = new DocumentTab(tabs_);
+    tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
+    // Zooming one editor with the mouse wheel zooms them all.
+    connect(tab->editor(), &ScintillaEditBase::zoom, this, [this](int points) {
+        if (points != zoom_) setZoom(points);
+    });
     connect(tab, &DocumentTab::modifiedChanged, this, [this] {
         updateTabTitles();
         updateTitle();
@@ -320,6 +417,12 @@ bool MainWindow::writeTo(DocumentTab* tab, const QString& path) {
     if (result != DocumentTab::SaveResult::Ok) {
         showError(tr("Save"), tr("Cannot save %1:\n%2").arg(QDir::toNativeSeparators(path), error));
         return false;
+    }
+    // Saving the settings (or the theme they use) applies them now, without waiting for the
+    // file watcher.
+    if (QFileInfo(path).absolutePath() == QFileInfo(settings_->path()).absolutePath()) {
+        settings_->reload();
+        showSettingsProblems();
     }
     return true;
 }

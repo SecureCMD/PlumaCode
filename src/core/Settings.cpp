@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#include "core/Settings.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonObject>
+
+#include "core/Jsonc.h"
+
+namespace plumacode {
+
+namespace {
+
+// Reads keys of one JSON object, reporting the ones that are wrong or unknown.
+class Reader {
+public:
+    Reader(const QJsonObject& object, QString prefix, QStringList* problems)
+        : object_(object), prefix_(std::move(prefix)), problems_(problems) {}
+
+    void number(const char* key, double& out, double min, double max, bool zeroAllowed = false) {
+        const QJsonValue v = take(key);
+        if (v.isUndefined()) return;
+        const double d = v.toDouble(-1);
+        if (v.isDouble() && ((d >= min && d <= max) || (zeroAllowed && d == 0))) {
+            out = d;
+            return;
+        }
+        problem(key, zeroAllowed ? QStringLiteral("must be 0 or a number from %1 to %2").arg(min).arg(max)
+                                 : QStringLiteral("must be a number from %1 to %2").arg(min).arg(max));
+    }
+
+    void integer(const char* key, int& out, int min, int max) {
+        const QJsonValue v = take(key);
+        if (v.isUndefined()) return;
+        const double d = v.toDouble(-1);
+        if (v.isDouble() && d == int(d) && d >= min && d <= max) {
+            out = int(d);
+            return;
+        }
+        problem(key, QStringLiteral("must be a whole number from %1 to %2").arg(min).arg(max));
+    }
+
+    void boolean(const char* key, bool& out) {
+        const QJsonValue v = take(key);
+        if (v.isUndefined()) return;
+        if (v.isBool()) out = v.toBool();
+        else problem(key, QStringLiteral("must be true or false"));
+    }
+
+    void string(const char* key, QString& out) {
+        const QJsonValue v = take(key);
+        if (v.isUndefined()) return;
+        if (v.isString()) out = v.toString();
+        else problem(key, QStringLiteral("must be a string"));
+    }
+
+    // One of `choices`; returns its index, or -1 if the key is absent or wrong.
+    int choice(const char* key, const QStringList& choices) {
+        const QJsonValue v = take(key);
+        if (v.isUndefined()) return -1;
+        const qsizetype index = choices.indexOf(v.toString());
+        if (v.isString() && index >= 0) return int(index);
+        problem(key, QStringLiteral("must be %1").arg(quoted(choices)));
+        return -1;
+    }
+
+    QJsonValue take(const char* key) {
+        const QString k = QString::fromLatin1(key);
+        const QJsonValue v = object_.value(k);
+        object_.remove(k);
+        return v;
+    }
+
+    void problem(const char* key, const QString& message) {
+        if (problems_) problems_->append(QStringLiteral("\"%1%2\" %3").arg(prefix_, QString::fromLatin1(key), message));
+    }
+
+    // Whatever was not read is a key PlumaCode does not know (a typo, most likely).
+    void reportUnknown() {
+        if (!problems_) return;
+        for (auto it = object_.begin(); it != object_.end(); ++it)
+            problems_->append(QStringLiteral("\"%1%2\" is not a setting").arg(prefix_, it.key()));
+    }
+
+private:
+    static QString quoted(const QStringList& choices) {
+        QStringList q;
+        for (const QString& c : choices) q << u'"' + c + u'"';
+        if (q.size() < 2) return q.join(QString());
+        return q.mid(0, q.size() - 1).join(QStringLiteral(", ")) + QStringLiteral(" or ") + q.last();
+    }
+
+    QJsonObject object_;
+    QString prefix_;
+    QStringList* problems_;
+};
+
+}  // namespace
+
+QByteArray Settings::defaultsJsonc() {
+    QFile file(QStringLiteral(":/settings/default-settings.jsonc"));
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+const Settings& Settings::defaults() {
+    static const Settings settings = [] {
+        QStringList problems;
+        const std::optional<Settings> parsed = fromJsonc(defaultsJsonc(), Settings{}, &problems);
+        Q_ASSERT_X(parsed && problems.isEmpty(), "Settings::defaults", qPrintable(problems.join(u'\n')));
+        return parsed ? *parsed : Settings{};
+    }();
+    return settings;
+}
+
+std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Settings& base, QStringList* problems) {
+    QString error;
+    const QJsonDocument doc = parseJsonc(jsonc, &error);
+    if (!doc.isObject()) {
+        if (problems) problems->append(error.isEmpty() ? QStringLiteral("the settings must be a JSON object { … }") : error);
+        return std::nullopt;
+    }
+    Settings s = base;
+    Reader r(doc.object(), QString(), problems);
+
+    const QJsonValue theme = r.take("theme");
+    if (!theme.isUndefined()) {
+        const QString name = theme.toString();
+        if (!theme.isString() || name.isEmpty()) r.problem("theme", QStringLiteral("must be \"system\", \"light\", \"dark\" or the path to a theme file"));
+        else if (name == QLatin1String("system")) s.theme = ThemeChoice::System;
+        else if (name == QLatin1String("light")) s.theme = ThemeChoice::Light;
+        else if (name == QLatin1String("dark")) s.theme = ThemeChoice::Dark;
+        else {
+            s.theme = ThemeChoice::File;
+            s.themeFile = name;
+        }
+    }
+    r.string("fontFamily", s.fontFamily);
+    r.number("fontSize", s.fontSize, 6, 72);
+    r.integer("tabSize", s.tabSize, 1, 16);
+    r.boolean("indentUsingSpaces", s.indentUsingSpaces);
+    r.boolean("detectIndentation", s.detectIndentation);
+
+    const QJsonValue markdown = r.take("markdown");
+    if (markdown.isObject()) {
+        Reader m(markdown.toObject(), QStringLiteral("markdown."), problems);
+        if (const int mode = m.choice("defaultMode", {QStringLiteral("preview"), QStringLiteral("source")}); mode >= 0)
+            s.markdown.sourceByDefault = mode == 1;
+        m.number("maxWidth", s.markdown.maxWidth, 200, 10000, true);
+        m.string("fontFamily", s.markdown.fontFamily);
+        m.number("fontSize", s.markdown.fontSize, 6, 72, true);
+        if (const int images = m.choice("remoteImages", {QStringLiteral("ask"), QStringLiteral("always")}); images >= 0)
+            s.markdown.remoteImagesAlways = images == 1;
+        m.reportUnknown();
+    } else if (!markdown.isUndefined()) {
+        r.problem("markdown", QStringLiteral("must be an object { … }"));
+    }
+    r.reportUnknown();
+    return s;
+}
+
+Theme Settings::resolveTheme(bool systemDark, const QString& settingsDir, QStringList* problems) const {
+    Theme theme;
+    switch (this->theme) {
+    case ThemeChoice::Light: theme = Theme::builtin(false); break;
+    case ThemeChoice::Dark: theme = Theme::builtin(true); break;
+    case ThemeChoice::System: theme = Theme::builtin(systemDark); break;
+    case ThemeChoice::File: {
+        const QString path = QDir(settingsDir).absoluteFilePath(QDir::fromNativeSeparators(themeFile));
+        QString error;
+        const std::optional<Theme> loaded = Theme::load(path, &error);
+        if (loaded) {
+            theme = *loaded;
+        } else {
+            if (problems) problems->append(QStringLiteral("\"theme\": cannot use %1: %2").arg(QDir::toNativeSeparators(path), error));
+            theme = Theme::builtin(systemDark);
+        }
+        break;
+    }
+    }
+    // Markdown settings take the place of the theme's values.
+    if (markdown.maxWidth > 0) theme.markdown.maxWidth = markdown.maxWidth;
+    if (!markdown.fontFamily.isEmpty()) theme.markdown.fontFamily = markdown.fontFamily;
+    if (markdown.fontSize > 0) theme.markdown.fontSize = markdown.fontSize;
+    return theme;
+}
+
+}  // namespace plumacode

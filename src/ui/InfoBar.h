@@ -28,6 +28,8 @@ public:
     QStringList actionTexts() const;
     // Runs the action with this text, as a click would (tests).
     bool trigger(const QString& action);
+    // Hides the bar without running any action.
+    void dismiss();
 
 private:
     QLabel* label_ = nullptr;

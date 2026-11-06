@@ -15,6 +15,18 @@ with an Obsidian-style live-preview Markdown editor, written natively in C++.
 - **OS integration:** "Open with", Finder toolbar button and context menu on macOS, Explorer
   context menu on Windows, `.desktop` integration on Linux.
 
+## Settings
+
+**PlumaCode → Settings…** (Cmd+, on macOS, Ctrl+, elsewhere) opens your `settings.jsonc`, JSON
+with comments. It starts with every setting commented out and explained: remove the `//` in
+front of one to change it. Settings apply as soon as you save the file. A wrong value is
+reported in a bar above the document and only that setting falls back to its default.
+
+The file lives in `~/Library/Application Support/PlumaCode/` on macOS, `%APPDATA%\PlumaCode\`
+on Windows and `~/.config/PlumaCode/` on Linux. Set `PLUMACODE_SETTINGS=/path/to/settings.jsonc`
+to use another one. The defaults are in
+[`resources/settings/default-settings.jsonc`](resources/settings/default-settings.jsonc).
+
 ## Building
 
 Requirements:
@@ -50,6 +62,7 @@ files (pass `-DPLUMACODE_BUILD_TESTS=OFF` to build offline without tests).
 | `tst_mainwindow` | Tabs, opening and saving, unsaved-changes prompts, the status bar and its menus, dropped files, files changed or deleted on disk |
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
+| `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
 | `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents |
 | `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
 | `plumamd_bench`, `startup_smoke` | Performance targets |
