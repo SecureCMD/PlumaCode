@@ -375,7 +375,6 @@ void MainWindow::createMenus() {
     preferences->setMenuRole(QAction::PreferencesRole);
     file->addAction(tr("&Quit"), QKeySequence::Quit, qApp, &QApplication::closeAllWindows);
 
-    // Edit actions go to the find field when it has the focus, else to the document.
     auto* edit = menuBar()->addMenu(tr("&Edit"));
     // Edit actions go to the find field when it has the focus, else to the document's view.
     using FieldFn = std::function<void(QLineEdit*)>;
@@ -400,10 +399,68 @@ void MainWindow::createMenus() {
     edit->addSeparator();
     editAction(tr("Select &All"), QKeySequence::SelectAll, &QLineEdit::selectAll, &QTextEdit::selectAll, SCI_SELECTALL);
     edit->addSeparator();
-    edit->addAction(tr("Toggle &Comment"), QKeySequence(Qt::CTRL | Qt::Key_Slash), this, [this] {
-        DocumentTab* tab = currentDocument();
-        if (tab && !tab->isMarkdownView()) tab->editor()->toggleComment();
-    });
+    // Commands of the code editor; the Markdown view does not have them.
+    using CodeFn = std::function<void(EditorView*)>;
+    auto codeAction = [this](QMenu* menu, const QString& text, const QKeySequence& keys, CodeFn fn) {
+        return menu->addAction(text, keys, this, [this, fn] {
+            DocumentTab* tab = currentDocument();
+            if (tab && !tab->isMarkdownView()) fn(tab->editor());
+        });
+    };
+    codeAction(edit, tr("Toggle &Comment"), QKeySequence(Qt::CTRL | Qt::Key_Slash), &EditorView::toggleComment);
+
+    // Sublime's keys (U-08). On macOS Qt::CTRL is Cmd and Qt::META is Control.
+    using K = QKeySequence;
+#ifdef Q_OS_MACOS
+    const K deleteLine(Qt::META | Qt::SHIFT | Qt::Key_K);
+    const K moveUp(Qt::META | Qt::CTRL | Qt::Key_Up), moveDown(Qt::META | Qt::CTRL | Qt::Key_Down);
+    const K foldKeys(Qt::CTRL | Qt::ALT | Qt::Key_BracketLeft), unfoldKeys(Qt::CTRL | Qt::ALT | Qt::Key_BracketRight);
+    const K matchingBracket(Qt::META | Qt::Key_M);
+    const K allOccurrences(Qt::META | Qt::CTRL | Qt::Key_G);
+    const K caretAbove(Qt::META | Qt::SHIFT | Qt::Key_Up), caretBelow(Qt::META | Qt::SHIFT | Qt::Key_Down);
+#else
+    const K deleteLine(Qt::CTRL | Qt::SHIFT | Qt::Key_K);
+    const K moveUp(Qt::CTRL | Qt::SHIFT | Qt::Key_Up), moveDown(Qt::CTRL | Qt::SHIFT | Qt::Key_Down);
+    const K foldKeys(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketLeft), unfoldKeys(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketRight);
+    const K matchingBracket(Qt::CTRL | Qt::Key_M);
+    const K allOccurrences(Qt::ALT | Qt::Key_F3);
+    const K caretAbove(Qt::CTRL | Qt::ALT | Qt::Key_Up), caretBelow(Qt::CTRL | Qt::ALT | Qt::Key_Down);
+#endif
+
+    // E-05.
+    QMenu* line = edit->addMenu(tr("&Line"));
+    codeAction(line, tr("&Indent"), K(Qt::CTRL | Qt::Key_BracketRight), &EditorView::indentLines);
+    codeAction(line, tr("&Unindent"), K(Qt::CTRL | Qt::Key_BracketLeft), &EditorView::outdentLines);
+    line->addSeparator();
+    codeAction(line, tr("&Duplicate Line"), K(Qt::CTRL | Qt::SHIFT | Qt::Key_D), &EditorView::duplicateLines);
+    codeAction(line, tr("D&elete Line"), deleteLine, &EditorView::deleteLines);
+    codeAction(line, tr("&Join Lines"), K(Qt::CTRL | Qt::Key_J), &EditorView::joinLines);
+    line->addSeparator();
+    codeAction(line, tr("Move Line &Up"), moveUp, [](EditorView* e) { e->moveLines(-1); });
+    codeAction(line, tr("Move Line Do&wn"), moveDown, [](EditorView* e) { e->moveLines(1); });
+    line->addSeparator();
+    codeAction(line, tr("Insert Line &Before"), K(Qt::CTRL | Qt::SHIFT | Qt::Key_Return), [](EditorView* e) { e->insertLine(true); });
+    codeAction(line, tr("Insert Line &After"), K(Qt::CTRL | Qt::Key_Return), [](EditorView* e) { e->insertLine(false); });
+    // E-07.
+    QMenu* folding = edit->addMenu(tr("Code &Folding"));
+    codeAction(folding, tr("&Fold"), foldKeys, &EditorView::fold);
+    codeAction(folding, tr("&Unfold"), unfoldKeys, &EditorView::unfold);
+    codeAction(folding, tr("Fold &All"), K(Qt::CTRL | Qt::Key_K, Qt::CTRL | Qt::Key_1), &EditorView::foldAll);
+    codeAction(folding, tr("Unfold A&ll"), K(Qt::CTRL | Qt::Key_K, Qt::CTRL | Qt::Key_J), &EditorView::unfoldAll);
+    // E-06.
+    codeAction(edit, tr("Go to &Matching Bracket"), matchingBracket, &EditorView::goToMatchingBracket);
+
+    // E-02. Esc goes back to a single selection (Scintilla's own key).
+    QMenu* selection = menuBar()->addMenu(tr("&Selection"));
+    codeAction(selection, tr("Add &Next Occurrence"), K(Qt::CTRL | Qt::Key_D), &EditorView::addNextOccurrence);
+    codeAction(selection, tr("&Skip Occurrence"), K(Qt::CTRL | Qt::Key_K, Qt::CTRL | Qt::Key_D), &EditorView::skipOccurrence);
+    codeAction(selection, tr("Select All &Occurrences"), allOccurrences, &EditorView::selectAllOccurrences);
+    selection->addSeparator();
+    codeAction(selection, tr("Split into &Lines"), K(Qt::CTRL | Qt::SHIFT | Qt::Key_L), &EditorView::splitSelectionIntoLines);
+    codeAction(selection, tr("Add Caret &Above"), caretAbove, [](EditorView* e) { e->addCaret(-1); });
+    codeAction(selection, tr("Add Caret &Below"), caretBelow, [](EditorView* e) { e->addCaret(1); });
+    selection->addSeparator();
+    codeAction(selection, tr("Expand to Li&ne"), K(Qt::CTRL | Qt::Key_L), &EditorView::expandSelectionToLine);
 
 #ifdef Q_OS_MACOS
     const QKeySequence findNext(Qt::CTRL | Qt::Key_G);

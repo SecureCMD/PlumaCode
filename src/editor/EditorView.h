@@ -10,6 +10,9 @@
 #include <QList>
 #include <QString>
 
+#include <utility>
+#include <vector>
+
 #include "core/TextSearch.h"
 #include "core/Theme.h"
 #include "editor/TextTarget.h"
@@ -67,6 +70,39 @@ public:
     // has no comments.
     bool toggleComment();
 
+    // Sublime-style commands (phase 3). Each one works on every selection and is one undo step.
+    // E-02, multiple selections: the next occurrence of the main selection (an empty caret
+    // first selects its word, and then only whole words match), skipping the current one, all
+    // of them; one selection per line of each selection; a caret on the line above or below.
+    void addNextOccurrence();
+    void skipOccurrence();
+    void selectAllOccurrences();
+    void splitSelectionIntoLines();
+    void addCaret(int direction);  // -1: above the first caret, +1: below the last one
+    // Selects the whole lines of each selection; again, one line more.
+    void expandSelectionToLine();
+    // E-05, lines: an empty selection works on its line, a selection on its text (duplicate)
+    // or on the lines it touches.
+    void duplicateLines();
+    void deleteLines();
+    void moveLines(int direction);  // -1: up, +1: down
+    void joinLines();
+    void insertLine(bool above);  // a new indented line below (or above) each caret
+    void indentLines();
+    void outdentLines();
+    // E-06: typing an opening bracket or quote also types its closing one (or wraps the
+    // selection), typing the closing one steps over it, and Backspace deletes an empty pair.
+    void setAutoCloseBrackets(bool on) { autoClose_ = on; }
+    bool autoCloseBrackets() const { return autoClose_; }
+    // Moves the caret to the bracket that matches the one next to it.
+    bool goToMatchingBracket();
+    // E-07, folding (by the language's structure: braces, tags, or indentation for Python and
+    // YAML). fold() and unfold() act on the block around the caret.
+    void fold();
+    void unfold();
+    void foldAll();
+    void unfoldAll();
+
     // TextTarget (find and go to line, B-01 and B-02). goToLine() scrolls the line into the middle.
     QWidget* widget() override { return this; }
     QByteArrayView text() override { return std::as_const(*this).text(); }
@@ -93,6 +129,9 @@ public:
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
+    // E-06: true if the key was an auto-closed bracket or quote, already handled.
+    bool typeBracket(QKeyEvent* event);
+    void highlightBraces();
 
 private:
     void applyDefaults();
@@ -107,4 +146,8 @@ private:
     plumacode::Theme theme_;
     QString fontFamily_;
     double fontSize_ = 13;
+    bool autoClose_ = true;
+    // addNextOccurrence(): the selections it left, and whether they match whole words only.
+    std::vector<std::pair<sptr_t, sptr_t>> occurrenceSelections_;
+    bool occurrenceWholeWord_ = false;
 };
