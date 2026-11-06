@@ -32,6 +32,7 @@ class GoToLineBar;
 class StatusBar;
 class SettingsStore;
 class InfoBar;
+class QuickPanel;
 
 // Main window: one document per tab (U-01), menus and status bar (U-02).
 class MainWindow : public QMainWindow {
@@ -84,6 +85,9 @@ public:
     bool openKeybindings();
     // Every menu command, by id (B-04, C-02).
     const CommandRegistry& commands() const { return commands_; }
+    // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
+    void showCommandPalette();
+    QuickPanel* commandPalette() const { return palette_; }
     const plumacode::Theme& theme() const { return theme_; }
     void setZoom(int points);
     int zoom() const { return zoom_; }
@@ -141,6 +145,9 @@ private:
 
     QTabWidget* tabs_ = nullptr;
     CommandRegistry commands_;
+    QuickPanel* palette_ = nullptr;
+    QList<QPointer<QAction>> paletteActions_;  // what the palette's items run, by id
+    QStringList recentCommands_;               // palette texts, the most recent first
     QVBoxLayout* central_ = nullptr;
     FindBar* findBar_ = nullptr;
     GoToLineBar* goToLineBar_ = nullptr;

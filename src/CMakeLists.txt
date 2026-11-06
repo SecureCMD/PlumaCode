@@ -2,6 +2,8 @@
 qt_add_library(plumacore STATIC
     core/Indentation.cpp
     core/Indentation.h
+    core/FuzzyMatcher.cpp
+    core/FuzzyMatcher.h
     core/Jsonc.cpp
     core/Jsonc.h
     core/LanguageRegistry.cpp
@@ -97,6 +99,8 @@ qt_add_library(plumaapp STATIC
     ui/InfoBar.h
     ui/MainWindow.cpp
     ui/MainWindow.h
+    ui/QuickPanel.cpp
+    ui/QuickPanel.h
     ui/StatusBar.cpp
     ui/StatusBar.h
 )
