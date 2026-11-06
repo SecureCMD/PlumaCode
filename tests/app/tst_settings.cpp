@@ -198,6 +198,7 @@ private slots:
         const QByteArray content = f.readAll();
         QVERIFY(content.contains("// \"fontSize\": 13,"));
         QVERIFY(content.contains("// \"markdown\": {"));
+        QVERIFY(!content.contains('\r'));
         QString error;
         QVERIFY2(plumacode::parseJsonc(content, &error).isObject(), qPrintable(error));
         store.reload();

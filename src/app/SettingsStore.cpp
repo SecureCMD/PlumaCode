@@ -25,7 +25,8 @@ QByteArray userTemplate() {
         "// changes apply when you save. The values shown are the defaults.\n";
     const QList<QByteArray> lines = plumacode::Settings::defaultsJsonc().split('\n');
     bool inBody = false;
-    for (const QByteArray& line : lines) {
+    for (QByteArray line : lines) {
+        if (line.endsWith('\r')) line.chop(1);  // a checkout with CRLF line endings
         if (!inBody) {  // skip the defaults file's own header
             if (line.startsWith('{')) {
                 inBody = true;
