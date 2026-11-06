@@ -3,6 +3,10 @@
 
 #include "markdown/MarkdownView.h"
 
+#include <atomic>
+
+#include "markdown/MdOutline.h"
+
 #include <QApplication>
 #include <QStyleHints>
 #include <QDateTime>
@@ -27,7 +31,21 @@
 
 namespace plumamd {
 
+namespace {
+std::atomic<int> createdViews{0};
+std::atomic<bool> preparedFonts{false};
+}  // namespace
+
+int MarkdownView::instancesCreated() {
+    return createdViews.load();
+}
+
+bool MarkdownView::fontsPrepared() {
+    return preparedFonts.load();
+}
+
 MarkdownView::MarkdownView(QWidget* parent) : QTextEdit(parent) {
+    ++createdViews;
     setAcceptRichText(false);
     setLineWrapMode(QTextEdit::NoWrap);  // wrapping is done by MdLayout
     setFrameShape(QFrame::NoFrame);
@@ -73,6 +91,7 @@ void MarkdownView::applyTheme(const plumacode::Theme& theme) {
 }
 
 void MarkdownView::prepareFontsInBackground() {
+    preparedFonts = true;
     // Font families and sizes as the default theme sets them up (MdLayout::setTheme).
     const plumacode::Theme::Markdown& m = plumacode::Theme::builtin(systemIsDark()).markdown;
     QFont text = QApplication::font();
@@ -125,6 +144,53 @@ bool MarkdownView::openFile(const QString& path, QString* error) {
     document()->setModified(false);
     moveCursor(QTextCursor::Start);
     return true;
+}
+
+void MarkdownView::setMarkdown(const QString& text, const QString& baseDirectory) {
+    filePath_.clear();
+    setBaseDirectory(baseDirectory);
+    setPlainText(text);
+    document()->setModified(false);
+    moveCursor(QTextCursor::Start);
+}
+
+void MarkdownView::setBaseDirectory(const QString& directory) {
+    layout_->setBaseDirectory(directory);
+}
+
+QString MarkdownView::linkAt(int position) const {
+    const QTextBlock block = document()->findBlock(position);
+    if (!block.isValid()) return {};
+    // The paragraph around the position first (fast); the whole document only for a link that
+    // needs its reference definition, which can be anywhere.
+    QTextBlock first = block;
+    QTextBlock last = block;
+    for (int i = 0; i < 200 && first.previous().isValid() && !first.previous().text().trimmed().isEmpty(); ++i)
+        first = first.previous();
+    for (int i = 0; i < 200 && last.next().isValid() && !last.next().text().trimmed().isEmpty(); ++i) last = last.next();
+    QString paragraph;
+    for (QTextBlock b = first;; b = b.next()) {
+        paragraph += b.text();
+        if (b == last) break;
+        paragraph += u'\n';
+    }
+    QString url = plumamd::linkAt(paragraph, position - first.position());
+    if (url.isEmpty()) {
+        const LineInfo* info = layout_->lineInfo(block.blockNumber());
+        const int column = position - block.position();
+        if (info && column < info->roles.size() && (info->roles[column] & RoleLink)) url = plumamd::linkAt(text(), position);
+    }
+    return url;
+}
+
+void MarkdownView::mouseMoveEvent(QMouseEvent* event) {
+    // A pointing hand over links while Cmd/Ctrl is held, as a hint that clicking opens them.
+    if (event->buttons() == Qt::NoButton) {
+        const bool overLink = (event->modifiers() & Qt::ControlModifier) &&
+                              !linkAt(cursorForPosition(event->position().toPoint()).position()).isEmpty();
+        viewport()->setCursor(overLink ? Qt::PointingHandCursor : Qt::IBeamCursor);
+    }
+    QTextEdit::mouseMoveEvent(event);
 }
 
 bool MarkdownView::saveFile(const QString& path, QString* error) {
@@ -180,6 +246,14 @@ void MarkdownView::changeEvent(QEvent* event) {
 }
 
 void MarkdownView::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && (event->modifiers() & Qt::ControlModifier)) {
+        const QString url = linkAt(cursorForPosition(event->position().toPoint()).position());
+        if (!url.isEmpty()) {
+            emit linkActivated(url);
+            event->accept();
+            return;
+        }
+    }
     if (event->button() == Qt::LeftButton) {
         const QPointF docPos = event->position() + QPointF(horizontalScrollBar()->value(),
                                                            verticalScrollBar()->value());

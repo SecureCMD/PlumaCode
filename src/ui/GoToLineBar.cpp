@@ -9,9 +9,6 @@
 #include <QLineEdit>
 #include <QRegularExpressionValidator>
 
-#include <Scintilla.h>
-
-#include "editor/EditorView.h"
 
 GoToLineBar::GoToLineBar(QWidget* parent) : QWidget(parent) {
     auto* layout = new QHBoxLayout(this);
@@ -28,18 +25,18 @@ GoToLineBar::GoToLineBar(QWidget* parent) : QWidget(parent) {
     hide();
 }
 
-void GoToLineBar::setEditor(EditorView* editor) {
-    if (editor != editor_ && isVisible()) hide();  // the saved position belongs to the old editor
-    editor_ = editor;
+void GoToLineBar::setTarget(TextTarget* target) {
+    if (target != live() && isVisible()) hide();  // the saved position belongs to the old editor
+    target_ = target;
+    guard_ = target ? target->widget() : nullptr;
 }
 
 void GoToLineBar::open() {
-    if (!editor_) return;
-    anchor_ = editor_->send(SCI_GETANCHOR);
-    caret_ = editor_->send(SCI_GETCURRENTPOS);
-    firstLine_ = editor_->send(SCI_GETFIRSTVISIBLELINE);
+    TextTarget* t = live();
+    if (!t) return;
+    saved_ = t->viewState();
     field_->clear();
-    field_->setPlaceholderText(tr("1 – %1, or line:column").arg(editor_->lineCount()));
+    field_->setPlaceholderText(tr("1 – %1, or line:column").arg(t->lineCount()));
     show();
     field_->setFocus();
 }
@@ -62,31 +59,29 @@ std::pair<qsizetype, qsizetype> GoToLineBar::parse(const QString& text) {
 
 void GoToLineBar::preview() {
     const auto [line, column] = parse(field_->text());
-    if (editor_ && line > 0) editor_->goToLine(line, column);
+    if (TextTarget* t = live(); t && line > 0) t->goToLine(line, column);
 }
 
 bool GoToLineBar::accept() {
     const auto [line, column] = parse(field_->text());
-    if (!editor_ || line <= 0) {
+    TextTarget* t = live();
+    if (!t || line <= 0) {
         cancel();
         return false;
     }
-    editor_->goToLine(line, column);
+    t->goToLine(line, column);
     finish();
     return true;
 }
 
 void GoToLineBar::cancel() {
-    if (editor_ && isVisible()) {
-        editor_->send(SCI_SETSEL, anchor_, caret_);
-        editor_->send(SCI_SETFIRSTVISIBLELINE, firstLine_);
-    }
+    if (TextTarget* t = live(); t && isVisible()) t->restoreViewState(saved_);
     finish();
 }
 
 void GoToLineBar::finish() {
     hide();
-    if (editor_) editor_->setFocus();
+    if (TextTarget* t = live()) t->widget()->setFocus();
 }
 
 bool GoToLineBar::eventFilter(QObject* watched, QEvent* event) {

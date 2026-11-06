@@ -145,7 +145,7 @@ void RecoveryStore::backup(DocumentTab* tab) {
     const QString textPath = session.filePath(it->id + QStringLiteral(".txt"));
     const QString metaPath = session.filePath(it->id + QStringLiteral(".json"));
     const QByteArray meta = QJsonDocument(describe(tab)).toJson(QJsonDocument::Compact);
-    QByteArray text = tab->editor()->content();  // a snapshot; the disk work is done off the GUI thread
+    QByteArray text = tab->content();  // a snapshot; the disk work is done off the GUI thread
     writer_.start([this, textPath, metaPath, meta, text = std::move(text)] {
         // The text first: a copy is only recovered when its description exists.
         if (writeAtomically(textPath, text)) writeAtomically(metaPath, meta);

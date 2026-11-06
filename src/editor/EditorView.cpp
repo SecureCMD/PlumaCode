@@ -548,11 +548,12 @@ qsizetype EditorView::lineCount() const {
     return send(SCI_GETLINECOUNT);
 }
 
-void EditorView::setFindHighlights(qsizetype from, qsizetype to, const QList<plumacode::TextRange>& matches) {
+void EditorView::setFindHighlights(plumacode::TextRange visible, const QList<plumacode::TextRange>& matches) {
     send(SCI_SETINDICATORCURRENT, kFindIndicator);
-    send(SCI_INDICATORCLEARRANGE, from, to - from);
+    send(SCI_INDICATORCLEARRANGE, 0, send(SCI_GETLENGTH));
     for (const plumacode::TextRange& m : matches)
-        if (m.end > m.start) send(SCI_INDICATORFILLRANGE, m.start, m.end - m.start);
+        if (m.end > m.start && m.end > visible.start && m.start < visible.end)
+            send(SCI_INDICATORFILLRANGE, m.start, m.end - m.start);
 }
 
 void EditorView::clearFindHighlights() {
@@ -560,7 +561,67 @@ void EditorView::clearFindHighlights() {
     send(SCI_INDICATORCLEARRANGE, 0, send(SCI_GETLENGTH));
 }
 
-plumacode::TextRange EditorView::visibleRange() const {
+bool EditorView::isReadOnly() const {
+    return send(SCI_GETREADONLY) != 0;
+}
+
+plumacode::TextRange EditorView::selection() const {
+    return {send(SCI_GETSELECTIONSTART), send(SCI_GETSELECTIONEND)};
+}
+
+int EditorView::selectionCount() const {
+    return int(send(SCI_GETSELECTIONS));
+}
+
+void EditorView::select(plumacode::TextRange range) {
+    send(SCI_SETSEL, range.start, range.end);
+}
+
+bool EditorView::selectAll(const QList<plumacode::TextRange>& ranges) {
+    if (ranges.isEmpty()) return true;
+    send(SCI_SETSELECTION, ranges.first().end, ranges.first().start);
+    for (qsizetype i = 1; i < ranges.size(); ++i) send(SCI_ADDSELECTION, ranges[i].end, ranges[i].start);
+    send(SCI_SETMAINSELECTION, 0);
+    send(SCI_SCROLLCARET);
+    return true;
+}
+
+qsizetype EditorView::positionAfter(qsizetype position) {
+    return send(SCI_POSITIONAFTER, position);
+}
+
+void EditorView::replace(const QList<std::pair<plumacode::TextRange, QByteArray>>& edits) {
+    // From the end, so that the positions still to replace do not move.
+    send(SCI_BEGINUNDOACTION);
+    for (auto it = edits.crbegin(); it != edits.crend(); ++it) {
+        send(SCI_SETTARGETRANGE, it->first.start, it->first.end);
+        send(SCI_REPLACETARGET, it->second.size(), reinterpret_cast<sptr_t>(it->second.constData()));
+    }
+    send(SCI_ENDUNDOACTION);
+}
+
+TextTarget::ViewState EditorView::viewState() const {
+    return {send(SCI_GETANCHOR), send(SCI_GETCURRENTPOS), send(SCI_GETFIRSTVISIBLELINE)};
+}
+
+void EditorView::restoreViewState(const ViewState& state) {
+    send(SCI_SETSEL, state.anchor, state.caret);
+    send(SCI_SETFIRSTVISIBLELINE, state.scroll);
+}
+
+QList<QMetaObject::Connection> EditorView::watch(QObject* receiver, const Callbacks& callbacks) {
+    QList<QMetaObject::Connection> list;
+    list << connect(this, &ScintillaEditBase::notifyChange, receiver, [callbacks] {
+        if (callbacks.contentChanged) callbacks.contentChanged();
+    });
+    list << connect(this, &ScintillaEditBase::updateUi, receiver, [callbacks](Scintilla::Update updated) {
+        if ((int(updated) & (SC_UPDATE_V_SCROLL | SC_UPDATE_H_SCROLL)) && callbacks.scrolled) callbacks.scrolled();
+        if ((int(updated) & SC_UPDATE_SELECTION) && callbacks.selectionChanged) callbacks.selectionChanged();
+    });
+    return list;
+}
+
+plumacode::TextRange EditorView::visibleRange() {
     const sptr_t first = send(SCI_DOCLINEFROMVISIBLE, send(SCI_GETFIRSTVISIBLELINE));
     const sptr_t last = send(SCI_DOCLINEFROMVISIBLE, send(SCI_GETFIRSTVISIBLELINE) + send(SCI_LINESONSCREEN) + 1);
     return {send(SCI_POSITIONFROMLINE, first), send(SCI_GETLINEENDPOSITION, last)};

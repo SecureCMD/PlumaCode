@@ -3,7 +3,7 @@
 A fast, minimal, open source code editor for macOS, Windows and Linux, inspired by Sublime Text,
 with an Obsidian-style live-preview Markdown editor, written natively in C++.
 
-> **Status:** early development (phase 0). Not usable yet.
+> **Status:** early development (phase 2): a usable editor for single files, not released yet.
 
 ## Goals
 
@@ -63,6 +63,7 @@ files (pass `-DPLUMACODE_BUILD_TESTS=OFF` to build offline without tests).
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
+| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |
 | `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents |
 | `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
 | `plumamd_bench`, `startup_smoke` | Performance targets |

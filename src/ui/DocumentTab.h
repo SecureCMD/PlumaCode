@@ -16,6 +16,11 @@
 
 class EditorView;
 class InfoBar;
+class MarkdownTarget;
+class TextTarget;
+namespace plumamd {
+class MarkdownView;
+}
 class QProgressBar;
 class QTimer;
 
@@ -99,7 +104,30 @@ public:
     // documents created or opened from now on.
     void applySettings(const plumacode::Settings& settings, const plumacode::Theme& theme, int zoom);
 
+    // The code editor. A Markdown document shown in the Markdown view keeps it empty: read
+    // the text with content(), and edit through textTarget().
     EditorView* editor() const { return editor_; }
+    // The document's text as UTF-8 with '\n', from whichever view shows it.
+    QByteArray content() const;
+    // The view that has the text, for find and go to line.
+    TextTarget* textTarget() const;
+    QWidget* activeView() const;
+    int caretLine() const;
+    int caretColumn() const;
+    qsizetype selectedCharacters() const;
+    void setZoom(int zoom);
+
+    // Markdown (MD-06). Markdown files of up to markdownSizeLimit() bytes open in the live
+    // preview; larger ones in the code editor, with a notice (MD-NF-6).
+    bool isMarkdownView() const { return markdownActive_; }
+    plumamd::MarkdownView* markdownView() const { return markdownActive_ ? markdown_ : nullptr; }
+    bool markdownSourceMode() const;
+    void setMarkdownSourceMode(bool source);
+    // Cmd/Ctrl+E: in the Markdown view, live preview <-> source; in the code editor, a
+    // Markdown document moves to the Markdown view. False if neither applies.
+    bool toggleMarkdownMode();
+    static qint64 markdownSizeLimit();
+    static void setMarkdownSizeLimit(qint64 bytes);  // tests
     InfoBar* infoBar() const { return infoBar_; }
     // Widget that receives drops and the first paint.
     QWidget* viewport() const;
@@ -111,6 +139,8 @@ signals:
     void contentChanged();
     // After a background load (LoadResult::Loading).
     void loadFinished(bool ok, const QString& error);
+    // Cmd/Ctrl+click on a link in the Markdown view (MD-08).
+    void linkActivated(const QString& url);
 
 private:
     struct LoadJob;
@@ -125,6 +155,13 @@ private:
     void setFormatDirty(bool dirty);
     void setReadOnly(bool readOnly);
     QByteArrayView firstLine() const;
+    bool wantsMarkdownView(qint64 size) const;
+    void ensureMarkdownView();
+    // Shows the Markdown view with `text`, or the code editor with the Markdown view's text.
+    void showMarkdown(const QString& text);
+    void showCode(const QByteArray& utf8);
+    void applyMarkdownAppearance();
+    void noticeLargeMarkdown(qint64 size);
     // The indentation of a document that does not tell (or of every one, without detection).
     void applyIndentation(bool detect);
 
@@ -142,6 +179,13 @@ private:
     bool missing_ = false;      // the file was deleted from disk
     DiskStamp stamp_;
     std::shared_ptr<LoadJob> job_;
+    plumamd::MarkdownView* markdown_ = nullptr;  // created for the first Markdown document
+    std::unique_ptr<MarkdownTarget> markdownTarget_;
+    bool markdownActive_ = false;
+    bool viewDirty_ = false;  // the text moved between views with unsaved changes
+    plumacode::Settings settings_ = plumacode::Settings::defaults();
+    plumacode::Theme theme_;
+    int zoom_ = 0;
     bool indentUsingSpaces_ = true;
     int tabSize_ = 4;
     bool detectIndentation_ = true;

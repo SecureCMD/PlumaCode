@@ -6,7 +6,7 @@
 #include <QPointer>
 #include <QWidget>
 
-#include "editor/EditorView.h"
+#include "editor/TextTarget.h"
 class QLabel;
 class QLineEdit;
 
@@ -18,7 +18,7 @@ class GoToLineBar : public QWidget {
 public:
     explicit GoToLineBar(QWidget* parent = nullptr);
 
-    void setEditor(EditorView* editor);
+    void setTarget(TextTarget* target);
     void open();
     bool accept();
     void cancel();
@@ -34,11 +34,11 @@ private:
     void preview();
     void finish();
 
-    QPointer<EditorView> editor_;
+    TextTarget* target_ = nullptr;
+    QPointer<QWidget> guard_;
+    TextTarget* live() const { return guard_ ? target_ : nullptr; }
     QLineEdit* field_ = nullptr;
     QLabel* label_ = nullptr;
     // Where the caret was before opening, for Esc.
-    qsizetype anchor_ = 0;
-    qsizetype caret_ = 0;
-    qsizetype firstLine_ = 0;
+    TextTarget::ViewState saved_;
 };
