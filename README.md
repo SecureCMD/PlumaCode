@@ -47,6 +47,9 @@ replace the default ones with the same keys and apply when you save. The command
 their default keys are in
 [`resources/keymaps/default-keybindings.jsonc`](resources/keymaps/default-keybindings.jsonc).
 
+**View → Command Palette…** (Cmd/Ctrl+Shift+P) runs any menu command by typing part of its
+name: `dupl` for Line: Duplicate Line, `py` for Language: Python.
+
 ## Building
 
 Requirements:
@@ -98,6 +101,8 @@ PlumaCode declares text and source files in its `Info.plist`, so it appears in F
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
 | `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |
 | `tst_keymap` | Sublime's default keys on each system, the user's `keybindings.jsonc` (validated binding by binding and applied on save), and the command registry behind the menus |
+| `tst_fuzzy` | Fuzzy matching for the command palette: characters in order, word starts and consecutive runs ranked first, speed |
+| `tst_palette` | The command palette lists every menu item with its key, filters as you type, runs the chosen one, remembers recent commands and gives the focus back |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
 | `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |

@@ -70,6 +70,7 @@
     { "keys": "Ctrl+G", "command": "goto_line", "platform": ["windows", "linux"] },
 
     // View
+    { "keys": "Ctrl+Shift+P", "command": "show_command_palette" },
     { "keys": "Ctrl+E", "command": "toggle_markdown_preview" },
     { "keys": "Ctrl+Shift+O", "command": "toggle_outline" },
     { "keys": "Ctrl++", "command": "zoom_in" },
