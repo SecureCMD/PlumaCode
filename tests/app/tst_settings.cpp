@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// Settings (C-01): defaults and the user's file, validation one key at a time, changes applied
+// while the editor runs; theme (U-03), font and zoom (U-04).
+
+#include <QAction>
+#include <QDir>
+#include <QFile>
+#include <QMenuBar>
+#include <QSignalSpy>
+#include <QStyleHints>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <Scintilla.h>
+
+#include "app/SettingsStore.h"
+#include "core/Jsonc.h"
+#include "core/Settings.h"
+#include "editor/EditorView.h"
+#include "ui/DocumentTab.h"
+#include "ui/InfoBar.h"
+#include "ui/MainWindow.h"
+
+using plumacode::Settings;
+
+namespace {
+
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+}
+
+std::optional<Settings> parse(const QByteArray& jsonc, QStringList* problems = nullptr) {
+    QStringList ignored;
+    return Settings::fromJsonc(jsonc, Settings::defaults(), problems ? problems : &ignored);
+}
+
+QAction* menuAction(QMainWindow* w, const QString& action) {
+    for (QAction* m : w->menuBar()->actions()) {
+        if (!m->menu()) continue;
+        for (QAction* a : m->menu()->actions())
+            if (a->text().remove(u'&') == action) return a;
+    }
+    return nullptr;
+}
+
+// Background colour of the editor, as 0xRRGGBB.
+quint32 background(const EditorView* e) {
+    const auto bgr = quint32(e->send(SCI_STYLEGETBACK, STYLE_DEFAULT));
+    return ((bgr & 0xFF) << 16) | (bgr & 0xFF00) | ((bgr >> 16) & 0xFF);
+}
+
+double fontSize(const EditorView* e) {
+    return double(e->send(SCI_STYLEGETSIZEFRACTIONAL, STYLE_DEFAULT)) / SC_FONT_SIZE_MULTIPLIER;
+}
+
+QByteArray fontFamily(const EditorView* e) {
+    QByteArray name(256, '\0');
+    const auto length = e->send(SCI_STYLEGETFONT, STYLE_DEFAULT, reinterpret_cast<sptr_t>(name.data()));
+    name.truncate(length);
+    return name;
+}
+
+}  // namespace
+
+class TestSettings : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init() {
+        QVERIFY(dir_.isValid());
+        path_ = dir_.filePath(QStringLiteral("config/settings.jsonc"));
+        QFile::remove(path_);
+        SettingsStore::setUserPathForTesting(path_);
+        QGuiApplication::styleHints()->unsetColorScheme();
+    }
+
+    void defaultsParse() {
+        QStringList problems;
+        const auto parsed = Settings::fromJsonc(Settings::defaultsJsonc(), Settings{}, &problems);
+        QVERIFY(parsed);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
+        const Settings& d = Settings::defaults();
+        QCOMPARE(d.theme, Settings::ThemeChoice::System);
+        QCOMPARE(d.fontSize, 13.0);
+        QCOMPARE(d.tabSize, 4);
+        QVERIFY(d.indentUsingSpaces);
+        QVERIFY(d.detectIndentation);
+        QVERIFY(!d.markdown.sourceByDefault);
+        QVERIFY(!d.markdown.remoteImagesAlways);
+    }
+
+    void userValuesOverrideTheDefaults() {
+        QStringList problems;
+        const auto s = parse(R"({
+            // comments and trailing commas are fine
+            "theme": "dark",
+            "fontFamily": "Menlo",
+            "fontSize": 15.5,
+            "tabSize": 2,
+            "indentUsingSpaces": false,
+            "markdown": { "defaultMode": "source", "remoteImages": "always", "maxWidth": 900, },
+        })", &problems);
+        QVERIFY(s);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
+        QCOMPARE(s->theme, Settings::ThemeChoice::Dark);
+        QCOMPARE(s->fontFamily, QStringLiteral("Menlo"));
+        QCOMPARE(s->fontSize, 15.5);
+        QCOMPARE(s->tabSize, 2);
+        QVERIFY(!s->indentUsingSpaces);
+        QVERIFY(s->detectIndentation);  // not in the file: the default
+        QVERIFY(s->markdown.sourceByDefault);
+        QVERIFY(s->markdown.remoteImagesAlways);
+        QCOMPARE(s->markdown.maxWidth, 900.0);
+    }
+
+    void wrongValuesAreReportedOneByOne_data() {
+        QTest::addColumn<QByteArray>("jsonc");
+        QTest::addColumn<QString>("problem");
+        QTest::newRow("size type") << QByteArray(R"({"fontSize": "big"})") << "\"fontSize\" must be a number from 6 to 72";
+        QTest::newRow("size range") << QByteArray(R"({"fontSize": 200})") << "\"fontSize\" must be a number from 6 to 72";
+        QTest::newRow("tab size") << QByteArray(R"({"tabSize": 2.5})") << "\"tabSize\" must be a whole number from 1 to 16";
+        QTest::newRow("bool") << QByteArray(R"({"indentUsingSpaces": "yes"})") << "\"indentUsingSpaces\" must be true or false";
+        QTest::newRow("theme") << QByteArray(R"({"theme": 3})") << "\"theme\" must be \"system\", \"light\", \"dark\" or the path to a theme file";
+        QTest::newRow("typo") << QByteArray(R"({"fontsize": 14})") << "\"fontsize\" is not a setting";
+        QTest::newRow("choice") << QByteArray(R"({"markdown": {"defaultMode": "wysiwyg"}})")
+                                << "\"markdown.defaultMode\" must be \"preview\" or \"source\"";
+        QTest::newRow("nested typo") << QByteArray(R"({"markdown": {"maxwidth": 800}})") << "\"markdown.maxwidth\" is not a setting";
+        QTest::newRow("nested type") << QByteArray(R"({"markdown": true})") << "\"markdown\" must be an object { … }";
+        QTest::newRow("zero or range") << QByteArray(R"({"markdown": {"maxWidth": 50}})")
+                                       << "\"markdown.maxWidth\" must be 0 or a number from 200 to 10000";
+    }
+
+    void wrongValuesAreReportedOneByOne() {
+        QFETCH(QByteArray, jsonc);
+        QFETCH(QString, problem);
+        QStringList problems;
+        // A good value next to the wrong one still applies.
+        QByteArray withGood = jsonc;
+        withGood.insert(1, "\"tabSize\": 3, ");
+        if (jsonc.contains("tabSize")) withGood = jsonc;
+        const auto s = parse(withGood, &problems);
+        QVERIFY(s);
+        QCOMPARE(problems, QStringList{problem});
+        if (!jsonc.contains("tabSize")) QCOMPARE(s->tabSize, 3);
+        // The wrong one keeps its default.
+        QCOMPARE(s->fontSize, 13.0);
+        QCOMPARE(s->theme, Settings::ThemeChoice::System);
+        QVERIFY(!s->markdown.sourceByDefault);
+    }
+
+    void syntaxErrorsSayWhere() {
+        QStringList problems;
+        QVERIFY(!parse("{\n  \"fontSize\": 14\n  \"tabSize\": 2\n}", &problems));
+        QCOMPARE(problems.size(), 1);
+        QVERIFY2(problems.first().contains(QStringLiteral("line 3")), qPrintable(problems.first()));
+        problems.clear();
+        QVERIFY(!parse("[1, 2]", &problems));
+        QVERIFY(!problems.isEmpty());
+    }
+
+    void themeFiles() {
+        QTemporaryDir dir;
+        QVERIFY(writeFile(dir.filePath(QStringLiteral("themes/mine.jsonc")),
+                          R"({ "dark": true, "editor": { "background": "#102030" } })"));
+        Settings s = *parse(R"({"theme": "themes/mine.jsonc", "markdown": {"maxWidth": 640}})");
+        QCOMPARE(s.theme, Settings::ThemeChoice::File);
+        QStringList problems;
+        const plumacode::Theme theme = s.resolveTheme(false, dir.path(), &problems);
+        QVERIFY(problems.isEmpty());
+        QCOMPARE(theme.editor.background, 0x102030u);
+        // What the file leaves out comes from the built-in dark theme.
+        QCOMPARE(theme.editor.foreground, plumacode::Theme::builtin(true).editor.foreground);
+        QCOMPARE(theme.markdown.maxWidth, 640.0);  // the setting wins over the theme
+
+        s = *parse(R"({"theme": "missing.jsonc"})");
+        const plumacode::Theme fallback = s.resolveTheme(true, dir.path(), &problems);
+        QCOMPARE(problems.size(), 1);
+        QVERIFY(problems.first().startsWith(QStringLiteral("\"theme\": cannot use")));
+        QCOMPARE(fallback.editor.background, plumacode::Theme::builtin(true).editor.background);
+    }
+
+    void storeWithoutAFile() {
+        SettingsStore store(path_);
+        QCOMPARE(store.settings(), Settings::defaults());
+        QVERIFY(store.problems().isEmpty());
+        QVERIFY(!QFile::exists(path_));  // reading never creates it
+    }
+
+    void userTemplateIsValidAndChangesNothing() {
+        SettingsStore store(path_);
+        QVERIFY(store.ensureFile());
+        QFile f(path_);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray content = f.readAll();
+        QVERIFY(content.contains("// \"fontSize\": 13,"));
+        QVERIFY(content.contains("// \"markdown\": {"));
+        QString error;
+        QVERIFY2(plumacode::parseJsonc(content, &error).isObject(), qPrintable(error));
+        store.reload();
+        QVERIFY(store.problems().isEmpty());
+        QCOMPARE(store.settings(), Settings::defaults());
+        // Removing the "//" of a setting is enough to use it.
+        QByteArray edited = content;
+        edited.replace("// \"fontSize\": 13,", "\"fontSize\": 16,");
+        QVERIFY(writeFile(path_, edited));
+        store.reload();
+        QVERIFY(store.problems().isEmpty());
+        QCOMPARE(store.settings().fontSize, 16.0);
+    }
+
+    void storeFollowsTheFile() {
+        SettingsStore store(path_);
+        QSignalSpy changed(&store, &SettingsStore::changed);
+        QVERIFY(writeFile(path_, R"({"fontSize": 20})"));  // created after the store
+        QTRY_COMPARE_WITH_TIMEOUT(store.settings().fontSize, 20.0, 5000);
+        QVERIFY(changed.count() >= 1);
+        // A broken file keeps the last good settings and says why.
+        QVERIFY(writeFile(path_, R"({"fontSize": 21,)"));
+        QTRY_VERIFY_WITH_TIMEOUT(!store.problems().isEmpty(), 5000);
+        QCOMPARE(store.settings().fontSize, 20.0);
+        QVERIFY(writeFile(path_, R"({"fontSize": 22})"));
+        QTRY_COMPARE_WITH_TIMEOUT(store.settings().fontSize, 22.0, 5000);
+        QVERIFY(store.problems().isEmpty());
+    }
+
+    void windowAppliesTheSettings() {
+        QVERIFY(writeFile(path_, R"({"theme": "dark", "fontSize": 17, "fontFamily": "Courier New"})"));
+        MainWindow w;
+        EditorView* e = w.currentDocument()->editor();
+        QCOMPARE(background(e), plumacode::Theme::builtin(true).editor.background);
+        QCOMPARE(fontSize(e), 17.0);
+        QCOMPARE(fontFamily(e), QByteArray("Courier New"));
+        QVERIFY(w.currentDocument()->infoBar()->text().isEmpty());
+    }
+
+    void changesApplyWhenTheSettingsTabIsSaved() {
+        MainWindow w;
+        w.show();
+        DocumentTab* other = w.currentDocument();
+        const quint32 lightOrSystem = background(other->editor());
+        QAction* open = menuAction(&w, QStringLiteral("Settings…"));
+        QVERIFY(open);
+        QCOMPARE(open->shortcut(), QKeySequence(QKeySequence::Preferences));
+        open->trigger();
+        DocumentTab* tab = w.currentDocument();
+        QCOMPARE(tab->path(), QFileInfo(path_).absoluteFilePath());
+        QCOMPARE(tab->language().name, QStringLiteral("JSON"));
+
+        // Edited and saved in the editor: applied at once, in every tab.
+        tab->editor()->setContent(R"({"theme": "light", "fontSize": 18})");
+        QVERIFY(w.save(tab));
+        QCOMPARE(fontSize(tab->editor()), 18.0);
+        QCOMPARE(background(other->editor()), plumacode::Theme::builtin(false).editor.background);
+        Q_UNUSED(lightOrSystem);
+
+        // A mistake: the bar on the settings tab says what is wrong; the rest still applies.
+        tab->editor()->setContent(R"({"fontSize": "huge", "tabSize": 2})");
+        QVERIFY(w.save(tab));
+        QVERIFY2(tab->infoBar()->text().contains(QStringLiteral("\"fontSize\" must be a number")),
+                 qPrintable(tab->infoBar()->text()));
+        QCOMPARE(fontSize(tab->editor()), 13.0);
+        QCOMPARE(w.settings()->settings().tabSize, 2);
+        // A broken file keeps what applied.
+        tab->editor()->setContent(R"({"fontSize": 15, )");
+        QVERIFY(w.save(tab));
+        QVERIFY(tab->infoBar()->text().contains(QStringLiteral("line")));
+        QCOMPARE(w.settings()->settings().tabSize, 2);
+        // Fixed: the bar goes away.
+        tab->editor()->setContent(R"({"fontSize": 15})");
+        QVERIFY(w.save(tab));
+        QVERIFY(tab->infoBar()->text().isEmpty());
+        QCOMPARE(fontSize(other->editor()), 15.0);
+    }
+
+    void problemsAtStartupShowOnTheDocument() {
+        QVERIFY(writeFile(path_, R"({"fontSiz": 14})"));
+        MainWindow w;
+        InfoBar* bar = w.currentDocument()->infoBar();
+        QVERIFY2(bar->text().contains(QStringLiteral("\"fontSiz\" is not a setting")), qPrintable(bar->text()));
+        QVERIFY(bar->actionTexts().contains(QStringLiteral("Open Settings")));
+        QVERIFY(bar->trigger(QStringLiteral("Open Settings")));
+        QCOMPARE(w.currentDocument()->path(), QFileInfo(path_).absoluteFilePath());
+        // The message moved next to the file.
+        QVERIFY(w.currentDocument()->infoBar()->text().contains(QStringLiteral("fontSiz")));
+    }
+
+    void externalEditsApplyToo() {
+        MainWindow w;
+        QVERIFY(writeFile(path_, R"({"fontSize": 19})"));
+        QTRY_COMPARE_WITH_TIMEOUT(fontSize(w.currentDocument()->editor()), 19.0, 5000);
+    }
+
+    void themeFileIsWatched() {
+        const QString theme = QFileInfo(path_).absolutePath() + QStringLiteral("/my-theme.jsonc");
+        QVERIFY(writeFile(theme, R"({"editor": {"background": "#ABCDEF"}})"));
+        QVERIFY(writeFile(path_, R"({"theme": "my-theme.jsonc"})"));
+        MainWindow w;
+        EditorView* e = w.currentDocument()->editor();
+        QCOMPARE(background(e), 0xABCDEFu);
+        QVERIFY(writeFile(theme, R"({"editor": {"background": "#123456"}})"));
+        QTRY_COMPARE_WITH_TIMEOUT(background(e), 0x123456u, 5000);
+        // A theme that breaks: reported, and the built-in theme is used.
+        QVERIFY(writeFile(theme, R"({"editor": {"background": "blue"}})"));
+        QTRY_VERIFY_WITH_TIMEOUT(!w.settings()->problems().isEmpty(), 5000);
+        QVERIFY(w.currentDocument()->infoBar()->text().contains(QStringLiteral("my-theme.jsonc")));
+    }
+
+    void systemThemeIsFollowed() {
+        MainWindow w;
+        EditorView* e = w.currentDocument()->editor();
+        QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
+        if (!QTest::qWaitFor([] { return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark; }, 2000))
+            QSKIP("This platform does not switch colour schemes.");
+        QTRY_COMPARE(background(e), plumacode::Theme::builtin(true).editor.background);
+        QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Light);
+        QTRY_COMPARE(background(e), plumacode::Theme::builtin(false).editor.background);
+    }
+
+    void chosenThemeSetsTheWindowAppearance() {
+        QVERIFY(writeFile(path_, R"({"theme": "dark"})"));
+        MainWindow w;
+        if (!QTest::qWaitFor([] { return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark; }, 2000))
+            QSKIP("This platform does not switch colour schemes.");
+        QVERIFY(w.theme().dark);
+        QVERIFY(writeFile(path_, R"({"theme": "light"})"));
+        w.settings()->reload();
+        QVERIFY(QTest::qWaitFor([] { return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Light; }, 2000));
+        QVERIFY(!w.theme().dark);
+        // "system" gives the choice back to the system.
+        QVERIFY(writeFile(path_, R"({"theme": "system"})"));
+        w.settings()->reload();
+        QCOMPARE(w.theme().dark, QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
+    }
+
+    void zoomAppliesToEveryDocument() {
+        MainWindow w;
+        DocumentTab* first = w.currentDocument();
+        DocumentTab* second = w.newDocument();
+        QAction* in = menuAction(&w, QStringLiteral("Zoom In"));
+        QAction* out = menuAction(&w, QStringLiteral("Zoom Out"));
+        QAction* reset = menuAction(&w, QStringLiteral("Actual Size"));
+        QVERIFY(in && out && reset);
+        QVERIFY(in->shortcuts().contains(QKeySequence(QKeySequence::ZoomIn)));
+        QVERIFY(in->shortcuts().contains(QKeySequence(Qt::CTRL | Qt::Key_Equal)));
+        QCOMPARE(out->shortcut(), QKeySequence(QKeySequence::ZoomOut));
+        QCOMPARE(reset->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_0));
+        in->trigger();
+        in->trigger();
+        QCOMPARE(first->editor()->zoom(), 2);
+        QCOMPARE(second->editor()->zoom(), 2);
+        QCOMPARE(w.newDocument()->editor()->zoom(), 2);  // new tabs too
+        out->trigger();
+        QCOMPARE(first->editor()->zoom(), 1);
+        // Zooming one editor with the wheel zooms all of them.
+        second->editor()->send(SCI_SETZOOM, 4);
+        QCOMPARE(first->editor()->zoom(), 4);
+        reset->trigger();
+        QCOMPARE(first->editor()->zoom(), 0);
+        QCOMPARE(second->editor()->zoom(), 0);
+        // Changing the font size keeps the zoom.
+        in->trigger();
+        QVERIFY(writeFile(path_, R"({"fontSize": 16})"));
+        w.settings()->reload();
+        QCOMPARE(fontSize(first->editor()), 16.0);
+        QCOMPARE(first->editor()->zoom(), 1);
+    }
+
+    void indentationSettings() {
+        QVERIFY(writeFile(path_, R"({"tabSize": 2, "indentUsingSpaces": false})"));
+        MainWindow w;
+        EditorView* e = w.currentDocument()->editor();
+        QVERIFY(e->usesTabs());
+        QCOMPARE(e->indentWidth(), 2);
+        // Detection still wins for a file that tells.
+        const QString spaces = dir_.filePath(QStringLiteral("spaces.py"));
+        QVERIFY(writeFile(spaces, "def f():\n    return 1\n"));
+        QVERIFY(w.openFile(spaces));
+        QVERIFY(!w.currentDocument()->editor()->usesTabs());
+        QCOMPARE(w.currentDocument()->editor()->indentWidth(), 4);
+        // Without detection, the settings apply to every file opened from now on.
+        QVERIFY(writeFile(path_, R"({"tabSize": 3, "detectIndentation": false})"));
+        w.settings()->reload();
+        const QString other = dir_.filePath(QStringLiteral("other.py"));
+        QVERIFY(writeFile(other, "def g():\n    return 2\n"));
+        QVERIFY(w.openFile(other));
+        QVERIFY(!w.currentDocument()->editor()->usesTabs());
+        QCOMPARE(w.currentDocument()->editor()->indentWidth(), 3);
+        // The file already open keeps its indentation.
+        QVERIFY(w.openFile(spaces));
+        QCOMPARE(w.currentDocument()->editor()->indentWidth(), 4);
+    }
+
+private:
+    QTemporaryDir dir_;
+    QString path_;
+};
+
+QTEST_MAIN(TestSettings)
+#include "tst_settings.moc"
