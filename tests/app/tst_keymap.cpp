@@ -68,9 +68,10 @@ private slots:
                 seen.insert(b.keys);
             }
         }
-        // Only the key bindings command has no keys.
+        // Only the key bindings command has no keys, and on Windows Quit (Alt+F4 is the system's).
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (c.id == QLatin1String("edit_keybindings")) continue;
+            if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
             QVERIFY2(!Keymap::defaults().keysFor(c.id).isEmpty(), qPrintable(c.id));
         }
     }
