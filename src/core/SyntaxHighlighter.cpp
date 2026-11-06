@@ -208,7 +208,7 @@ Token tokenForStyle(const char* lexerName, int s) {
         if (s == SCE_YAML_OPERATOR) return Token::Operator;
     } else if (lexer == "toml") {
         if (s == SCE_TOML_COMMENT) return Token::Comment;
-        if (in(s, {SCE_TOML_KEY, SCE_TOML_TABLE})) return Token::Keyword;
+        if (in(s, {SCE_TOML_KEY, SCE_TOML_TABLE, SCE_TOML_KEYWORD})) return Token::Keyword;
         if (in(s, {SCE_TOML_STRING_SQ, SCE_TOML_STRING_DQ, SCE_TOML_TRIPLE_STRING_SQ, SCE_TOML_TRIPLE_STRING_DQ}))
             return Token::String;
         if (in(s, {SCE_TOML_NUMBER, SCE_TOML_DATETIME})) return Token::Number;
@@ -222,8 +222,8 @@ Token tokenForStyle(const char* lexerName, int s) {
         if (s == SCE_SQL_OPERATOR) return Token::Operator;
     } else if (lexer == "css") {
         if (s == SCE_CSS_COMMENT) return Token::Comment;
-        if (in(s, {SCE_CSS_TAG, SCE_CSS_CLASS})) return Token::Keyword;
-        if (s == SCE_CSS_IDENTIFIER) return Token::Preprocessor;
+        if (in(s, {SCE_CSS_TAG, SCE_CSS_CLASS, SCE_CSS_ID, SCE_CSS_DIRECTIVE})) return Token::Keyword;
+        if (in(s, {SCE_CSS_IDENTIFIER, SCE_CSS_IDENTIFIER2, SCE_CSS_IDENTIFIER3})) return Token::Preprocessor;
         if (in(s, {SCE_CSS_DOUBLESTRING, SCE_CSS_SINGLESTRING})) return Token::String;
         if (s == SCE_CSS_VALUE) return Token::Number;
         if (s == SCE_CSS_OPERATOR) return Token::Operator;

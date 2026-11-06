@@ -21,9 +21,15 @@
 #include <QPushButton>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QLineEdit>
+#include <QVBoxLayout>
+
+#include <Scintilla.h>
 
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
+#include "ui/FindBar.h"
+#include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
 #include "ui/StatusBar.h"
 
@@ -57,7 +63,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     tabs_->setElideMode(Qt::ElideMiddle);
     tabs_->setUsesScrollButtons(true);
     tabs_->tabBar()->installEventFilter(this);  // middle click closes a tab
-    setCentralWidget(tabs_);
+    // The tabs, and under them the find and go-to-line bars when they are open.
+    auto* central = new QWidget(this);
+    central_ = new QVBoxLayout(central);
+    central_->setContentsMargins(0, 0, 0, 0);
+    central_->setSpacing(0);
+    central_->addWidget(tabs_);
+    setCentralWidget(central);
     setStatusBar(statusBar_);
     setAcceptDrops(true);
     resize(1000, 700);
@@ -121,6 +133,53 @@ void MainWindow::createMenus() {
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
     });
     file->addAction(tr("&Quit"), QKeySequence::Quit, qApp, &QApplication::closeAllWindows);
+
+    // Edit actions go to the find field when it has the focus, else to the document.
+    auto* edit = menuBar()->addMenu(tr("&Edit"));
+    auto editAction = [this, edit](const QString& text, const QKeySequence& keys,
+                                   std::function<void(QLineEdit*)> field, int message) {
+        edit->addAction(text, keys, this, [this, field, message] {
+            if (auto* line = qobject_cast<QLineEdit*>(QApplication::focusWidget())) field(line);
+            else if (DocumentTab* tab = currentDocument()) tab->editor()->send(message);
+        });
+    };
+    editAction(tr("&Undo"), QKeySequence::Undo, &QLineEdit::undo, SCI_UNDO);
+    editAction(tr("&Redo"), QKeySequence::Redo, &QLineEdit::redo, SCI_REDO);
+    edit->addSeparator();
+    editAction(tr("Cu&t"), QKeySequence::Cut, &QLineEdit::cut, SCI_CUT);
+    editAction(tr("&Copy"), QKeySequence::Copy, &QLineEdit::copy, SCI_COPY);
+    editAction(tr("&Paste"), QKeySequence::Paste, &QLineEdit::paste, SCI_PASTE);
+    edit->addSeparator();
+    editAction(tr("Select &All"), QKeySequence::SelectAll, &QLineEdit::selectAll, SCI_SELECTALL);
+    edit->addSeparator();
+    edit->addAction(tr("Toggle &Comment"), QKeySequence(Qt::CTRL | Qt::Key_Slash), this, [this] {
+        if (DocumentTab* tab = currentDocument()) tab->editor()->toggleComment();
+    });
+
+#ifdef Q_OS_MACOS
+    const QKeySequence findNext(Qt::CTRL | Qt::Key_G);
+    const QKeySequence findPrevious(Qt::CTRL | Qt::SHIFT | Qt::Key_G);
+    const QKeySequence replace(Qt::CTRL | Qt::ALT | Qt::Key_F);
+    const QKeySequence goToLine(Qt::META | Qt::Key_G);  // the Control key: Cmd+G is Find Next
+#else
+    const QKeySequence findNext(Qt::Key_F3);
+    const QKeySequence findPrevious(Qt::SHIFT | Qt::Key_F3);
+    const QKeySequence replace(Qt::CTRL | Qt::Key_H);
+    const QKeySequence goToLine(Qt::CTRL | Qt::Key_G);
+#endif
+    QMenu* find = menuBar()->addMenu(tr("F&ind"));
+    find->addAction(tr("&Find…"), QKeySequence::Find, this, [this] { findBar()->showFind(); });
+    find->addAction(tr("Find &Next"), findNext, this, [this] {
+        if (findBar()->findField()->text().isEmpty()) findBar()->showFind();
+        else findBar()->findNext();
+    });
+    find->addAction(tr("Find &Previous"), findPrevious, this, [this] {
+        if (findBar()->findField()->text().isEmpty()) findBar()->showFind();
+        else findBar()->findPrevious();
+    });
+    find->addAction(tr("&Replace…"), replace, this, [this] { findBar()->showReplace(); });
+    find->addSeparator();
+    find->addAction(tr("&Go to Line…"), goToLine, this, [this] { goToLineBar()->open(); });
 
     QMenu* view = menuBar()->addMenu(tr("&View"));
     viewMenu_ = view;
@@ -384,6 +443,26 @@ QList<DocumentTab*> MainWindow::documents() const {
     return list;
 }
 
+FindBar* MainWindow::findBar() {
+    if (!findBar_) {
+        findBar_ = new FindBar(this);
+        central_->addWidget(findBar_);
+        DocumentTab* tab = currentDocument();
+        findBar_->setEditor(tab ? tab->editor() : nullptr);
+    }
+    return findBar_;
+}
+
+GoToLineBar* MainWindow::goToLineBar() {
+    if (!goToLineBar_) {
+        goToLineBar_ = new GoToLineBar(this);
+        central_->insertWidget(1, goToLineBar_);
+        DocumentTab* tab = currentDocument();
+        goToLineBar_->setEditor(tab ? tab->editor() : nullptr);
+    }
+    return goToLineBar_;
+}
+
 QWidget* MainWindow::editorViewport() const {
     DocumentTab* tab = currentDocument();
     return tab ? tab->viewport() : nullptr;
@@ -393,7 +472,10 @@ void MainWindow::currentChanged() {
     DocumentTab* tab = currentDocument();
     if (tab) checkDisk(tab);
     statusBar_->setDocument(tab);
-    if (tab) tab->setFocus();
+    EditorView* editor = tab ? tab->editor() : nullptr;
+    if (findBar_) findBar_->setEditor(editor);
+    if (goToLineBar_) goToLineBar_->setEditor(editor);
+    if (tab && !(findBar_ && findBar_->isVisible())) tab->setFocus();
     updateTitle();
 }
 
