@@ -19,6 +19,9 @@ class QTimer;
 class QAction;
 class QMenu;
 class QTabWidget;
+class QVBoxLayout;
+class FindBar;
+class GoToLineBar;
 class StatusBar;
 
 // Main window: one document per tab (U-01), menus and status bar (U-02).
@@ -60,6 +63,9 @@ public:
     QTabWidget* tabs() const { return tabs_; }
     StatusBar* statusBarWidget() const { return statusBar_; }
     QWidget* editorViewport() const;
+    // Created the first time they are used, to keep them out of startup (NF-01).
+    FindBar* findBar();
+    GoToLineBar* goToLineBar();
 
     enum class Answer { Save, Discard, Cancel };
 
@@ -94,6 +100,9 @@ private:
     void discardTab(DocumentTab* tab);
 
     QTabWidget* tabs_ = nullptr;
+    QVBoxLayout* central_ = nullptr;
+    FindBar* findBar_ = nullptr;
+    GoToLineBar* goToLineBar_ = nullptr;
     StatusBar* statusBar_ = nullptr;
     QFileSystemWatcher* watcher_ = nullptr;
     QTimer* diskCheckTimer_ = nullptr;

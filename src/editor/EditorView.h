@@ -6,7 +6,11 @@
 #include <ScintillaEditBase.h>
 
 #include <QByteArray>
+#include <QByteArrayView>
+#include <QList>
 #include <QString>
+
+#include "core/TextSearch.h"
 
 #include "core/LanguageRegistry.h"
 
@@ -33,6 +37,8 @@ public:
     void adoptDocument(void* document);
     // Returns the buffer content as UTF-8 without copying it twice.
     QByteArray content() const;
+    // The buffer itself, valid until the next change (Scintilla makes it contiguous).
+    QByteArrayView text() const;
 
     void setLanguage(const Language& language);
     const Language& language() const { return language_; }
@@ -44,17 +50,40 @@ public:
     bool usesTabs() const;
     int indentWidth() const;
     void setIndentation(bool tabs, int width);
+    // E-03: takes the indentation from the document's first lines; false if they do not tell.
+    bool detectIndentation();
+
+    // E-04: comments or uncomments the lines of every selection with the language's line
+    // comment, or wraps each selection (or line) in its block comment. False if the language
+    // has no comments.
+    bool toggleComment();
+
+    // B-02: moves the caret to a 1-based line and column, scrolling the line into the middle.
+    void goToLine(qsizetype line, qsizetype column = 1);
+    qsizetype lineCount() const;
+
+    // B-01: marks the find matches in [from, to) and clears the marks elsewhere in that range.
+    void setFindHighlights(qsizetype from, qsizetype to, const QList<plumacode::TextRange>& matches);
+    void clearFindHighlights();
+    // Byte range of the lines on screen.
+    plumacode::TextRange visibleRange() const;
 
     // 1-based line and column of the main caret (tabs expanded), and selected characters.
     int caretLine() const;
     int caretColumn() const;
     qsizetype selectedCharacters() const;
 
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
+
 private:
     void applyDefaults();
     void applyDocumentSettings();
     void applyStyles();
     void updateLineNumberMargin();
+    void autoIndentNewLines();
+    void outdentClosingBracket();
+    QByteArray indentUnit() const;
 
     Language language_ = LanguageRegistry::plainText();
 };

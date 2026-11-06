@@ -119,6 +119,7 @@ private:
     void cancelLoad();
     void setFormatDirty(bool dirty);
     void setReadOnly(bool readOnly);
+    QByteArrayView firstLine() const;
 
     EditorView* editor_ = nullptr;
     InfoBar* infoBar_ = nullptr;
