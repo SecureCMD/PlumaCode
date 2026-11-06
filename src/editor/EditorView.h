@@ -11,6 +11,7 @@
 #include <QString>
 
 #include "core/TextSearch.h"
+#include "core/Theme.h"
 
 #include "core/LanguageRegistry.h"
 
@@ -39,6 +40,13 @@ public:
     QByteArray content() const;
     // The buffer itself, valid until the next change (Scintilla makes it contiguous).
     QByteArrayView text() const;
+
+    // Colours and font (U-03, U-04). `fontFamily` empty: the system's fixed-width font.
+    void setAppearance(const plumacode::Theme& theme, const QString& fontFamily, double fontSize);
+    // Zoom in points added to the font size (Cmd/Ctrl + and −).
+    void setZoom(int points);
+    int zoom() const;
+    QString fontFamily() const { return fontFamily_; }
 
     void setLanguage(const Language& language);
     const Language& language() const { return language_; }
@@ -86,4 +94,7 @@ private:
     QByteArray indentUnit() const;
 
     Language language_ = LanguageRegistry::plainText();
+    plumacode::Theme theme_;
+    QString fontFamily_;
+    double fontSize_ = 13;
 };
