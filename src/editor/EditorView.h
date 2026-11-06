@@ -90,6 +90,11 @@ public:
     void insertLine(bool above);  // a new indented line below (or above) each caret
     void indentLines();
     void outdentLines();
+    // Clipboard, as in Sublime: with nothing selected, copy and cut take the caret's whole
+    // line, and pasting such a copy inserts it as a line above the caret, on every system.
+    void copy();
+    void cut();
+    void paste();
     // E-06: typing an opening bracket or quote also types its closing one (or wraps the
     // selection), typing the closing one steps over it, and Backspace deletes an empty pair.
     void setAutoCloseBrackets(bool on) { autoClose_ = on; }

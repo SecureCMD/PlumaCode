@@ -423,24 +423,28 @@ void MainWindow::createMenus() {
     // Edit actions go to the find field when it has the focus, else to the document's view.
     using FieldFn = std::function<void(QLineEdit*)>;
     using ViewFn = std::function<void(QTextEdit*)>;
-    auto editCommand = [this, edit, command](const char* id, const QString& text, FieldFn field, ViewFn markdown, int message) {
-        command(edit, id, text, [this, field, markdown, message] {
+    using EditorFn = std::function<void(EditorView*)>;
+    auto editCommand = [this, edit, command](const char* id, const QString& text, FieldFn field, ViewFn markdown, EditorFn code) {
+        command(edit, id, text, [this, field, markdown, code] {
             if (auto* line = qobject_cast<QLineEdit*>(QApplication::focusWidget())) {
                 field(line);
             } else if (DocumentTab* tab = currentDocument()) {
                 if (plumamd::MarkdownView* view = tab->markdownView()) markdown(view);
-                else tab->editor()->send(message);
+                else code(tab->editor());
             }
         });
     };
-    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo, SCI_UNDO);
-    editCommand("redo", tr("&Redo"), &QLineEdit::redo, &QTextEdit::redo, SCI_REDO);
+    auto message = [](int message) { return [message](EditorView* e) { e->send(message); }; };
+    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo, message(SCI_UNDO));
+    editCommand("redo", tr("&Redo"), &QLineEdit::redo, &QTextEdit::redo, message(SCI_REDO));
     edit->addSeparator();
-    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, SCI_CUT);
-    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, SCI_COPY);
-    editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, SCI_PASTE);
+    // As in Sublime, with nothing selected they cut or copy the whole line (and pasting it
+    // then inserts it as a line above the caret).
+    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, &EditorView::cut);
+    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, &EditorView::copy);
+    editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, &EditorView::paste);
     edit->addSeparator();
-    editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, SCI_SELECTALL);
+    editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, message(SCI_SELECTALL));
     edit->addSeparator();
     // Commands of the code editor; the Markdown view does not have them.
     using CodeFn = std::function<void(EditorView*)>;
