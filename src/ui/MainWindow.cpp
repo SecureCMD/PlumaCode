@@ -44,6 +44,7 @@
 #include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
 #include "ui/QuickPanel.h"
+#include "app/SessionStore.h"
 #include "ui/StatusBar.h"
 
 namespace {
@@ -397,6 +398,9 @@ void MainWindow::createMenus() {
     QMenu* file = menuBar()->addMenu(tr("&File"));
     command(file, "new_file", tr("&New File"), [this] { newDocument(); });
     command(file, "open_file", tr("&Open…"), [this] { openFiles(askOpenPaths()); });
+    // F-07: filled when shown.
+    recentMenu_ = file->addMenu(tr("Open &Recent"));
+    connect(recentMenu_, &QMenu::aboutToShow, this, &MainWindow::fillRecentMenu);
     file->addSeparator();
     command(file, "save", tr("&Save"), [this] {
         if (DocumentTab* tab = currentDocument()) save(tab);
@@ -533,6 +537,7 @@ void MainWindow::showCommandPalette() {
             recentCommands_.removeAll(text);
             recentCommands_.prepend(text);
             if (recentCommands_.size() > 20) recentCommands_.removeLast();
+            emit recentChanged();
             action->trigger();
         });
     }
@@ -636,6 +641,7 @@ bool MainWindow::openFile(const QString& path) {
     if (DocumentTab* open = findTab(absolute)) {
         tabs_->setCurrentWidget(open);
         open->setFocus();
+        addRecentFile(absolute);
         return true;
     }
     if (info.isDir()) {
@@ -678,6 +684,7 @@ bool MainWindow::openFile(const QString& path) {
     tab->setFocus();
     updateTabTitles();
     updateTitle();
+    addRecentFile(absolute);
     return true;
 }
 
@@ -720,6 +727,7 @@ bool MainWindow::writeTo(DocumentTab* tab, const QString& path) {
         showError(tr("Save"), tr("Cannot save %1:\n%2").arg(QDir::toNativeSeparators(path), error));
         return false;
     }
+    addRecentFile(QFileInfo(path).absoluteFilePath());
     // Saving the settings (or the theme they use) applies them now, without waiting for the
     // file watcher.
     if (QFileInfo(path).absolutePath() == QFileInfo(settings_->path()).absolutePath()) {
@@ -747,7 +755,9 @@ bool MainWindow::reopen(DocumentTab* tab, plumacode::Encoding encoding) {
 void MainWindow::restoreDocuments(const QList<RecoveredDocument>& recovered) {
     for (const RecoveredDocument& doc : recovered) {
         DocumentTab* current = currentDocument();
-        DocumentTab* tab = current && current->isPristine() ? current : addTab();
+        // The file may be open already (from the session): the recovered text replaces it.
+        DocumentTab* open = doc.path.isEmpty() ? nullptr : findTab(QFileInfo(doc.path).absoluteFilePath());
+        DocumentTab* tab = open ? open : current && current->isPristine() ? current : addTab();
         tab->restore(doc.path, doc.format, doc.language, doc.text, doc.stamp);
         tab->infoBar()->showMessage(tr("Unsaved changes recovered after PlumaCode closed unexpectedly."),
                                     {{tr("OK"), nullptr}});
@@ -915,13 +925,137 @@ void MainWindow::updateTitle() {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
+    // F-06, hot exit: the session keeps the unsaved changes; nothing to ask.
+    if (session_ && settings_->settings().hotExit && session_->save(this, true)) {
+        event->accept();
+        return;
+    }
     for (DocumentTab* tab : documents()) {
         if (!confirmClose(tab)) {
             event->ignore();
             return;
         }
     }
+    if (session_) session_->save(this, false);  // the open files, for next time
     event->accept();
+}
+
+QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* current) const {
+    QList<SessionTab> list;
+    if (current) *current = -1;
+    for (DocumentTab* tab : documents()) {
+        if (current && tab == currentDocument()) *current = int(list.size());  // if it is kept
+        if (tab->isPristine()) continue;
+        const bool modified = tab->isModified() && withUnsaved;
+        if (tab->isUntitled() && !modified) continue;
+        if (tab->isLoading()) {
+            // Still loading: its file, without a position.
+            SessionTab s;
+            s.doc.path = tab->loadingPath();
+            list.append(s);
+            continue;
+        }
+        SessionTab s;
+        s.doc.path = tab->path();
+        s.doc.format = tab->format();
+        s.doc.language = tab->language().name;
+        s.doc.stamp = tab->diskStamp();
+        s.modified = modified;
+        if (modified) s.doc.text = tab->content();
+        if (tab->isMarkdownView()) s.markdownSource = tab->markdownSourceMode() ? 1 : 0;
+        if (TextTarget* target = tab->textTarget()) s.view = target->viewState();
+        list.append(s);
+    }
+    if (current && *current >= list.size()) *current = list.isEmpty() ? -1 : 0;  // it was not kept
+    return list;
+}
+
+void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
+    DocumentTab* before = currentDocument();
+    const bool keepCurrent = !(documents().size() == 1 && before && before->isPristine());
+    DocumentTab* chosen = nullptr;
+    int insertAt = 0;
+    for (qsizetype i = 0; i < tabs.size(); ++i) {
+        const SessionTab& s = tabs[i];
+        const QString path = s.doc.path.isEmpty() ? QString() : QFileInfo(s.doc.path).absoluteFilePath();
+        DocumentTab* tab = path.isEmpty() ? nullptr : findTab(path);
+        if (!tab) {
+            if (!s.modified && !QFileInfo(path).isFile()) continue;  // gone since
+            tab = addTab();
+            if (s.modified) {
+                tab->restore(path, s.doc.format, s.doc.language, s.doc.text, s.doc.stamp);
+            } else {
+                QString error;
+                const DocumentTab::LoadResult result = tab->load(path, &error);
+                if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
+                    tabs_->removeTab(tabs_->indexOf(tab));
+                    tab->deleteLater();
+                    continue;
+                }
+            }
+            if (s.markdownSource >= 0 && !path.isEmpty()) markdownSource_.insert(path, s.markdownSource == 1);
+            // The caret and scrolling, once the text is there.
+            const TextTarget::ViewState view = s.view;
+            auto place = [this, tab, view] {
+                applyRememberedMarkdownMode(tab);
+                if (TextTarget* target = tab->textTarget()) target->restoreViewState(view);
+            };
+            if (tab->isLoading()) {
+                connect(tab, &DocumentTab::loadFinished, this, [place](bool ok) {
+                    if (ok) place();
+                }, Qt::SingleShotConnection);
+            } else {
+                place();
+            }
+            if (s.modified) checkDisk(tab);
+        }
+        tabs_->tabBar()->moveTab(tabs_->indexOf(tab), insertAt++);
+        if (i == current) chosen = tab;
+    }
+    if (!keepCurrent && insertAt > 0) {
+        if (before && before->isPristine() && tabs_->indexOf(before) >= 0) {
+            tabs_->removeTab(tabs_->indexOf(before));
+            before->deleteLater();
+        }
+        if (!chosen) chosen = qobject_cast<DocumentTab*>(tabs_->widget(0));
+        tabs_->setCurrentWidget(chosen);
+        chosen->setFocus();
+    }
+    updateTabTitles();
+    updateTitle();
+    syncWatchedFiles();
+}
+
+void MainWindow::addRecentFile(const QString& path) {
+    QStringList files = recentFiles_;
+    files.removeAll(path);
+    files.prepend(path);
+    setRecentFiles(files);
+}
+
+void MainWindow::setRecentFiles(const QStringList& files) {
+    QStringList list = files.mid(0, 20);
+    if (list == recentFiles_) return;
+    recentFiles_ = list;
+    emit recentChanged();
+}
+
+void MainWindow::clearRecentFiles() {
+    setRecentFiles({});
+}
+
+void MainWindow::fillRecentMenu() {
+    recentMenu_->clear();
+    const QString home = QDir::homePath();
+    for (const QString& path : recentFiles_) {
+        QString shown = QDir::toNativeSeparators(path);
+        if (path.startsWith(home + u'/')) shown = QStringLiteral("~") + QDir::toNativeSeparators(path.mid(home.size()));
+        QAction* action = recentMenu_->addAction(shown, this, [this, path] { openFile(path); });
+        action->setEnabled(QFileInfo::exists(path));
+    }
+    if (!recentFiles_.isEmpty()) recentMenu_->addSeparator();
+    QAction* clear = recentMenu_->addAction(tr("Clear Items"), this, &MainWindow::clearRecentFiles);
+    clear->setEnabled(!recentFiles_.isEmpty());
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
