@@ -47,6 +47,20 @@ Scintilla and Lexilla are downloaded automatically at configure time from their 
 release tarballs, and verified by SHA-256. The tests also download the CommonMark and GFM spec
 files (pass `-DPLUMACODE_BUILD_TESTS=OFF` to build offline without tests).
 
+### Packaging for macOS
+
+```bash
+scripts/package-macos.sh
+```
+
+builds `build/dist/PlumaCode-<version>-macOS.zip`: a universal app (Apple Silicon and Intel) for
+macOS 12 or later, with Qt inside. It is signed ad hoc, not notarized, so the first time
+another Mac asks to allow it in System Settings → Privacy & Security ("Open Anyway"). Options:
+`--qt`, `--min-macos`, `--arch`.
+
+PlumaCode declares text and source files in its `Info.plist`, so it appears in Finder's
+"Open With" for them, without becoming their default application.
+
 ### Tests
 
 `ctest --preset release` runs:
