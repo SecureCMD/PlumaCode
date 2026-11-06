@@ -16,6 +16,9 @@
     // Take the indentation from the file when it opens.
     "detectIndentation": true,
 
+    // Typing (, [, {, " , ' or ` also types the closing one, or wraps the selection in them.
+    "autoCloseBrackets": true,
+
     "markdown": {
         // How .md files open: "preview" (live preview) or "source".
         "defaultMode": "preview",

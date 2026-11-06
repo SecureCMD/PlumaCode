@@ -27,6 +27,7 @@ struct Settings {
     int tabSize = 4;
     bool indentUsingSpaces = true;
     bool detectIndentation = true;
+    bool autoCloseBrackets = true;
 
     struct Markdown {
         bool sourceByDefault = false;
