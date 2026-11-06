@@ -14,6 +14,7 @@
 
 #include "app/FileOpenHandler.h"
 #include "app/RecoveryStore.h"
+#include "app/SessionStore.h"
 #include "app/StartupBench.h"
 #include "ui/MainWindow.h"
 
@@ -71,8 +72,20 @@ int main(int argc, char* argv[]) {
 
     // Declared before the window so that it outlives it: closing documents removes their copies.
     RecoveryStore recovery(RecoveryStore::defaultRoot());
+    SessionStore session(SessionStore::defaultRoot());
     MainWindow window;
     if (bench) bench->mark("window");
+
+    // F-06, F-07: the window where it was; its tabs come back after the first paint. Benchmarks
+    // and screenshots start clean.
+    const bool clean = bench || parser.isSet(QStringLiteral("screenshot"));
+    std::optional<SessionStore::Session> saved;
+    if (!clean) {
+        saved = session.load();
+        if (saved && !saved->geometry.isEmpty()) window.restoreGeometry(saved->geometry);
+        session.watch(&window);
+        window.setSession(&session);
+    }
 
     window.openFiles(parser.positionalArguments());
     fileOpen.setWindow(&window);
@@ -84,8 +97,10 @@ int main(int argc, char* argv[]) {
 
     // NF-05: after the first paint, back up unsaved work from now on and bring back what a
     // previous instance left when it ended unexpectedly.
-    if (!bench && !parser.isSet(QStringLiteral("screenshot"))) {
-        QTimer::singleShot(0, &window, [&recovery, &window] {
+    if (!clean) {
+        QTimer::singleShot(0, &window, [&recovery, &window, &saved] {
+            if (saved) window.restoreSession(saved->tabs, saved->current);
+            saved.reset();
             if (!recovery.open()) return;
             recovery.watch(&window);
             recovery.recoverInto(&window);

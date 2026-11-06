@@ -28,6 +28,7 @@ struct Settings {
     bool indentUsingSpaces = true;
     bool detectIndentation = true;
     bool autoCloseBrackets = true;
+    bool hotExit = true;
 
     struct Markdown {
         bool sourceByDefault = false;

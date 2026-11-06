@@ -47,6 +47,10 @@ replace the default ones with the same keys and apply when you save. The command
 their default keys are in
 [`resources/keymaps/default-keybindings.jsonc`](resources/keymaps/default-keybindings.jsonc).
 
+Closing PlumaCode never asks about unsaved changes: they are kept, with the open tabs, and
+come back the next time it starts (set `"hotExit": false` to be asked instead). Recently
+opened files are in **File → Open Recent**.
+
 **View → Command Palette…** (Cmd/Ctrl+Shift+P) runs any menu command by typing part of its
 name: `dupl` for Line: Duplicate Line, `py` for Language: Python.
 
@@ -103,6 +107,7 @@ PlumaCode declares text and source files in its `Info.plist`, so it appears in F
 | `tst_keymap` | Sublime's default keys on each system, the user's `keybindings.jsonc` (validated binding by binding and applied on save), and the command registry behind the menus |
 | `tst_fuzzy` | Fuzzy matching for the command palette: characters in order, word starts and consecutive runs ranked first, speed |
 | `tst_palette` | The command palette lists every menu item with its key, filters as you type, runs the chosen one, remembers recent commands and gives the focus back |
+| `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
 | `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
