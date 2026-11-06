@@ -51,6 +51,8 @@ qt_add_library(plumamd STATIC
     markdown/MdInlines.h
     markdown/MdLines.cpp
     markdown/MdLines.h
+    markdown/MdOutline.cpp
+    markdown/MdOutline.h
     markdown/MdParser.cpp
     markdown/MdParser.h
     markdown/MdText.cpp
@@ -82,6 +84,8 @@ qt_add_library(plumaapp STATIC
     ui/FindBar.h
     ui/GoToLineBar.cpp
     ui/GoToLineBar.h
+    ui/MarkdownTarget.cpp
+    ui/MarkdownTarget.h
     ui/InfoBar.cpp
     ui/InfoBar.h
     ui/MainWindow.cpp
@@ -90,7 +94,7 @@ qt_add_library(plumaapp STATIC
     ui/StatusBar.h
 )
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(plumaapp PUBLIC Qt6::Widgets scintilla_qt plumacore)
+target_link_libraries(plumaapp PUBLIC Qt6::Widgets scintilla_qt plumacore plumamd)
 if(MSVC)
     target_compile_options(plumaapp PRIVATE /W4 /permissive- /utf-8)
 else()

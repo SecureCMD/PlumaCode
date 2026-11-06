@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QMainWindow>
 #include <QPointer>
 #include <QSet>
@@ -13,6 +14,7 @@
 
 #include "core/TextFile.h"
 
+#include "markdown/MdOutline.h"
 #include "ui/DocumentTab.h"
 
 class QFileSystemWatcher;
@@ -20,6 +22,9 @@ class QTimer;
 class QAction;
 class QMenu;
 class QTabWidget;
+class QDockWidget;
+class QTreeWidget;
+class QUrl;
 class QVBoxLayout;
 class FindBar;
 class GoToLineBar;
@@ -78,6 +83,17 @@ public:
     void setZoom(int points);
     int zoom() const { return zoom_; }
 
+    // Markdown (MD-06): Cmd/Ctrl+E, remembered for each file while PlumaCode runs.
+    bool toggleMarkdownMode();
+    // MD-08: a link of `tab` (Cmd/Ctrl+click): web addresses go to the browser, local files
+    // open in a tab (or in their application, if they are not text), "#heading" scrolls there.
+    void openLink(DocumentTab* tab, const QString& url);
+    // MD-11: the headings of the current Markdown document. Created when first shown.
+    QDockWidget* outlinePanel();
+    QTreeWidget* outlineTree() const { return outlineTree_; }
+    // Reads the headings again now (it otherwise follows edits after a short pause).
+    void refreshOutline();
+
     enum class Answer { Save, Discard, Cancel };
 
 signals:
@@ -91,6 +107,8 @@ protected:
     virtual QString askSavePath(DocumentTab* tab);
     virtual QStringList askOpenPaths();
     virtual void showError(const QString& title, const QString& text);
+    // Opens a URL or file in its application (the browser, an image viewer…).
+    virtual void openExternal(const QUrl& url);
 
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -123,6 +141,14 @@ private:
     int zoom_ = 0;
     bool forcedColorScheme_ = false;  // the theme set the light/dark appearance, not the system
     QPointer<InfoBar> settingsMessage_;  // where the settings problems are shown
+    QHash<QString, bool> markdownSource_;  // file -> shown as source (MD-06)
+    QDockWidget* outline_ = nullptr;
+    QTreeWidget* outlineTree_ = nullptr;
+    QTimer* outlineTimer_ = nullptr;
+    int outlineGeneration_ = 0;
+    void rememberMarkdownMode(DocumentTab* tab);
+    void applyRememberedMarkdownMode(DocumentTab* tab);
+    void showOutline(const QList<plumamd::OutlineHeading>& headings, bool markdown);
     StatusBar* statusBar_ = nullptr;
     QFileSystemWatcher* watcher_ = nullptr;
     QTimer* diskCheckTimer_ = nullptr;

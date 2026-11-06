@@ -26,10 +26,19 @@
 
 #include <Scintilla.h>
 
+#include <QDesktopServices>
+#include <QDockWidget>
+#include <QHeaderView>
+#include <QPointer>
 #include <QStyleHints>
+#include <QThreadPool>
+#include <QTreeWidget>
+#include <QUrl>
 
 #include "app/SettingsStore.h"
 #include "editor/EditorView.h"
+#include "markdown/MarkdownView.h"
+#include "markdown/MdOutline.h"
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
 #include "ui/GoToLineBar.h"
@@ -167,7 +176,153 @@ void MainWindow::applySettings() {
 
 void MainWindow::setZoom(int points) {
     zoom_ = std::clamp(points, -8, 30);
-    for (DocumentTab* tab : documents()) tab->editor()->setZoom(zoom_);
+    for (DocumentTab* tab : documents()) tab->setZoom(zoom_);
+}
+
+void MainWindow::rememberMarkdownMode(DocumentTab* tab) {
+    if (tab->isMarkdownView() && !tab->isUntitled()) markdownSource_.insert(tab->path(), tab->markdownSourceMode());
+}
+
+void MainWindow::applyRememberedMarkdownMode(DocumentTab* tab) {
+    if (!tab->isMarkdownView()) return;
+    const auto it = markdownSource_.constFind(tab->path());
+    if (it != markdownSource_.cend()) tab->setMarkdownSourceMode(*it);
+}
+
+bool MainWindow::toggleMarkdownMode() {
+    DocumentTab* tab = currentDocument();
+    if (!tab || !tab->toggleMarkdownMode()) return false;
+    rememberMarkdownMode(tab);
+    tab->setFocus();
+    return true;
+}
+
+void MainWindow::openLink(DocumentTab* tab, const QString& link) {
+    const QString trimmed = link.trimmed();
+    if (trimmed.isEmpty()) return;
+    // A heading of this document.
+    if (trimmed.startsWith(u'#')) {
+        auto slug = [](const QString& text) {  // GitHub's anchors: "My Title!" -> "my-title"
+            QString out;
+            for (const QChar c : text.toLower()) {
+                if (c.isLetterOrNumber() || c == u'-' || c == u'_') out += c;
+                else if (c.isSpace()) out += u'-';
+            }
+            return out;
+        };
+        const QString anchor = QUrl::fromPercentEncoding(trimmed.mid(1).toUtf8());
+        for (const plumamd::OutlineHeading& h : plumamd::outline(QString::fromUtf8(tab->content()))) {
+            if (slug(h.text) == anchor.toLower() || h.text.compare(anchor, Qt::CaseInsensitive) == 0) {
+                tab->textTarget()->goToLine(h.line + 1, 1);
+                return;
+            }
+        }
+        tab->infoBar()->showMessage(tr("There is no heading \"%1\" in this document.").arg(anchor), {{tr("OK"), nullptr}});
+        return;
+    }
+    const QUrl url(trimmed);
+    if (url.isValid() && !url.scheme().isEmpty() && !url.isLocalFile() && url.scheme().size() > 1) {
+        openExternal(url);  // https:, mailto:… (a one-letter "scheme" is a Windows drive)
+        return;
+    }
+    // A local file, relative to the document.
+    QString path = url.isLocalFile() ? url.toLocalFile() : QUrl::fromPercentEncoding(trimmed.toUtf8());
+    path = path.section(u'#', 0, 0).section(u'?', 0, 0);
+    if (QFileInfo(path).isRelative()) {
+        if (tab->isUntitled()) {
+            tab->infoBar()->showMessage(tr("Save the document first: %1 is relative to its folder.").arg(path), {{tr("OK"), nullptr}});
+            return;
+        }
+        path = QFileInfo(tab->path()).dir().absoluteFilePath(path);
+    }
+    const QFileInfo info(path);
+    if (!info.exists()) {
+        tab->infoBar()->showMessage(tr("Cannot find %1.").arg(QDir::toNativeSeparators(info.absoluteFilePath())),
+                                    {{tr("OK"), nullptr}});
+        return;
+    }
+    QFile file(info.absoluteFilePath());
+    const bool text = info.isFile() && file.open(QIODevice::ReadOnly) && !plumacode::looksBinary(file.peek(8192));
+    if (text) openFile(info.absoluteFilePath());
+    else openExternal(QUrl::fromLocalFile(info.absoluteFilePath()));  // folders, images, PDFs…
+}
+
+void MainWindow::openExternal(const QUrl& url) {
+    QDesktopServices::openUrl(url);
+}
+
+QDockWidget* MainWindow::outlinePanel() {
+    if (outline_) return outline_;
+    outline_ = new QDockWidget(tr("Outline"), this);
+    outline_->setObjectName(QStringLiteral("outline"));
+    outline_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    outlineTree_ = new QTreeWidget(outline_);
+    outlineTree_->setHeaderHidden(true);
+    outlineTree_->setUniformRowHeights(true);
+    outlineTree_->setFrameShape(QFrame::NoFrame);
+    outline_->setWidget(outlineTree_);
+    addDockWidget(Qt::RightDockWidgetArea, outline_);
+    outline_->hide();
+    connect(outlineTree_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) {
+        const QVariant line = item->data(0, Qt::UserRole);
+        DocumentTab* tab = currentDocument();
+        if (!tab || !line.isValid()) return;
+        tab->textTarget()->goToLine(line.toInt() + 1, 1);
+        tab->setFocus();
+    });
+    connect(outlineTree_, &QTreeWidget::itemClicked, outlineTree_, &QTreeWidget::itemActivated);
+    connect(outline_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+        if (visible) refreshOutline();
+    });
+    outlineTimer_ = new QTimer(this);
+    outlineTimer_->setSingleShot(true);
+    outlineTimer_->setInterval(300);
+    connect(outlineTimer_, &QTimer::timeout, this, &MainWindow::refreshOutline);
+    return outline_;
+}
+
+void MainWindow::refreshOutline() {
+    if (!outline_) return;
+    outlineTimer_->stop();
+    DocumentTab* tab = currentDocument();
+    const bool markdown = tab && tab->language().lexer && qstrcmp(tab->language().lexer, "markdown") == 0;
+    const int generation = ++outlineGeneration_;
+    if (!markdown) {
+        showOutline({}, false);
+        return;
+    }
+    // Small documents at once; large ones on another thread, so that typing does not wait.
+    const QString text = QString::fromUtf8(tab->content());
+    if (text.size() < 200 * 1024) {
+        showOutline(plumamd::outline(text), true);
+        return;
+    }
+    QThreadPool::globalInstance()->start([text, generation, self = QPointer<MainWindow>(this)] {
+        QList<plumamd::OutlineHeading> headings = plumamd::outline(text);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, headings] {
+            if (self && self->outlineGeneration_ == generation) self->showOutline(headings, true);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void MainWindow::showOutline(const QList<plumamd::OutlineHeading>& headings, bool markdown) {
+    outlineTree_->clear();
+    if (headings.isEmpty()) {
+        auto* empty = new QTreeWidgetItem(outlineTree_, {markdown ? tr("No headings") : tr("Outlines show the headings of Markdown documents.")});
+        empty->setFlags(Qt::NoItemFlags);
+        return;
+    }
+    // Nested by level: each heading goes under the last one with a smaller level.
+    QList<std::pair<int, QTreeWidgetItem*>> parents;
+    for (const plumamd::OutlineHeading& h : headings) {
+        while (!parents.isEmpty() && parents.last().first >= h.level) parents.removeLast();
+        auto* item = parents.isEmpty() ? new QTreeWidgetItem(outlineTree_) : new QTreeWidgetItem(parents.last().second);
+        item->setText(0, h.text.isEmpty() ? tr("(empty heading)") : h.text);
+        item->setData(0, Qt::UserRole, h.line);
+        item->setToolTip(0, tr("Line %1").arg(h.line + 1));
+        parents.append({h.level, item});
+    }
+    outlineTree_->expandAll();
 }
 
 bool MainWindow::openSettings() {
@@ -222,24 +377,32 @@ void MainWindow::createMenus() {
 
     // Edit actions go to the find field when it has the focus, else to the document.
     auto* edit = menuBar()->addMenu(tr("&Edit"));
-    auto editAction = [this, edit](const QString& text, const QKeySequence& keys,
-                                   std::function<void(QLineEdit*)> field, int message) {
-        edit->addAction(text, keys, this, [this, field, message] {
-            if (auto* line = qobject_cast<QLineEdit*>(QApplication::focusWidget())) field(line);
-            else if (DocumentTab* tab = currentDocument()) tab->editor()->send(message);
+    // Edit actions go to the find field when it has the focus, else to the document's view.
+    using FieldFn = std::function<void(QLineEdit*)>;
+    using ViewFn = std::function<void(QTextEdit*)>;
+    auto editAction = [this, edit](const QString& text, const QKeySequence& keys, FieldFn field, ViewFn markdown,
+                                   int message) {
+        edit->addAction(text, keys, this, [this, field, markdown, message] {
+            if (auto* line = qobject_cast<QLineEdit*>(QApplication::focusWidget())) {
+                field(line);
+            } else if (DocumentTab* tab = currentDocument()) {
+                if (plumamd::MarkdownView* view = tab->markdownView()) markdown(view);
+                else tab->editor()->send(message);
+            }
         });
     };
-    editAction(tr("&Undo"), QKeySequence::Undo, &QLineEdit::undo, SCI_UNDO);
-    editAction(tr("&Redo"), QKeySequence::Redo, &QLineEdit::redo, SCI_REDO);
+    editAction(tr("&Undo"), QKeySequence::Undo, &QLineEdit::undo, &QTextEdit::undo, SCI_UNDO);
+    editAction(tr("&Redo"), QKeySequence::Redo, &QLineEdit::redo, &QTextEdit::redo, SCI_REDO);
     edit->addSeparator();
-    editAction(tr("Cu&t"), QKeySequence::Cut, &QLineEdit::cut, SCI_CUT);
-    editAction(tr("&Copy"), QKeySequence::Copy, &QLineEdit::copy, SCI_COPY);
-    editAction(tr("&Paste"), QKeySequence::Paste, &QLineEdit::paste, SCI_PASTE);
+    editAction(tr("Cu&t"), QKeySequence::Cut, &QLineEdit::cut, &QTextEdit::cut, SCI_CUT);
+    editAction(tr("&Copy"), QKeySequence::Copy, &QLineEdit::copy, &QTextEdit::copy, SCI_COPY);
+    editAction(tr("&Paste"), QKeySequence::Paste, &QLineEdit::paste, &QTextEdit::paste, SCI_PASTE);
     edit->addSeparator();
-    editAction(tr("Select &All"), QKeySequence::SelectAll, &QLineEdit::selectAll, SCI_SELECTALL);
+    editAction(tr("Select &All"), QKeySequence::SelectAll, &QLineEdit::selectAll, &QTextEdit::selectAll, SCI_SELECTALL);
     edit->addSeparator();
     edit->addAction(tr("Toggle &Comment"), QKeySequence(Qt::CTRL | Qt::Key_Slash), this, [this] {
-        if (DocumentTab* tab = currentDocument()) tab->editor()->toggleComment();
+        DocumentTab* tab = currentDocument();
+        if (tab && !tab->isMarkdownView()) tab->editor()->toggleComment();
     });
 
 #ifdef Q_OS_MACOS
@@ -270,6 +433,15 @@ void MainWindow::createMenus() {
     QMenu* view = menuBar()->addMenu(tr("&View"));
     viewMenu_ = view;
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
+    // MD-06, MD-11.
+    view->addAction(tr("Toggle &Markdown Preview"), QKeySequence(Qt::CTRL | Qt::Key_E), this, [this] { toggleMarkdownMode(); });
+    QAction* outlineAction = view->addAction(tr("&Outline"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O), this, [this] {
+        QDockWidget* panel = outlinePanel();
+        panel->setVisible(panel->isHidden());
+        if (!panel->isHidden()) refreshOutline();
+    });
+    Q_UNUSED(outlineAction);
+    view->addSeparator();
     // U-04: zoom, for every document, until the window closes (the size itself is a setting).
     QAction* zoomIn = view->addAction(tr("Zoom &In"), this, [this] { setZoom(zoom_ + 1); });
     zoomIn->setShortcuts({QKeySequence::ZoomIn, QKeySequence(Qt::CTRL | Qt::Key_Equal)});
@@ -288,6 +460,7 @@ DocumentTab* MainWindow::addTab() {
     auto* tab = new DocumentTab(tabs_);
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
+    tab->viewport()->setProperty("plumaFiltered", true);
     // Zooming one editor with the mouse wheel zooms them all.
     connect(tab->editor(), &ScintillaEditBase::zoom, this, [this](int points) {
         if (points != zoom_) setZoom(points);
@@ -296,11 +469,25 @@ DocumentTab* MainWindow::addTab() {
         updateTabTitles();
         updateTitle();
     });
-    connect(tab, &DocumentTab::formatChanged, this, [this] {
+    connect(tab, &DocumentTab::formatChanged, this, [this, tab] {
         updateTabTitles();  // the path may have changed (Save As)
         updateTitle();
         syncWatchedFiles();
+        // The document may have moved between the code editor and the Markdown view.
+        if (QWidget* view = tab->viewport(); view && !view->property("plumaFiltered").toBool()) {
+            view->installEventFilter(this);
+            view->setProperty("plumaFiltered", true);
+        }
+        if (tab == currentDocument()) {
+            if (findBar_) findBar_->setTarget(tab->textTarget());
+            if (goToLineBar_) goToLineBar_->setTarget(tab->textTarget());
+            if (outline_ && !outline_->isHidden()) outlineTimer_->start();
+        }
     });
+    connect(tab, &DocumentTab::contentChanged, this, [this, tab] {
+        if (tab == currentDocument() && outline_ && !outline_->isHidden()) outlineTimer_->start();
+    });
+    connect(tab, &DocumentTab::linkActivated, this, [this, tab](const QString& url) { openLink(tab, url); });
     connect(tab, &DocumentTab::loadFinished, this, [this, tab](bool ok, const QString& error) {
         if (ok) return;
         showError(tr("Open File"), tr("Cannot open %1:\n%2").arg(tab->fileName(), error));
@@ -372,6 +559,7 @@ bool MainWindow::openFile(const QString& path) {
         }
         return false;
     }
+    applyRememberedMarkdownMode(tab);
     tabs_->setCurrentWidget(tab);
     tab->setFocus();
     updateTabTitles();
@@ -513,6 +701,7 @@ void MainWindow::checkDisk(DocumentTab* tab) {
 }
 
 void MainWindow::discardTab(DocumentTab* tab) {
+    rememberMarkdownMode(tab);
     tabs_->removeTab(tabs_->indexOf(tab));
     tab->deleteLater();
     if (tabs_->count() == 0) newDocument();
@@ -551,7 +740,7 @@ FindBar* MainWindow::findBar() {
         findBar_ = new FindBar(this);
         central_->addWidget(findBar_);
         DocumentTab* tab = currentDocument();
-        findBar_->setEditor(tab ? tab->editor() : nullptr);
+        findBar_->setTarget(tab ? tab->textTarget() : nullptr);
     }
     return findBar_;
 }
@@ -561,7 +750,7 @@ GoToLineBar* MainWindow::goToLineBar() {
         goToLineBar_ = new GoToLineBar(this);
         central_->insertWidget(1, goToLineBar_);
         DocumentTab* tab = currentDocument();
-        goToLineBar_->setEditor(tab ? tab->editor() : nullptr);
+        goToLineBar_->setTarget(tab ? tab->textTarget() : nullptr);
     }
     return goToLineBar_;
 }
@@ -575,9 +764,10 @@ void MainWindow::currentChanged() {
     DocumentTab* tab = currentDocument();
     if (tab) checkDisk(tab);
     statusBar_->setDocument(tab);
-    EditorView* editor = tab ? tab->editor() : nullptr;
-    if (findBar_) findBar_->setEditor(editor);
-    if (goToLineBar_) goToLineBar_->setEditor(editor);
+    TextTarget* target = tab ? tab->textTarget() : nullptr;
+    if (findBar_) findBar_->setTarget(target);
+    if (goToLineBar_) goToLineBar_->setTarget(target);
+    if (outline_ && !outline_->isHidden()) refreshOutline();
     if (tab && !(findBar_ && findBar_->isVisible())) tab->setFocus();
     updateTitle();
 }
@@ -648,6 +838,8 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::DragEnter:
     case QEvent::DragMove: {
         auto* drag = static_cast<QDragMoveEvent*>(event);
+        if (qobject_cast<plumamd::MarkdownView*>(static_cast<QWidget*>(watched)->parentWidget()))
+            break;  // the Markdown view accepts drops itself; the drop decides what happens
         if (!localFiles(drag->mimeData()).isEmpty()) {
             drag->acceptProposedAction();
             return true;
@@ -657,6 +849,16 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::Drop: {
         auto* drop = static_cast<QDropEvent*>(event);
         const QStringList files = localFiles(drop->mimeData());
+        // Images dropped on a Markdown document are attached to it (MD-10), not opened.
+        if (qobject_cast<plumamd::MarkdownView*>(static_cast<QWidget*>(watched)->parentWidget())) {
+            const bool images = !files.isEmpty() && std::all_of(files.cbegin(), files.cend(), [](const QString& f) {
+                static const QStringList kImages{QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"),
+                                                 QStringLiteral("gif"), QStringLiteral("webp"), QStringLiteral("svg"),
+                                                 QStringLiteral("bmp")};
+                return kImages.contains(QFileInfo(f).suffix().toLower());
+            });
+            if (images) return QMainWindow::eventFilter(watched, event);
+        }
         if (!files.isEmpty()) {
             drop->acceptProposedAction();
             openFiles(files);

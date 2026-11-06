@@ -80,6 +80,7 @@ void StatusBar::updateFormat() {
                        static_cast<QWidget*>(lineEnding_), static_cast<QWidget*>(language_)})
         w->setVisible(tab_ != nullptr);
     if (!tab_) return;
+    indentation_->setVisible(!tab_->isMarkdownView());  // the Markdown view indents lists itself
     indentation_->setText(indentationText());
     encoding_->setText(encodingText());
     lineEnding_->setText(lineEndingText());
@@ -92,9 +93,8 @@ void StatusBar::updateFormat() {
 
 QString StatusBar::positionText() const {
     if (!tab_) return {};
-    const EditorView* e = tab_->editor();
-    QString text = tr("Line %1, Column %2").arg(e->caretLine()).arg(e->caretColumn());
-    if (const qsizetype selected = e->selectedCharacters(); selected > 0)
+    QString text = tr("Line %1, Column %2").arg(tab_->caretLine()).arg(tab_->caretColumn());
+    if (const qsizetype selected = tab_->selectedCharacters(); selected > 0)
         text += tr(" — %n selected", nullptr, int(selected));
     return text;
 }
@@ -117,7 +117,9 @@ QString StatusBar::lineEndingText() const {
 }
 
 QString StatusBar::languageText() const {
-    return tab_ ? tab_->language().name : QString();
+    if (!tab_) return {};
+    if (tab_->isMarkdownView()) return tab_->markdownSourceMode() ? tr("Markdown — Source") : tr("Markdown — Preview");
+    return tab_->language().name;
 }
 
 // The menus are filled when they open, so they always show the current document's state.
