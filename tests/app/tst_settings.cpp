@@ -64,6 +64,28 @@ QByteArray fontFamily(const EditorView* e) {
     return name;
 }
 
+// A window whose prompts are answered by the test: a dialog would block it.
+class Window : public MainWindow {
+public:
+    QStringList errors;
+
+protected:
+    Answer askToSave(DocumentTab*) override {
+        errors << QStringLiteral("asked to save");
+        return Answer::Discard;
+    }
+    bool askOpenBinary(const QString&) override {
+        errors << QStringLiteral("asked about a binary");
+        return false;
+    }
+    bool askSaveAsUtf8(DocumentTab*, const QString& reason) override {
+        errors << reason;
+        return false;
+    }
+    QString askSavePath(DocumentTab*) override { return {}; }
+    void showError(const QString& title, const QString& text) override { errors << title + QStringLiteral(": ") + text; }
+};
+
 }  // namespace
 
 class TestSettings : public QObject {
@@ -230,7 +252,7 @@ private slots:
 
     void windowAppliesTheSettings() {
         QVERIFY(writeFile(path_, R"({"theme": "dark", "fontSize": 17, "fontFamily": "Courier New"})"));
-        MainWindow w;
+        Window w;
         EditorView* e = w.currentDocument()->editor();
         QCOMPARE(background(e), plumacode::Theme::builtin(true).editor.background);
         QCOMPARE(fontSize(e), 17.0);
@@ -239,7 +261,7 @@ private slots:
     }
 
     void changesApplyWhenTheSettingsTabIsSaved() {
-        MainWindow w;
+        Window w;
         w.show();
         DocumentTab* other = w.currentDocument();
         const quint32 lightOrSystem = background(other->editor());
@@ -253,33 +275,33 @@ private slots:
 
         // Edited and saved in the editor: applied at once, in every tab.
         tab->editor()->setContent(R"({"theme": "light", "fontSize": 18})");
-        QVERIFY(w.save(tab));
+        QVERIFY2(w.save(tab), qPrintable(w.errors.join(u'\n')));
         QCOMPARE(fontSize(tab->editor()), 18.0);
         QCOMPARE(background(other->editor()), plumacode::Theme::builtin(false).editor.background);
         Q_UNUSED(lightOrSystem);
 
         // A mistake: the bar on the settings tab says what is wrong; the rest still applies.
         tab->editor()->setContent(R"({"fontSize": "huge", "tabSize": 2})");
-        QVERIFY(w.save(tab));
+        QVERIFY2(w.save(tab), qPrintable(w.errors.join(u'\n')));
         QVERIFY2(tab->infoBar()->text().contains(QStringLiteral("\"fontSize\" must be a number")),
                  qPrintable(tab->infoBar()->text()));
         QCOMPARE(fontSize(tab->editor()), 13.0);
         QCOMPARE(w.settings()->settings().tabSize, 2);
         // A broken file keeps what applied.
         tab->editor()->setContent(R"({"fontSize": 15, )");
-        QVERIFY(w.save(tab));
+        QVERIFY2(w.save(tab), qPrintable(w.errors.join(u'\n')));
         QVERIFY(tab->infoBar()->text().contains(QStringLiteral("line")));
         QCOMPARE(w.settings()->settings().tabSize, 2);
         // Fixed: the bar goes away.
         tab->editor()->setContent(R"({"fontSize": 15})");
-        QVERIFY(w.save(tab));
+        QVERIFY2(w.save(tab), qPrintable(w.errors.join(u'\n')));
         QVERIFY(tab->infoBar()->text().isEmpty());
         QCOMPARE(fontSize(other->editor()), 15.0);
     }
 
     void problemsAtStartupShowOnTheDocument() {
         QVERIFY(writeFile(path_, R"({"fontSiz": 14})"));
-        MainWindow w;
+        Window w;
         InfoBar* bar = w.currentDocument()->infoBar();
         QVERIFY2(bar->text().contains(QStringLiteral("\"fontSiz\" is not a setting")), qPrintable(bar->text()));
         QVERIFY(bar->actionTexts().contains(QStringLiteral("Open Settings")));
@@ -290,7 +312,7 @@ private slots:
     }
 
     void externalEditsApplyToo() {
-        MainWindow w;
+        Window w;
         QVERIFY(writeFile(path_, R"({"fontSize": 19})"));
         QTRY_COMPARE_WITH_TIMEOUT(fontSize(w.currentDocument()->editor()), 19.0, 5000);
     }
@@ -299,7 +321,7 @@ private slots:
         const QString theme = QFileInfo(path_).absolutePath() + QStringLiteral("/my-theme.jsonc");
         QVERIFY(writeFile(theme, R"({"editor": {"background": "#ABCDEF"}})"));
         QVERIFY(writeFile(path_, R"({"theme": "my-theme.jsonc"})"));
-        MainWindow w;
+        Window w;
         EditorView* e = w.currentDocument()->editor();
         QCOMPARE(background(e), 0xABCDEFu);
         QVERIFY(writeFile(theme, R"({"editor": {"background": "#123456"}})"));
@@ -311,7 +333,7 @@ private slots:
     }
 
     void systemThemeIsFollowed() {
-        MainWindow w;
+        Window w;
         EditorView* e = w.currentDocument()->editor();
         QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
         if (!QTest::qWaitFor([] { return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark; }, 2000))
@@ -323,7 +345,7 @@ private slots:
 
     void chosenThemeSetsTheWindowAppearance() {
         QVERIFY(writeFile(path_, R"({"theme": "dark"})"));
-        MainWindow w;
+        Window w;
         if (!QTest::qWaitFor([] { return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark; }, 2000))
             QSKIP("This platform does not switch colour schemes.");
         QVERIFY(w.theme().dark);
@@ -338,7 +360,7 @@ private slots:
     }
 
     void zoomAppliesToEveryDocument() {
-        MainWindow w;
+        Window w;
         DocumentTab* first = w.currentDocument();
         DocumentTab* second = w.newDocument();
         QAction* in = menuAction(&w, QStringLiteral("Zoom In"));
@@ -372,7 +394,7 @@ private slots:
 
     void indentationSettings() {
         QVERIFY(writeFile(path_, R"({"tabSize": 2, "indentUsingSpaces": false})"));
-        MainWindow w;
+        Window w;
         EditorView* e = w.currentDocument()->editor();
         QVERIFY(e->usesTabs());
         QCOMPARE(e->indentWidth(), 2);
