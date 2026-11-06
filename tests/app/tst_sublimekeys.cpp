@@ -121,6 +121,9 @@ private slots:
         QWidget probe;
         probe.show();
         active_ = QTest::qWaitForWindowExposed(&probe) && QTest::qWaitForWindowActive(&probe);
+        // Offscreen (as CTest runs it) a window always can: skipping there would hide failures.
+        if (QGuiApplication::platformName() == QLatin1String("offscreen")) QVERIFY(active_);
+        qInfo("platform %s, active window: %s", qPrintable(QGuiApplication::platformName()), active_ ? "yes" : "no");
     }
 
     void keys_data() {
