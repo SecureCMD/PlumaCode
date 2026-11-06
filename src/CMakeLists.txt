@@ -120,7 +120,17 @@ set_target_properties(plumacode PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME "PlumaCode"
     MACOSX_BUNDLE_GUI_IDENTIFIER "com.plumacode.app"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/resources/macos/Info.plist.in")
+if(APPLE)
+    # The oldest macOS the build runs on, as the binary says (LSMinimumSystemVersion).
+    if(CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(PLUMACODE_MACOS_MINIMUM "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    else()
+        execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE PLUMACODE_MACOS_MINIMUM
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    endif()
+endif()
 
 # Smoke test + startup benchmark: opens a file, waits for the first paint, reports and exits.
 add_test(NAME startup_smoke
