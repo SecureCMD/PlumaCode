@@ -141,6 +141,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.integer("tabSize", s.tabSize, 1, 16);
     r.boolean("indentUsingSpaces", s.indentUsingSpaces);
     r.boolean("detectIndentation", s.detectIndentation);
+    r.boolean("autoCloseBrackets", s.autoCloseBrackets);
 
     const QJsonValue markdown = r.take("markdown");
     if (markdown.isObject()) {

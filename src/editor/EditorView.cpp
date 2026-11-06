@@ -26,6 +26,8 @@
 namespace {
 
 constexpr int kFindIndicator = INDICATOR_CONTAINER;
+constexpr int kBraceIndicator = INDICATOR_CONTAINER + 1;
+constexpr int kFoldMargin = 2;
 
 // Scintilla colours are 0xBBGGRR.
 constexpr sptr_t bgr(plumacode::Rgb rgb) {
@@ -52,9 +54,17 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
         if (ch == '\n') autoIndentNewLines();
         else if (ch == '}' || ch == ']' || ch == ')') outdentClosingBracket();
     });
+    // E-06: the bracket next to the caret and its pair.
+    connect(this, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update updated) {
+        if (int(updated) & (SC_UPDATE_SELECTION | SC_UPDATE_CONTENT)) highlightBraces();
+    });
 }
 
 void EditorView::keyPressEvent(QKeyEvent* event) {
+    if (typeBracket(event)) {
+        event->accept();
+        return;
+    }
     // Enter and closing brackets change the indentation as they are typed (charAdded); one
     // undo step takes back both.
     const QString text = event->text();
@@ -102,10 +112,25 @@ void EditorView::applyDefaults() {
     send(SCI_SETENDATLASTLINE, 0);
     send(SCI_SETCARETLINEVISIBLEALWAYS, 1);
 
-    // Margins: 0 = line numbers, 1 = unused (symbols), 2 = folding (later).
+    // Margins: 0 = line numbers, 1 = unused (symbols), 2 = folding (E-07).
     send(SCI_SETMARGINTYPEN, 0, SC_MARGIN_NUMBER);
     send(SCI_SETMARGINWIDTHN, 1, 0);
     send(SCI_SETMARGINLEFT, 0, 4);
+    send(SCI_SETMARGINTYPEN, kFoldMargin, SC_MARGIN_SYMBOL);
+    send(SCI_SETMARGINMASKN, kFoldMargin, SC_MASK_FOLDERS);
+    send(SCI_SETMARGINSENSITIVEN, kFoldMargin, 1);
+    send(SCI_SETMARGINWIDTHN, kFoldMargin, 0);  // shown for languages that fold
+    // Arrows, as in Sublime: right for a folded block, down for an open one.
+    for (const int marker : {SC_MARKNUM_FOLDER, SC_MARKNUM_FOLDEREND})
+        send(SCI_MARKERDEFINE, marker, SC_MARK_ARROW);
+    for (const int marker : {SC_MARKNUM_FOLDEROPEN, SC_MARKNUM_FOLDEROPENMID})
+        send(SCI_MARKERDEFINE, marker, SC_MARK_ARROWDOWN);
+    for (const int marker : {SC_MARKNUM_FOLDERSUB, SC_MARKNUM_FOLDERTAIL, SC_MARKNUM_FOLDERMIDTAIL})
+        send(SCI_MARKERDEFINE, marker, SC_MARK_EMPTY);
+    // Clicking an arrow folds, editing a folded line or moving the caret into it unfolds it.
+    send(SCI_SETAUTOMATICFOLD, SC_AUTOMATICFOLD_SHOW | SC_AUTOMATICFOLD_CLICK | SC_AUTOMATICFOLD_CHANGE);
+    send(SCI_SETFOLDFLAGS, SC_FOLDFLAG_LINEAFTER_CONTRACTED);
+    send(SCI_BRACEHIGHLIGHTINDICATOR, 1, kBraceIndicator);
 }
 
 void EditorView::applyStyles() {
@@ -137,6 +162,16 @@ void EditorView::applyStyles() {
     send(SCI_INDICSETALPHA, kFindIndicator, 90);
     send(SCI_INDICSETOUTLINEALPHA, kFindIndicator, 255);
     send(SCI_INDICSETUNDER, kFindIndicator, 1);
+    // The bracket pair (E-06): underlined in the caret colour.
+    send(SCI_INDICSETSTYLE, kBraceIndicator, INDIC_COMPOSITIONTHICK);
+    send(SCI_INDICSETFORE, kBraceIndicator, bgr(e.caret));
+    // The folding margin (E-07) blends with the line numbers.
+    send(SCI_SETFOLDMARGINCOLOUR, 1, bgr(e.lineNumberBackground));
+    send(SCI_SETFOLDMARGINHICOLOUR, 1, bgr(e.lineNumberBackground));
+    for (int marker = SC_MARKNUM_FOLDEREND; marker <= SC_MARKNUM_FOLDEROPEN; ++marker) {
+        send(SCI_MARKERSETFORE, marker, bgr(e.lineNumber));
+        send(SCI_MARKERSETBACK, marker, bgr(e.lineNumber));
+    }
 
     if (language_.lexer == nullptr) {
         updateLineNumberMargin();
@@ -180,6 +215,10 @@ void EditorView::setLanguage(const Language& language) {
         Scintilla::ILexer5* lexer = CreateLexer(language_.lexer);
         send(SCI_SETILEXER, 0, reinterpret_cast<sptr_t>(lexer));
         send(SCI_SETKEYWORDS, 0, reinterpret_cast<sptr_t>(language_.keywords));
+        // E-07: fold levels from the lexer (braces, tags, indentation for Python and YAML).
+        for (const char* property : {"fold", "fold.comment", "fold.preprocessor", "fold.html"})
+            send(SCI_SETPROPERTY, reinterpret_cast<uptr_t>(property), reinterpret_cast<sptr_t>("1"));
+        send(SCI_SETPROPERTY, reinterpret_cast<uptr_t>("fold.compact"), reinterpret_cast<sptr_t>("0"));
     } else {
         send(SCI_SETILEXER, 0, 0);
     }
@@ -293,6 +332,9 @@ void EditorView::updateLineNumberMargin() {
     const auto width = send(SCI_TEXTWIDTH, STYLE_LINENUMBER,
                             reinterpret_cast<sptr_t>(sample.constData()));
     send(SCI_SETMARGINWIDTHN, 0, width + 8);
+    // The folding margin: as wide as a line is high, for languages whose lexer folds.
+    const bool folds = language_.lexer != nullptr;
+    send(SCI_SETMARGINWIDTHN, kFoldMargin, folds ? send(SCI_TEXTHEIGHT, 0) : 0);
 }
 
 bool EditorView::detectIndentation() {
