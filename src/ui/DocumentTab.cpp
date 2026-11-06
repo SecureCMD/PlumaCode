@@ -8,6 +8,8 @@
 #include <QFileInfo>
 #include <QPointer>
 #include <QProgressBar>
+#include <QTextDocument>
+#include <QLayout>
 #include <QSaveFile>
 #include <QSemaphore>
 #include <QThreadPool>
@@ -21,7 +23,10 @@
 #include <atomic>
 
 #include "editor/EditorView.h"
+#include "markdown/MarkdownView.h"
+#include "markdown/MdLayout.h"
 #include "ui/InfoBar.h"
+#include "ui/MarkdownTarget.h"
 
 using plumacode::Encoding;
 using plumacode::LineEnding;
@@ -30,6 +35,11 @@ namespace {
 
 constexpr qsizetype kBinaryProbeBytes = 8 * 1024;
 qint64 backgroundThreshold = 1024 * 1024;
+qint64 markdownLimit = 5 * 1024 * 1024;  // MD-NF-6
+
+bool isMarkdownLanguage(const Language& language) {
+    return language.lexer && qstrcmp(language.lexer, "markdown") == 0;
+}
 
 void releaseDocument(void* document) {
     if (document) static_cast<Scintilla::IDocumentEditable*>(document)->Release();
@@ -122,7 +132,146 @@ DocumentTab::~DocumentTab() {
 }
 
 QWidget* DocumentTab::viewport() const {
-    return editor_->viewport();
+    return markdownActive_ ? markdown_->viewport() : editor_->viewport();
+}
+
+QWidget* DocumentTab::activeView() const {
+    return markdownActive_ ? static_cast<QWidget*>(markdown_) : editor_;
+}
+
+TextTarget* DocumentTab::textTarget() const {
+    return markdownActive_ ? static_cast<TextTarget*>(markdownTarget_.get()) : editor_;
+}
+
+qint64 DocumentTab::markdownSizeLimit() {
+    return markdownLimit;
+}
+
+void DocumentTab::setMarkdownSizeLimit(qint64 bytes) {
+    markdownLimit = bytes;
+}
+
+bool DocumentTab::wantsMarkdownView(qint64 size) const {
+    return size <= markdownLimit;
+}
+
+QByteArray DocumentTab::content() const {
+    return markdownActive_ ? markdown_->text().toUtf8() : editor_->content();
+}
+
+int DocumentTab::caretLine() const {
+    return markdownActive_ ? markdown_->textCursor().blockNumber() + 1 : editor_->caretLine();
+}
+
+int DocumentTab::caretColumn() const {
+    return markdownActive_ ? markdown_->textCursor().positionInBlock() + 1 : editor_->caretColumn();
+}
+
+qsizetype DocumentTab::selectedCharacters() const {
+    if (!markdownActive_) return editor_->selectedCharacters();
+    const QString selected = markdown_->textCursor().selectedText();
+    return selected.size() - std::count_if(selected.cbegin(), selected.cend(), [](QChar c) { return c.isHighSurrogate(); });
+}
+
+void DocumentTab::ensureMarkdownView() {
+    if (markdown_) return;
+    // The first Markdown document of the session: its fonts load on another thread meanwhile.
+    if (plumamd::MarkdownView::instancesCreated() == 0) plumamd::MarkdownView::prepareFontsInBackground();
+    markdown_ = new plumamd::MarkdownView(this);
+    markdown_->hide();
+    layout()->addWidget(markdown_);
+    markdownTarget_ = std::make_unique<MarkdownTarget>(markdown_);
+    applyMarkdownAppearance();
+    QTextDocument* doc = markdown_->document();
+    connect(doc, &QTextDocument::modificationChanged, this, [this] { emit modifiedChanged(); });
+    connect(doc, &QTextDocument::contentsChanged, this, [this] {
+        if (markdownActive_) emit contentChanged();
+    });
+    connect(markdown_, &QTextEdit::cursorPositionChanged, this, &DocumentTab::caretMoved);
+    connect(markdown_, &QTextEdit::selectionChanged, this, &DocumentTab::caretMoved);
+    connect(markdown_, &plumamd::MarkdownView::linkActivated, this, &DocumentTab::linkActivated);
+}
+
+void DocumentTab::showMarkdown(const QString& text) {
+    ensureMarkdownView();
+    markdown_->setMarkdown(text, isUntitled() ? QString() : QFileInfo(path_).absolutePath());
+    markdown_->setSourceMode(settings_.markdown.sourceByDefault);
+    editor_->setContent({});  // the code editor does not keep a second copy
+    const bool hadFocus = editor_->hasFocus();
+    markdownActive_ = true;
+    editor_->hide();
+    markdown_->show();
+    setFocusProxy(markdown_);
+    if (hadFocus) markdown_->setFocus();
+}
+
+void DocumentTab::showCode(const QByteArray& utf8) {
+    const bool hadFocus = markdown_ && markdown_->hasFocus();
+    editor_->setContent(utf8);
+    markdownActive_ = false;
+    if (markdown_) {
+        markdown_->hide();
+        markdown_->setMarkdown({}, {});
+    }
+    editor_->show();
+    setFocusProxy(editor_);
+    if (hadFocus) editor_->setFocus();
+}
+
+bool DocumentTab::markdownSourceMode() const {
+    return markdownActive_ && markdown_->sourceMode();
+}
+
+void DocumentTab::setMarkdownSourceMode(bool source) {
+    if (markdownActive_) markdown_->setSourceMode(source);
+}
+
+bool DocumentTab::toggleMarkdownMode() {
+    if (isLoading()) return false;
+    if (markdownActive_) {
+        markdown_->setSourceMode(!markdown_->sourceMode());
+        emit formatChanged();
+        return true;
+    }
+    if (!isMarkdownLanguage(language())) return false;
+    const QByteArray text = editor_->content();
+    if (!wantsMarkdownView(text.size())) {
+        noticeLargeMarkdown(text.size());
+        return false;
+    }
+    const bool dirty = isModified();
+    const bool source = settings_.markdown.sourceByDefault;
+    showMarkdown(QString::fromUtf8(text));
+    markdown_->setSourceMode(source);
+    viewDirty_ = dirty;  // the changes moved with the text
+    emit modifiedChanged();
+    emit formatChanged();
+    return true;
+}
+
+void DocumentTab::noticeLargeMarkdown(qint64 size) {
+    infoBar_->showMessage(tr("This Markdown file is %1 MB, more than the live preview handles (%2 MB): it is shown as "
+                             "source code.")
+                              .arg(double(size) / (1024 * 1024), 0, 'f', 1)
+                              .arg(markdownLimit / (1024 * 1024)),
+                          {{tr("OK"), nullptr}});
+}
+
+void DocumentTab::applyMarkdownAppearance() {
+    if (!markdown_) return;
+    // The editor zoom scales the Markdown fonts too (U-04).
+    plumacode::Theme theme = theme_;
+    theme.markdown.fontSize = std::max(6.0, theme.markdown.fontSize + zoom_);
+    theme.markdown.monoFontSize = std::max(6.0, theme.markdown.monoFontSize + zoom_);
+    markdown_->setTheme(theme);
+    // MD-07: remote images load without asking only when the settings say so.
+    if (settings_.markdown.remoteImagesAlways) markdown_->mdLayout()->setRemoteImagesAllowed(true);
+}
+
+void DocumentTab::setZoom(int zoom) {
+    zoom_ = zoom;
+    editor_->setZoom(zoom);
+    applyMarkdownAppearance();
 }
 
 qint64 DocumentTab::backgroundLoadThreshold() {
@@ -159,8 +308,43 @@ DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, b
     const QString absolute = QFileInfo(path).absoluteFilePath();
     std::optional<ViewState> view;
     if (absolute == path_ && !isUntitled()) {
-        view = ViewState{editor_->send(SCI_LINEFROMPOSITION, editor_->send(SCI_GETCURRENTPOS)),
-                         editor_->send(SCI_GETFIRSTVISIBLELINE)};
+        view = ViewState{qint64(caretLine() - 1),
+                         markdownActive_ ? 0 : qint64(editor_->send(SCI_GETFIRSTVISIBLELINE))};
+    }
+
+    // MD-06: Markdown files open in the live preview, read here at once (they are small).
+    if (!binary && isMarkdownLanguage(LanguageRegistry::forPath(absolute)) && wantsMarkdownView(file.size())) {
+        const QByteArray bytes = file.readAll();
+        if (file.error() != QFileDevice::NoError) {
+            message = file.errorString();
+            return fail(LoadResult::Error);
+        }
+        std::optional<plumacode::DecodedText> decoded;
+        if (encoding) decoded = plumacode::decodeTextAs(bytes, *encoding);
+        else decoded = plumacode::decodeText(bytes);
+        if (!decoded) {
+            message = notValidIn(*encoding);
+            return fail(LoadResult::InvalidEncoding);
+        }
+        cancelLoad();
+        forcedEncoding_ = encoding;
+        verbatim_ = false;
+        const bool samePath = absolute == path_;
+        const bool source = samePath && markdownActive_ ? markdown_->sourceMode() : settings_.markdown.sourceByDefault;
+        path_ = absolute;
+        format_ = decoded->format;
+        stamp_ = stamp;
+        recovered_ = false;
+        missing_ = false;
+        viewDirty_ = false;
+        editor_->setLanguage(LanguageRegistry::forPath(absolute));
+        showMarkdown(decoded->text);
+        markdown_->setSourceMode(source);
+        if (view) markdownTarget_->goToLine(view->caretLine + 1, 1);
+        setFormatDirty(false);
+        emit formatChanged();
+        emit modifiedChanged();
+        return LoadResult::Ok;
     }
     cancelLoad();
     forcedEncoding_ = encoding;
@@ -262,7 +446,11 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
     stamp_ = stamp;
     recovered_ = false;
     missing_ = false;
+    viewDirty_ = false;
+    if (markdownActive_) showCode({});
     editor_->adoptDocument(document);
+    if (isMarkdownLanguage(LanguageRegistry::forPath(path_)) && !wantsMarkdownView(stamp.size))
+        noticeLargeMarkdown(stamp.size);
     if (!samePath) {
         // A reload keeps the language and indentation the user may have chosen.
         setLanguage(LanguageRegistry::forFile(path_, firstLine()));
@@ -288,9 +476,12 @@ void DocumentTab::startNew(const QString& path) {
     recovered_ = false;
     missing_ = false;
     stamp_ = {};
+    viewDirty_ = false;
+    if (markdownActive_) showCode({});
     editor_->setContent({});
     applyIndentation(false);
     setLanguage(path_.isEmpty() ? LanguageRegistry::plainText() : LanguageRegistry::forPath(path_));
+    if (isMarkdownLanguage(language())) showMarkdown({});  // `plumacode new.md`
     setFormatDirty(false);
     emit formatChanged();
     emit modifiedChanged();
@@ -305,12 +496,15 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
     verbatim_ = false;
     stamp_ = stamp;
     missing_ = false;
+    viewDirty_ = false;
+    if (markdownActive_) showCode({});
     editor_->setContent(utf8);
     Language chosen = LanguageRegistry::forFile(path_, firstLine());
     for (const Language& l : LanguageRegistry::all())
         if (l.name == language) chosen = l;
     setLanguage(chosen);
     applyIndentation(detectIndentation_);
+    if (isMarkdownLanguage(chosen) && wantsMarkdownView(utf8.size())) showMarkdown(QString::fromUtf8(utf8));
     recovered_ = true;
     emit formatChanged();
     emit modifiedChanged();
@@ -323,9 +517,9 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error) {
     }
     QByteArray bytes;
     if (format_.encoding == Encoding::Utf8 && format_.lineEnding == LineEnding::LF) {
-        bytes = editor_->content();  // the buffer is already in the file's format
+        bytes = content();  // the buffer is already in the file's format
     } else {
-        std::optional<QByteArray> encoded = plumacode::encodeText(QString::fromUtf8(editor_->content()), format_);
+        std::optional<QByteArray> encoded = plumacode::encodeText(QString::fromUtf8(content()), format_);
         if (!encoded) {
             if (error)
                 *error = tr("The text cannot be saved as %1.").arg(QLatin1StringView(plumacode::encodingName(format_.encoding)));
@@ -349,7 +543,12 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error) {
     format_.mixedLineEndings = false;  // the file now has a single style
     recovered_ = false;
     missing_ = false;
+    viewDirty_ = false;
     editor_->markSaved();
+    if (markdownActive_) {
+        markdown_->document()->setModified(false);
+        markdown_->setBaseDirectory(QFileInfo(path_).absolutePath());
+    }
     setFormatDirty(false);
     emit formatChanged();
     emit modifiedChanged();
@@ -363,8 +562,12 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     detectIndentation_ = settings.detectIndentation;
     // An empty new document has nothing to keep: it takes the new indentation too.
     if (indentChanged && isPristine()) applyIndentation(false);
+    settings_ = settings;
+    theme_ = theme;
+    zoom_ = zoom;
     editor_->setAppearance(theme, settings.fontFamily, settings.fontSize);
     editor_->setZoom(zoom);
+    applyMarkdownAppearance();
     emit formatChanged();  // the status bar shows the indentation
 }
 
@@ -384,11 +587,13 @@ QString DocumentTab::fileName() const {
 }
 
 bool DocumentTab::isPristine() const {
-    return path_.isEmpty() && !isLoading() && !isModified() && editor_->send(SCI_GETLENGTH) == 0;
+    const bool empty = markdownActive_ ? markdown_->document()->isEmpty() : editor_->send(SCI_GETLENGTH) == 0;
+    return path_.isEmpty() && !isLoading() && !isModified() && empty;
 }
 
 bool DocumentTab::isModified() const {
-    return formatDirty_ || recovered_ || missing_ || editor_->isModified();
+    const bool edited = markdownActive_ ? markdown_->document()->isModified() : editor_->isModified();
+    return formatDirty_ || recovered_ || missing_ || viewDirty_ || edited;
 }
 
 DocumentTab::DiskState DocumentTab::checkDisk() const {
@@ -425,7 +630,7 @@ void DocumentTab::setLineEnding(LineEnding ending) {
 
 bool DocumentTab::canEncode() const {
     if (format_.encoding != Encoding::Latin1) return true;  // Unicode encodings hold any text
-    return plumacode::encodeText(QString::fromUtf8(editor_->content()), format_).has_value();
+    return plumacode::encodeText(QString::fromUtf8(content()), format_).has_value();
 }
 
 const Language& DocumentTab::language() const {
@@ -433,6 +638,13 @@ const Language& DocumentTab::language() const {
 }
 
 void DocumentTab::setLanguage(const Language& language) {
+    // Another language for a document in the Markdown view: it moves to the code editor.
+    if (markdownActive_ && !isMarkdownLanguage(language)) {
+        const bool dirty = isModified();
+        showCode(markdown_->text().toUtf8());
+        viewDirty_ = dirty;
+        emit modifiedChanged();
+    }
     editor_->setLanguage(language);
     emit formatChanged();
 }
@@ -445,4 +657,5 @@ void DocumentTab::setFormatDirty(bool dirty) {
 
 void DocumentTab::setReadOnly(bool readOnly) {
     editor_->send(SCI_SETREADONLY, readOnly ? 1 : 0);
+    if (markdown_) markdown_->setReadOnly(readOnly);
 }

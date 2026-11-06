@@ -8,7 +8,7 @@
 
 #include "core/TextSearch.h"
 
-#include "editor/EditorView.h"
+#include "editor/TextTarget.h"
 class QLabel;
 class QLineEdit;
 class QTimer;
@@ -24,8 +24,8 @@ public:
     explicit FindBar(QWidget* parent = nullptr);
 
     // The editor to search (the current tab's), or nullptr.
-    void setEditor(EditorView* editor);
-    EditorView* editor() const { return editor_; }
+    void setTarget(TextTarget* target);
+    TextTarget* target() const { return guard_ ? target_ : nullptr; }
 
     // Shows the bar, with the replace row or without it. A selection within one line becomes
     // the text to find.
@@ -67,7 +67,9 @@ private:
     void scheduleRefresh();
     void setStatus(const QString& text, const char* state);
 
-    QPointer<EditorView> editor_;
+    TextTarget* target_ = nullptr;
+    QPointer<QWidget> guard_;  // the target's widget: null once it is gone
+    TextTarget* live() const { return guard_ ? target_ : nullptr; }
     QList<QMetaObject::Connection> connections_;
     plumacode::TextSearch search_;
     bool valid_ = false;

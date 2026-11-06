@@ -13,9 +13,6 @@
 #include <QTimer>
 #include <QToolButton>
 
-#include <Scintilla.h>
-
-#include "editor/EditorView.h"
 
 using plumacode::TextRange;
 
@@ -134,24 +131,26 @@ FindBar::FindBar(QWidget* parent) : QWidget(parent) {
     hide();
 }
 
-void FindBar::setEditor(EditorView* editor) {
-    if (editor == editor_) return;
+void FindBar::setTarget(TextTarget* target) {
+    if (target == live()) return;
     for (const QMetaObject::Connection& c : connections_) disconnect(c);
     connections_.clear();
-    if (editor_) editor_->clearFindHighlights();
-    editor_ = editor;
+    if (TextTarget* old = live()) old->clearFindHighlights();
+    target_ = target;
+    guard_ = target ? target->widget() : nullptr;
     highlighted_ = {-1, -1};
-    if (!editor_) {
+    if (!target) {
         setStatus({}, "");
         return;
     }
-    start_ = std::min(editor_->send(SCI_GETSELECTIONSTART), editor_->send(SCI_GETSELECTIONEND));
-    connections_ << connect(editor_, &ScintillaEditBase::notifyChange, this, &FindBar::scheduleRefresh)
-                 << connect(editor_, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update updated) {
-                        if (!isVisible()) return;
-                        if (int(updated) & (SC_UPDATE_V_SCROLL | SC_UPDATE_H_SCROLL)) highlightVisible();
-                        if (int(updated) & SC_UPDATE_SELECTION) updateCount();
-                    });
+    start_ = target->selection().start;
+    connections_ = target->watch(this, {[this] { scheduleRefresh(); },
+                                        [this] {
+                                            if (isVisible()) highlightVisible();
+                                        },
+                                        [this] {
+                                            if (isVisible()) updateCount();
+                                        }});
     if (isVisible()) {
         updateCount();
         highlightVisible();
@@ -189,19 +188,18 @@ void FindBar::showReplace() {
 void FindBar::open(bool replace) {
     replace_->setVisible(replace);
     replaceRow_->setVisible(replace);
-    if (editor_) {
+    if (TextTarget* t = live()) {
         // A selection within a line is what to look for.
-        const auto from = editor_->send(SCI_GETSELECTIONSTART);
-        const auto to = editor_->send(SCI_GETSELECTIONEND);
-        if (to > from && editor_->send(SCI_GETSELECTIONS) == 1) {
-            const QByteArrayView selected = editor_->text().sliced(from, to - from);
+        const TextRange sel = t->selection();
+        if (sel.end > sel.start && t->selectionCount() == 1) {
+            const QByteArrayView selected = t->text().sliced(sel.start, sel.end - sel.start);
             if (!selected.contains('\n') && selected.size() <= 1000) {
                 QString text = QString::fromUtf8(selected);
                 if (regex_->isChecked()) text = QRegularExpression::escape(text);
                 find_->setText(text);
             }
         }
-        start_ = from;
+        start_ = sel.start;
     }
     show();
     find_->setFocus();
@@ -215,9 +213,9 @@ void FindBar::open(bool replace) {
 void FindBar::close() {
     hide();
     refresh_->stop();
-    if (editor_) {
-        editor_->clearFindHighlights();
-        editor_->setFocus();
+    if (TextTarget* t = live()) {
+        t->clearFindHighlights();
+        t->widget()->setFocus();
     }
     highlighted_ = {-1, -1};
 }
@@ -231,14 +229,15 @@ bool FindBar::compile() {
 
 void FindBar::searchAsYouType() {
     highlighted_ = {-1, -1};
-    if (!compile() || !editor_) {
-        if (editor_) editor_->clearFindHighlights();
+    TextTarget* t = live();
+    if (!compile() || !t) {
+        if (t) t->clearFindHighlights();
         return;
     }
     if (!search_.isEmpty()) {
         // From where the search started, so that typing more narrows it down there; a huge
         // document is only searched for a moment (Enter searches all of it).
-        const QByteArrayView text = editor_->text();
+        const QByteArrayView text = t->text();
         std::optional<TextRange> match;
         const QDeadlineTimer deadline(kTypingBudgetMs);
         const auto first = [&](TextRange m) {
@@ -254,15 +253,15 @@ void FindBar::searchAsYouType() {
 }
 
 std::optional<TextRange> FindBar::find(bool forward, bool wrap) const {
-    if (!editor_ || !valid_ || search_.isEmpty()) return std::nullopt;
-    const QByteArrayView text = editor_->text();
-    const qsizetype from = editor_->send(SCI_GETSELECTIONSTART);
-    const qsizetype to = editor_->send(SCI_GETSELECTIONEND);
+    TextTarget* t = live();
+    if (!t || !valid_ || search_.isEmpty()) return std::nullopt;
+    const QByteArrayView text = t->text();
+    const auto [from, to] = t->selection();
     if (forward) {
         std::optional<TextRange> match = search_.findForward(text, to);
         // An empty match where the caret already is (a regular expression like "^"): the next.
         if (match && match->start == match->end && match->start == to && from == to)
-            match = to < text.size() ? search_.findForward(text, editor_->send(SCI_POSITIONAFTER, to)) : std::nullopt;
+            match = to < text.size() ? search_.findForward(text, t->positionAfter(to)) : std::nullopt;
         if (!match && wrap) match = search_.findForward(text, 0, from + 1);
         return match;
     }
@@ -272,10 +271,11 @@ std::optional<TextRange> FindBar::find(bool forward, bool wrap) const {
 }
 
 bool FindBar::select(std::optional<TextRange> match) {
-    if (!match || !editor_) return false;
-    editor_->send(SCI_SETSEL, match->start, match->end);
+    TextTarget* t = live();
+    if (!match || !t) return false;
+    t->select(*match);
     start_ = match->start;
-    updateCount();  // Scintilla reports the new selection only when it repaints
+    updateCount();  // editors report the new selection only when they repaint
     highlightVisible();
     return true;
 }
@@ -295,9 +295,10 @@ bool FindBar::findPrevious() {
 }
 
 int FindBar::selectAll() {
-    if (!editor_ || !compile() || search_.isEmpty()) return 0;
+    TextTarget* t = live();
+    if (!t || !compile() || search_.isEmpty()) return 0;
     QList<TextRange> matches;
-    search_.forEach(editor_->text(), 0, -1, [&](TextRange m) {
+    search_.forEach(t->text(), 0, -1, [&](TextRange m) {
         matches.append(m);
         return matches.size() < kMaxSelections;
     });
@@ -305,44 +306,40 @@ int FindBar::selectAll() {
         setStatus(tr("No results"), "none");
         return 0;
     }
-    editor_->send(SCI_SETSELECTION, matches.first().end, matches.first().start);
-    for (qsizetype i = 1; i < matches.size(); ++i) editor_->send(SCI_ADDSELECTION, matches[i].end, matches[i].start);
-    editor_->send(SCI_SETMAINSELECTION, 0);
-    editor_->send(SCI_SCROLLCARET);
+    if (!t->selectAll(matches)) {
+        // An editor without multiple selections: the first match, and the count.
+        select(matches.first());
+        setStatus(tr("%n match(es); this editor selects one at a time", nullptr, int(matches.size())), "");
+        return int(matches.size());
+    }
     close();
     return int(matches.size());
 }
 
 bool FindBar::replaceNext() {
-    if (!editor_ || !compile() || search_.isEmpty() || editor_->send(SCI_GETREADONLY)) return false;
-    const QByteArrayView text = editor_->text();
-    const qsizetype from = editor_->send(SCI_GETSELECTIONSTART);
-    const qsizetype to = editor_->send(SCI_GETSELECTIONEND);
+    TextTarget* t = live();
+    if (!t || !compile() || search_.isEmpty() || t->isReadOnly()) return false;
+    const QByteArrayView text = t->text();
+    const auto [from, to] = t->selection();
     // The selection is replaced only if it is a match; otherwise this finds the next one.
     const std::optional<TextRange> current = search_.findForward(text, from, from + 1);
     if (current && current->start == from && current->end == to) {
         const QByteArray with = search_.replacement(text, *current, replace_->text());
-        editor_->send(SCI_SETTARGETRANGE, from, to);
-        editor_->send(SCI_REPLACETARGET, with.size(), reinterpret_cast<sptr_t>(with.constData()));
-        editor_->send(SCI_SETEMPTYSELECTION, from + with.size());
+        t->replace({{*current, with}});
+        t->select({from + with.size(), from + with.size()});
     }
     return findNext();
 }
 
 int FindBar::replaceAll() {
-    if (!editor_ || !compile() || search_.isEmpty() || editor_->send(SCI_GETREADONLY)) return 0;
-    const QList<std::pair<TextRange, QByteArray>> all = search_.replacements(editor_->text(), replace_->text());
+    TextTarget* t = live();
+    if (!t || !compile() || search_.isEmpty() || t->isReadOnly()) return 0;
+    const QList<std::pair<TextRange, QByteArray>> all = search_.replacements(t->text(), replace_->text());
     if (all.isEmpty()) {
         setStatus(tr("No results"), "none");
         return 0;
     }
-    // From the end, so that the positions still to replace do not move.
-    editor_->send(SCI_BEGINUNDOACTION);
-    for (auto it = all.crbegin(); it != all.crend(); ++it) {
-        editor_->send(SCI_SETTARGETRANGE, it->first.start, it->first.end);
-        editor_->send(SCI_REPLACETARGET, it->second.size(), reinterpret_cast<sptr_t>(it->second.constData()));
-    }
-    editor_->send(SCI_ENDUNDOACTION);
+    t->replace(all);
     refresh_->stop();
     highlighted_ = {-1, -1};
     updateCount();
@@ -352,16 +349,16 @@ int FindBar::replaceAll() {
 }
 
 void FindBar::updateCount() {
-    if (!editor_ || !valid_) return;
+    TextTarget* t = live();
+    if (!t || !valid_) return;
     if (search_.isEmpty()) {
         setStatus({}, "");
         return;
     }
-    const qsizetype from = editor_->send(SCI_GETSELECTIONSTART);
-    const qsizetype to = editor_->send(SCI_GETSELECTIONEND);
+    const auto [from, to] = t->selection();
     int total = 0;
     int current = 0;
-    const bool complete = search_.forEach(editor_->text(), 0, -1, [&](TextRange m) {
+    const bool complete = search_.forEach(t->text(), 0, -1, [&](TextRange m) {
         ++total;
         if (m.start == from && m.end == to) current = total;
         return true;
@@ -373,19 +370,19 @@ void FindBar::updateCount() {
 }
 
 void FindBar::highlightVisible() {
-    if (!editor_ || !isVisible()) return;
-    const TextRange range = editor_->visibleRange();
+    TextTarget* t = live();
+    if (!t || !isVisible()) return;
+    const TextRange range = t->visibleRange();
     if (range == highlighted_) return;
     highlighted_ = range;
     QList<TextRange> matches;
     if (valid_ && !search_.isEmpty()) {
-        search_.forEach(editor_->text(), range.start, range.end, [&](TextRange m) {
+        search_.forEach(t->text(), range.start, range.end, [&](TextRange m) {
             matches.append(m);
             return matches.size() < kMaxSelections;
         }, QDeadlineTimer(kCountBudgetMs));
     }
-    editor_->clearFindHighlights();
-    editor_->setFindHighlights(range.start, range.end, matches);
+    t->setFindHighlights(range, matches);
 }
 
 void FindBar::scheduleRefresh() {

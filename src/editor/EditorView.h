@@ -12,6 +12,7 @@
 
 #include "core/TextSearch.h"
 #include "core/Theme.h"
+#include "editor/TextTarget.h"
 
 #include "core/LanguageRegistry.h"
 
@@ -20,7 +21,7 @@ namespace Scintilla {
 class ILoader;
 }
 
-class EditorView : public ScintillaEditBase {
+class EditorView : public ScintillaEditBase, public TextTarget {
     Q_OBJECT
 
 public:
@@ -66,15 +67,24 @@ public:
     // has no comments.
     bool toggleComment();
 
-    // B-02: moves the caret to a 1-based line and column, scrolling the line into the middle.
-    void goToLine(qsizetype line, qsizetype column = 1);
-    qsizetype lineCount() const;
-
-    // B-01: marks the find matches in [from, to) and clears the marks elsewhere in that range.
-    void setFindHighlights(qsizetype from, qsizetype to, const QList<plumacode::TextRange>& matches);
-    void clearFindHighlights();
-    // Byte range of the lines on screen.
-    plumacode::TextRange visibleRange() const;
+    // TextTarget (find and go to line, B-01 and B-02). goToLine() scrolls the line into the middle.
+    QWidget* widget() override { return this; }
+    QByteArrayView text() override { return std::as_const(*this).text(); }
+    bool isReadOnly() const override;
+    plumacode::TextRange selection() const override;
+    int selectionCount() const override;
+    void select(plumacode::TextRange range) override;
+    bool selectAll(const QList<plumacode::TextRange>& ranges) override;
+    qsizetype positionAfter(qsizetype position) override;
+    void replace(const QList<std::pair<plumacode::TextRange, QByteArray>>& edits) override;
+    void setFindHighlights(plumacode::TextRange visible, const QList<plumacode::TextRange>& matches) override;
+    void clearFindHighlights() override;
+    plumacode::TextRange visibleRange() override;
+    qsizetype lineCount() const override;
+    void goToLine(qsizetype line, qsizetype column = 1) override;
+    ViewState viewState() const override;
+    void restoreViewState(const ViewState& state) override;
+    QList<QMetaObject::Connection> watch(QObject* receiver, const Callbacks& callbacks) override;
 
     // 1-based line and column of the main caret (tabs expanded), and selected characters.
     int caretLine() const;
