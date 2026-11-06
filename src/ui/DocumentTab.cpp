@@ -12,6 +12,7 @@
 #include <QLayout>
 #include <QSaveFile>
 #include <QSemaphore>
+#include <QThread>
 #include <QThreadPool>
 #include <QTimeZone>
 #include <QTimer>
@@ -47,6 +48,29 @@ void releaseDocument(void* document) {
 
 QString notValidIn(Encoding encoding) {
     return DocumentTab::tr("The file is not valid %1.").arg(QLatin1StringView(plumacode::encodingName(encoding)));
+}
+
+// NF-05: writes through a temporary file that then replaces `path`, so the old file stays
+// intact if writing fails. On Windows the replacement fails ("Access is denied") while another
+// program briefly has the file open, as virus scanners and the search indexer do right after
+// it was written: it is tried again for up to about a second before giving up.
+bool writeAtomically(const QString& path, const QByteArray& bytes, QString* error) {
+#ifdef Q_OS_WIN
+    constexpr int kAttempts = 6;  // waits 25, 50, 100, 200 and 400 ms between them
+#else
+    constexpr int kAttempts = 1;
+#endif
+    for (int attempt = 1;; ++attempt) {
+        QSaveFile out(path);
+        if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size()) {
+            *error = out.errorString();
+            return false;  // writing itself failed: trying again will not help
+        }
+        if (out.commit()) return true;
+        *error = out.errorString();
+        if (attempt == kAttempts || !QFileInfo::exists(path)) return false;
+        QThread::msleep(25u << (attempt - 1));
+    }
 }
 
 // Feeds a file into a Scintilla loader. Runs on the GUI thread for small files and on a pool
@@ -528,9 +552,9 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error) {
         bytes = std::move(*encoded);
     }
 
-    QSaveFile out(path);  // NF-05: atomic, the old file stays intact if writing fails
-    if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit()) {
-        if (error) *error = out.errorString();
+    QString writeError;
+    if (!writeAtomically(path, bytes, &writeError)) {
+        if (error) *error = writeError;
         return SaveResult::Error;
     }
     const QString absolute = QFileInfo(path).absoluteFilePath();
