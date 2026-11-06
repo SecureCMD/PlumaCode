@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#include "app/SessionStore.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTimeZone>
+
+#include <algorithm>
+
+namespace {
+
+constexpr int kVersion = 1;
+
+bool writeAtomically(const QString& path, const QByteArray& bytes) {
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+}
+
+QJsonObject describe(const MainWindow::SessionTab& tab) {
+    const plumacode::TextFormat& f = tab.doc.format;
+    const auto& stamp = tab.doc.stamp;
+    return QJsonObject{
+        {QStringLiteral("path"), tab.doc.path},
+        {QStringLiteral("encoding"), int(f.encoding)},
+        {QStringLiteral("lineEnding"), int(f.lineEnding)},
+        {QStringLiteral("mixedLineEndings"), f.mixedLineEndings},
+        {QStringLiteral("language"), tab.doc.language},
+        {QStringLiteral("diskExists"), stamp.exists},
+        {QStringLiteral("diskSize"), stamp.size},
+        {QStringLiteral("diskModified"), stamp.modified.isValid() ? stamp.modified.toMSecsSinceEpoch() : qint64(-1)},
+        {QStringLiteral("modified"), tab.modified},
+        {QStringLiteral("markdownSource"), tab.markdownSource},
+        {QStringLiteral("anchor"), qint64(tab.view.anchor)},
+        {QStringLiteral("caret"), qint64(tab.view.caret)},
+        {QStringLiteral("scroll"), qint64(tab.view.scroll)},
+    };
+}
+
+MainWindow::SessionTab read(const QJsonObject& o) {
+    MainWindow::SessionTab tab;
+    tab.doc.path = o.value(QStringLiteral("path")).toString();
+    tab.doc.format.encoding = plumacode::Encoding(std::clamp(o.value(QStringLiteral("encoding")).toInt(), 0, 4));
+    tab.doc.format.lineEnding = plumacode::LineEnding(std::clamp(o.value(QStringLiteral("lineEnding")).toInt(), 0, 2));
+    tab.doc.format.mixedLineEndings = o.value(QStringLiteral("mixedLineEndings")).toBool();
+    tab.doc.language = o.value(QStringLiteral("language")).toString();
+    tab.doc.stamp.exists = o.value(QStringLiteral("diskExists")).toBool();
+    tab.doc.stamp.size = o.value(QStringLiteral("diskSize")).toInteger(-1);
+    const qint64 ms = o.value(QStringLiteral("diskModified")).toInteger(-1);
+    if (ms >= 0) tab.doc.stamp.modified = QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::UTC);
+    tab.modified = o.value(QStringLiteral("modified")).toBool();
+    tab.markdownSource = o.value(QStringLiteral("markdownSource")).toInt(-1);
+    tab.view.anchor = o.value(QStringLiteral("anchor")).toInteger();
+    tab.view.caret = o.value(QStringLiteral("caret")).toInteger();
+    tab.view.scroll = o.value(QStringLiteral("scroll")).toInteger();
+    return tab;
+}
+
+QStringList strings(const QJsonValue& value) {
+    QStringList list;
+    for (const QJsonValue& v : value.toArray())
+        if (v.isString()) list << v.toString();
+    return list;
+}
+
+}  // namespace
+
+SessionStore::SessionStore(const QString& root, QObject* parent) : QObject(parent), root_(root) {}
+
+QString SessionStore::defaultRoot() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/PlumaCode/Session");
+}
+
+std::optional<SessionStore::Session> SessionStore::load() const {
+    const QDir dir(root_);
+    QFile file(dir.filePath(QStringLiteral("session.json")));
+    if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
+    const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
+    if (o.value(QStringLiteral("version")).toInt() != kVersion) return std::nullopt;
+    Session session;
+    session.geometry = QByteArray::fromBase64(o.value(QStringLiteral("geometry")).toString().toLatin1());
+    session.current = o.value(QStringLiteral("current")).toInt(-1);
+    const QJsonArray tabs = o.value(QStringLiteral("tabs")).toArray();
+    for (const QJsonValue& value : tabs) {
+        const QJsonObject t = value.toObject();
+        MainWindow::SessionTab tab = read(t);
+        if (tab.modified) {
+            // A tab whose text cannot be read is left out, rather than shown empty.
+            QFile text(dir.filePath(t.value(QStringLiteral("text")).toString()));
+            if (t.value(QStringLiteral("text")).toString().isEmpty() || !text.open(QIODevice::ReadOnly)) {
+                if (session.current > session.tabs.size()) --session.current;
+                continue;
+            }
+            tab.doc.text = text.readAll();
+        }
+        session.tabs.append(tab);
+    }
+    if (session.current >= session.tabs.size()) session.current = int(session.tabs.size()) - 1;
+    return session;
+}
+
+bool SessionStore::save(const MainWindow* window, bool withUnsaved) {
+    QDir dir(root_);
+    const QString unsaved = QStringLiteral("unsaved");
+    if (!dir.mkpath(unsaved)) return false;
+    int current = -1;
+    const QList<MainWindow::SessionTab> tabs = window->sessionTabs(withUnsaved, &current);
+
+    // The texts first, under new names, so that the old session stays whole until the new
+    // session.json replaces it; then the texts it no longer uses go.
+    const QString stamp = QString::number(QDateTime::currentMSecsSinceEpoch(), 36);
+    QJsonArray list;
+    QStringList written;
+    for (qsizetype i = 0; i < tabs.size(); ++i) {
+        QJsonObject o = describe(tabs[i]);
+        if (tabs[i].modified) {
+            const QString name = QStringLiteral("%1/%2-%3.txt").arg(unsaved, stamp).arg(i);
+            if (!writeAtomically(dir.filePath(name), tabs[i].doc.text)) return false;
+            o.insert(QStringLiteral("text"), name);
+            written << QFileInfo(name).fileName();
+        }
+        list.append(o);
+    }
+    const QJsonObject session{
+        {QStringLiteral("version"), kVersion},
+        {QStringLiteral("geometry"), QString::fromLatin1(window->saveGeometry().toBase64())},
+        {QStringLiteral("current"), current},
+        {QStringLiteral("tabs"), list},
+    };
+    if (!writeAtomically(dir.filePath(QStringLiteral("session.json")), QJsonDocument(session).toJson())) return false;
+    QDir texts(dir.filePath(unsaved));
+    for (const QString& name : texts.entryList(QDir::Files))
+        if (!written.contains(name)) texts.remove(name);
+    return true;
+}
+
+void SessionStore::watch(MainWindow* window) {
+    QFile file(QDir(root_).filePath(QStringLiteral("recent.json")));
+    if (file.open(QIODevice::ReadOnly)) {
+        const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
+        window->setRecentCommands(strings(o.value(QStringLiteral("commands"))));
+        window->setRecentFiles(strings(o.value(QStringLiteral("files"))));
+    }
+    connect(window, &MainWindow::recentChanged, this, [this, window] { saveRecent(window); });
+}
+
+void SessionStore::saveRecent(const MainWindow* window) {
+    if (!QDir().mkpath(root_)) return;
+    const QJsonObject o{
+        {QStringLiteral("files"), QJsonArray::fromStringList(window->recentFiles())},
+        {QStringLiteral("commands"), QJsonArray::fromStringList(window->recentCommands())},
+    };
+    writeAtomically(QDir(root_).filePath(QStringLiteral("recent.json")), QJsonDocument(o).toJson());
+}

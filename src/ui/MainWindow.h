@@ -17,6 +17,7 @@
 #include "markdown/MdOutline.h"
 #include "ui/CommandRegistry.h"
 #include "ui/DocumentTab.h"
+#include "editor/TextTarget.h"
 
 class QFileSystemWatcher;
 class QTimer;
@@ -31,6 +32,7 @@ class FindBar;
 class GoToLineBar;
 class StatusBar;
 class SettingsStore;
+class SessionStore;
 class InfoBar;
 class QuickPanel;
 
@@ -64,6 +66,30 @@ public:
         DocumentTab::DiskStamp stamp;
     };
     void restoreDocuments(const QList<RecoveredDocument>& recovered);
+
+    // F-06: what the session keeps of each tab, to reopen it as it was.
+    struct SessionTab {
+        RecoveredDocument doc;  // the text only when `modified`
+        bool modified = false;
+        int markdownSource = -1;  // -1: not a Markdown view; 0: preview; 1: source
+        TextTarget::ViewState view;
+    };
+    // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
+    // and modified files are kept as their file.
+    // `current` receives the index of the current tab among them (-1 if none).
+    QList<SessionTab> sessionTabs(bool withUnsaved, int* current = nullptr) const;
+    // Opens the tabs of a session before the ones already open. The current tab stays if files
+    // were already open, else it becomes `current`. Files that no longer exist are skipped.
+    void restoreSession(const QList<SessionTab>& tabs, int current);
+    // Where the session is saved when the window closes (hot exit when the setting is on).
+    void setSession(SessionStore* session) { session_ = session; }
+
+    // F-07: recently opened files, the most recent first, and recently used palette commands.
+    QStringList recentFiles() const { return recentFiles_; }
+    void setRecentFiles(const QStringList& files);
+    void clearRecentFiles();
+    QStringList recentCommands() const { return recentCommands_; }
+    void setRecentCommands(const QStringList& commands) { recentCommands_ = commands; }
 
     // F-05: compares open documents with their files and reacts (reload or ask).
     void checkAllDisks();
@@ -107,6 +133,8 @@ public:
 
 signals:
     void documentAdded(DocumentTab* tab);
+    // The recent files or commands changed.
+    void recentChanged();
 
 protected:
     // User prompts. Virtual so that tests can answer them.
@@ -148,6 +176,11 @@ private:
     QuickPanel* palette_ = nullptr;
     QList<QPointer<QAction>> paletteActions_;  // what the palette's items run, by id
     QStringList recentCommands_;               // palette texts, the most recent first
+    QStringList recentFiles_;
+    SessionStore* session_ = nullptr;
+    QMenu* recentMenu_ = nullptr;
+    void addRecentFile(const QString& path);
+    void fillRecentMenu();
     QVBoxLayout* central_ = nullptr;
     FindBar* findBar_ = nullptr;
     GoToLineBar* goToLineBar_ = nullptr;
