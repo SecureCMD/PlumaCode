@@ -27,6 +27,26 @@ on Windows and `~/.config/PlumaCode/` on Linux. Set `PLUMACODE_SETTINGS=/path/to
 to use another one. The defaults are in
 [`resources/settings/default-settings.jsonc`](resources/settings/default-settings.jsonc).
 
+## Key bindings
+
+The keys are Sublime Text's defaults on each system. **File → Key Bindings…** opens your
+`keybindings.jsonc`, next to `settings.jsonc`, with every default commented out. Copy a line,
+remove the `//` and change its keys:
+
+```jsonc
+[
+    { "keys": "Ctrl+Shift+Y", "command": "duplicate_line" },  // another key for a command
+    { "keys": "Ctrl+K, Ctrl+K", "command": "delete_line" },   // two key presses in a row
+    { "keys": "Ctrl+L", "command": "" },                      // unbind a key
+]
+```
+
+On macOS, `Ctrl` means the Command key and `Meta` the Control key. A binding can be limited to
+some systems with `"platform": "macos"` (or `"windows"`, `"linux"`, or a list). Your bindings
+replace the default ones with the same keys and apply when you save. The command names and
+their default keys are in
+[`resources/keymaps/default-keybindings.jsonc`](resources/keymaps/default-keybindings.jsonc).
+
 ## Building
 
 Requirements:
@@ -77,6 +97,7 @@ PlumaCode declares text and source files in its `Info.plist`, so it appears in F
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
 | `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |
+| `tst_keymap` | Sublime's default keys on each system, the user's `keybindings.jsonc` (validated binding by binding and applied on save), and the command registry behind the menus |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
 | `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |

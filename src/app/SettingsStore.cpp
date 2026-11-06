@@ -47,6 +47,33 @@ QByteArray userTemplate() {
     return out;
 }
 
+// keybindings.jsonc to start from: the defaults of every system, commented out.
+QByteArray keybindingsTemplate() {
+    QByteArray out =
+        "// Your PlumaCode key bindings. They go on top of the defaults below: copy a line, remove\n"
+        "// the // and change its keys. A binding with \"command\": \"\" unbinds its keys. On macOS,\n"
+        "// Ctrl means the Command key and Meta the Control key. Changes apply when you save.\n";
+    bool inBody = false;
+    for (QByteArray line : Keymap::defaultsJsonc().split('\n')) {
+        if (line.endsWith('\r')) line.chop(1);
+        if (!inBody) {
+            if (line.startsWith('[')) {
+                inBody = true;
+                out += "[\n";
+            }
+            continue;
+        }
+        const QByteArray trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith("//") || line == "]") {
+            out += line + '\n';
+            continue;
+        }
+        out += line.left(line.indexOf(trimmed)) + "// " + trimmed + '\n';
+    }
+    while (out.endsWith("\n\n")) out.chop(1);
+    return out;
+}
+
 }  // namespace
 
 SettingsStore::SettingsStore(const QString& path, QObject* parent) : QObject(parent), path_(path) {
@@ -79,6 +106,46 @@ void SettingsStore::setUserPathForTesting(const QString& path) {
 
 QString SettingsStore::folder() const {
     return QFileInfo(path_).absolutePath();
+}
+
+QString SettingsStore::keybindingsPath() const {
+    return QDir(folder()).absoluteFilePath(QStringLiteral("keybindings.jsonc"));
+}
+
+bool SettingsStore::ensureKeybindingsFile(QString* error) {
+    const QString path = keybindingsPath();
+    if (QFileInfo::exists(path)) return true;
+    QDir().mkpath(folder());
+    QSaveFile file(path);
+    const QByteArray content = keybindingsTemplate();
+    if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size() || !file.commit()) {
+        if (error) *error = file.errorString();
+        return false;
+    }
+    watch();
+    return true;
+}
+
+void SettingsStore::reloadKeymap() {
+    QStringList problems;
+    QList<Keymap::Binding> user;
+    QFile file(keybindingsPath());
+    if (file.exists()) {
+        if (!file.open(QIODevice::ReadOnly)) {
+            problems << tr("Cannot read %1: %2").arg(QDir::toNativeSeparators(file.fileName()), file.errorString());
+            user = userBindings_;
+        } else if (const auto parsed = Keymap::parse(file.readAll(), &problems)) {
+            user = *parsed;
+        } else {
+            user = userBindings_;  // a broken file keeps what was working until it is fixed
+        }
+    }
+    if (user == userBindings_ && problems == keymapProblems_) return;
+    userBindings_ = user;
+    keymapProblems_ = problems;
+    keymap_ = Keymap::defaults();
+    keymap_.add(user);
+    emit keymapChanged();
 }
 
 bool SettingsStore::ensureFile(QString* error) {
@@ -121,6 +188,7 @@ void SettingsStore::reload() {
     problems_ = problems;
     themeContent_ = themeContent;
     watch();
+    reloadKeymap();
     if (same) return;
     emit changed();
 }
@@ -134,6 +202,7 @@ void SettingsStore::watch() {
     // The folder too: editors save by replacing the file, and the file may not exist yet.
     QStringList wanted;
     if (QFileInfo::exists(path_)) wanted << path_;
+    if (QFileInfo::exists(keybindingsPath())) wanted << keybindingsPath();
     if (QFileInfo::exists(folder())) wanted << folder();
     if (settings_.theme == plumacode::Settings::ThemeChoice::File) {
         const QString theme = QDir(folder()).absoluteFilePath(settings_.themeFile);

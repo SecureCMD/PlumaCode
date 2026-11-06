@@ -107,6 +107,12 @@ void EditorView::applyDefaults() {
     // Ctrl+/ is Toggle Comment (E-04), not Scintilla's "word part left".
     send(SCI_CLEARCMDKEY, '/' + (SCMOD_CTRL << 16));
     send(SCI_CLEARCMDKEY, '/' + ((SCMOD_CTRL | SCMOD_SHIFT) << 16));
+    // Scintilla's own keys that Sublime uses for other commands: they must not act when the
+    // user unbinds those commands (duplicate selection, cut/delete/copy/transpose line, case).
+    for (const int key : {'D', 'L', 'T', 'U'}) {
+        send(SCI_CLEARCMDKEY, key + (SCMOD_CTRL << 16));
+        send(SCI_CLEARCMDKEY, key + ((SCMOD_CTRL | SCMOD_SHIFT) << 16));
+    }
     send(SCI_SETSCROLLWIDTHTRACKING, 1);
     send(SCI_SETSCROLLWIDTH, 1);
     send(SCI_SETENDATLASTLINE, 0);
