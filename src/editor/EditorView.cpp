@@ -113,6 +113,28 @@ void EditorView::applyDefaults() {
         send(SCI_CLEARCMDKEY, key + (SCMOD_CTRL << 16));
         send(SCI_CLEARCMDKEY, key + ((SCMOD_CTRL | SCMOD_SHIFT) << 16));
     }
+#ifdef Q_OS_MACOS
+    // The macOS text keys, which Scintilla only has for its Cocoa version (Cmd is SCMOD_CTRL
+    // here): Cmd+arrows to the line or document ends, Option+arrows by words, and deleting
+    // with them.
+    struct MacKey {
+        int key;
+        int modifiers;
+        int command;
+    };
+    constexpr int cmd = SCMOD_CTRL, opt = SCMOD_ALT, shift = SCMOD_SHIFT;
+    const MacKey keys[] = {
+        {SCK_LEFT, cmd, SCI_VCHOME},           {SCK_LEFT, cmd | shift, SCI_VCHOMEEXTEND},
+        {SCK_RIGHT, cmd, SCI_LINEEND},         {SCK_RIGHT, cmd | shift, SCI_LINEENDEXTEND},
+        {SCK_UP, cmd, SCI_DOCUMENTSTART},      {SCK_UP, cmd | shift, SCI_DOCUMENTSTARTEXTEND},
+        {SCK_DOWN, cmd, SCI_DOCUMENTEND},      {SCK_DOWN, cmd | shift, SCI_DOCUMENTENDEXTEND},
+        {SCK_LEFT, opt, SCI_WORDLEFT},         {SCK_LEFT, opt | shift, SCI_WORDLEFTEXTEND},
+        {SCK_RIGHT, opt, SCI_WORDRIGHTEND},    {SCK_RIGHT, opt | shift, SCI_WORDRIGHTENDEXTEND},
+        {SCK_BACK, opt, SCI_DELWORDLEFT},      {SCK_BACK, cmd, SCI_DELLINELEFT},
+        {SCK_DELETE, opt, SCI_DELWORDRIGHTEND}, {SCK_DELETE, cmd, SCI_DELLINERIGHT},
+    };
+    for (const MacKey& k : keys) send(SCI_ASSIGNCMDKEY, k.key + (k.modifiers << 16), k.command);
+#endif
     send(SCI_SETSCROLLWIDTHTRACKING, 1);
     send(SCI_SETSCROLLWIDTH, 1);
     send(SCI_SETENDATLASTLINE, 0);

@@ -6,6 +6,8 @@
 
 #include <Scintilla.h>
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QKeyEvent>
 
 #include <algorithm>
@@ -507,16 +509,112 @@ void EditorView::insertLine(bool above) {
     send(SCI_SCROLLCARET);
 }
 
+namespace {
+
+// Changes the indentation of the lines of every selection by one level, keeping each caret and
+// selection on the same text (Scintilla's own commands select the whole lines).
+void reindent(EditorView* e, int direction) {
+    const Selections s = selectionsOf(e);
+    const sptr_t width = e->indentWidth();
+    // Each selection end as its line and its distance from the line's indentation: lines keep
+    // their numbers, so the ends can be placed again afterwards.
+    struct End {
+        sptr_t line;
+        sptr_t fromIndent;  // < 0: inside the indentation
+        sptr_t fromStart;
+    };
+    auto endOf = [e](sptr_t position) {
+        const sptr_t line = lineOf(e, position);
+        return End{line, position - e->send(SCI_GETLINEINDENTPOSITION, line), position - lineStart(e, line)};
+    };
+    std::vector<std::pair<End, End>> ends;
+    for (const Sel& sel : s.list) ends.emplace_back(endOf(sel.anchor), endOf(sel.caret));
+
+    e->send(SCI_BEGINUNDOACTION);
+    for (const auto& [first, last] : lineBlocks(e, s.list)) {
+        for (sptr_t line = first; line <= last; ++line) {
+            const sptr_t columns = e->send(SCI_GETLINEINDENTATION, line);
+            // To the next or previous multiple of the indentation width, as Sublime does.
+            const sptr_t target = direction > 0 ? (columns / width + 1) * width
+                                                : std::max<sptr_t>(0, (columns - 1) / width * width);
+            if (target != columns) e->send(SCI_SETLINEINDENTATION, line, target);
+        }
+    }
+    e->send(SCI_ENDUNDOACTION);
+
+    auto place = [e](const End& end) {
+        const sptr_t indent = e->send(SCI_GETLINEINDENTPOSITION, end.line);
+        if (end.fromIndent >= 0) return indent + end.fromIndent;
+        return std::min(lineStart(e, end.line) + end.fromStart, indent);
+    };
+    std::vector<Sel> after;
+    for (const auto& [anchor, caret] : ends) after.push_back({place(anchor), place(caret)});
+    setSelections(e, after, s.main);
+}
+
+}  // namespace
+
 void EditorView::indentLines() {
-    send(SCI_BEGINUNDOACTION);
-    send(SCI_LINEINDENT);
-    send(SCI_ENDUNDOACTION);
+    reindent(this, 1);
 }
 
 void EditorView::outdentLines() {
-    send(SCI_BEGINUNDOACTION);
-    send(SCI_LINEDEDENT);
-    send(SCI_ENDUNDOACTION);
+    reindent(this, -1);
+}
+
+// --- Clipboard ---
+
+namespace {
+
+// The text of the last whole-line copy, to recognise it on the clipboard when pasting.
+QString& lineCopy() {
+    static QString text;
+    return text;
+}
+
+bool allEmpty(const Selections& s) {
+    return std::all_of(s.list.begin(), s.list.end(), [](const Sel& sel) { return sel.empty(); });
+}
+
+}  // namespace
+
+void EditorView::copy() {
+    const bool lines = allEmpty(selectionsOf(this));
+    send(SCI_COPYALLOWLINE);
+    lineCopy() = lines ? QGuiApplication::clipboard()->text() : QString();
+}
+
+void EditorView::cut() {
+    const bool lines = allEmpty(selectionsOf(this));
+    send(SCI_CUTALLOWLINE);
+    lineCopy() = lines ? QGuiApplication::clipboard()->text() : QString();
+}
+
+void EditorView::paste() {
+    const Selections s = selectionsOf(this);
+    const QString clip = QGuiApplication::clipboard()->text();
+    if (clip.isEmpty() || clip != lineCopy() || !allEmpty(s) || isReadOnly()) {
+        send(SCI_PASTE);
+        return;
+    }
+    // A whole line: above each caret's line, the carets staying where they were in the text.
+    const QByteArray text = clip.toUtf8();
+    std::vector<Edit> edits;
+    std::vector<sptr_t> lines;
+    for (const Sel& sel : s.list) {
+        const sptr_t line = lineOf(this, sel.caret);
+        if (std::find(lines.begin(), lines.end(), line) != lines.end()) continue;
+        lines.push_back(line);
+        edits.push_back({lineStart(this, line), 0, text});
+    }
+    std::vector<Sel> after;
+    for (const Sel& sel : s.list) {
+        const sptr_t p = mapPosition(sel.caret, edits);
+        after.push_back({p, p});
+    }
+    applyEdits(this, edits);
+    setSelections(this, after, s.main);
+    send(SCI_SCROLLCARET);
 }
 
 // --- Brackets (E-06) ---
