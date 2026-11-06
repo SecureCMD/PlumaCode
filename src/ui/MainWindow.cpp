@@ -43,6 +43,7 @@
 #include "ui/FindBar.h"
 #include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
+#include "ui/QuickPanel.h"
 #include "ui/StatusBar.h"
 
 namespace {
@@ -498,6 +499,8 @@ void MainWindow::createMenus() {
 
     QMenu* view = menuBar()->addMenu(tr("&View"));
     viewMenu_ = view;
+    command(view, "show_command_palette", tr("Command &Palette…"), [this] { showCommandPalette(); });
+    view->addSeparator();
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
     // MD-06, MD-11.
     command(view, "toggle_markdown_preview", tr("Toggle &Markdown Preview"), [this] { toggleMarkdownMode(); });
@@ -518,6 +521,47 @@ void MainWindow::createMenus() {
     command(view, "prev_tab", tr("&Previous Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + tabs_->count() - 1) % tabs_->count());
     });
+}
+
+void MainWindow::showCommandPalette() {
+    if (!palette_) {
+        palette_ = new QuickPanel(this);
+        connect(palette_, &QuickPanel::accepted, this, [this](int id) {
+            QAction* action = id >= 0 && id < paletteActions_.size() ? paletteActions_[id].data() : nullptr;
+            if (!action || !action->isEnabled()) return;
+            const QString text = action->property("paletteText").toString();
+            recentCommands_.removeAll(text);
+            recentCommands_.prepend(text);
+            if (recentCommands_.size() > 20) recentCommands_.removeLast();
+            action->trigger();
+        });
+    }
+    // Every enabled item of every menu, as "Menu: Item", with its key.
+    QList<QuickPanel::Item> items;
+    paletteActions_.clear();
+    std::function<void(QMenu*)> collect = [&](QMenu* menu) {
+        const QString category = menu->title().remove(u'&');
+        emit menu->aboutToShow();  // menus that fill themselves when opened (Language…)
+        for (QAction* action : menu->actions()) {
+            if (action->isSeparator() || !action->isVisible() || !action->isEnabled()) continue;
+            if (action->menu()) {
+                collect(action->menu());
+                continue;
+            }
+            if (action == commands_.action(QStringLiteral("show_command_palette"))) continue;
+            QString name = action->text().remove(u'&');
+            if (name.endsWith(u'…')) name.chop(1);
+            const QString text = category + QStringLiteral(": ") + name;
+            action->setProperty("paletteText", text);
+            const qsizetype recent = recentCommands_.indexOf(text);
+            items.append({text, action->shortcut().toString(QKeySequence::NativeText), int(paletteActions_.size()),
+                          recent < 0 ? 0 : int(recentCommands_.size() - recent), int(category.size() + 2)});
+            paletteActions_.append(action);
+        }
+    };
+    for (QAction* top : menuBar()->actions())
+        if (top->menu()) collect(top->menu());
+    palette_->open(items, tr("Command"));
 }
 
 // C-02: the keys of every command, from the default bindings and the user's.
