@@ -590,6 +590,7 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     theme_ = theme;
     zoom_ = zoom;
     editor_->setAppearance(theme, settings.fontFamily, settings.fontSize);
+    editor_->setAutoCloseBrackets(settings.autoCloseBrackets);
     editor_->setZoom(zoom);
     applyMarkdownAppearance();
     emit formatChanged();  // the status bar shows the indentation
