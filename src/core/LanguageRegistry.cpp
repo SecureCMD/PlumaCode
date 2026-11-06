@@ -7,6 +7,7 @@
 #include <QHash>
 
 #include <algorithm>
+#include <cctype>
 
 namespace {
 
@@ -60,25 +61,73 @@ constexpr const char* kSqlKeywords =
     "distinct union all null is in like between exists case when then else end primary key "
     "foreign references default";
 
+// The CSS lexer marks known properties (word list 0); the rest stay plain identifiers.
+constexpr const char* kCssProperties =
+    "align-content align-items align-self all animation animation-delay animation-direction "
+    "animation-duration animation-fill-mode animation-iteration-count animation-name "
+    "animation-play-state animation-timing-function appearance aspect-ratio backdrop-filter "
+    "backface-visibility background background-attachment background-blend-mode background-clip "
+    "background-color background-image background-origin background-position background-repeat "
+    "background-size block-size border border-block border-bottom border-bottom-color "
+    "border-bottom-left-radius border-bottom-right-radius border-bottom-style border-bottom-width "
+    "border-collapse border-color border-image border-inline border-left border-left-color "
+    "border-left-style border-left-width border-radius border-right border-right-color "
+    "border-right-style border-right-width border-spacing border-style border-top border-top-color "
+    "border-top-left-radius border-top-right-radius border-top-style border-top-width border-width "
+    "bottom box-shadow box-sizing break-after break-before break-inside caption-side caret-color "
+    "clear clip clip-path color color-scheme column-count column-gap column-rule column-span "
+    "column-width columns contain container container-name container-type content "
+    "content-visibility counter-increment counter-reset cursor direction display empty-cells "
+    "filter flex flex-basis flex-direction flex-flow flex-grow flex-shrink flex-wrap float font "
+    "font-family font-feature-settings font-kerning font-size font-stretch font-style "
+    "font-variant font-variant-numeric font-weight gap grid grid-area grid-auto-columns "
+    "grid-auto-flow grid-auto-rows grid-column grid-column-end grid-column-start grid-row "
+    "grid-row-end grid-row-start grid-template grid-template-areas grid-template-columns "
+    "grid-template-rows height hyphens image-rendering inline-size inset isolation "
+    "justify-content justify-items justify-self left letter-spacing line-break line-height "
+    "list-style list-style-image list-style-position list-style-type margin margin-block "
+    "margin-bottom margin-inline margin-left margin-right margin-top mask max-block-size "
+    "max-height max-inline-size max-width min-block-size min-height min-inline-size min-width "
+    "mix-blend-mode object-fit object-position opacity order orphans outline outline-color "
+    "outline-offset outline-style outline-width overflow overflow-wrap overflow-x overflow-y "
+    "overscroll-behavior padding padding-block padding-bottom padding-inline padding-left "
+    "padding-right padding-top page-break-after page-break-before perspective place-content "
+    "place-items place-self pointer-events position quotes resize right rotate row-gap scale "
+    "scroll-behavior scroll-margin scroll-padding scroll-snap-align scroll-snap-type "
+    "scrollbar-color scrollbar-gutter scrollbar-width tab-size table-layout text-align "
+    "text-align-last text-decoration text-decoration-color text-decoration-line "
+    "text-decoration-style text-indent text-overflow text-rendering text-shadow text-transform "
+    "text-underline-offset top touch-action transform transform-origin transform-style transition "
+    "transition-delay transition-duration transition-property transition-timing-function "
+    "translate unicode-bidi user-select vertical-align visibility white-space widows width "
+    "will-change word-break word-spacing word-wrap writing-mode z-index zoom";
+
 const QHash<QString, Language>& bySuffix() {
     static const QHash<QString, Language> table = [] {
-        const Language c{QStringLiteral("C"), "cpp", kCppKeywords};
-        const Language cpp{QStringLiteral("C++"), "cpp", kCppKeywords};
-        const Language js{QStringLiteral("JavaScript"), "cpp", kJsKeywords};
-        const Language ts{QStringLiteral("TypeScript"), "cpp", kJsKeywords};
-        const Language java{QStringLiteral("Java"), "cpp", kJavaKeywords};
-        const Language go{QStringLiteral("Go"), "cpp", kGoKeywords};
-        const Language py{QStringLiteral("Python"), "python", kPythonKeywords};
-        const Language rs{QStringLiteral("Rust"), "rust", kRustKeywords};
-        const Language sh{QStringLiteral("Shell"), "bash", kBashKeywords};
-        const Language sql{QStringLiteral("SQL"), "sql", kSqlKeywords};
-        const Language md{QStringLiteral("Markdown"), "markdown", ""};
-        const Language json{QStringLiteral("JSON"), "json", ""};
-        const Language yaml{QStringLiteral("YAML"), "yaml", ""};
-        const Language toml{QStringLiteral("TOML"), "toml", ""};
-        const Language html{QStringLiteral("HTML"), "hypertext", ""};
-        const Language xml{QStringLiteral("XML"), "xml", ""};
-        const Language css{QStringLiteral("CSS"), "css", ""};
+        // Comment markers (E-04): the line comment when the language has one, else a block.
+        constexpr const char* slashes = "//";
+        constexpr const char* cOpen = "/*";
+        constexpr const char* cClose = "*/";
+        constexpr const char* xmlOpen = "<!--";
+        constexpr const char* xmlClose = "-->";
+        const Language c{QStringLiteral("C"), "cpp", kCppKeywords, slashes, cOpen, cClose};
+        const Language cpp{QStringLiteral("C++"), "cpp", kCppKeywords, slashes, cOpen, cClose};
+        const Language js{QStringLiteral("JavaScript"), "cpp", kJsKeywords, slashes, cOpen, cClose};
+        const Language ts{QStringLiteral("TypeScript"), "cpp", kJsKeywords, slashes, cOpen, cClose};
+        const Language java{QStringLiteral("Java"), "cpp", kJavaKeywords, slashes, cOpen, cClose};
+        const Language go{QStringLiteral("Go"), "cpp", kGoKeywords, slashes, cOpen, cClose};
+        const Language py{QStringLiteral("Python"), "python", kPythonKeywords, "#"};
+        const Language rs{QStringLiteral("Rust"), "rust", kRustKeywords, slashes, cOpen, cClose};
+        const Language sh{QStringLiteral("Shell"), "bash", kBashKeywords, "#"};
+        const Language sql{QStringLiteral("SQL"), "sql", kSqlKeywords, "--", cOpen, cClose};
+        const Language md{QStringLiteral("Markdown"), "markdown", "", nullptr, xmlOpen, xmlClose};
+        // JSON has no comments, but JSONC (settings files) has; "//" is what editors use.
+        const Language json{QStringLiteral("JSON"), "json", "", slashes, cOpen, cClose};
+        const Language yaml{QStringLiteral("YAML"), "yaml", "true false yes no null on off True False Null", "#"};
+        const Language toml{QStringLiteral("TOML"), "toml", "true false inf nan", "#"};
+        const Language html{QStringLiteral("HTML"), "hypertext", "", nullptr, xmlOpen, xmlClose};
+        const Language xml{QStringLiteral("XML"), "xml", "", nullptr, xmlOpen, xmlClose};
+        const Language css{QStringLiteral("CSS"), "css", kCssProperties, nullptr, cOpen, cClose};
 
         QHash<QString, Language> t;
         for (const char* s : {"c", "h"}) t.insert(QString::fromLatin1(s), c);
@@ -90,7 +139,9 @@ const QHash<QString, Language>& bySuffix() {
         t.insert(QStringLiteral("go"), go);
         for (const char* s : {"py", "pyw", "pyi"}) t.insert(QString::fromLatin1(s), py);
         t.insert(QStringLiteral("rs"), rs);
-        for (const char* s : {"sh", "bash", "zsh"}) t.insert(QString::fromLatin1(s), sh);
+        // Dot files without another extension ("~/.zshrc") have it as their suffix.
+        for (const char* s : {"sh", "bash", "zsh", "ksh", "bashrc", "zshrc", "profile", "bash_profile", "zprofile"})
+            t.insert(QString::fromLatin1(s), sh);
         t.insert(QStringLiteral("sql"), sql);
         for (const char* s : {"md", "markdown"}) t.insert(QString::fromLatin1(s), md);
         for (const char* s : {"json", "jsonc"}) t.insert(QString::fromLatin1(s), json);
@@ -113,6 +164,30 @@ Language LanguageRegistry::plainText() {
 Language LanguageRegistry::forPath(const QString& path) {
     const QString suffix = QFileInfo(path).suffix().toLower();
     return bySuffix().value(suffix, plainText());
+}
+
+Language LanguageRegistry::forFile(const QString& path, QByteArrayView firstLine) {
+    Language language = forPath(path);
+    if (language.lexer != nullptr || !firstLine.startsWith("#!")) return language;
+    // "#!/usr/bin/env -S python3 -u" → "python3"; "#!/bin/bash" → "bash".
+    const QList<QByteArray> words = firstLine.mid(2).trimmed().toByteArray().split(' ');
+    QByteArray program;
+    for (const QByteArray& word : words) {
+        if (word.isEmpty() || word.startsWith('-')) continue;
+        program = word.mid(word.lastIndexOf('/') + 1);
+        if (program != "env") break;
+    }
+    if (program == "env") return language;
+    static const QHash<QByteArray, QString> interpreters{
+        {"sh", QStringLiteral("sh")},      {"bash", QStringLiteral("sh")},  {"zsh", QStringLiteral("sh")},
+        {"ksh", QStringLiteral("sh")},     {"dash", QStringLiteral("sh")},  {"python", QStringLiteral("py")},
+        {"node", QStringLiteral("js")},    {"deno", QStringLiteral("ts")},  {"bun", QStringLiteral("js")},
+    };
+    QByteArray base = program;
+    while (!base.isEmpty() && (std::isdigit(static_cast<unsigned char>(base.back())) || base.back() == '.'))
+        base.chop(1);  // python3.12 → python
+    const QString suffix = interpreters.value(base);
+    return suffix.isEmpty() ? language : bySuffix().value(suffix, language);
 }
 
 Language LanguageRegistry::forName(const QString& name) {

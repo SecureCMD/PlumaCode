@@ -1,5 +1,7 @@
 # plumacore: platform-independent building blocks shared by the editors.
 qt_add_library(plumacore STATIC
+    core/Indentation.cpp
+    core/Indentation.h
     core/Jsonc.cpp
     core/Jsonc.h
     core/LanguageRegistry.cpp
@@ -8,6 +10,8 @@ qt_add_library(plumacore STATIC
     core/SyntaxHighlighter.h
     core/TextFile.cpp
     core/TextFile.h
+    core/TextSearch.cpp
+    core/TextSearch.h
     core/Theme.cpp
     core/Theme.h
 )
@@ -65,6 +69,10 @@ qt_add_library(plumaapp STATIC
     editor/EditorView.h
     ui/DocumentTab.cpp
     ui/DocumentTab.h
+    ui/FindBar.cpp
+    ui/FindBar.h
+    ui/GoToLineBar.cpp
+    ui/GoToLineBar.h
     ui/InfoBar.cpp
     ui/InfoBar.h
     ui/MainWindow.cpp

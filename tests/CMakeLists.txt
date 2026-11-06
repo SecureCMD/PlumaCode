@@ -70,6 +70,7 @@ plumacode_add_test(tst_lines markdown/tst_lines.cpp)
 plumacode_add_test(tst_images markdown/tst_images.cpp markdown/TestSupport.h)
 plumacode_add_test(tst_editing markdown/tst_editing.cpp markdown/TestSupport.h)
 plumacode_add_test(tst_theme core/tst_theme.cpp)
+plumacode_add_test(tst_textsearch core/tst_textsearch.cpp)
 
 # Application tests (windows, tabs, files).
 function(plumacode_add_app_test name)
@@ -79,5 +80,6 @@ endfunction()
 
 plumacode_add_app_test(tst_documenttab app/tst_documenttab.cpp)
 plumacode_add_app_test(tst_mainwindow app/tst_mainwindow.cpp)
+plumacode_add_app_test(tst_editcommands app/tst_editcommands.cpp)
 plumacode_add_app_test(tst_recovery app/tst_recovery.cpp)
 plumacode_add_app_test(tst_largefile app/tst_largefile.cpp)

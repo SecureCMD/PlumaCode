@@ -10,12 +10,22 @@
 #include <Scintilla.h>
 
 #include <QFontDatabase>
+#include <QKeyEvent>
+
+#include <algorithm>
+#include <functional>
+#include <set>
+#include <vector>
+
+#include "core/Indentation.h"
 
 #include "core/SyntaxHighlighter.h"
 #include "core/Theme.h"
 #include <QPalette>
 
 namespace {
+
+constexpr int kFindIndicator = INDICATOR_CONTAINER;
 
 // Scintilla colours are 0xBBGGRR.
 constexpr sptr_t bgr(plumacode::Rgb rgb) {
@@ -35,6 +45,27 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
     connect(this, &ScintillaEditBase::linesAdded, this, [this](Scintilla::Position) {
         updateLineNumberMargin();
     });
+    // E-03: Enter keeps the indentation (one level more after an opening bracket), and a
+    // closing bracket typed on an empty line goes back to its opening line's indentation.
+    connect(this, &ScintillaEditBase::charAdded, this, [this](int ch) {
+        if (ch == '\n') autoIndentNewLines();
+        else if (ch == '}' || ch == ']' || ch == ')') outdentClosingBracket();
+    });
+}
+
+void EditorView::keyPressEvent(QKeyEvent* event) {
+    // Enter and closing brackets change the indentation as they are typed (charAdded); one
+    // undo step takes back both.
+    const QString text = event->text();
+    const bool indents = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter ||
+                         text == QLatin1String("}") || text == QLatin1String("]") || text == QLatin1String(")");
+    if (!indents) {
+        ScintillaEditBase::keyPressEvent(event);
+        return;
+    }
+    send(SCI_BEGINUNDOACTION);
+    ScintillaEditBase::keyPressEvent(event);
+    send(SCI_ENDUNDOACTION);
 }
 
 // Settings that Scintilla stores in the document, not in the view: they are applied again
@@ -59,7 +90,12 @@ void EditorView::applyDefaults() {
     send(SCI_SETVIRTUALSPACEOPTIONS, SCVS_RECTANGULARSELECTION);
 
     setIndentation(false, 4);
+    send(SCI_SETTABINDENTS, 1);
+    send(SCI_SETBACKSPACEUNINDENTS, 1);
     send(SCI_SETINDENTATIONGUIDES, SC_IV_LOOKBOTH);
+    // Ctrl+/ is Toggle Comment (E-04), not Scintilla's "word part left".
+    send(SCI_CLEARCMDKEY, '/' + (SCMOD_CTRL << 16));
+    send(SCI_CLEARCMDKEY, '/' + ((SCMOD_CTRL | SCMOD_SHIFT) << 16));
     send(SCI_SETSCROLLWIDTHTRACKING, 1);
     send(SCI_SETSCROLLWIDTH, 1);
     send(SCI_SETENDATLASTLINE, 0);
@@ -92,6 +128,12 @@ void EditorView::applyStyles() {
     send(SCI_SETCARETFORE, bgr(e.caret));
     send(SCI_SETCARETLINEBACK, bgr(e.currentLine));
     send(SCI_SETSELBACK, 1, bgr(e.selection));
+    // Find matches (B-01): the selection colour, lighter, with an outline.
+    send(SCI_INDICSETSTYLE, kFindIndicator, INDIC_ROUNDBOX);
+    send(SCI_INDICSETFORE, kFindIndicator, bgr(e.selection));
+    send(SCI_INDICSETALPHA, kFindIndicator, 90);
+    send(SCI_INDICSETOUTLINEALPHA, kFindIndicator, 255);
+    send(SCI_INDICSETUNDER, kFindIndicator, 1);
 
     if (language_.lexer == nullptr) {
         updateLineNumberMargin();
@@ -182,6 +224,11 @@ QByteArray EditorView::content() const {
     return QByteArray(data, length);
 }
 
+QByteArrayView EditorView::text() const {
+    const auto length = static_cast<qsizetype>(send(SCI_GETLENGTH));
+    return QByteArrayView(reinterpret_cast<const char*>(send(SCI_GETCHARACTERPOINTER)), length);
+}
+
 bool EditorView::isModified() const {
     return send(SCI_GETMODIFY) != 0;
 }
@@ -227,4 +274,275 @@ void EditorView::updateLineNumberMargin() {
     const auto width = send(SCI_TEXTWIDTH, STYLE_LINENUMBER,
                             reinterpret_cast<sptr_t>(sample.constData()));
     send(SCI_SETMARGINWIDTHN, 0, width + 8);
+}
+
+bool EditorView::detectIndentation() {
+    // The first 1000 lines, read in place (the file may be large).
+    const auto lines = send(SCI_GETLINECOUNT);
+    const auto end = lines > 1000 ? send(SCI_POSITIONFROMLINE, 1000) : send(SCI_GETLENGTH);
+    const auto* data = reinterpret_cast<const char*>(send(SCI_GETRANGEPOINTER, 0, end));
+    const std::optional<plumacode::Indentation> found = plumacode::detectIndentation(QByteArrayView(data, end));
+    if (!found) return false;
+    setIndentation(found->tabs, found->width > 0 ? found->width : indentWidth());
+    return true;
+}
+
+QByteArray EditorView::indentUnit() const {
+    return usesTabs() ? QByteArray("\t") : QByteArray(indentWidth(), ' ');
+}
+
+namespace {
+
+struct Edit {
+    sptr_t position;
+    sptr_t inserted = 0;  // bytes inserted at `position`
+    sptr_t removed = 0;   // or bytes removed from it
+    bool moveEqual = false;  // a non-empty selection's end at `position` moves with the insertion
+};
+
+// Where `p` ends up after `edits` (positions in the original text).
+sptr_t mapPosition(sptr_t p, const std::vector<Edit>& edits, bool emptySelection) {
+    sptr_t delta = 0;
+    for (const Edit& e : edits) {
+        if (e.inserted > 0) {
+            if (p > e.position || (p == e.position && (emptySelection || e.moveEqual))) delta += e.inserted;
+        } else if (p >= e.position + e.removed) {
+            delta -= e.removed;
+        } else if (p > e.position) {
+            delta -= p - e.position;
+        }
+    }
+    return p + delta;
+}
+
+}  // namespace
+
+bool EditorView::toggleComment() {
+    if (!language_.lineComment && !language_.blockCommentStart) return false;
+    if (send(SCI_GETREADONLY)) return false;
+
+    struct Selection {
+        sptr_t anchor;
+        sptr_t caret;
+    };
+    QList<Selection> selections;
+    const auto count = send(SCI_GETSELECTIONS);
+    for (sptr_t i = 0; i < count; ++i)
+        selections.append({send(SCI_GETSELECTIONNANCHOR, i), send(SCI_GETSELECTIONNCARET, i)});
+    const auto mainSelection = send(SCI_GETMAINSELECTION);
+
+    auto lineText = [this](sptr_t from, sptr_t length) {
+        return QByteArrayView(reinterpret_cast<const char*>(send(SCI_GETRANGEPOINTER, from, length)), length);
+    };
+
+    std::vector<Edit> edits;
+    if (language_.lineComment) {
+        // The lines of every selection; a selection that ends at the start of a line leaves
+        // that line out, as when whole lines are selected.
+        std::set<sptr_t> lines;
+        for (const Selection& sel : selections) {
+            const sptr_t start = std::min(sel.anchor, sel.caret);
+            const sptr_t end = std::max(sel.anchor, sel.caret);
+            const sptr_t first = send(SCI_LINEFROMPOSITION, start);
+            sptr_t last = send(SCI_LINEFROMPOSITION, end);
+            if (last > first && end == send(SCI_POSITIONFROMLINE, last)) --last;
+            for (sptr_t line = first; line <= last; ++line) lines.insert(line);
+        }
+        const QByteArray marker(language_.lineComment);
+        const QByteArray insert = marker + ' ';
+        bool allCommented = true;
+        bool anyText = false;
+        sptr_t minIndent = -1;
+        for (const sptr_t line : lines) {
+            const sptr_t indentPos = send(SCI_GETLINEINDENTPOSITION, line);
+            const sptr_t lineEnd = send(SCI_GETLINEENDPOSITION, line);
+            if (indentPos == lineEnd) continue;  // blank lines are left alone
+            anyText = true;
+            if (!lineText(indentPos, lineEnd - indentPos).startsWith(marker)) allCommented = false;
+            const sptr_t indent = send(SCI_GETLINEINDENTATION, line);
+            minIndent = minIndent < 0 ? indent : std::min(minIndent, indent);
+        }
+        if (anyText && allCommented) {
+            for (const sptr_t line : lines) {
+                const sptr_t indentPos = send(SCI_GETLINEINDENTPOSITION, line);
+                const sptr_t lineEnd = send(SCI_GETLINEENDPOSITION, line);
+                if (indentPos == lineEnd) continue;
+                const QByteArrayView after = lineText(indentPos, lineEnd - indentPos);
+                const sptr_t length = marker.size() + (after.size() > marker.size() && after[marker.size()] == ' ' ? 1 : 0);
+                edits.push_back({indentPos, 0, length});
+            }
+        } else {
+            // "// " at the smallest indentation, so that the markers line up; a blank line is
+            // commented only when nothing else is.
+            for (const sptr_t line : lines) {
+                const sptr_t indentPos = send(SCI_GETLINEINDENTPOSITION, line);
+                const bool blank = indentPos == send(SCI_GETLINEENDPOSITION, line);
+                if (blank && anyText) continue;
+                const sptr_t at = blank ? indentPos : send(SCI_FINDCOLUMN, line, minIndent);
+                edits.push_back({at, insert.size(), 0});
+            }
+        }
+        send(SCI_BEGINUNDOACTION);
+        for (auto it = edits.rbegin(); it != edits.rend(); ++it) {
+            if (it->inserted) send(SCI_INSERTTEXT, it->position, reinterpret_cast<sptr_t>(insert.constData()));
+            else send(SCI_DELETERANGE, it->position, it->removed);
+        }
+        send(SCI_ENDUNDOACTION);
+    } else {
+        // Block comments: each selection, or the text of the caret's line.
+        const QByteArray open = QByteArray(language_.blockCommentStart) + ' ';
+        const QByteArray close = ' ' + QByteArray(language_.blockCommentEnd);
+        const QByteArray openMarker(language_.blockCommentStart);
+        const QByteArray closeMarker(language_.blockCommentEnd);
+        struct Wrap {
+            sptr_t start;
+            sptr_t end;
+        };
+        std::vector<Wrap> ranges;
+        for (const Selection& sel : selections) {
+            sptr_t start = std::min(sel.anchor, sel.caret);
+            sptr_t end = std::max(sel.anchor, sel.caret);
+            if (start == end) {
+                const sptr_t line = send(SCI_LINEFROMPOSITION, start);
+                start = send(SCI_GETLINEINDENTPOSITION, line);
+                end = send(SCI_GETLINEENDPOSITION, line);
+                if (start == end) continue;
+            }
+            ranges.push_back({start, end});
+        }
+        std::sort(ranges.begin(), ranges.end(), [](const Wrap& a, const Wrap& b) { return a.start < b.start; });
+        for (const Wrap& r : ranges) {
+            // Already a comment (ignoring surrounding whitespace): unwrap it.
+            const QByteArrayView text = lineText(r.start, r.end - r.start);
+            qsizetype lead = 0;
+            while (lead < text.size() && (text[lead] == ' ' || text[lead] == '\t' || text[lead] == '\n')) ++lead;
+            qsizetype trail = text.size();
+            while (trail > lead && (text[trail - 1] == ' ' || text[trail - 1] == '\t' || text[trail - 1] == '\n')) --trail;
+            const QByteArrayView inner = text.sliced(lead, trail - lead);
+            if (inner.size() >= openMarker.size() + closeMarker.size() && inner.startsWith(openMarker) &&
+                inner.endsWith(closeMarker)) {
+                sptr_t openLength = openMarker.size();
+                if (inner.size() > openLength && inner[openLength] == ' ') ++openLength;
+                sptr_t closeLength = closeMarker.size();
+                const qsizetype beforeClose = inner.size() - closeMarker.size() - 1;
+                if (beforeClose >= openLength && inner[beforeClose] == ' ') ++closeLength;
+                edits.push_back({r.start + lead, 0, openLength});
+                edits.push_back({r.start + trail - closeLength, 0, closeLength});
+            } else {
+                edits.push_back({r.start, open.size(), 0, false});
+                edits.push_back({r.end, close.size(), 0, true});
+            }
+        }
+        send(SCI_BEGINUNDOACTION);
+        for (auto it = edits.rbegin(); it != edits.rend(); ++it) {
+            if (it->inserted) {
+                const QByteArray& text = it->moveEqual ? close : open;
+                send(SCI_INSERTTEXT, it->position, reinterpret_cast<sptr_t>(text.constData()));
+            } else {
+                send(SCI_DELETERANGE, it->position, it->removed);
+            }
+        }
+        send(SCI_ENDUNDOACTION);
+    }
+
+    // The selections follow the text they were on.
+    for (qsizetype i = 0; i < selections.size(); ++i) {
+        const bool empty = selections[i].anchor == selections[i].caret;
+        const sptr_t anchor = mapPosition(selections[i].anchor, edits, empty);
+        const sptr_t caret = mapPosition(selections[i].caret, edits, empty);
+        if (i == 0) send(SCI_SETSELECTION, caret, anchor);
+        else send(SCI_ADDSELECTION, caret, anchor);
+    }
+    send(SCI_SETMAINSELECTION, mainSelection);
+    return true;
+}
+
+void EditorView::autoIndentNewLines() {
+    // Each caret that is at the start of a line (after Enter), from the last one up, so that
+    // earlier positions stay valid.
+    const auto count = send(SCI_GETSELECTIONS);
+    std::vector<std::pair<sptr_t, sptr_t>> carets;  // position, selection
+    for (sptr_t i = 0; i < count; ++i) {
+        const sptr_t caret = send(SCI_GETSELECTIONNCARET, i);
+        if (caret == send(SCI_GETSELECTIONNANCHOR, i)) carets.emplace_back(caret, i);
+    }
+    std::sort(carets.begin(), carets.end(), std::greater<>());
+    const QByteArray unit = indentUnit();
+    for (const auto& [caret, selection] : carets) {
+        const sptr_t line = send(SCI_LINEFROMPOSITION, caret);
+        if (line == 0 || caret != send(SCI_POSITIONFROMLINE, line)) continue;
+        const sptr_t prevStart = send(SCI_POSITIONFROMLINE, line - 1);
+        const sptr_t prevLength = caret - 1 - prevStart;
+        const QByteArrayView previous(reinterpret_cast<const char*>(send(SCI_GETRANGEPOINTER, prevStart, prevLength)), prevLength);
+        qsizetype indentLength = 0;
+        while (indentLength < previous.size() && (previous[indentLength] == ' ' || previous[indentLength] == '\t'))
+            ++indentLength;
+        const QByteArray indent = previous.first(indentLength).toByteArray();
+        qsizetype last = previous.size();
+        while (last > 0 && (previous[last - 1] == ' ' || previous[last - 1] == '\t')) --last;
+        const char opener = last > 0 ? previous[last - 1] : '\0';
+        const bool python = language_.lexer && qstrcmp(language_.lexer, "python") == 0;
+        const bool comment = python && previous.sliced(indentLength).startsWith('#');
+        const bool opens = opener == '{' || opener == '[' || opener == '(' || (python && opener == ':' && !comment);
+        const char next = static_cast<char>(send(SCI_GETCHARAT, caret));
+        const bool closes = (opener == '{' && next == '}') || (opener == '[' && next == ']') || (opener == '(' && next == ')');
+
+        QByteArray insert = indent;
+        if (opens) insert += unit;
+        sptr_t target = caret + insert.size();
+        if (closes) insert += '\n' + indent;  // "{|}" + Enter: the closing bracket gets its own line
+        if (insert.isEmpty()) continue;
+        // Not SCI_INSERTTEXT: it leaves a single caret.
+        send(SCI_SETTARGETRANGE, caret, caret);
+        send(SCI_REPLACETARGET, insert.size(), reinterpret_cast<sptr_t>(insert.constData()));
+        send(SCI_SETSELECTIONNCARET, selection, target);
+        send(SCI_SETSELECTIONNANCHOR, selection, target);
+    }
+}
+
+void EditorView::outdentClosingBracket() {
+    const auto count = send(SCI_GETSELECTIONS);
+    for (sptr_t i = 0; i < count; ++i) {
+        const sptr_t caret = send(SCI_GETSELECTIONNCARET, i);
+        if (caret != send(SCI_GETSELECTIONNANCHOR, i) || caret == 0) continue;
+        const sptr_t line = send(SCI_LINEFROMPOSITION, caret);
+        // Only a bracket typed after the indentation alone.
+        if (send(SCI_GETLINEINDENTPOSITION, line) != caret - 1) continue;
+        const sptr_t match = send(SCI_BRACEMATCH, caret - 1, 0);
+        if (match < 0) continue;
+        const sptr_t indent = send(SCI_GETLINEINDENTATION, send(SCI_LINEFROMPOSITION, match));
+        if (indent < send(SCI_GETLINEINDENTATION, line)) send(SCI_SETLINEINDENTATION, line, indent);
+    }
+}
+
+void EditorView::goToLine(qsizetype line, qsizetype column) {
+    const sptr_t index = std::clamp<sptr_t>(line - 1, 0, send(SCI_GETLINECOUNT) - 1);
+    const sptr_t position = send(SCI_FINDCOLUMN, index, std::max<sptr_t>(column - 1, 0));
+    send(SCI_ENSUREVISIBLE, index);
+    send(SCI_SETEMPTYSELECTION, position);
+    const sptr_t visible = send(SCI_VISIBLEFROMDOCLINE, index);
+    send(SCI_SETFIRSTVISIBLELINE, std::max<sptr_t>(0, visible - send(SCI_LINESONSCREEN) / 2));
+    send(SCI_SCROLLCARET);
+}
+
+qsizetype EditorView::lineCount() const {
+    return send(SCI_GETLINECOUNT);
+}
+
+void EditorView::setFindHighlights(qsizetype from, qsizetype to, const QList<plumacode::TextRange>& matches) {
+    send(SCI_SETINDICATORCURRENT, kFindIndicator);
+    send(SCI_INDICATORCLEARRANGE, from, to - from);
+    for (const plumacode::TextRange& m : matches)
+        if (m.end > m.start) send(SCI_INDICATORFILLRANGE, m.start, m.end - m.start);
+}
+
+void EditorView::clearFindHighlights() {
+    send(SCI_SETINDICATORCURRENT, kFindIndicator);
+    send(SCI_INDICATORCLEARRANGE, 0, send(SCI_GETLENGTH));
+}
+
+plumacode::TextRange EditorView::visibleRange() const {
+    const sptr_t first = send(SCI_DOCLINEFROMVISIBLE, send(SCI_GETFIRSTVISIBLELINE));
+    const sptr_t last = send(SCI_DOCLINEFROMVISIBLE, send(SCI_GETFIRSTVISIBLELINE) + send(SCI_LINESONSCREEN) + 1);
+    return {send(SCI_POSITIONFROMLINE, first), send(SCI_GETLINEENDPOSITION, last)};
 }

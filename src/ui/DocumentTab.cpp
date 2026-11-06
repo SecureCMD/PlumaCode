@@ -263,7 +263,11 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
     recovered_ = false;
     missing_ = false;
     editor_->adoptDocument(document);
-    if (!samePath) setLanguage(LanguageRegistry::forPath(path_));
+    if (!samePath) {
+        // A reload keeps the language and indentation the user may have chosen.
+        setLanguage(LanguageRegistry::forFile(path_, firstLine()));
+        editor_->detectIndentation();
+    }
 
     if (view) {
         const auto line = std::min<qint64>(view->caretLine, editor_->send(SCI_GETLINECOUNT) - 1);
@@ -301,10 +305,11 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
     stamp_ = stamp;
     missing_ = false;
     editor_->setContent(utf8);
-    Language chosen = LanguageRegistry::forPath(path_);
+    Language chosen = LanguageRegistry::forFile(path_, firstLine());
     for (const Language& l : LanguageRegistry::all())
         if (l.name == language) chosen = l;
     setLanguage(chosen);
+    editor_->detectIndentation();
     recovered_ = true;
     emit formatChanged();
     emit modifiedChanged();
@@ -337,7 +342,7 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error) {
     if (absolute != path_) {
         const bool wasUntitledPlain = path_.isEmpty() && language().lexer == nullptr;
         path_ = absolute;
-        if (wasUntitledPlain) setLanguage(LanguageRegistry::forPath(path_));
+        if (wasUntitledPlain) setLanguage(LanguageRegistry::forFile(path_, firstLine()));
     }
     stamp_ = DiskStamp::of(path_);
     format_.mixedLineEndings = false;  // the file now has a single style
@@ -348,6 +353,11 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error) {
     emit formatChanged();
     emit modifiedChanged();
     return SaveResult::Ok;
+}
+
+QByteArrayView DocumentTab::firstLine() const {
+    const auto end = editor_->send(SCI_GETLINEENDPOSITION, 0);
+    return QByteArrayView(reinterpret_cast<const char*>(editor_->send(SCI_GETRANGEPOINTER, 0, end)), end);
 }
 
 QString DocumentTab::fileName() const {
