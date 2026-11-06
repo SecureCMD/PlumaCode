@@ -72,6 +72,8 @@ endif()
 qt_add_library(plumaapp STATIC
     app/FileOpenHandler.cpp
     app/FileOpenHandler.h
+    app/Keymap.cpp
+    app/Keymap.h
     app/RecoveryStore.cpp
     app/RecoveryStore.h
     app/SettingsStore.cpp
@@ -81,6 +83,8 @@ qt_add_library(plumaapp STATIC
     editor/EditorCommands.cpp
     editor/EditorView.cpp
     editor/EditorView.h
+    ui/CommandRegistry.cpp
+    ui/CommandRegistry.h
     ui/DocumentTab.cpp
     ui/DocumentTab.h
     ui/FindBar.cpp
@@ -96,6 +100,11 @@ qt_add_library(plumaapp STATIC
     ui/StatusBar.cpp
     ui/StatusBar.h
 )
+qt_add_resources(plumaapp "keymaps"
+    PREFIX "/keymaps"
+    BASE "${PROJECT_SOURCE_DIR}/resources/keymaps"
+    FILES
+        "${PROJECT_SOURCE_DIR}/resources/keymaps/default-keybindings.jsonc")
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(plumaapp PUBLIC Qt6::Widgets scintilla_qt plumacore plumamd)
 if(MSVC)

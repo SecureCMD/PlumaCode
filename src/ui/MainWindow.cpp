@@ -70,6 +70,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         applySettings();
         showSettingsProblems();
     });
+    commands_.applyKeymap(settings_->keymap());
+    connect(settings_, &SettingsStore::keymapChanged, this, &MainWindow::applyKeymap);
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
         // The system switched between light and dark.
         if (settings_->settings().theme == plumacode::Settings::ThemeChoice::System) applySettings();
@@ -336,52 +338,88 @@ bool MainWindow::openSettings() {
     return true;
 }
 
-// Problems in the settings file show in a bar: on the settings file's tab when it is open,
-// else on the current document. Fixing them hides it.
+bool MainWindow::openKeybindings() {
+    QString error;
+    if (!settings_->ensureKeybindingsFile(&error)) {
+        showError(tr("Key Bindings"), tr("Cannot create %1:\n%2").arg(QDir::toNativeSeparators(settings_->keybindingsPath()), error));
+        return false;
+    }
+    if (!openFile(settings_->keybindingsPath())) return false;
+    showSettingsProblems();
+    return true;
+}
+
+QStringList MainWindow::keymapProblems() const {
+    QStringList problems = settings_->keymapProblems();
+    for (const Keymap::Binding& b : settings_->userBindings())
+        if (!b.command.isEmpty() && !commands_.contains(b.command))
+            problems << tr("binding %1: \"%2\" is not a command").arg(b.index).arg(b.command);
+    return problems;
+}
+
+// Problems in the settings or key bindings files show in a bar: on that file's tab when it is
+// open, else on the current document. Fixing them hides it.
 void MainWindow::showSettingsProblems() {
     const QStringList& problems = settings_->problems();
+    const QStringList bindingProblems = keymapProblems();
     if (settingsMessage_) settingsMessage_->dismiss();
-    if (problems.isEmpty()) return;
-    DocumentTab* settingsTab = findTab(QFileInfo(settings_->path()).absoluteFilePath());
-    DocumentTab* tab = settingsTab ? settingsTab : currentDocument();
+    if (problems.isEmpty() && bindingProblems.isEmpty()) return;
+    DocumentTab* settingsTab = problems.isEmpty() ? nullptr : findTab(QFileInfo(settings_->path()).absoluteFilePath());
+    DocumentTab* bindingsTab = bindingProblems.isEmpty() ? nullptr : findTab(QFileInfo(settings_->keybindingsPath()).absoluteFilePath());
+    DocumentTab* tab = settingsTab ? settingsTab : bindingsTab ? bindingsTab : currentDocument();
     if (!tab) return;
-    const QString text = tr("Problems in settings.jsonc (the other settings apply): %1").arg(problems.join(QStringLiteral("; ")));
+    QStringList text;
     QList<InfoBar::Action> actions;
-    if (!settingsTab) actions.append({tr("Open Settings"), [this] { openSettings(); }});
+    if (!problems.isEmpty()) {
+        text << tr("Problems in settings.jsonc (the other settings apply): %1").arg(problems.join(QStringLiteral("; ")));
+        if (!settingsTab) actions.append({tr("Open Settings"), [this] { openSettings(); }});
+    }
+    if (!bindingProblems.isEmpty()) {
+        text << tr("Problems in keybindings.jsonc (the other bindings apply): %1").arg(bindingProblems.join(QStringLiteral("; ")));
+        if (!bindingsTab) actions.append({tr("Open Key Bindings"), [this] { openKeybindings(); }});
+    }
     actions.append({tr("OK"), nullptr});
-    tab->infoBar()->showMessage(text, actions);
+    tab->infoBar()->showMessage(text.join(u'\n'), actions);
     settingsMessage_ = tab->infoBar();
 }
 
 void MainWindow::createMenus() {
+    // Every menu item is a command (B-04): its id names it in keybindings.jsonc, and its keys
+    // come from the keymap (applyKeymap()), not from here.
+    using Fn = std::function<void()>;
+    auto command = [this](QMenu* menu, const char* id, const QString& text, Fn fn) {
+        QAction* action = menu->addAction(text, this, std::move(fn));
+        commands_.add(QString::fromLatin1(id), action, menu->title().remove(u'&'));
+        return action;
+    };
+
     QMenu* file = menuBar()->addMenu(tr("&File"));
-    file->addAction(tr("&New File"), QKeySequence::New, this, [this] { newDocument(); });
-    file->addAction(tr("&Open…"), QKeySequence::Open, this, [this] { openFiles(askOpenPaths()); });
+    command(file, "new_file", tr("&New File"), [this] { newDocument(); });
+    command(file, "open_file", tr("&Open…"), [this] { openFiles(askOpenPaths()); });
     file->addSeparator();
-    file->addAction(tr("&Save"), QKeySequence::Save, this, [this] {
+    command(file, "save", tr("&Save"), [this] {
         if (DocumentTab* tab = currentDocument()) save(tab);
     });
-    file->addAction(tr("Save &As…"), QKeySequence::SaveAs, this, [this] {
+    command(file, "save_as", tr("Save &As…"), [this] {
         if (DocumentTab* tab = currentDocument()) saveAs(tab);
     });
-    file->addAction(tr("Save A&ll"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_S), this, [this] { saveAll(); });
+    command(file, "save_all", tr("Save A&ll"), [this] { saveAll(); });
     file->addSeparator();
-    file->addAction(tr("&Close Tab"), QKeySequence::Close, this, [this] {
+    command(file, "close_file", tr("&Close Tab"), [this] {
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
     });
     file->addSeparator();
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
-    QAction* preferences = file->addAction(tr("Se&ttings…"), QKeySequence::Preferences, this, [this] { openSettings(); });
-    preferences->setMenuRole(QAction::PreferencesRole);
-    file->addAction(tr("&Quit"), QKeySequence::Quit, qApp, &QApplication::closeAllWindows);
+    command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
+    command(file, "edit_keybindings", tr("&Key Bindings…"), [this] { openKeybindings(); })->setMenuRole(QAction::NoRole);
+    command(file, "exit", tr("&Quit"), [] { QApplication::closeAllWindows(); })->setMenuRole(QAction::QuitRole);
 
     auto* edit = menuBar()->addMenu(tr("&Edit"));
     // Edit actions go to the find field when it has the focus, else to the document's view.
     using FieldFn = std::function<void(QLineEdit*)>;
     using ViewFn = std::function<void(QTextEdit*)>;
-    auto editAction = [this, edit](const QString& text, const QKeySequence& keys, FieldFn field, ViewFn markdown,
-                                   int message) {
-        edit->addAction(text, keys, this, [this, field, markdown, message] {
+    auto editCommand = [this, edit, command](const char* id, const QString& text, FieldFn field, ViewFn markdown, int message) {
+        command(edit, id, text, [this, field, markdown, message] {
             if (auto* line = qobject_cast<QLineEdit*>(QApplication::focusWidget())) {
                 field(line);
             } else if (DocumentTab* tab = currentDocument()) {
@@ -390,127 +428,102 @@ void MainWindow::createMenus() {
             }
         });
     };
-    editAction(tr("&Undo"), QKeySequence::Undo, &QLineEdit::undo, &QTextEdit::undo, SCI_UNDO);
-    editAction(tr("&Redo"), QKeySequence::Redo, &QLineEdit::redo, &QTextEdit::redo, SCI_REDO);
+    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo, SCI_UNDO);
+    editCommand("redo", tr("&Redo"), &QLineEdit::redo, &QTextEdit::redo, SCI_REDO);
     edit->addSeparator();
-    editAction(tr("Cu&t"), QKeySequence::Cut, &QLineEdit::cut, &QTextEdit::cut, SCI_CUT);
-    editAction(tr("&Copy"), QKeySequence::Copy, &QLineEdit::copy, &QTextEdit::copy, SCI_COPY);
-    editAction(tr("&Paste"), QKeySequence::Paste, &QLineEdit::paste, &QTextEdit::paste, SCI_PASTE);
+    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, SCI_CUT);
+    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, SCI_COPY);
+    editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, SCI_PASTE);
     edit->addSeparator();
-    editAction(tr("Select &All"), QKeySequence::SelectAll, &QLineEdit::selectAll, &QTextEdit::selectAll, SCI_SELECTALL);
+    editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, SCI_SELECTALL);
     edit->addSeparator();
     // Commands of the code editor; the Markdown view does not have them.
     using CodeFn = std::function<void(EditorView*)>;
-    auto codeAction = [this](QMenu* menu, const QString& text, const QKeySequence& keys, CodeFn fn) {
-        return menu->addAction(text, keys, this, [this, fn] {
+    auto codeCommand = [this, command](QMenu* menu, const char* id, const QString& text, CodeFn fn) {
+        return command(menu, id, text, [this, fn] {
             DocumentTab* tab = currentDocument();
             if (tab && !tab->isMarkdownView()) fn(tab->editor());
         });
     };
-    codeAction(edit, tr("Toggle &Comment"), QKeySequence(Qt::CTRL | Qt::Key_Slash), &EditorView::toggleComment);
-
-    // Sublime's keys (U-08). On macOS Qt::CTRL is Cmd and Qt::META is Control.
-    using K = QKeySequence;
-#ifdef Q_OS_MACOS
-    const K deleteLine(Qt::META | Qt::SHIFT | Qt::Key_K);
-    const K moveUp(Qt::META | Qt::CTRL | Qt::Key_Up), moveDown(Qt::META | Qt::CTRL | Qt::Key_Down);
-    const K foldKeys(Qt::CTRL | Qt::ALT | Qt::Key_BracketLeft), unfoldKeys(Qt::CTRL | Qt::ALT | Qt::Key_BracketRight);
-    const K matchingBracket(Qt::META | Qt::Key_M);
-    const K allOccurrences(Qt::META | Qt::CTRL | Qt::Key_G);
-    const K caretAbove(Qt::META | Qt::SHIFT | Qt::Key_Up), caretBelow(Qt::META | Qt::SHIFT | Qt::Key_Down);
-#else
-    const K deleteLine(Qt::CTRL | Qt::SHIFT | Qt::Key_K);
-    const K moveUp(Qt::CTRL | Qt::SHIFT | Qt::Key_Up), moveDown(Qt::CTRL | Qt::SHIFT | Qt::Key_Down);
-    const K foldKeys(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketLeft), unfoldKeys(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketRight);
-    const K matchingBracket(Qt::CTRL | Qt::Key_M);
-    const K allOccurrences(Qt::ALT | Qt::Key_F3);
-    const K caretAbove(Qt::CTRL | Qt::ALT | Qt::Key_Up), caretBelow(Qt::CTRL | Qt::ALT | Qt::Key_Down);
-#endif
+    codeCommand(edit, "toggle_comment", tr("Toggle &Comment"), &EditorView::toggleComment);
 
     // E-05.
     QMenu* line = edit->addMenu(tr("&Line"));
-    codeAction(line, tr("&Indent"), K(Qt::CTRL | Qt::Key_BracketRight), &EditorView::indentLines);
-    codeAction(line, tr("&Unindent"), K(Qt::CTRL | Qt::Key_BracketLeft), &EditorView::outdentLines);
+    codeCommand(line, "indent", tr("&Indent"), &EditorView::indentLines);
+    codeCommand(line, "unindent", tr("&Unindent"), &EditorView::outdentLines);
     line->addSeparator();
-    codeAction(line, tr("&Duplicate Line"), K(Qt::CTRL | Qt::SHIFT | Qt::Key_D), &EditorView::duplicateLines);
-    codeAction(line, tr("D&elete Line"), deleteLine, &EditorView::deleteLines);
-    codeAction(line, tr("&Join Lines"), K(Qt::CTRL | Qt::Key_J), &EditorView::joinLines);
+    codeCommand(line, "duplicate_line", tr("&Duplicate Line"), &EditorView::duplicateLines);
+    codeCommand(line, "delete_line", tr("D&elete Line"), &EditorView::deleteLines);
+    codeCommand(line, "join_lines", tr("&Join Lines"), &EditorView::joinLines);
     line->addSeparator();
-    codeAction(line, tr("Move Line &Up"), moveUp, [](EditorView* e) { e->moveLines(-1); });
-    codeAction(line, tr("Move Line Do&wn"), moveDown, [](EditorView* e) { e->moveLines(1); });
+    codeCommand(line, "swap_line_up", tr("Move Line &Up"), [](EditorView* e) { e->moveLines(-1); });
+    codeCommand(line, "swap_line_down", tr("Move Line Do&wn"), [](EditorView* e) { e->moveLines(1); });
     line->addSeparator();
-    codeAction(line, tr("Insert Line &Before"), K(Qt::CTRL | Qt::SHIFT | Qt::Key_Return), [](EditorView* e) { e->insertLine(true); });
-    codeAction(line, tr("Insert Line &After"), K(Qt::CTRL | Qt::Key_Return), [](EditorView* e) { e->insertLine(false); });
+    codeCommand(line, "insert_line_before", tr("Insert Line &Before"), [](EditorView* e) { e->insertLine(true); });
+    codeCommand(line, "insert_line_after", tr("Insert Line &After"), [](EditorView* e) { e->insertLine(false); });
     // E-07.
     QMenu* folding = edit->addMenu(tr("Code &Folding"));
-    codeAction(folding, tr("&Fold"), foldKeys, &EditorView::fold);
-    codeAction(folding, tr("&Unfold"), unfoldKeys, &EditorView::unfold);
-    codeAction(folding, tr("Fold &All"), K(Qt::CTRL | Qt::Key_K, Qt::CTRL | Qt::Key_1), &EditorView::foldAll);
-    codeAction(folding, tr("Unfold A&ll"), K(Qt::CTRL | Qt::Key_K, Qt::CTRL | Qt::Key_J), &EditorView::unfoldAll);
+    codeCommand(folding, "fold", tr("&Fold"), &EditorView::fold);
+    codeCommand(folding, "unfold", tr("&Unfold"), &EditorView::unfold);
+    codeCommand(folding, "fold_all", tr("Fold &All"), &EditorView::foldAll);
+    codeCommand(folding, "unfold_all", tr("Unfold A&ll"), &EditorView::unfoldAll);
     // E-06.
-    codeAction(edit, tr("Go to &Matching Bracket"), matchingBracket, &EditorView::goToMatchingBracket);
+    codeCommand(edit, "move_to_brackets", tr("Go to &Matching Bracket"), &EditorView::goToMatchingBracket);
 
     // E-02. Esc goes back to a single selection (Scintilla's own key).
     QMenu* selection = menuBar()->addMenu(tr("&Selection"));
-    codeAction(selection, tr("Add &Next Occurrence"), K(Qt::CTRL | Qt::Key_D), &EditorView::addNextOccurrence);
-    codeAction(selection, tr("&Skip Occurrence"), K(Qt::CTRL | Qt::Key_K, Qt::CTRL | Qt::Key_D), &EditorView::skipOccurrence);
-    codeAction(selection, tr("Select All &Occurrences"), allOccurrences, &EditorView::selectAllOccurrences);
+    codeCommand(selection, "find_under_expand", tr("Add &Next Occurrence"), &EditorView::addNextOccurrence);
+    codeCommand(selection, "find_under_expand_skip", tr("&Skip Occurrence"), &EditorView::skipOccurrence);
+    codeCommand(selection, "find_all_under", tr("Select All &Occurrences"), &EditorView::selectAllOccurrences);
     selection->addSeparator();
-    codeAction(selection, tr("Split into &Lines"), K(Qt::CTRL | Qt::SHIFT | Qt::Key_L), &EditorView::splitSelectionIntoLines);
-    codeAction(selection, tr("Add Caret &Above"), caretAbove, [](EditorView* e) { e->addCaret(-1); });
-    codeAction(selection, tr("Add Caret &Below"), caretBelow, [](EditorView* e) { e->addCaret(1); });
+    codeCommand(selection, "split_selection_into_lines", tr("Split into &Lines"), &EditorView::splitSelectionIntoLines);
+    codeCommand(selection, "add_caret_above", tr("Add Caret &Above"), [](EditorView* e) { e->addCaret(-1); });
+    codeCommand(selection, "add_caret_below", tr("Add Caret &Below"), [](EditorView* e) { e->addCaret(1); });
     selection->addSeparator();
-    codeAction(selection, tr("Expand to Li&ne"), K(Qt::CTRL | Qt::Key_L), &EditorView::expandSelectionToLine);
+    codeCommand(selection, "expand_selection_to_line", tr("Expand to Li&ne"), &EditorView::expandSelectionToLine);
 
-#ifdef Q_OS_MACOS
-    const QKeySequence findNext(Qt::CTRL | Qt::Key_G);
-    const QKeySequence findPrevious(Qt::CTRL | Qt::SHIFT | Qt::Key_G);
-    const QKeySequence replace(Qt::CTRL | Qt::ALT | Qt::Key_F);
-    const QKeySequence goToLine(Qt::META | Qt::Key_G);  // the Control key: Cmd+G is Find Next
-#else
-    const QKeySequence findNext(Qt::Key_F3);
-    const QKeySequence findPrevious(Qt::SHIFT | Qt::Key_F3);
-    const QKeySequence replace(Qt::CTRL | Qt::Key_H);
-    const QKeySequence goToLine(Qt::CTRL | Qt::Key_G);
-#endif
     QMenu* find = menuBar()->addMenu(tr("F&ind"));
-    find->addAction(tr("&Find…"), QKeySequence::Find, this, [this] { findBar()->showFind(); });
-    find->addAction(tr("Find &Next"), findNext, this, [this] {
+    command(find, "show_find", tr("&Find…"), [this] { findBar()->showFind(); });
+    command(find, "find_next", tr("Find &Next"), [this] {
         if (findBar()->findField()->text().isEmpty()) findBar()->showFind();
         else findBar()->findNext();
     });
-    find->addAction(tr("Find &Previous"), findPrevious, this, [this] {
+    command(find, "find_prev", tr("Find &Previous"), [this] {
         if (findBar()->findField()->text().isEmpty()) findBar()->showFind();
         else findBar()->findPrevious();
     });
-    find->addAction(tr("&Replace…"), replace, this, [this] { findBar()->showReplace(); });
+    command(find, "show_replace", tr("&Replace…"), [this] { findBar()->showReplace(); });
     find->addSeparator();
-    find->addAction(tr("&Go to Line…"), goToLine, this, [this] { goToLineBar()->open(); });
+    command(find, "goto_line", tr("&Go to Line…"), [this] { goToLineBar()->open(); });
 
     QMenu* view = menuBar()->addMenu(tr("&View"));
     viewMenu_ = view;
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
     // MD-06, MD-11.
-    view->addAction(tr("Toggle &Markdown Preview"), QKeySequence(Qt::CTRL | Qt::Key_E), this, [this] { toggleMarkdownMode(); });
-    QAction* outlineAction = view->addAction(tr("&Outline"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O), this, [this] {
+    command(view, "toggle_markdown_preview", tr("Toggle &Markdown Preview"), [this] { toggleMarkdownMode(); });
+    command(view, "toggle_outline", tr("&Outline"), [this] {
         QDockWidget* panel = outlinePanel();
         panel->setVisible(panel->isHidden());
         if (!panel->isHidden()) refreshOutline();
     });
-    Q_UNUSED(outlineAction);
     view->addSeparator();
     // U-04: zoom, for every document, until the window closes (the size itself is a setting).
-    QAction* zoomIn = view->addAction(tr("Zoom &In"), this, [this] { setZoom(zoom_ + 1); });
-    zoomIn->setShortcuts({QKeySequence::ZoomIn, QKeySequence(Qt::CTRL | Qt::Key_Equal)});
-    view->addAction(tr("Zoom &Out"), QKeySequence::ZoomOut, this, [this] { setZoom(zoom_ - 1); });
-    view->addAction(tr("&Actual Size"), QKeySequence(Qt::CTRL | Qt::Key_0), this, [this] { setZoom(0); });
+    command(view, "zoom_in", tr("Zoom &In"), [this] { setZoom(zoom_ + 1); });
+    command(view, "zoom_out", tr("Zoom &Out"), [this] { setZoom(zoom_ - 1); });
+    command(view, "reset_zoom", tr("&Actual Size"), [this] { setZoom(0); });
     view->addSeparator();
-    view->addAction(tr("&Next Tab"), QKeySequence::NextChild, this, [this] {
+    command(view, "next_tab", tr("&Next Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + 1) % tabs_->count());
     });
-    view->addAction(tr("&Previous Tab"), QKeySequence::PreviousChild, this, [this] {
+    command(view, "prev_tab", tr("&Previous Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + tabs_->count() - 1) % tabs_->count());
     });
+}
+
+// C-02: the keys of every command, from the default bindings and the user's.
+void MainWindow::applyKeymap() {
+    commands_.applyKeymap(settings_->keymap());
+    showSettingsProblems();
 }
 
 DocumentTab* MainWindow::addTab() {

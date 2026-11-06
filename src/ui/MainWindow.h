@@ -15,6 +15,7 @@
 #include "core/TextFile.h"
 
 #include "markdown/MdOutline.h"
+#include "ui/CommandRegistry.h"
 #include "ui/DocumentTab.h"
 
 class QFileSystemWatcher;
@@ -79,6 +80,10 @@ public:
     SettingsStore* settings() const { return settings_; }
     // Opens the user's settings file in a tab, creating it first if needed.
     bool openSettings();
+    // Opens the user's keybindings.jsonc (C-02), creating it first if needed.
+    bool openKeybindings();
+    // Every menu command, by id (B-04, C-02).
+    const CommandRegistry& commands() const { return commands_; }
     const plumacode::Theme& theme() const { return theme_; }
     void setZoom(int points);
     int zoom() const { return zoom_; }
@@ -130,9 +135,12 @@ private:
     void applySettings();
     void resolveTheme();
     void showSettingsProblems();
+    void applyKeymap();
+    QStringList keymapProblems() const;
     bool systemIsDark() const;
 
     QTabWidget* tabs_ = nullptr;
+    CommandRegistry commands_;
     QVBoxLayout* central_ = nullptr;
     FindBar* findBar_ = nullptr;
     GoToLineBar* goToLineBar_ = nullptr;

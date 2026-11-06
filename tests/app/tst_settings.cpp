@@ -267,7 +267,7 @@ private slots:
         const quint32 lightOrSystem = background(other->editor());
         QAction* open = menuAction(&w, QStringLiteral("Settings…"));
         QVERIFY(open);
-        QCOMPARE(open->shortcut(), QKeySequence(QKeySequence::Preferences));
+        QCOMPARE(open->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Comma));
         open->trigger();
         DocumentTab* tab = w.currentDocument();
         QCOMPARE(tab->path(), QFileInfo(path_).absoluteFilePath());

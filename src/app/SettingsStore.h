@@ -7,13 +7,15 @@
 #include <QString>
 #include <QStringList>
 
+#include "app/Keymap.h"
 #include "core/Settings.h"
 
 class QFileSystemWatcher;
 class QTimer;
 
-// The user's settings file (C-01): read at startup, watched, and read again when it (or the
-// theme file it names) changes, so that saving it applies the settings at once.
+// The user's settings file (C-01) and key bindings file (C-02), in the same folder: read at
+// startup, watched, and read again when they (or the theme file the settings name) change, so
+// that saving them applies them at once.
 class SettingsStore : public QObject {
     Q_OBJECT
 
@@ -36,20 +38,36 @@ public:
 
     // Creates the file, with every setting commented out, if it does not exist yet.
     bool ensureFile(QString* error = nullptr);
-    // Reads the file again now (changed() follows if anything changed).
+    // Reads the files again now (changed() or keymapChanged() follow if anything changed).
     void reload();
+
+    // keybindings.jsonc, next to settings.jsonc.
+    QString keybindingsPath() const;
+    // The default bindings with the user's on top.
+    const Keymap& keymap() const { return keymap_; }
+    // The user's bindings alone, to check their commands.
+    const QList<Keymap::Binding>& userBindings() const { return userBindings_; }
+    const QStringList& keymapProblems() const { return keymapProblems_; }
+    // Creates keybindings.jsonc, with the defaults commented out, if it does not exist yet.
+    bool ensureKeybindingsFile(QString* error = nullptr);
 
 signals:
     // The settings or the problems changed.
     void changed();
+    // The key bindings or their problems changed.
+    void keymapChanged();
 
 private:
     void watch();
+    void reloadKeymap();
 
     QString path_;
     plumacode::Settings settings_;
     QStringList problems_;
     QByteArray themeContent_;  // a theme file's text, to notice when only it changed
+    Keymap keymap_ = Keymap::defaults();
+    QList<Keymap::Binding> userBindings_;
+    QStringList keymapProblems_;
     QFileSystemWatcher* watcher_ = nullptr;
     QTimer* debounce_ = nullptr;
 };
