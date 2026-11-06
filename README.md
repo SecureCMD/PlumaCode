@@ -64,6 +64,7 @@ files (pass `-DPLUMACODE_BUILD_TESTS=OFF` to build offline without tests).
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
 | `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |
+| `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
 | `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents |
 | `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
 | `plumamd_bench`, `startup_smoke` | Performance targets |

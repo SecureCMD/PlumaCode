@@ -70,6 +70,8 @@ endif()
 
 # plumaapp: the editor application (windows, tabs, menus), as a library so tests can drive it.
 qt_add_library(plumaapp STATIC
+    app/FileOpenHandler.cpp
+    app/FileOpenHandler.h
     app/RecoveryStore.cpp
     app/RecoveryStore.h
     app/SettingsStore.cpp

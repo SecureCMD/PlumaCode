@@ -12,6 +12,7 @@
 #include <memory>
 #include <thread>
 
+#include "app/FileOpenHandler.h"
 #include "app/RecoveryStore.h"
 #include "app/StartupBench.h"
 #include "ui/MainWindow.h"
@@ -38,6 +39,9 @@ int main(int argc, char* argv[]) {
     QApplication::setOrganizationDomain(QStringLiteral("plumacode.app"));
     QApplication::setApplicationVersion(QStringLiteral(PLUMACODE_VERSION));
     if (bench) bench->mark("qapplication");
+    // macOS hands files from Finder and the Dock over as events, from launch on.
+    FileOpenHandler fileOpen;
+    app.installEventFilter(&fileOpen);
 
     // The first font lookup populates Qt's font database (~40 ms on macOS). QFontDatabase is
     // thread-safe, so warm it up in the background while the main thread builds the window
@@ -71,6 +75,7 @@ int main(int argc, char* argv[]) {
     if (bench) bench->mark("window");
 
     window.openFiles(parser.positionalArguments());
+    fileOpen.setWindow(&window);
     if (bench) bench->mark("file_loaded");
 
     if (bench) bench->watchFirstPaint(window.editorViewport());
