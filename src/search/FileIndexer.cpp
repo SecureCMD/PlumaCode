@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QPointer>
+#include <QThread>
 #include <QThreadPool>
 
 #include <algorithm>
@@ -22,6 +23,20 @@ namespace fs = std::filesystem;
 namespace plumacode {
 
 namespace {
+
+// Background work yields to the interface: on machines with few cores, a thread listing or
+// searching tens of thousands of files would otherwise take turns with it.
+class LowPriority {
+public:
+    LowPriority() : thread_(QThread::currentThread()), old_(thread_->priority()) {
+        thread_->setPriority(QThread::LowPriority);
+    }
+    ~LowPriority() { thread_->setPriority(old_ == QThread::InheritPriority ? QThread::NormalPriority : old_); }
+
+private:
+    QThread* thread_;
+    QThread::Priority old_;
+};
 
 QString fromPath(const fs::path& path) {
 #ifdef _WIN32
@@ -200,6 +215,7 @@ void FileIndexer::refresh() {
     cancel_ = std::make_shared<std::atomic<bool>>(false);
     QThreadPool::globalInstance()->start(
         [root = root_, filter = filter_, cancel = cancel_, scan, self = QPointer<FileIndexer>(this)] {
+            const LowPriority low;
             QStringList files = listFiles(root, filter, cancel.get());
             if (cancel->load()) return;
             QMetaObject::invokeMethod(
@@ -215,8 +231,11 @@ void FileIndexer::finish(int scan, QStringList files) {
     if (scan != scan_) return;  // a newer listing is on its way
     scanning_ = false;
     ++finished_;
-    files_ = std::move(files);
-    emit filesChanged();
+    if (files != files_ || finished_ == 1) {  // something came or went
+        files_ = std::move(files);
+        emit filesChanged();
+    }
+    emit listed();
 }
 
 }  // namespace plumacode

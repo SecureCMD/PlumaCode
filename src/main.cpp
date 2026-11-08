@@ -16,6 +16,7 @@
 #include "app/RecoveryStore.h"
 #include "app/SessionStore.h"
 #include "app/StartupBench.h"
+#include "app/WindowManager.h"
 #include "ui/MainWindow.h"
 
 namespace {
@@ -70,43 +71,49 @@ int main(int argc, char* argv[]) {
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files or a folder to open."), QStringLiteral("[files...]"));
     parser.process(app);
 
-    // Declared before the window so that it outlives it: closing documents removes their copies.
+    // Declared before the windows so that they outlive them: closing documents removes their
+    // copies.
     RecoveryStore recovery(RecoveryStore::defaultRoot());
     SessionStore session(SessionStore::defaultRoot());
-    MainWindow window;
+    WindowManager windows;
+    app.installEventFilter(&windows);  // quitting from the Dock or when logging out
+    const bool clean = bench || parser.isSet(QStringLiteral("screenshot"));
+    if (!clean) windows.setSession(&session);
+    MainWindow& window = *windows.newWindow();
     if (bench) bench->mark("window");
 
-    // F-06, F-07: the window where it was; its tabs come back after the first paint. Benchmarks
-    // and screenshots start clean.
-    const bool clean = bench || parser.isSet(QStringLiteral("screenshot"));
-    std::optional<SessionStore::Session> saved;
-    if (!clean) {
-        saved = session.load();
-        if (saved && !saved->geometry.isEmpty()) window.restoreGeometry(saved->geometry);
-        session.watch(&window);
-        window.setSession(&session);
-    }
+    // F-06, F-07, U-06: each window of the session where it was, with its folder; their tabs
+    // come back after the first paint. Benchmarks and screenshots start clean.
+    QList<SessionStore::Session> saved = clean ? QList<SessionStore::Session>() : session.loadAll();
+    QList<MainWindow*> opened{&window};
+    for (qsizetype i = 1; i < saved.size(); ++i) opened.append(windows.newWindow());
+    for (qsizetype i = 0; i < saved.size(); ++i)
+        if (!saved[i].geometry.isEmpty()) opened[i]->restoreGeometry(saved[i].geometry);
 
+    // Files and folders given on the command line go to the first window; the session's folder
+    // opens unless one was given (before the window shows, so that the side bar does not pop
+    // in afterwards).
     window.openFiles(parser.positionalArguments());
-    // The session's folder, unless one was given (it opens before the window shows, so that
-    // the side bar does not pop in afterwards).
-    if (saved) window.restoreWorkspace(saved->workspace);
-    fileOpen.setWindow(&window);
+    for (qsizetype i = 0; i < saved.size(); ++i) opened[i]->restoreWorkspace(saved[i].workspace);
+    fileOpen.setManager(&windows);
     if (bench) bench->mark("file_loaded");
 
     if (bench) bench->watchFirstPaint(window.editorViewport());
-    window.show();
+    for (qsizetype i = opened.size() - 1; i >= 0; --i) opened[i]->show();  // the first ends up in front
+    window.raise();
+    window.activateWindow();
     if (bench) bench->mark("shown");
 
     // NF-05: after the first paint, back up unsaved work from now on and bring back what a
     // previous instance left when it ended unexpectedly.
     if (!clean) {
-        QTimer::singleShot(0, &window, [&recovery, &window, &saved] {
-            if (saved) window.restoreSession(saved->tabs, saved->current);
-            saved.reset();
+        QTimer::singleShot(0, &window, [&recovery, &windows, &saved, opened] {
+            for (qsizetype i = 0; i < saved.size() && i < opened.size(); ++i)
+                opened[i]->restoreSession(saved[i].tabs, saved[i].current);
+            saved.clear();
             if (!recovery.open()) return;
-            recovery.watch(&window);
-            recovery.recoverInto(&window);
+            windows.setRecovery(&recovery);
+            if (MainWindow* active = windows.activeWindow()) recovery.recoverInto(active);
         });
     }
 

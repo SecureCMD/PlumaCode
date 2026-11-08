@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// B-05: Find in Files. The "Where" filters, the matches (line, column, long lines, CRLF,
+// UTF-8), binary and large files skipped, the match limit and cancelling; the panel under the
+// documents, opening results and F4; and the first results in under a second with 50 000 files.
+
+#include <QAction>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QLineEdit>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+#include <QTreeWidget>
+
+#include "app/SettingsStore.h"
+#include "editor/TextTarget.h"
+#include "search/FileIndexer.h"
+#include "search/FindInFiles.h"
+#include "ui/DocumentTab.h"
+#include "ui/FindInFilesPanel.h"
+#include "ui/MainWindow.h"
+#include "ui/QuickPanel.h"
+
+using plumacode::FileMatches;
+using plumacode::FindInFiles;
+using plumacode::FindInFilesRequest;
+using plumacode::PathFilter;
+
+Q_DECLARE_METATYPE(QList<plumacode::FileMatches>)
+
+namespace {
+
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+}
+
+double benchFactor() {
+#if defined(__SANITIZE_ADDRESS__)
+    return 20;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+    return 20;
+#endif
+#endif
+    const double f = qEnvironmentVariable("PLUMAMD_BENCH_FACTOR").toDouble();
+    return f > 0 ? f : 1;
+}
+
+// Runs a search to the end and returns its results by file, in order.
+struct Outcome {
+    QList<FileMatches> files;
+    int searched = 0;
+    int matches = 0;
+    bool complete = false;
+};
+
+Outcome run(const FindInFilesRequest& request) {
+    FindInFiles finder;
+    Outcome out;
+    bool done = false;
+    QObject::connect(&finder, &FindInFiles::found, [&](const QList<FileMatches>& files) { out.files += files; });
+    QObject::connect(&finder, &FindInFiles::finished, [&](int searched, int matches, bool complete) {
+        out.searched = searched;
+        out.matches = matches;
+        out.complete = complete;
+        done = true;
+    });
+    if (!finder.start(request)) return out;
+    if (!QTest::qWaitFor([&] { return done; }, 30000)) qWarning("search did not finish");
+    std::sort(out.files.begin(), out.files.end(), [](const FileMatches& a, const FileMatches& b) { return a.order < b.order; });
+    return out;
+}
+
+}  // namespace
+
+class TestFindInFiles : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init() {
+        QVERIFY(dir_.isValid());
+        root_ = dir_.filePath(QStringLiteral("project-%1").arg(++count_));
+        SettingsStore::setUserPathForTesting(dir_.filePath(QStringLiteral("config-%1/settings.jsonc").arg(count_)));
+    }
+
+    void whereFilters_data() {
+        QTest::addColumn<QString>("where");
+        QTest::addColumn<QString>("path");
+        QTest::addColumn<bool>("accepted");
+        QTest::newRow("empty") << QString() << "src/a.cpp" << true;
+        QTest::newRow("include") << "*.cpp, *.h" << "src/a.h" << true;
+        QTest::newRow("include miss") << "*.cpp, *.h" << "src/a.py" << false;
+        QTest::newRow("exclude") << "-*.min.js" << "web/app.min.js" << false;
+        QTest::newRow("exclude other") << "-*.min.js" << "web/app.js" << true;
+        QTest::newRow("folder") << "-build/" << "out/build/gen.cpp" << false;
+        QTest::newRow("folder not file") << "-build/" << "src/build" << true;
+        QTest::newRow("anchored folder") << "-src/gen/" << "src/gen/x.c" << false;
+        QTest::newRow("anchored elsewhere") << "-src/gen/" << "lib/src/gen/x.c" << true;
+        QTest::newRow("include folder") << "tests/" << "tests/app/t.cpp" << true;
+        QTest::newRow("include folder miss") << "tests/" << "src/t.cpp" << false;
+        QTest::newRow("both") << "*.cpp, -tests/" << "tests/t.cpp" << false;
+        QTest::newRow("path glob") << "src/*.cpp" << "src/a.cpp" << true;
+        QTest::newRow("path glob deeper") << "src/*.cpp" << "src/ui/a.cpp" << false;
+        QTest::newRow("spaces") << "  *.md ,  - notes/ " << "docs/a.md" << true;
+    }
+
+    void whereFilters() {
+        QFETCH(QString, where);
+        QFETCH(QString, path);
+        QFETCH(bool, accepted);
+        QCOMPARE(PathFilter(where).accepts(path), accepted);
+    }
+
+    void matchesWithLinesAndColumns() {
+        QVERIFY(writeFile(root_ + QStringLiteral("/a.txt"), "first line\n  needle here\nno\nneedle and needle\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/b.txt"), "windows\r\nline with needle\r\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/c.txt"), "nothing\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/d.txt"), "ünïcödé needle\n"));
+        QByteArray binary("needle\0\0\0binary", 16);
+        QVERIFY(writeFile(root_ + QStringLiteral("/e.bin"), binary));
+        QByteArray longLine(5000, 'x');
+        longLine.insert(3000, "needle");
+        QVERIFY(writeFile(root_ + QStringLiteral("/f.txt"), longLine));
+        FindInFilesRequest request;
+        request.root = root_;
+        request.files = {QStringLiteral("a.txt"), QStringLiteral("b.txt"), QStringLiteral("c.txt"),
+                         QStringLiteral("d.txt"), QStringLiteral("e.bin"), QStringLiteral("f.txt"), QStringLiteral("gone.txt")};
+        request.pattern = QStringLiteral("needle");
+        const Outcome out = run(request);
+        QVERIFY(out.complete);
+        QCOMPARE(out.searched, 5);  // not the binary file, nor the missing one
+        QCOMPARE(out.matches, 6);
+        QCOMPARE(out.files.size(), 4);
+        const FileMatches& a = out.files[0];
+        QCOMPARE(a.path, QStringLiteral("a.txt"));
+        QCOMPARE(a.matches.size(), 3);
+        QCOMPARE(a.matches[0].line, 2);
+        QCOMPARE(a.matches[0].text, QStringLiteral("needle here"));  // without the indentation
+        QCOMPARE(a.matches[0].start, 0);
+        QCOMPARE(a.matches[0].column, 2);  // in the file's line
+        QCOMPARE(a.matches[0].bytes, 6);
+        QCOMPARE(a.matches[2].line, 4);
+        QCOMPARE(a.matches[2].start, 11);
+        // CRLF: no "\r" in the text.
+        QCOMPARE(out.files[1].matches[0].text, QStringLiteral("line with needle"));
+        QCOMPARE(out.files[1].matches[0].line, 2);
+        // UTF-8: the column is in bytes, the start in characters.
+        const plumacode::LineMatch& u = out.files[2].matches[0];
+        QCOMPARE(u.text.mid(u.start, u.length), QStringLiteral("needle"));
+        QCOMPARE(u.start, 8);
+        QCOMPARE(u.column, qsizetype(QByteArray("ünïcödé ").size()));
+        // A long line is cut around the match.
+        const plumacode::LineMatch& l = out.files[3].matches[0];
+        QVERIFY(l.text.size() < 300);
+        QVERIFY(l.text.startsWith(QStringLiteral("…")));
+        QVERIFY(l.text.endsWith(QStringLiteral("…")));
+        QCOMPARE(l.text.mid(l.start, l.length), QStringLiteral("needle"));
+        QCOMPARE(l.column, 3000);
+    }
+
+    void optionsAndErrors() {
+        QVERIFY(writeFile(root_ + QStringLiteral("/a.txt"), "Foo foo food\nfoo_bar\n"));
+        FindInFilesRequest request;
+        request.root = root_;
+        request.files = {QStringLiteral("a.txt")};
+        request.pattern = QStringLiteral("foo");
+        QCOMPARE(run(request).matches, 4);
+        request.options.matchCase = true;
+        QCOMPARE(run(request).matches, 3);
+        request.options.wholeWord = true;
+        QCOMPARE(run(request).matches, 1);
+        request.options = {true, false, false};
+        request.pattern = QStringLiteral("fo+d|bar$");
+        QCOMPARE(run(request).matches, 2);
+        // Invalid or empty patterns are refused.
+        FindInFiles finder;
+        QString error;
+        request.pattern = QStringLiteral("(unclosed");
+        QVERIFY(!finder.start(request, &error));
+        QVERIFY(!error.isEmpty());
+        request.pattern.clear();
+        QVERIFY(!finder.start(request, &error));
+        // A file over the size limit is skipped.
+        request.pattern = QStringLiteral("foo");
+        request.options = {};
+        request.maxFileSize = 5;
+        QCOMPARE(run(request).searched, 0);
+    }
+
+    void limitAndCancel() {
+        QByteArray many;
+        for (int i = 0; i < 300; ++i) many += "hit\n";
+        QStringList files;
+        for (int i = 0; i < 100; ++i) {
+            const QString name = QStringLiteral("f%1.txt").arg(i);
+            QVERIFY(writeFile(root_ + u'/' + name, many));
+            files << name;
+        }
+        FindInFilesRequest request;
+        request.root = root_;
+        request.files = files;
+        request.pattern = QStringLiteral("hit");
+        request.maxMatches = 1000;
+        const Outcome limited = run(request);
+        QVERIFY(!limited.complete);
+        int total = 0;
+        for (const FileMatches& f : limited.files) total += int(f.matches.size());
+        QVERIFY2(total >= 1000 && total < 1000 + 300 * 16, qPrintable(QString::number(total)));
+        // Cancelling: finished(complete = false) at once, nothing more afterwards.
+        FindInFiles finder;
+        QSignalSpy found(&finder, &FindInFiles::found);
+        QSignalSpy finished(&finder, &FindInFiles::finished);
+        request.maxMatches = 1000000;
+        QVERIFY(finder.start(request));
+        finder.cancel();
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(2).toBool(), false);
+        const qsizetype before = found.size();
+        QTest::qWait(200);
+        QCOMPARE(found.size(), before);
+        QCOMPARE(finished.size(), 1);
+        // A new search replaces a running one.
+        QVERIFY(finder.start(request));
+        request.pattern = QStringLiteral("nothing");
+        QVERIFY(finder.start(request));
+        QTRY_VERIFY(!finder.isRunning());
+        QCOMPARE(finished.last().at(1).toInt(), 0);
+    }
+
+    void panelInTheWindow() {
+        QVERIFY(writeFile(root_ + QStringLiteral("/src/main.cpp"), "int main() {\n    return run();\n}\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/src/run.cpp"), "int run() { return 0; }\n// run again\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/build/gen.cpp"), "run\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/notes.md"), "how to run it\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/.gitignore"), "build/\n"));
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        // Without a folder there is nothing to search.
+        w.commands().action(QStringLiteral("show_find_in_files"))->trigger();
+        FindInFilesPanel* panel = w.findInFilesPanel();
+        QVERIFY(panel->isVisible());
+        panel->findField()->setText(QStringLiteral("run"));
+        QVERIFY(!panel->search());
+        QVERIFY(panel->status().contains(QStringLiteral("folder")));
+
+        // Opening the folder: the search waits for its files.
+        QVERIFY(w.openFolder(root_));
+        QVERIFY(panel->search());
+        QTRY_VERIFY(!panel->isSearching() && panel->status().contains(QStringLiteral("match")));
+        QCOMPARE(panel->matchCount(), 4);  // build/ is ignored
+        QTreeWidget* results = panel->results();
+        QCOMPARE(results->topLevelItemCount(), 3);
+        QVERIFY(results->topLevelItem(0)->text(0).startsWith(QStringLiteral("notes.md")));
+        QVERIFY(results->topLevelItem(1)->text(0).startsWith(QStringLiteral("src/main.cpp")));
+        // Where.
+        panel->whereField()->setText(QStringLiteral("*.cpp"));
+        QTest::keyClick(panel->whereField(), Qt::Key_Return);
+        QTRY_VERIFY(!panel->isSearching());
+        QCOMPARE(panel->matchCount(), 3);
+        // A click opens the file with the match selected.
+        QTreeWidgetItem* second = results->topLevelItem(1)->child(0);  // run.cpp, line 1: "int run()"
+        QTest::mouseClick(results->viewport(), Qt::LeftButton, {}, results->visualItemRect(second).center());
+        DocumentTab* tab = w.currentDocument();
+        QCOMPARE(tab->path(), root_ + QStringLiteral("/src/run.cpp"));
+        plumacode::TextRange sel = tab->textTarget()->selection();
+        QCOMPARE(sel.start, 4);
+        QCOMPARE(sel.end, 7);
+        // F4: the next result, then around to the first.
+        w.commands().action(QStringLiteral("next_result"))->trigger();
+        sel = w.currentDocument()->textTarget()->selection();
+        QCOMPARE(w.currentDocument()->caretLine(), 2);
+        QCOMPARE(sel.end - sel.start, 3);
+        w.commands().action(QStringLiteral("next_result"))->trigger();
+        QCOMPARE(QFileInfo(w.currentDocument()->path()).fileName(), QStringLiteral("main.cpp"));
+        w.commands().action(QStringLiteral("prev_result"))->trigger();
+        QCOMPARE(QFileInfo(w.currentDocument()->path()).fileName(), QStringLiteral("run.cpp"));
+        QCOMPARE(w.currentDocument()->caretLine(), 2);
+        // The selection becomes what to find; Esc closes the panel.
+        w.commands().action(QStringLiteral("show_find_in_files"))->trigger();
+        QCOMPARE(panel->findField()->text(), QStringLiteral("run"));
+        QTRY_VERIFY(panel->findField()->hasFocus() || !w.isActiveWindow());
+        QTest::keyClick(panel->findField(), Qt::Key_Escape);
+        QVERIFY(panel->isHidden());
+        // An invalid expression says so.
+        panel->open();
+        panel->setOptions({true, false, false});
+        panel->findField()->setText(QStringLiteral("("));
+        QVERIFY(!panel->search());
+        QVERIFY(panel->status().startsWith(QStringLiteral("Invalid")));
+    }
+
+    // Roadmap: the first results in under a second with 50 000 files.
+    void fiftyThousandFiles() {
+        const int folders = 500;
+        const int perFolder = 100;
+        QStringList files;
+        QElapsedTimer timer;
+        timer.start();
+        const QByteArray body = "#include <vector>\n\nint compute(int x) {\n    return x * 2;\n}\n";
+        for (int d = 0; d < folders; ++d) {
+            const QString folder = QStringLiteral("module%1/sub%2/").arg(d / 20).arg(d % 20);
+            QVERIFY(QDir().mkpath(root_ + u'/' + folder));
+            for (int f = 0; f < perFolder; ++f) {
+                const QString name = folder + QStringLiteral("file%1.cpp").arg(f);
+                QFile file(root_ + u'/' + name);
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                file.write(body);
+                if ((d * perFolder + f) % 997 == 0) file.write("// TODO: needle\n");
+                files << name;
+            }
+        }
+        qInfo("Created %d files in %lld ms", folders * perFolder, timer.elapsed());
+        FindInFiles finder;
+        qint64 first = -1;
+        bool done = false;
+        int matches = 0;
+        connect(&finder, &FindInFiles::found, this, [&](const QList<FileMatches>& found) {
+            if (first < 0) first = timer.elapsed();
+            for (const FileMatches& f : found) matches += int(f.matches.size());
+        });
+        connect(&finder, &FindInFiles::finished, this, [&] { done = true; });
+        FindInFilesRequest request;
+        request.root = root_;
+        request.files = files;
+        request.pattern = QStringLiteral("needle");
+        timer.restart();
+        QVERIFY(finder.start(request));
+        QVERIFY(QTest::qWaitFor([&] { return done; }, 60000));
+        const qint64 total = timer.elapsed();
+        qInfo("First results after %lld ms, all %d matches after %lld ms", first, matches, total);
+        QCOMPARE(matches, (folders * perFolder + 996) / 997);
+        QVERIFY2(first >= 0 && first < 1000 * benchFactor(), qPrintable(QStringLiteral("%1 ms").arg(first)));
+
+        // The same folder in a window: the interface never stalls while it is listed, and Goto
+        // Anything opens and answers each key press quickly.
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QElapsedTimer gap;
+        qint64 worstGap = 0;
+        QTimer ticker;
+        ticker.setInterval(5);
+        QElapsedTimer sinceOpen;
+        QList<std::pair<qint64, qint64>> gaps;  // (when, how long), for the report
+        connect(&ticker, &QTimer::timeout, this, [&] {
+            const qint64 g = gap.restart();
+            if (g > 30) gaps.append({sinceOpen.elapsed() - g, g});
+            worstGap = std::max(worstGap, g);
+        });
+        timer.restart();
+        QVERIFY(w.openFolder(root_));
+        const qint64 folderMs = timer.elapsed();
+        sinceOpen.start();
+        connect(w.fileIndex(), &plumacode::FileIndexer::listed, this,
+                [&] { qInfo("Listed after %lld ms", sinceOpen.elapsed()); }, Qt::SingleShotConnection);
+        gap.start();
+        ticker.start();
+        QTRY_VERIFY_WITH_TIMEOUT(w.fileIndex()->generation() > 0, 20000);
+        QTest::qWait(100);
+        ticker.stop();
+        QCOMPARE(w.fileIndex()->files().size(), folders * perFolder);
+        timer.restart();
+        w.showGotoAnything();
+        const qint64 openMs = timer.elapsed();
+        QCOMPARE(w.gotoAnything()->shown().size(), QuickPanel::maxShown());
+        qint64 worstKey = 0;
+        for (const QChar c : QStringLiteral("mod7sub3file42")) {
+            timer.restart();
+            QTest::keyClick(w.gotoAnything()->field(), c.toLatin1());
+            worstKey = std::max(worstKey, timer.elapsed());
+        }
+        QVERIFY(w.gotoAnything()->shown().value(0).text.startsWith(QStringLiteral("module7/sub3/file42")));
+        qInfo("Window: folder opened in %lld ms, longest stall while listing %lld ms; Goto Anything opened in %lld ms, "
+              "worst key press %lld ms", folderMs, worstGap, openMs, worstKey);
+        for (const auto& [when, length] : gaps) qInfo("Stall of %lld ms at %lld ms", length, when);
+        QVERIFY2(folderMs < 500 * benchFactor(), qPrintable(QStringLiteral("folder opened in %1 ms").arg(folderMs)));
+        QVERIFY2(worstGap < 100 * benchFactor(), qPrintable(QStringLiteral("stalled %1 ms").arg(worstGap)));
+        QVERIFY2(openMs < 100 * benchFactor(), qPrintable(QStringLiteral("opened in %1 ms").arg(openMs)));
+        QVERIFY2(worstKey < 50 * benchFactor(), qPrintable(QStringLiteral("key press %1 ms").arg(worstKey)));
+    }
+
+private:
+    QTemporaryDir dir_;
+    QString root_;
+    int count_ = 0;
+};
+
+QTEST_MAIN(TestFindInFiles)
+#include "tst_findinfiles.moc"

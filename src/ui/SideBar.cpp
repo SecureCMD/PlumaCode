@@ -111,6 +111,9 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
     tree_->installEventFilter(this);
     layout->addWidget(tree_);
     connect(tree_, &QTreeView::clicked, this, &SideBar::activate);
+    connect(model_, &QFileSystemModel::directoryLoaded, this, [this](const QString& path) {
+        if (!root_.isEmpty() && QDir::cleanPath(path) == root_) emit rootLoaded();
+    });
     setMinimumWidth(120);
 }
 

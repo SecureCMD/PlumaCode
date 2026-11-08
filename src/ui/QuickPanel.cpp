@@ -13,6 +13,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <numeric>
 
 #include "core/FuzzyMatcher.h"
 
@@ -129,12 +130,19 @@ QuickPanel::QuickPanel(QWidget* parent) : QFrame(parent) {
     hide();
 }
 
+QuickPanel::~QuickPanel() {
+    // Destroying widgets moves the focus: the panel must not hear about it half destroyed.
+    disconnect(qApp, nullptr, this, nullptr);
+}
+
 void QuickPanel::open(const QList<Item>& items, const QString& placeholder) {
     if (!isOpen()) {
         QWidget* focus = QApplication::focusWidget();
         returnFocus_ = focus && !isAncestorOf(focus) ? focus : nullptr;
     }
     items_ = items;
+    lastPattern_.clear();
+    candidates_.clear();
     field_->setPlaceholderText(placeholder);
     field_->blockSignals(true);
     field_->clear();
@@ -153,6 +161,18 @@ void QuickPanel::close() {
     emit closed();
 }
 
+void QuickPanel::setItems(const QList<Item>& items) {
+    items_ = items;
+    lastPattern_.clear();
+    candidates_.clear();
+    filter();
+}
+
+QString QuickPanel::query() const {
+    const QString text = field_->text();
+    return lineSuffix_ ? text.section(u':', 0, 0) : text;
+}
+
 QList<QuickPanel::Item> QuickPanel::shown() const {
     return shown_;
 }
@@ -162,15 +182,41 @@ int QuickPanel::currentRow() const {
 }
 
 void QuickPanel::filter() {
-    const QString query = field_->text();
+    const QString query = this->query();
+    // The characters that must match, folded, without spaces.
+    auto fold = [](QChar c) {
+        const char16_t u = c.unicode();
+        return u < 128 ? QChar(u >= 'A' && u <= 'Z' ? char16_t(u + 32) : u) : c.toCaseFolded();
+    };
+    QString pattern;
+    for (const QChar c : query)
+        if (!c.isSpace()) pattern += fold(c);
+    // Typing one more character narrows the last results: only those can still match. With
+    // tens of thousands of files (Goto Anything), this keeps each key press short.
+    const bool narrowing = !lastPattern_.isEmpty() && pattern.startsWith(lastPattern_);
+    QList<qsizetype> all;
+    if (!narrowing) {
+        all.resize(items_.size());
+        std::iota(all.begin(), all.end(), qsizetype(0));
+    }
+    const QList<qsizetype>& look = narrowing ? candidates_ : all;
     struct Scored {
         int score;
         qsizetype order;
         plumacode::FuzzyMatch match;
     };
     QList<Scored> scored;
-    for (qsizetype i = 0; i < items_.size(); ++i) {
+    QList<qsizetype> matched;
+    for (const qsizetype i : look) {
         const Item& item = items_[i];
+        // The characters in order, at all: most items fail here, before any scoring.
+        if (!pattern.isEmpty()) {
+            qsizetype j = 0;
+            for (const QChar c : item.text)
+                if (fold(c) == pattern[j] && ++j == pattern.size()) break;
+            if (j < pattern.size()) continue;
+        }
+        matched.append(i);
         std::optional<plumacode::FuzzyMatch> match = plumacode::fuzzyMatch(query, item.text);
         if (!match) continue;
         if (item.nameStart > 0) {
@@ -185,8 +231,16 @@ void QuickPanel::filter() {
         const int score = query.trimmed().isEmpty() ? item.recent : match->score + item.recent * 4;
         scored.append({score, i, std::move(*match)});
     }
-    std::stable_sort(scored.begin(), scored.end(), [](const Scored& a, const Scored& b) { return a.score > b.score; });
-    if (scored.size() > maxShown()) scored.resize(maxShown());
+    lastPattern_ = pattern;
+    candidates_ = std::move(matched);
+    // The best ones, in order (ties keep the items' order).
+    auto better = [](const Scored& a, const Scored& b) { return a.score != b.score ? a.score > b.score : a.order < b.order; };
+    if (scored.size() > maxShown()) {
+        std::partial_sort(scored.begin(), scored.begin() + maxShown(), scored.end(), better);
+        scored.resize(maxShown());
+    } else {
+        std::sort(scored.begin(), scored.end(), better);
+    }
 
     list_->setUpdatesEnabled(false);
     list_->clear();
@@ -205,7 +259,13 @@ void QuickPanel::filter() {
 
 void QuickPanel::accept() {
     const int row = list_->currentRow();
-    if (row < 0 || row >= shown_.size()) return;
+    if (row < 0 || row >= shown_.size()) {
+        if (lineSuffix_ && field_->text().contains(u':')) {
+            close();
+            emit accepted(-1);
+        }
+        return;
+    }
     const int id = shown_[row].id;
     close();
     emit accepted(id);

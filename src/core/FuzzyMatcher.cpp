@@ -20,6 +20,13 @@ constexpr int kMaxLeading = 12;
 constexpr int kExactCase = 1;      // the character has the query's case
 constexpr int kNone = std::numeric_limits<int>::min() / 2;
 
+// Case folding, with a quick path for ASCII (paths and command names almost always are).
+inline QChar fold(QChar c) {
+    const char16_t u = c.unicode();
+    if (u < 128) return QChar(u >= 'A' && u <= 'Z' ? char16_t(u + 32) : u);
+    return c.toCaseFolded();
+}
+
 bool isSeparator(QChar c) {
     return c.isSpace() || c.isPunct() || c.isSymbol();
 }
@@ -36,10 +43,15 @@ int startBonus(QStringView text, int i) {
 }  // namespace
 
 std::optional<FuzzyMatch> fuzzyMatch(QStringView query, QStringView text) {
-    QString pattern;
-    pattern.reserve(query.size());
-    for (const QChar c : query)
-        if (!c.isSpace()) pattern += c;
+    thread_local QString pattern;  // the query without spaces
+    thread_local QString folded;   // pattern, folded
+    pattern.clear();
+    folded.clear();
+    for (const QChar c : query) {
+        if (c.isSpace()) continue;
+        pattern += c;
+        folded += fold(c);
+    }
     const int m = int(pattern.size());
     const int n = int(text.size());
     if (m == 0) return FuzzyMatch{};
@@ -49,16 +61,22 @@ std::optional<FuzzyMatch> fuzzyMatch(QStringView query, QStringView text) {
     {
         int j = 0;
         for (int i = 0; i < n && j < m; ++i)
-            if (text[i].toCaseFolded() == pattern[j].toCaseFolded()) ++j;
+            if (fold(text[i]) == folded[j]) ++j;
         if (j < m) return std::nullopt;
     }
+    thread_local std::vector<QChar> foldedText;
+    foldedText.resize(size_t(n));
+    for (int i = 0; i < n; ++i) foldedText[size_t(i)] = fold(text[i]);
 
-    // best[k][i]: the best score of matching pattern[0..k] with pattern[k] at text[i].
-    std::vector<int> best(size_t(m) * n, kNone);
-    std::vector<int> from(size_t(m) * n, -1);
+    // best[k][i]: the best score of matching pattern[0..k] with pattern[k] at text[i]. The
+    // buffers are reused: Goto Anything scores tens of thousands of paths per key press.
+    thread_local std::vector<int> best;
+    thread_local std::vector<int> from;
+    best.assign(size_t(m) * n, kNone);
+    from.assign(size_t(m) * n, -1);
     auto at = [n](int k, int i) { return size_t(k) * n + i; };
     for (int k = 0; k < m; ++k) {
-        const QChar want = pattern[k].toCaseFolded();
+        const QChar want = folded[k];
         // The best previous match ending before i, with its gap penalty, as i moves right.
         int bestPrevious = kNone;
         int bestPreviousAt = -1;
@@ -72,7 +90,7 @@ std::optional<FuzzyMatch> fuzzyMatch(QStringView query, QStringView text) {
                     bestPreviousAt = i - 1;
                 }
             }
-            if (text[i].toCaseFolded() != want) continue;
+            if (foldedText[size_t(i)] != want) continue;
             int score = kMatch + startBonus(text, i) + (text[i] == pattern[k] ? kExactCase : 0);
             if (k == 0) {
                 score -= std::min(i, kMaxLeading) * kLeading;
