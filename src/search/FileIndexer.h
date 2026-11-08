@@ -54,6 +54,7 @@ public:
     int generation() const { return finished_; }
 
 signals:
+    // A listing finished with other files than before.
     void filesChanged();
 
 private:

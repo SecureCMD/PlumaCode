@@ -94,6 +94,7 @@ plumacode_add_app_test(tst_keymap app/tst_keymap.cpp)
 plumacode_add_app_test(tst_palette app/tst_palette.cpp)
 plumacode_add_app_test(tst_session app/tst_session.cpp)
 plumacode_add_app_test(tst_sidebar app/tst_sidebar.cpp)
+plumacode_add_app_test(tst_gotoanything app/tst_gotoanything.cpp)
 plumacode_add_app_test(tst_sublimekeys app/tst_sublimekeys.cpp)
 # It presses window shortcuts, which need an active window: offscreen, every system has one.
 set_tests_properties(tst_sublimekeys PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

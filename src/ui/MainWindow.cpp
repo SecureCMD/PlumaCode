@@ -599,6 +599,7 @@ void MainWindow::createMenus() {
     });
     command(find, "show_replace", tr("&Replace…"), [this] { findBar()->showReplace(); });
     find->addSeparator();
+    command(find, "goto_anything", tr("Goto &Anything…"), [this] { showGotoAnything(); });
     command(find, "goto_line", tr("&Go to Line…"), [this] { goToLineBar()->open(); });
 
     QMenu* view = menuBar()->addMenu(tr("&View"));
@@ -683,6 +684,82 @@ void MainWindow::showCommandPalette() {
     for (QAction* top : menuBar()->actions())
         if (top->menu()) collect(top->menu());
     palette_->open(items, tr("Command"));
+}
+
+void MainWindow::showGotoAnything() {
+    if (!goto_) {
+        goto_ = new QuickPanel(this);
+        goto_->setLineSuffix(true);
+        connect(goto_, &QuickPanel::accepted, this, &MainWindow::acceptGotoAnything);
+        // The folder's listing can arrive, or change, while it is open.
+        connect(indexer_, &plumacode::FileIndexer::filesChanged, goto_, [this] {
+            if (goto_->isOpen()) goto_->setItems(gotoItems());
+        });
+    }
+    if (!folder_.isEmpty() && !indexer_->isScanning()) indexer_->refresh();  // files may have come or gone
+    goto_->open(gotoItems(), folder_.isEmpty() ? tr("Open file (name:line)") : tr("File in %1 (name:line)").arg(QFileInfo(folder_).fileName()));
+}
+
+QList<QuickPanel::Item> MainWindow::gotoItems() {
+    QList<QuickPanel::Item> items;
+    gotoPaths_.clear();
+    const QString home = QDir::homePath();
+    auto nameStart = [](const QString& text) {
+        return int(std::max(text.lastIndexOf(u'/'), text.lastIndexOf(u'\\')) + 1);
+    };
+    // The open documents first: inside the folder by their path in it, else by their full path.
+    QSet<QString> open;
+    const QList<DocumentTab*> docs = documents();
+    int recent = int(docs.size());
+    for (DocumentTab* tab : docs) {
+        --recent;
+        if (tab->isUntitled()) continue;
+        const QString path = tab->path();
+        open.insert(path);
+        QString text;
+        if (!folder_.isEmpty() && path.startsWith(folder_ + u'/')) text = path.mid(folder_.size() + 1);
+        else if (path.startsWith(home + u'/')) text = QStringLiteral("~") + QDir::toNativeSeparators(path.mid(home.size()));
+        else text = QDir::toNativeSeparators(path);
+        items.append({text, tr("open"), int(gotoPaths_.size()), recent + 1, nameStart(text)});
+        gotoPaths_.append(path);
+    }
+    gotoFiles_ = folder_.isEmpty() ? QStringList() : indexer_->files();
+    items.reserve(items.size() + gotoFiles_.size());
+    for (qsizetype i = 0; i < gotoFiles_.size(); ++i) {
+        const QString& file = gotoFiles_[i];
+        if (!open.isEmpty() && open.contains(folder_ + u'/' + file)) continue;
+        items.append({file, QString(), int(gotoPaths_.size() + i), 0, nameStart(file)});
+    }
+    return items;
+}
+
+void MainWindow::acceptGotoAnything(int id) {
+    // "name:line:column"
+    const QStringList parts = goto_->field()->text().split(u':');
+    const int line = parts.size() > 1 ? parts[1].trimmed().toInt() : 0;
+    const int column = parts.size() > 2 ? parts[2].trimmed().toInt() : 0;
+    DocumentTab* tab = nullptr;
+    if (goto_->query().trimmed().isEmpty() && line > 0) {
+        tab = currentDocument();  // ":42"
+    } else if (id >= 0) {
+        const QString path = id < gotoPaths_.size() ? gotoPaths_[id]
+                             : id - gotoPaths_.size() < gotoFiles_.size() ? folder_ + u'/' + gotoFiles_[id - gotoPaths_.size()]
+                                                                           : QString();
+        if (path.isEmpty() || !openFile(path)) return;
+        tab = currentDocument();
+    }
+    if (!tab || line <= 0) return;
+    auto go = [tab, line, column] {
+        if (TextTarget* target = tab->textTarget()) target->goToLine(line, std::max(column, 1));
+    };
+    if (tab->isLoading()) {
+        connect(tab, &DocumentTab::loadFinished, this, [go](bool ok) {
+            if (ok) go();
+        }, Qt::SingleShotConnection);
+    } else {
+        go();
+    }
+    tab->setFocus();
 }
 
 // C-02: the keys of every command, from the default bindings and the user's.

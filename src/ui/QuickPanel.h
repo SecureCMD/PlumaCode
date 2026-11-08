@@ -31,6 +31,14 @@ public:
     explicit QuickPanel(QWidget* parent);
 
     void open(const QList<Item>& items, const QString& placeholder);
+    // New items while open (a folder listing that arrived), filtered with what is typed.
+    void setItems(const QList<Item>& items);
+    // Goto Anything: what follows a ":" in the field is a line ("main.cpp:42"), not part of
+    // what is matched. Enter then also works with no item (":42" in the current document),
+    // and accepted() gives -1.
+    void setLineSuffix(bool on) { lineSuffix_ = on; }
+    // What is matched: the field's text without the line suffix.
+    QString query() const;
     void close();
     bool isOpen() const { return !isHidden(); }
 
@@ -58,5 +66,9 @@ private:
     QListWidget* list_ = nullptr;
     QList<Item> items_;
     QList<Item> shown_;
+    // The items that matched the last query: a query that extends it only looks at these.
+    QString lastPattern_;
+    QList<qsizetype> candidates_;
+    bool lineSuffix_ = false;
     QPointer<QWidget> returnFocus_;
 };
