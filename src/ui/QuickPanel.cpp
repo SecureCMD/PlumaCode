@@ -130,6 +130,11 @@ QuickPanel::QuickPanel(QWidget* parent) : QFrame(parent) {
     hide();
 }
 
+QuickPanel::~QuickPanel() {
+    // Destroying widgets moves the focus: the panel must not hear about it half destroyed.
+    disconnect(qApp, nullptr, this, nullptr);
+}
+
 void QuickPanel::open(const QList<Item>& items, const QString& placeholder) {
     if (!isOpen()) {
         QWidget* focus = QApplication::focusWidget();
