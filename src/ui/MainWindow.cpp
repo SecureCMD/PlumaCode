@@ -87,13 +87,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
                         statusBar_->encodingMenu()})
         viewMenu_->insertMenu(viewTabsSeparator_, menu);
 
-    tabs_ = new QTabWidget(this);
-    tabs_->setDocumentMode(true);
-    tabs_->setTabsClosable(true);
-    tabs_->setMovable(true);
-    tabs_->setElideMode(Qt::ElideMiddle);
-    tabs_->setUsesScrollButtons(true);
-    tabs_->tabBar()->installEventFilter(this);  // middle click closes a tab
     // The tabs, and under them the find and go-to-line bars when they are open.
     auto* central = new QWidget(this);
     central_ = new QVBoxLayout(central);
@@ -102,7 +95,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // The documents, and under them the Find in Files panel once it is used.
     docSplit_ = new QSplitter(Qt::Vertical, central);
     docSplit_->setChildrenCollapsible(false);
-    docSplit_->addWidget(tabs_);
+    // U-05: one group of tabs, or two side by side or one above the other.
+    groupSplit_ = new QSplitter(Qt::Horizontal, docSplit_);
+    groupSplit_->setChildrenCollapsible(false);
+    docSplit_->addWidget(groupSplit_);
+    tabs_ = createGroup();
     central_->addWidget(docSplit_);
     // F-08: the side bar goes at the left of this, when a folder opens.
     body_ = new QSplitter(Qt::Horizontal, this);
@@ -116,10 +113,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setAcceptDrops(true);
     resize(1000, 700);
 
-    connect(tabs_, &QTabWidget::tabCloseRequested, this, [this](int index) {
-        closeTab(qobject_cast<DocumentTab*>(tabs_->widget(index)));
+    // The group with the focus is the current one.
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) {
+        if (!now) return;
+        for (QTabWidget* group : groups_)
+            if (group != tabs_ && group->isAncestorOf(now)) setActiveGroup(group);
     });
-    connect(tabs_, &QTabWidget::currentChanged, this, &MainWindow::currentChanged);
     connect(statusBar_, &StatusBar::reopenRequested, this, [this](plumacode::Encoding encoding) {
         if (DocumentTab* tab = currentDocument()) reopen(tab, encoding);
     });
@@ -304,6 +303,7 @@ void MainWindow::setSideBarVisible(bool visible) {
 MainWindow::Workspace MainWindow::workspace() const {
     Workspace w;
     w.folder = folder_;
+    w.layout = layout_;
     if (sideBar_) {
         w.sideBar = !sideBar_->isHidden();
         w.sideBarWidth = w.sideBar ? body_->sizes().value(0) : sideBarWidth_;
@@ -312,6 +312,7 @@ MainWindow::Workspace MainWindow::workspace() const {
 }
 
 void MainWindow::restoreWorkspace(const Workspace& w) {
+    setGroupLayout(w.layout);
     // A folder given on the command line stays.
     if (folder_.isEmpty() && !w.folder.isEmpty() && QFileInfo(w.folder).isDir()) openFolder(w.folder);
     if (!sideBar_ || folder_.isEmpty()) return;
@@ -709,6 +710,16 @@ void MainWindow::createMenus() {
     command(view, "zoom_out", tr("Zoom &Out"), [this] { setZoom(zoom_ - 1); });
     command(view, "reset_zoom", tr("&Actual Size"), [this] { setZoom(0); });
     view->addSeparator();
+    // U-05.
+    QMenu* layout = view->addMenu(tr("&Layout"));
+    command(layout, "layout_single", tr("&Single"), [this] { setGroupLayout(GroupLayout::Single); });
+    command(layout, "layout_columns", tr("Two &Columns"), [this] { setGroupLayout(GroupLayout::Columns); });
+    command(layout, "layout_rows", tr("Two &Rows"), [this] { setGroupLayout(GroupLayout::Rows); });
+    layout->addSeparator();
+    command(layout, "focus_group_1", tr("Focus Group &1"), [this] { focusGroup(0); });
+    command(layout, "focus_group_2", tr("Focus Group &2"), [this] { focusGroup(1); });
+    command(layout, "move_to_group_1", tr("Move File to Group 1"), [this] { moveToGroup(currentDocument(), 0); });
+    command(layout, "move_to_group_2", tr("Move File to Group 2"), [this] { moveToGroup(currentDocument(), 1); });
     command(view, "next_tab", tr("&Next Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + 1) % tabs_->count());
     });
@@ -841,8 +852,103 @@ void MainWindow::applyKeymap() {
     showSettingsProblems();
 }
 
-DocumentTab* MainWindow::addTab() {
-    auto* tab = new DocumentTab(tabs_);
+QTabWidget* MainWindow::createGroup() {
+    auto* group = new QTabWidget(groupSplit_);
+    group->setDocumentMode(true);
+    group->setTabsClosable(true);
+    group->setMovable(true);
+    group->setElideMode(Qt::ElideMiddle);
+    group->setUsesScrollButtons(true);
+    group->tabBar()->installEventFilter(this);  // a click makes it current; a middle click closes a tab
+    groupSplit_->addWidget(group);
+    groups_.append(group);
+    connect(group, &QTabWidget::tabCloseRequested, this, [this, group](int index) {
+        closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
+    });
+    connect(group, &QTabWidget::currentChanged, this, [this, group] {
+        if (group == tabs_) currentChanged();
+    });
+    return group;
+}
+
+QTabWidget* MainWindow::groupOf(const DocumentTab* tab) const {
+    for (QTabWidget* group : groups_)
+        if (group->indexOf(const_cast<DocumentTab*>(tab)) >= 0) return group;
+    return nullptr;
+}
+
+int MainWindow::activeGroup() const {
+    return int(groups_.indexOf(tabs_));
+}
+
+void MainWindow::setActiveGroup(QTabWidget* group) {
+    if (!group || group == tabs_) return;
+    tabs_ = group;
+    currentChanged();
+}
+
+void MainWindow::showTab(DocumentTab* tab) {
+    QTabWidget* group = groupOf(tab);
+    if (!group) return;
+    group->setCurrentWidget(tab);
+    setActiveGroup(group);
+}
+
+void MainWindow::setGroupLayout(GroupLayout layout) {
+    if (layout == GroupLayout::Single) {
+        if (groups_.size() > 1) {
+            // The second group's tabs go after the first's.
+            QTabWidget* second = groups_.takeLast();
+            QTabWidget* first = groups_.first();
+            DocumentTab* current = second == tabs_ ? currentDocument() : nullptr;
+            DocumentTab* firstCurrent = qobject_cast<DocumentTab*>(first->currentWidget());
+            while (second->count() > 0) {
+                QWidget* page = second->widget(0);
+                const QString text = second->tabText(0);
+                second->removeTab(0);
+                first->addTab(page, text);
+            }
+            tabs_ = first;
+            second->hide();
+            second->deleteLater();
+            if (current) first->setCurrentWidget(current);
+            else if (firstCurrent) first->setCurrentWidget(firstCurrent);
+            updateTabTitles();
+            currentChanged();
+        }
+    } else {
+        groupSplit_->setOrientation(layout == GroupLayout::Columns ? Qt::Horizontal : Qt::Vertical);
+        if (groups_.size() == 1) createGroup();
+        const int total = layout == GroupLayout::Columns ? groupSplit_->width() : groupSplit_->height();
+        groupSplit_->setSizes({std::max(total, 2) / 2, std::max(total, 2) / 2});
+    }
+    layout_ = layout;
+}
+
+void MainWindow::focusGroup(int index) {
+    if (index < 0 || index >= groups_.size()) return;
+    QTabWidget* group = groups_[index];
+    setActiveGroup(group);
+    if (DocumentTab* tab = currentDocument()) tab->setFocus();
+}
+
+void MainWindow::moveToGroup(DocumentTab* tab, int index) {
+    if (!tab || index < 0 || index > 1) return;
+    if (index >= groups_.size()) setGroupLayout(GroupLayout::Columns);
+    QTabWidget* from = groupOf(tab);
+    QTabWidget* to = groups_[index];
+    if (!from || from == to) return;
+    const QString text = from->tabText(from->indexOf(tab));
+    from->removeTab(from->indexOf(tab));
+    to->insertTab(to->currentIndex() + 1, tab, text);
+    showTab(tab);
+    tab->setFocus();
+    updateTabTitles();
+}
+
+DocumentTab* MainWindow::addTab(QTabWidget* group) {
+    if (!group) group = tabs_;
+    auto* tab = new DocumentTab(group);
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
     tab->viewport()->setProperty("plumaFiltered", true);
@@ -880,8 +986,8 @@ DocumentTab* MainWindow::addTab() {
         if (tab->isPristine()) closeTab(tab);
         else updateTabTitles();
     });
-    const int index = tabs_->currentIndex() + 1;  // next to the current tab, as in Sublime
-    tabs_->insertTab(index, tab, tab->fileName());
+    const int index = group->currentIndex() + 1;  // next to the current tab, as in Sublime
+    group->insertTab(index, tab, tab->fileName());
     emit documentAdded(tab);
     return tab;
 }
@@ -889,7 +995,7 @@ DocumentTab* MainWindow::addTab() {
 DocumentTab* MainWindow::newDocument() {
     DocumentTab* tab = addTab();
     tab->startNew();
-    tabs_->setCurrentWidget(tab);
+    showTab(tab);
     tab->setFocus();
     updateTabTitles();
     return tab;
@@ -905,7 +1011,7 @@ bool MainWindow::openFile(const QString& path) {
     const QFileInfo info(path);
     const QString absolute = info.absoluteFilePath();
     if (DocumentTab* open = findTab(absolute)) {
-        tabs_->setCurrentWidget(open);
+        showTab(open);
         open->setFocus();
         addRecentFile(absolute);
         return true;
@@ -940,13 +1046,13 @@ bool MainWindow::openFile(const QString& path) {
     }
     if (!ok) {
         if (created) {
-            tabs_->removeTab(tabs_->indexOf(tab));
+            groupOf(tab)->removeTab(groupOf(tab)->indexOf(tab));
             tab->deleteLater();
         }
         return false;
     }
     applyRememberedMarkdownMode(tab);
-    tabs_->setCurrentWidget(tab);
+    showTab(tab);
     tab->setFocus();
     updateTabTitles();
     updateTitle();
@@ -978,7 +1084,7 @@ bool MainWindow::saveAs(DocumentTab* tab) {
 bool MainWindow::saveAll() {
     for (DocumentTab* tab : documents()) {
         if (!tab->isModified() || tab->isLoading()) continue;
-        tabs_->setCurrentWidget(tab);  // so that a dialog shows which file it is about
+        showTab(tab);  // so that a dialog shows which file it is about
         if (!save(tab)) return false;
     }
     return true;
@@ -1010,7 +1116,7 @@ bool MainWindow::writeTo(DocumentTab* tab, const QString& path) {
 bool MainWindow::reopen(DocumentTab* tab, plumacode::Encoding encoding) {
     if (tab->isUntitled()) return false;
     if (tab->isModified()) {
-        tabs_->setCurrentWidget(tab);
+        showTab(tab);
         if (askToSave(tab) != Answer::Discard) return false;  // reopening throws the changes away
     }
     QString error;
@@ -1031,7 +1137,7 @@ void MainWindow::restoreDocuments(const QList<RecoveredDocument>& recovered) {
         tab->restore(doc.path, doc.format, doc.language, doc.text, doc.stamp);
         tab->infoBar()->showMessage(tr("Unsaved changes recovered after PlumaCode closed unexpectedly."),
                                     {{tr("OK"), nullptr}});
-        tabs_->setCurrentWidget(tab);
+        showTab(tab);
         checkDisk(tab);  // the file may have changed since
     }
     updateTabTitles();
@@ -1096,14 +1202,20 @@ void MainWindow::checkDisk(DocumentTab* tab) {
 
 void MainWindow::discardTab(DocumentTab* tab) {
     rememberMarkdownMode(tab);
-    tabs_->removeTab(tabs_->indexOf(tab));
+    QTabWidget* group = groupOf(tab);
+    group->removeTab(group->indexOf(tab));
     tab->deleteLater();
-    if (tabs_->count() == 0) newDocument();
+    if (documents().isEmpty()) {
+        newDocument();  // the window always keeps a document
+    } else if (group == tabs_ && group->count() == 0) {
+        for (QTabWidget* other : groups_)
+            if (other->count() > 0) setActiveGroup(other);  // the other group's document
+    }
 }
 
 bool MainWindow::confirmClose(DocumentTab* tab) {
     if (!tab->isModified()) return true;
-    tabs_->setCurrentWidget(tab);
+    showTab(tab);
     switch (askToSave(tab)) {
     case Answer::Save: return save(tab);
     case Answer::Discard: return true;
@@ -1119,13 +1231,14 @@ bool MainWindow::closeTab(DocumentTab* tab) {
 }
 
 DocumentTab* MainWindow::currentDocument() const {
-    return qobject_cast<DocumentTab*>(tabs_->currentWidget());
+    return tabs_ ? qobject_cast<DocumentTab*>(tabs_->currentWidget()) : nullptr;
 }
 
 QList<DocumentTab*> MainWindow::documents() const {
     QList<DocumentTab*> list;
-    for (int i = 0; i < tabs_->count(); ++i)
-        if (auto* tab = qobject_cast<DocumentTab*>(tabs_->widget(i))) list.append(tab);
+    for (QTabWidget* group : groups_)
+        for (int i = 0; i < group->count(); ++i)
+            if (auto* tab = qobject_cast<DocumentTab*>(group->widget(i))) list.append(tab);
     return list;
 }
 
@@ -1177,9 +1290,10 @@ void MainWindow::updateTabTitles() {
         if (!tab->isUntitled() && names.value(title) > 1)
             title += QStringLiteral(" — ") + QFileInfo(tab->path()).dir().dirName();
         if (tab->isModified()) title += QStringLiteral(" ●");
-        const int index = tabs_->indexOf(tab);
-        if (tabs_->tabText(index) != title) tabs_->setTabText(index, title);
-        tabs_->setTabToolTip(index, tab->isUntitled() ? QString() : QDir::toNativeSeparators(tab->path()));
+        QTabWidget* group = groupOf(tab);
+        const int index = group->indexOf(tab);
+        if (group->tabText(index) != title) group->setTabText(index, title);
+        group->setTabToolTip(index, tab->isUntitled() ? QString() : QDir::toNativeSeparators(tab->path()));
     }
 }
 
@@ -1217,12 +1331,17 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
     for (DocumentTab* tab : documents()) {
         if (current && tab == currentDocument()) *current = int(list.size());  // if it is kept
         if (tab->isPristine()) continue;
+        QTabWidget* group = groupOf(tab);
+        const int groupIndex = int(groups_.indexOf(group));
+        const bool selected = group->currentWidget() == tab;
         const bool modified = tab->isModified() && withUnsaved;
         if (tab->isUntitled() && !modified) continue;
         if (tab->isLoading()) {
             // Still loading: its file, without a position.
             SessionTab s;
             s.doc.path = tab->loadingPath();
+            s.group = groupIndex;
+            s.selected = selected;
             list.append(s);
             continue;
         }
@@ -1235,6 +1354,8 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
         if (modified) s.doc.text = tab->content();
         if (tab->isMarkdownView()) s.markdownSource = tab->markdownSourceMode() ? 1 : 0;
         if (TextTarget* target = tab->textTarget()) s.view = target->viewState();
+        s.group = groupIndex;
+        s.selected = selected;
         list.append(s);
     }
     if (current && *current >= list.size()) *current = list.isEmpty() ? -1 : 0;  // it was not kept
@@ -1245,21 +1366,23 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
     DocumentTab* before = currentDocument();
     const bool keepCurrent = !(documents().size() == 1 && before && before->isPristine());
     DocumentTab* chosen = nullptr;
-    int insertAt = 0;
+    QList<DocumentTab*> selected;  // the current tab of each group
+    QList<int> insertAt(groups_.size(), 0);
+    int placed = 0;
     for (qsizetype i = 0; i < tabs.size(); ++i) {
         const SessionTab& s = tabs[i];
         const QString path = s.doc.path.isEmpty() ? QString() : QFileInfo(s.doc.path).absoluteFilePath();
         DocumentTab* tab = path.isEmpty() ? nullptr : findTab(path);
         if (!tab) {
             if (!s.modified && !QFileInfo(path).isFile()) continue;  // gone since
-            tab = addTab();
+            tab = addTab(groups_[std::clamp(s.group, 0, int(groups_.size()) - 1)]);
             if (s.modified) {
                 tab->restore(path, s.doc.format, s.doc.language, s.doc.text, s.doc.stamp);
             } else {
                 QString error;
                 const DocumentTab::LoadResult result = tab->load(path, &error);
                 if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
-                    tabs_->removeTab(tabs_->indexOf(tab));
+                    groupOf(tab)->removeTab(groupOf(tab)->indexOf(tab));
                     tab->deleteLater();
                     continue;
                 }
@@ -1280,16 +1403,21 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             }
             if (s.modified) checkDisk(tab);
         }
-        tabs_->tabBar()->moveTab(tabs_->indexOf(tab), insertAt++);
+        QTabWidget* group = groupOf(tab);
+        const qsizetype g = groups_.indexOf(group);
+        group->tabBar()->moveTab(group->indexOf(tab), insertAt[g]++);
+        ++placed;
+        if (s.selected) selected.append(tab);
         if (i == current) chosen = tab;
     }
-    if (!keepCurrent && insertAt > 0) {
-        if (before && before->isPristine() && tabs_->indexOf(before) >= 0) {
-            tabs_->removeTab(tabs_->indexOf(before));
+    if (!keepCurrent && placed > 0) {
+        if (before && before->isPristine() && groupOf(before)) {
+            groupOf(before)->removeTab(groupOf(before)->indexOf(before));
             before->deleteLater();
         }
-        if (!chosen) chosen = qobject_cast<DocumentTab*>(tabs_->widget(0));
-        tabs_->setCurrentWidget(chosen);
+        for (DocumentTab* tab : selected) groupOf(tab)->setCurrentWidget(tab);
+        if (!chosen) chosen = documents().value(0);
+        showTab(chosen);
         chosen->setFocus();
     }
     updateTabTitles();
@@ -1341,12 +1469,15 @@ void MainWindow::dropEvent(QDropEvent* event) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == tabs_->tabBar()) {
-        if (event->type() == QEvent::MouseButtonRelease) {
+    for (QTabWidget* group : groups_) {
+        if (watched != group->tabBar()) continue;
+        if (event->type() == QEvent::MouseButtonPress) {
+            setActiveGroup(group);  // before the tab it shows becomes current
+        } else if (event->type() == QEvent::MouseButtonRelease) {
             auto* mouse = static_cast<QMouseEvent*>(event);
             if (mouse->button() == Qt::MiddleButton) {
-                const int index = tabs_->tabBar()->tabAt(mouse->position().toPoint());
-                if (index >= 0) closeTab(qobject_cast<DocumentTab*>(tabs_->widget(index)));
+                const int index = group->tabBar()->tabAt(mouse->position().toPoint());
+                if (index >= 0) closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
                 return true;
             }
         }
