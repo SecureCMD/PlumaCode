@@ -198,7 +198,10 @@ void SessionStore::watch(MainWindow* window) {
         window->setRecentFiles(strings(o.value(QStringLiteral("files"))));
     }
     watched_.append(window);
-    connect(window, &QObject::destroyed, this, [this, window] { watched_.removeAll(window); });
+    // By null-ness: comparing pointers would look at windows being destroyed.
+    connect(window, &QObject::destroyed, this, [this] {
+        watched_.removeIf([](const QPointer<MainWindow>& w) { return w.isNull(); });
+    });
     connect(window, &MainWindow::recentChanged, this, [this, window] {
         // Every window has the same recent files and commands.
         for (const QPointer<MainWindow>& other : std::as_const(watched_)) {

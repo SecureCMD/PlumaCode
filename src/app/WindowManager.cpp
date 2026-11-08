@@ -68,7 +68,10 @@ void WindowManager::add(MainWindow* window) {
         windows_.removeAll(window);
         if (active_ == window) active_ = windows_.isEmpty() ? nullptr : windows_.last();
     });
-    connect(window, &QObject::destroyed, this, [this, window] { windows_.removeAll(window); });
+    // By null-ness: comparing pointers would look at windows being destroyed.
+    connect(window, &QObject::destroyed, this, [this] {
+        windows_.removeIf([](const QPointer<MainWindow>& w) { return w.isNull(); });
+    });
     emit windowAdded(window);
 }
 

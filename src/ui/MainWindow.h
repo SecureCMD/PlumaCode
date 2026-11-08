@@ -50,6 +50,7 @@ class MainWindow : public QMainWindow {
 
 public:
     explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override;
 
     // Opens `path` in a tab, or switches to it if it is already open. A path that does not
     // exist starts a new document that will be saved there (like `subl new.txt`).

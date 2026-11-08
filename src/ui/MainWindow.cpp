@@ -161,6 +161,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     showSettingsProblems();
 }
 
+MainWindow::~MainWindow() {
+    // Destroying the tabs moves the focus: the window must not hear about it half destroyed.
+    disconnect(qApp, nullptr, this, nullptr);
+}
+
 bool MainWindow::systemIsDark() const {
     const Qt::ColorScheme scheme = QGuiApplication::styleHints()->colorScheme();
     if (scheme != Qt::ColorScheme::Unknown) return scheme == Qt::ColorScheme::Dark;

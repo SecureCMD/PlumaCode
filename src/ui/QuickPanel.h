@@ -29,6 +29,7 @@ public:
     };
 
     explicit QuickPanel(QWidget* parent);
+    ~QuickPanel() override;
 
     void open(const QList<Item>& items, const QString& placeholder);
     // New items while open (a folder listing that arrived), filtered with what is typed.
