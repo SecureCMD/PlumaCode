@@ -61,6 +61,11 @@ in the side bar (Cmd/Ctrl+K, Cmd/Ctrl+B hides it). Folders and files matching
 `folderExcludePatterns` and `fileExcludePatterns` in the settings are left out. The folder is
 remembered with the session.
 
+**Find → Goto Anything…** (Cmd/Ctrl+P) opens any file of the folder, or any open document, by
+typing part of its path: `sbar` for `src/ui/SideBar.cpp`. Add `:42` to open it at line 42,
+or type only `:42` to go to that line of the current document. Files that `.gitignore`
+ignores are left out.
+
 ## Building
 
 Requirements:
@@ -117,6 +122,7 @@ PlumaCode declares text and source files in its `Info.plist`, so it appears in F
 | `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
+| `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 50 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding), do what they do in Sublime |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |

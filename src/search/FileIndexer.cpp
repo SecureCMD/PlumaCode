@@ -215,6 +215,7 @@ void FileIndexer::finish(int scan, QStringList files) {
     if (scan != scan_) return;  // a newer listing is on its way
     scanning_ = false;
     ++finished_;
+    if (files == files_ && finished_ > 1) return;  // nothing came or went
     files_ = std::move(files);
     emit filesChanged();
 }

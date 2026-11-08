@@ -17,6 +17,7 @@
 #include "markdown/MdOutline.h"
 #include "ui/CommandRegistry.h"
 #include "ui/DocumentTab.h"
+#include "ui/QuickPanel.h"
 #include "editor/TextTarget.h"
 
 class QFileSystemWatcher;
@@ -34,7 +35,6 @@ class StatusBar;
 class SettingsStore;
 class SessionStore;
 class InfoBar;
-class QuickPanel;
 class QSplitter;
 class SideBar;
 namespace plumacode {
@@ -141,6 +141,10 @@ public:
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();
     QuickPanel* commandPalette() const { return palette_; }
+    // B-03: the folder's files and the open documents, filtered as one types (Cmd/Ctrl+P).
+    // "name:42" opens the file at line 42, ":42" goes to line 42 of the current document.
+    void showGotoAnything();
+    QuickPanel* gotoAnything() const { return goto_; }
     const plumacode::Theme& theme() const { return theme_; }
     void setZoom(int points);
     int zoom() const { return zoom_; }
@@ -209,6 +213,12 @@ private:
     CommandRegistry commands_;
     QuickPanel* palette_ = nullptr;
     QList<QPointer<QAction>> paletteActions_;  // what the palette's items run, by id
+    QuickPanel* goto_ = nullptr;
+    // What Goto Anything's items open, by id: the open documents, then the folder's files.
+    QStringList gotoPaths_;
+    QStringList gotoFiles_;
+    QList<QuickPanel::Item> gotoItems();
+    void acceptGotoAnything(int id);
     QStringList recentCommands_;               // palette texts, the most recent first
     QStringList recentFiles_;
     SessionStore* session_ = nullptr;
