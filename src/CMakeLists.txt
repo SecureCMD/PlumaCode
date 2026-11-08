@@ -18,6 +18,10 @@ qt_add_library(plumacore STATIC
     core/TextSearch.h
     core/Theme.cpp
     core/Theme.h
+    search/FileIndexer.cpp
+    search/FileIndexer.h
+    search/GitIgnore.cpp
+    search/GitIgnore.h
 )
 qt_add_resources(plumacore "themes"
     PREFIX "/themes"
