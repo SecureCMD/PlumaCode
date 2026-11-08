@@ -19,6 +19,8 @@ qt_add_library(plumacore STATIC
     core/Theme.cpp
     core/Theme.h
     search/FileIndexer.cpp
+    search/FindInFiles.cpp
+    search/FindInFiles.h
     search/FileIndexer.h
     search/GitIgnore.cpp
     search/GitIgnore.h
@@ -96,6 +98,8 @@ qt_add_library(plumaapp STATIC
     ui/DocumentTab.cpp
     ui/DocumentTab.h
     ui/FindBar.cpp
+    ui/FindInFilesPanel.cpp
+    ui/FindInFilesPanel.h
     ui/FindBar.h
     ui/GoToLineBar.cpp
     ui/GoToLineBar.h

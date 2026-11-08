@@ -66,6 +66,12 @@ typing part of its path: `sbar` for `src/ui/SideBar.cpp`. Add `:42` to open it a
 or type only `:42` to go to that line of the current document. Files that `.gitignore`
 ignores are left out.
 
+**Find → Find in Files…** (Cmd/Ctrl+Shift+F) searches every file of the folder (again without
+what `.gitignore` ignores, binary files and files over 50 MB) and lists the matches by file as
+they come. **Where** narrows it: `*.cpp, *.h` searches only those files, `-*.min.js` leaves
+files out and `-build/` leaves folders out. A click on a result opens the file there; F4 and
+Shift+F4 go to the next and previous result.
+
 ## Building
 
 Requirements:
@@ -123,6 +129,7 @@ PlumaCode declares text and source files in its `Info.plist`, so it appears in F
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
+| `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 50 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding), do what they do in Sublime |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
