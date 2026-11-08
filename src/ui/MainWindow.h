@@ -80,6 +80,8 @@ public:
         bool modified = false;
         int markdownSource = -1;  // -1: not a Markdown view; 0: preview; 1: source
         TextTarget::ViewState view;
+        int group = 0;          // U-05: the group it is in
+        bool selected = false;  // the group's current tab
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -104,10 +106,23 @@ public:
     plumacode::FolderFilter folderFilter() const;
 
     // What the session keeps of the window besides its tabs.
+    // U-05: one group of tabs, or two side by side (columns) or one above the other (rows).
+    enum class GroupLayout { Single, Columns, Rows };
+    void setGroupLayout(GroupLayout layout);
+    GroupLayout groupLayout() const { return layout_; }
+    int groupCount() const { return int(groups_.size()); }
+    QTabWidget* group(int index) const { return groups_.value(index); }
+    int activeGroup() const;
+    QTabWidget* groupOf(const DocumentTab* tab) const;
+    void focusGroup(int index);
+    // Moves the tab to the group (making two columns first if there is one group).
+    void moveToGroup(DocumentTab* tab, int index);
+
     struct Workspace {
         QString folder;
         bool sideBar = true;
         int sideBarWidth = 0;
+        GroupLayout layout = GroupLayout::Single;
     };
     Workspace workspace() const;
     void restoreWorkspace(const Workspace& workspace);
@@ -124,6 +139,7 @@ public:
 
     DocumentTab* currentDocument() const;
     QList<DocumentTab*> documents() const;
+    // The current group's tabs.
     QTabWidget* tabs() const { return tabs_; }
     StatusBar* statusBarWidget() const { return statusBar_; }
     QWidget* editorViewport() const;
@@ -191,7 +207,10 @@ protected:
 
 private:
     void createMenus();
-    DocumentTab* addTab();
+    DocumentTab* addTab(QTabWidget* group = nullptr);
+    QTabWidget* createGroup();
+    void setActiveGroup(QTabWidget* group);
+    void showTab(DocumentTab* tab);  // makes it current in its group, and that group current
     DocumentTab* findTab(const QString& absolutePath) const;
     bool writeTo(DocumentTab* tab, const QString& path);
     bool confirmClose(DocumentTab* tab);
@@ -208,7 +227,10 @@ private:
     QStringList keymapProblems() const;
     bool systemIsDark() const;
 
-    QTabWidget* tabs_ = nullptr;
+    QTabWidget* tabs_ = nullptr;  // the current group
+    QList<QTabWidget*> groups_;
+    QSplitter* groupSplit_ = nullptr;
+    GroupLayout layout_ = GroupLayout::Single;
     QSplitter* body_ = nullptr;  // the side bar and the documents
     QSplitter* docSplit_ = nullptr;  // the documents and the Find in Files panel
     FindInFilesPanel* findInFiles_ = nullptr;

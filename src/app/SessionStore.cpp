@@ -41,6 +41,8 @@ QJsonObject describe(const MainWindow::SessionTab& tab) {
         {QStringLiteral("anchor"), qint64(tab.view.anchor)},
         {QStringLiteral("caret"), qint64(tab.view.caret)},
         {QStringLiteral("scroll"), qint64(tab.view.scroll)},
+        {QStringLiteral("group"), tab.group},
+        {QStringLiteral("selected"), tab.selected},
     };
 }
 
@@ -60,6 +62,8 @@ MainWindow::SessionTab read(const QJsonObject& o) {
     tab.view.anchor = o.value(QStringLiteral("anchor")).toInteger();
     tab.view.caret = o.value(QStringLiteral("caret")).toInteger();
     tab.view.scroll = o.value(QStringLiteral("scroll")).toInteger();
+    tab.group = std::clamp(o.value(QStringLiteral("group")).toInt(), 0, 1);
+    tab.selected = o.value(QStringLiteral("selected")).toBool();
     return tab;
 }
 
@@ -91,6 +95,7 @@ std::optional<SessionStore::Session> SessionStore::load() const {
     session.workspace.folder = workspace.value(QStringLiteral("folder")).toString();
     session.workspace.sideBar = workspace.value(QStringLiteral("sideBar")).toBool(true);
     session.workspace.sideBarWidth = workspace.value(QStringLiteral("sideBarWidth")).toInt();
+    session.workspace.layout = MainWindow::GroupLayout(std::clamp(workspace.value(QStringLiteral("layout")).toInt(), 0, 2));
     const QJsonArray tabs = o.value(QStringLiteral("tabs")).toArray();
     for (const QJsonValue& value : tabs) {
         const QJsonObject t = value.toObject();
@@ -137,6 +142,7 @@ bool SessionStore::save(const MainWindow* window, bool withUnsaved) {
         {QStringLiteral("folder"), w.folder},
         {QStringLiteral("sideBar"), w.sideBar},
         {QStringLiteral("sideBarWidth"), w.sideBarWidth},
+        {QStringLiteral("layout"), int(w.layout)},
     };
     const QJsonObject session{
         {QStringLiteral("version"), kVersion},
