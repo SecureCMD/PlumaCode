@@ -13,7 +13,7 @@
 #include "ui/MainWindow.h"
 
 // F-06, F-07: what PlumaCode remembers between runs, in <root>:
-// - session.json: the window's size and place, its tabs (file, caret, scrolling, Markdown
+// - session.json: the window's size and place, its folder and side bar, its tabs (file, caret, scrolling, Markdown
 //   mode) and, with hot exit, the unsaved text of each modified tab in unsaved/<n>.txt.
 //   Written when the window closes.
 // - recent.json: recently opened files and recently used palette commands. Written whenever
@@ -30,6 +30,7 @@ public:
 
     struct Session {
         QByteArray geometry;  // QWidget::saveGeometry()
+        MainWindow::Workspace workspace;
         QList<MainWindow::SessionTab> tabs;
         int current = -1;
     };

@@ -23,6 +23,13 @@
     // with the open tabs. false: ask to save each modified document when closing.
     "hotExit": true,
 
+    // Left out of the side bar, Goto Anything (Cmd/Ctrl+P) and Find in Files. A pattern without
+    // "/" matches a name at any depth; one with "/" a path from the open folder. Goto Anything
+    // and Find in Files also leave out what .gitignore files say.
+    "folderExcludePatterns": [".git", ".svn", ".hg", "CVS", "node_modules", "__pycache__", ".Trash", ".Trash-*"],
+    "fileExcludePatterns": [".DS_Store", "desktop.ini", "*.pyc", "*.pyo", "*.o", "*.obj", "*.a", "*.lib", "*.so",
+                            "*.dylib", "*.dll", "*.exe", "*.pdb", "*.class"],
+
     "markdown": {
         // How .md files open: "preview" (live preview) or "source".
         "defaultMode": "preview",

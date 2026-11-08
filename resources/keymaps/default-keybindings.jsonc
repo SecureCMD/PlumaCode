@@ -77,6 +77,8 @@
     { "keys": "Ctrl+=", "command": "zoom_in" },
     { "keys": "Ctrl+-", "command": "zoom_out" },
     { "keys": "Ctrl+0", "command": "reset_zoom" },
+    { "keys": "Ctrl+K, Ctrl+B", "command": "toggle_side_bar" },
+    { "keys": "Meta+0", "command": "focus_side_bar", "platform": "macos" },
     { "keys": "Ctrl+Alt+Right", "command": "next_tab", "platform": "macos" },
     { "keys": "Ctrl+}", "command": "next_tab", "platform": "macos" },
     { "keys": "Meta+Tab", "command": "next_tab", "platform": "macos" },

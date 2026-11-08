@@ -19,6 +19,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
+#include <QSplitter>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QLineEdit>
@@ -39,12 +40,14 @@
 #include "editor/EditorView.h"
 #include "markdown/MarkdownView.h"
 #include "markdown/MdOutline.h"
+#include "search/FileIndexer.h"
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
 #include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
 #include "ui/QuickPanel.h"
 #include "app/SessionStore.h"
+#include "ui/SideBar.h"
 #include "ui/StatusBar.h"
 
 namespace {
@@ -96,7 +99,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     central_->setContentsMargins(0, 0, 0, 0);
     central_->setSpacing(0);
     central_->addWidget(tabs_);
-    setCentralWidget(central);
+    // F-08: the side bar goes at the left of this, when a folder opens.
+    body_ = new QSplitter(Qt::Horizontal, this);
+    body_->setChildrenCollapsible(false);
+    body_->setHandleWidth(1);
+    body_->addWidget(central);
+    setCentralWidget(body_);
+    indexer_ = new plumacode::FileIndexer(this);
+    indexer_->setFilter(folderFilter());
     setStatusBar(statusBar_);
     setAcceptDrops(true);
     resize(1000, 700);
@@ -137,7 +147,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     });
     poll->start();
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
-        if (state == Qt::ApplicationActive) checkAllDisks();
+        if (state != Qt::ApplicationActive) return;
+        checkAllDisks();
+        if (!folder_.isEmpty()) indexer_->refresh();  // files may have come or gone meanwhile
     });
 
     newDocument();
@@ -176,6 +188,86 @@ void MainWindow::resolveTheme() {
 void MainWindow::applySettings() {
     resolveTheme();
     for (DocumentTab* tab : documents()) tab->applySettings(settings_->settings(), theme_, zoom_);
+    indexer_->setFilter(folderFilter());
+    if (sideBar_) sideBar_->setFilter(folderFilter());
+}
+
+plumacode::FolderFilter MainWindow::folderFilter() const {
+    plumacode::FolderFilter filter;
+    filter.folderExcludes = settings_->settings().folderExcludePatterns;
+    filter.fileExcludes = settings_->settings().fileExcludePatterns;
+    return filter;
+}
+
+bool MainWindow::openFolder(const QString& path) {
+    const QFileInfo info(path);
+    if (!info.isDir()) {
+        showError(tr("Open Folder"), tr("%1 is not a folder.").arg(QDir::toNativeSeparators(info.absoluteFilePath())));
+        return false;
+    }
+    folder_ = QDir::cleanPath(info.absoluteFilePath());
+    if (!sideBar_) {
+        sideBar_ = new SideBar(body_);
+        sideBar_->setFilter(folderFilter());
+        body_->insertWidget(0, sideBar_);
+        body_->setStretchFactor(0, 0);
+        body_->setStretchFactor(1, 1);
+        body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
+        connect(sideBar_, &SideBar::fileActivated, this, [this](const QString& file) { openFile(file); });
+    }
+    sideBar_->setRoot(folder_);
+    sideBar_->show();
+    indexer_->setRoot(folder_);
+    addRecentFile(folder_);
+    updateTitle();
+    return true;
+}
+
+void MainWindow::closeFolder() {
+    folder_.clear();
+    indexer_->setRoot(QString());
+    if (sideBar_) {
+        sideBar_->setRoot(QString());
+        sideBar_->hide();
+    }
+    updateTitle();
+}
+
+bool MainWindow::isSideBarVisible() const {
+    return sideBar_ && !sideBar_->isHidden();
+}
+
+void MainWindow::setSideBarVisible(bool visible) {
+    if (!sideBar_ || folder_.isEmpty() || visible == isSideBarVisible()) return;  // nothing to show without a folder
+    if (!visible && body_->sizes().value(0) > 0) sideBarWidth_ = body_->sizes().value(0);
+    sideBar_->setVisible(visible);
+    if (visible) body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
+    if (!visible && sideBar_->isAncestorOf(QApplication::focusWidget()))
+        if (DocumentTab* tab = currentDocument()) tab->setFocus();
+}
+
+MainWindow::Workspace MainWindow::workspace() const {
+    Workspace w;
+    w.folder = folder_;
+    if (sideBar_) {
+        w.sideBar = !sideBar_->isHidden();
+        w.sideBarWidth = w.sideBar ? body_->sizes().value(0) : sideBarWidth_;
+    }
+    return w;
+}
+
+void MainWindow::restoreWorkspace(const Workspace& w) {
+    // A folder given on the command line stays.
+    if (folder_.isEmpty() && !w.folder.isEmpty() && QFileInfo(w.folder).isDir()) openFolder(w.folder);
+    if (!sideBar_ || folder_.isEmpty()) return;
+    if (w.sideBarWidth > 0) sideBarWidth_ = w.sideBarWidth;
+    body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
+    setSideBarVisible(w.sideBar);
+}
+
+void MainWindow::refreshIndexFor(const QString& savedPath) {
+    if (folder_.isEmpty() || !savedPath.startsWith(folder_ + u'/')) return;
+    if (!indexer_->files().contains(savedPath.mid(folder_.size() + 1))) indexer_->refresh();  // a new file
 }
 
 void MainWindow::setZoom(int points) {
@@ -398,6 +490,9 @@ void MainWindow::createMenus() {
     QMenu* file = menuBar()->addMenu(tr("&File"));
     command(file, "new_file", tr("&New File"), [this] { newDocument(); });
     command(file, "open_file", tr("&Open…"), [this] { openFiles(askOpenPaths()); });
+    command(file, "prompt_open_folder", tr("Open &Folder…"), [this] {
+        if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
+    });
     // F-07: filled when shown.
     recentMenu_ = file->addMenu(tr("Open &Recent"));
     connect(recentMenu_, &QMenu::aboutToShow, this, &MainWindow::fillRecentMenu);
@@ -413,6 +508,7 @@ void MainWindow::createMenus() {
     command(file, "close_file", tr("&Close Tab"), [this] {
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
     });
+    command(file, "close_folder", tr("Close F&older"), [this] { closeFolder(); });
     file->addSeparator();
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
     command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
@@ -508,6 +604,22 @@ void MainWindow::createMenus() {
     QMenu* view = menuBar()->addMenu(tr("&View"));
     viewMenu_ = view;
     command(view, "show_command_palette", tr("Command &Palette…"), [this] { showCommandPalette(); });
+    view->addSeparator();
+    // F-08.
+    command(view, "toggle_side_bar", tr("Toggle Side &Bar"), [this] { setSideBarVisible(!isSideBarVisible()); });
+    command(view, "focus_side_bar", tr("Focus Side Bar"), [this] {
+        if (!sideBar_ || folder_.isEmpty()) return;
+        setSideBarVisible(true);
+        QTreeView* tree = sideBar_->tree();
+        if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
+        tree->setFocus();
+    });
+    command(view, "reveal_in_side_bar", tr("Reveal in Side Bar"), [this] {
+        DocumentTab* tab = currentDocument();
+        if (!sideBar_ || folder_.isEmpty() || !tab || tab->isUntitled()) return;
+        setSideBarVisible(true);
+        sideBar_->reveal(tab->path());
+    });
     view->addSeparator();
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
     // MD-06, MD-11.
@@ -693,7 +805,10 @@ bool MainWindow::openFile(const QString& path) {
 }
 
 void MainWindow::openFiles(const QStringList& paths) {
-    for (const QString& path : paths) openFile(path);
+    for (const QString& path : paths) {
+        if (QFileInfo(path).isDir()) openFolder(path);  // `plumacode .`, a folder dropped on the window
+        else openFile(path);
+    }
 }
 
 bool MainWindow::save(DocumentTab* tab) {
@@ -732,6 +847,7 @@ bool MainWindow::writeTo(DocumentTab* tab, const QString& path) {
         return false;
     }
     addRecentFile(QFileInfo(path).absoluteFilePath());
+    refreshIndexFor(QFileInfo(path).absoluteFilePath());
     // Saving the settings (or the theme they use) applies them now, without waiting for the
     // file watcher.
     if (QFileInfo(path).absolutePath() == QFileInfo(settings_->path()).absolutePath()) {
@@ -925,7 +1041,8 @@ void MainWindow::updateTitle() {
     }
     setWindowFilePath(tab->path());
     setWindowModified(tab->isModified());
-    setWindowTitle(tab->fileName() + QStringLiteral("[*] — PlumaCode"));
+    const QString folder = folder_.isEmpty() ? QString() : QStringLiteral(" — ") + QFileInfo(folder_).fileName();
+    setWindowTitle(tab->fileName() + QStringLiteral("[*]") + folder + QStringLiteral(" — PlumaCode"));
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -1054,7 +1171,7 @@ void MainWindow::fillRecentMenu() {
     for (const QString& path : recentFiles_) {
         QString shown = QDir::toNativeSeparators(path);
         if (path.startsWith(home + u'/')) shown = QStringLiteral("~") + QDir::toNativeSeparators(path.mid(home.size()));
-        QAction* action = recentMenu_->addAction(shown, this, [this, path] { openFile(path); });
+        QAction* action = recentMenu_->addAction(shown, this, [this, path] { openFiles({path}); });
         action->setEnabled(QFileInfo::exists(path));
     }
     if (!recentFiles_.isEmpty()) recentMenu_->addSeparator();
@@ -1163,7 +1280,12 @@ QString MainWindow::askSavePath(DocumentTab* tab) {
 QStringList MainWindow::askOpenPaths() {
     QString dir;
     if (DocumentTab* tab = currentDocument(); tab && !tab->isUntitled()) dir = QFileInfo(tab->path()).absolutePath();
+    else dir = folder_;
     return QFileDialog::getOpenFileNames(this, tr("Open File"), dir);
+}
+
+QString MainWindow::askOpenFolder() {
+    return QFileDialog::getExistingDirectory(this, tr("Open Folder"), folder_.isEmpty() ? QDir::homePath() : folder_);
 }
 
 void MainWindow::showError(const QString& title, const QString& text) {
