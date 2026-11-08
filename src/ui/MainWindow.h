@@ -17,6 +17,7 @@
 #include "markdown/MdOutline.h"
 #include "ui/CommandRegistry.h"
 #include "ui/DocumentTab.h"
+#include "ui/QuickPanel.h"
 #include "editor/TextTarget.h"
 
 class QFileSystemWatcher;
@@ -33,10 +34,11 @@ class GoToLineBar;
 class StatusBar;
 class SettingsStore;
 class SessionStore;
+class WindowManager;
 class InfoBar;
-class QuickPanel;
 class QSplitter;
 class SideBar;
+class FindInFilesPanel;
 namespace plumacode {
 class FileIndexer;
 struct FolderFilter;
@@ -48,6 +50,7 @@ class MainWindow : public QMainWindow {
 
 public:
     explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override;
 
     // Opens `path` in a tab, or switches to it if it is already open. A path that does not
     // exist starts a new document that will be saved there (like `subl new.txt`).
@@ -79,6 +82,8 @@ public:
         bool modified = false;
         int markdownSource = -1;  // -1: not a Markdown view; 0: preview; 1: source
         TextTarget::ViewState view;
+        int group = 0;          // U-05: the group it is in
+        bool selected = false;  // the group's current tab
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -89,6 +94,14 @@ public:
     void restoreSession(const QList<SessionTab>& tabs, int current);
     // Where the session is saved when the window closes (hot exit when the setting is on).
     void setSession(SessionStore* session) { session_ = session; }
+    // U-06: the application's windows. Closing a window while others stay asks about its
+    // unsaved changes; quitting (or closing the last window) keeps them with the session.
+    void setManager(WindowManager* manager) { manager_ = manager; }
+    WindowManager* manager() const { return manager_; }
+    // Asks about each document with unsaved changes; false if the user cancelled.
+    bool confirmCloseAll();
+    // From now on closes without asking: the session already has everything (quitting).
+    void setClosingForQuit() { closingForQuit_ = true; }
 
     // F-08: the open folder, shown in the side bar; Goto Anything and Find in Files search it.
     // Opening another folder replaces it (each window has one).
@@ -103,10 +116,23 @@ public:
     plumacode::FolderFilter folderFilter() const;
 
     // What the session keeps of the window besides its tabs.
+    // U-05: one group of tabs, or two side by side (columns) or one above the other (rows).
+    enum class GroupLayout { Single, Columns, Rows };
+    void setGroupLayout(GroupLayout layout);
+    GroupLayout groupLayout() const { return layout_; }
+    int groupCount() const { return int(groups_.size()); }
+    QTabWidget* group(int index) const { return groups_.value(index); }
+    int activeGroup() const;
+    QTabWidget* groupOf(const DocumentTab* tab) const;
+    void focusGroup(int index);
+    // Moves the tab to the group (making two columns first if there is one group).
+    void moveToGroup(DocumentTab* tab, int index);
+
     struct Workspace {
         QString folder;
         bool sideBar = true;
         int sideBarWidth = 0;
+        GroupLayout layout = GroupLayout::Single;
     };
     Workspace workspace() const;
     void restoreWorkspace(const Workspace& workspace);
@@ -123,12 +149,17 @@ public:
 
     DocumentTab* currentDocument() const;
     QList<DocumentTab*> documents() const;
+    // The current group's tabs.
     QTabWidget* tabs() const { return tabs_; }
     StatusBar* statusBarWidget() const { return statusBar_; }
     QWidget* editorViewport() const;
     // Created the first time they are used, to keep them out of startup (NF-01).
     FindBar* findBar();
     GoToLineBar* goToLineBar();
+    // B-05: Find in Files (Cmd/Ctrl+Shift+F), under the documents.
+    FindInFilesPanel* findInFilesPanel();
+    // Opens `path` with the given match selected (`column` and `bytes` in UTF-8 bytes).
+    bool openAt(const QString& path, int line, qsizetype column = 0, qsizetype bytes = 0);
 
     // Settings (C-01, U-03, U-04).
     SettingsStore* settings() const { return settings_; }
@@ -141,6 +172,10 @@ public:
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();
     QuickPanel* commandPalette() const { return palette_; }
+    // B-03: the folder's files and the open documents, filtered as one types (Cmd/Ctrl+P).
+    // "name:42" opens the file at line 42, ":42" goes to line 42 of the current document.
+    void showGotoAnything();
+    QuickPanel* gotoAnything() const { return goto_; }
     const plumacode::Theme& theme() const { return theme_; }
     void setZoom(int points);
     int zoom() const { return zoom_; }
@@ -160,6 +195,11 @@ public:
 
 signals:
     void documentAdded(DocumentTab* tab);
+    // File > New Window, File > Quit: the window manager does them.
+    void newWindowRequested();
+    void quitRequested();
+    // The window accepted to close.
+    void closed();
     // The recent files or commands changed.
     void recentChanged();
 
@@ -182,7 +222,10 @@ protected:
 
 private:
     void createMenus();
-    DocumentTab* addTab();
+    DocumentTab* addTab(QTabWidget* group = nullptr);
+    QTabWidget* createGroup();
+    void setActiveGroup(QTabWidget* group);
+    void showTab(DocumentTab* tab);  // makes it current in its group, and that group current
     DocumentTab* findTab(const QString& absolutePath) const;
     bool writeTo(DocumentTab* tab, const QString& path);
     bool confirmClose(DocumentTab* tab);
@@ -199,8 +242,13 @@ private:
     QStringList keymapProblems() const;
     bool systemIsDark() const;
 
-    QTabWidget* tabs_ = nullptr;
+    QTabWidget* tabs_ = nullptr;  // the current group
+    QList<QTabWidget*> groups_;
+    QSplitter* groupSplit_ = nullptr;
+    GroupLayout layout_ = GroupLayout::Single;
     QSplitter* body_ = nullptr;  // the side bar and the documents
+    QSplitter* docSplit_ = nullptr;  // the documents and the Find in Files panel
+    FindInFilesPanel* findInFiles_ = nullptr;
     SideBar* sideBar_ = nullptr;
     plumacode::FileIndexer* indexer_ = nullptr;
     QString folder_;
@@ -209,9 +257,18 @@ private:
     CommandRegistry commands_;
     QuickPanel* palette_ = nullptr;
     QList<QPointer<QAction>> paletteActions_;  // what the palette's items run, by id
+    QuickPanel* goto_ = nullptr;
+    // What Goto Anything's items open, by id: the open documents, then the folder's files.
+    QStringList gotoPaths_;
+    QStringList gotoFiles_;
+    QList<QuickPanel::Item> gotoItems();
+    void acceptGotoAnything(int id);
     QStringList recentCommands_;               // palette texts, the most recent first
     QStringList recentFiles_;
     SessionStore* session_ = nullptr;
+    WindowManager* manager_ = nullptr;
+    bool closingForQuit_ = false;
+    bool acceptClose();
     QMenu* recentMenu_ = nullptr;
     void addRecentFile(const QString& path);
     void fillRecentMenu();

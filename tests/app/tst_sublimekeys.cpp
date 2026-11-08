@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QFile>
 #include <QLineEdit>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -26,6 +27,7 @@
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
 #include "ui/GoToLineBar.h"
+#include "ui/FindInFilesPanel.h"
 #include "ui/MainWindow.h"
 #include "ui/QuickPanel.h"
 
@@ -192,6 +194,26 @@ private:
                  QTRY_VERIFY(w.commandPalette()->field()->hasFocus());
              }},
             {"zoom in", "Ctrl+=", "Ctrl+=", nullptr, nullptr, "a.txt", nullptr, [](Window& w) { QCOMPARE(w.zoom(), 1); }},
+
+            // Folders and groups
+            {"goto anything", "Ctrl+P", "Ctrl+P", nullptr, nullptr, "a.txt", nullptr,
+             [](Window& w) { QVERIFY(w.gotoAnything() && w.gotoAnything()->isOpen()); }},
+            {"find in files", "Ctrl+Shift+F", "Ctrl+Shift+F", nullptr, nullptr, "a.txt", nullptr,
+             [](Window& w) { QVERIFY(w.findInFilesPanel()->isVisible()); }},
+            {"two columns", "Ctrl+Alt+2", "Alt+Shift+2", nullptr, nullptr, "a.txt", nullptr,
+             [](Window& w) { QCOMPARE(w.groupCount(), 2); }},
+            {"move to group 2", "Meta+Shift+2", "Ctrl+Shift+2", nullptr, nullptr, "a.txt", nullptr,
+             [](Window& w) {
+                 QCOMPARE(w.groupCount(), 2);
+                 QCOMPARE(w.group(1)->count(), 1);
+                 QCOMPARE(w.activeGroup(), 1);
+             }},
+            {"focus group 1", "Meta+1", "Ctrl+1", nullptr, nullptr, "a.txt",
+             [](Window& w) {
+                 w.newDocument();
+                 w.moveToGroup(w.currentDocument(), 1);
+             },
+             [](Window& w) { QCOMPARE(w.activeGroup(), 0); }},
 
             // Editing
             {"undo", "Ctrl+Z", "Ctrl+Z", "a|", "a|", "a.txt",
