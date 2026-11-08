@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QPointer>
+#include <QThread>
 #include <QThreadPool>
 
 #include <atomic>
@@ -20,6 +21,20 @@ namespace {
 
 constexpr int kFilesPerTask = 32;
 constexpr qsizetype kLongLine = 300;  // longer lines are cut around the match
+
+// Background work yields to the interface: on machines with few cores, a thread listing or
+// searching tens of thousands of files would otherwise take turns with it.
+class LowPriority {
+public:
+    LowPriority() : thread_(QThread::currentThread()), old_(thread_->priority()) {
+        thread_->setPriority(QThread::LowPriority);
+    }
+    ~LowPriority() { thread_->setPriority(old_ == QThread::InheritPriority ? QThread::NormalPriority : old_); }
+
+private:
+    QThread* thread_;
+    QThread::Priority old_;
+};
 
 bool isContinuation(char c) {
     return (static_cast<unsigned char>(c) & 0xC0) == 0x80;
@@ -175,6 +190,7 @@ bool FindInFiles::start(const FindInFilesRequest& request, QString* error) {
     for (qsizetype t = 0; t < tasks; ++t) {
         QList<std::pair<int, QString>> chunk = files.mid(t * kFilesPerTask, kFilesPerTask);
         QThreadPool::globalInstance()->start([state, chunk = std::move(chunk), id, self = QPointer<FindInFiles>(this)] {
+            const LowPriority low;
             QList<FileMatches> out;
             const TextSearch search = state->search;  // a copy per thread: Qt's regular expressions are reentrant
             for (const auto& [order, path] : chunk) {

@@ -347,12 +347,19 @@ private slots:
         qint64 worstGap = 0;
         QTimer ticker;
         ticker.setInterval(5);
+        QElapsedTimer sinceOpen;
+        QList<std::pair<qint64, qint64>> gaps;  // (when, how long), for the report
         connect(&ticker, &QTimer::timeout, this, [&] {
-            worstGap = std::max(worstGap, gap.restart());
+            const qint64 g = gap.restart();
+            if (g > 30) gaps.append({sinceOpen.elapsed() - g, g});
+            worstGap = std::max(worstGap, g);
         });
         timer.restart();
         QVERIFY(w.openFolder(root_));
         const qint64 folderMs = timer.elapsed();
+        sinceOpen.start();
+        connect(w.fileIndex(), &plumacode::FileIndexer::listed, this,
+                [&] { qInfo("Listed after %lld ms", sinceOpen.elapsed()); }, Qt::SingleShotConnection);
         gap.start();
         ticker.start();
         QTRY_VERIFY_WITH_TIMEOUT(w.fileIndex()->generation() > 0, 20000);
@@ -372,6 +379,7 @@ private slots:
         QVERIFY(w.gotoAnything()->shown().value(0).text.startsWith(QStringLiteral("module7/sub3/file42")));
         qInfo("Window: folder opened in %lld ms, longest stall while listing %lld ms; Goto Anything opened in %lld ms, "
               "worst key press %lld ms", folderMs, worstGap, openMs, worstKey);
+        for (const auto& [when, length] : gaps) qInfo("Stall of %lld ms at %lld ms", length, when);
         QVERIFY2(folderMs < 500 * benchFactor(), qPrintable(QStringLiteral("folder opened in %1 ms").arg(folderMs)));
         QVERIFY2(worstGap < 100 * benchFactor(), qPrintable(QStringLiteral("stalled %1 ms").arg(worstGap)));
         QVERIFY2(openMs < 100 * benchFactor(), qPrintable(QStringLiteral("opened in %1 ms").arg(openMs)));
