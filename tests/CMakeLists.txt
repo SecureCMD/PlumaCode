@@ -76,6 +76,8 @@ plumacode_add_test(tst_editing markdown/tst_editing.cpp markdown/TestSupport.h)
 plumacode_add_test(tst_theme core/tst_theme.cpp)
 plumacode_add_test(tst_textsearch core/tst_textsearch.cpp)
 plumacode_add_test(tst_fuzzy core/tst_fuzzy.cpp)
+plumacode_add_test(tst_gitignore search/tst_gitignore.cpp)
+plumacode_add_test(tst_fileindexer search/tst_fileindexer.cpp)
 
 # Application tests (windows, tabs, files).
 function(plumacode_add_app_test name)
