@@ -82,13 +82,10 @@ QString SessionStore::defaultRoot() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/PlumaCode/Session");
 }
 
-std::optional<SessionStore::Session> SessionStore::load() const {
-    const QDir dir(root_);
-    QFile file(dir.filePath(QStringLiteral("session.json")));
-    if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
-    const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
-    if (o.value(QStringLiteral("version")).toInt() != kVersion) return std::nullopt;
-    Session session;
+namespace {
+
+SessionStore::Session readWindow(const QJsonObject& o, const QDir& dir) {
+    SessionStore::Session session;
     session.geometry = QByteArray::fromBase64(o.value(QStringLiteral("geometry")).toString().toLatin1());
     session.current = o.value(QStringLiteral("current")).toInt(-1);
     const QJsonObject workspace = o.value(QStringLiteral("workspace")).toObject();
@@ -115,41 +112,76 @@ std::optional<SessionStore::Session> SessionStore::load() const {
     return session;
 }
 
+}  // namespace
+
+QList<SessionStore::Session> SessionStore::loadAll() const {
+    const QDir dir(root_);
+    QFile file(dir.filePath(QStringLiteral("session.json")));
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
+    if (o.value(QStringLiteral("version")).toInt() != kVersion) return {};
+    QList<Session> sessions;
+    if (!o.contains(QStringLiteral("windows"))) {  // written before there were several windows
+        sessions.append(readWindow(o, dir));
+        return sessions;
+    }
+    for (const QJsonValue& window : o.value(QStringLiteral("windows")).toArray())
+        sessions.append(readWindow(window.toObject(), dir));
+    return sessions;
+}
+
+std::optional<SessionStore::Session> SessionStore::load() const {
+    const QList<Session> sessions = loadAll();
+    if (sessions.isEmpty()) return std::nullopt;
+    return sessions.first();
+}
+
 bool SessionStore::save(const MainWindow* window, bool withUnsaved) {
+    return save(QList<MainWindow*>{const_cast<MainWindow*>(window)}, withUnsaved);
+}
+
+bool SessionStore::save(const QList<MainWindow*>& windows, bool withUnsaved) {
     QDir dir(root_);
     const QString unsaved = QStringLiteral("unsaved");
     if (!dir.mkpath(unsaved)) return false;
-    int current = -1;
-    const QList<MainWindow::SessionTab> tabs = window->sessionTabs(withUnsaved, &current);
 
     // The texts first, under new names, so that the old session stays whole until the new
     // session.json replaces it; then the texts it no longer uses go.
     const QString stamp = QString::number(QDateTime::currentMSecsSinceEpoch(), 36);
-    QJsonArray list;
     QStringList written;
-    for (qsizetype i = 0; i < tabs.size(); ++i) {
-        QJsonObject o = describe(tabs[i]);
-        if (tabs[i].modified) {
-            const QString name = QStringLiteral("%1/%2-%3.txt").arg(unsaved, stamp).arg(i);
-            if (!writeAtomically(dir.filePath(name), tabs[i].doc.text)) return false;
-            o.insert(QStringLiteral("text"), name);
-            written << QFileInfo(name).fileName();
+    QJsonArray windowList;
+    for (qsizetype n = 0; n < windows.size(); ++n) {
+        const MainWindow* window = windows[n];
+        int current = -1;
+        const QList<MainWindow::SessionTab> tabs = window->sessionTabs(withUnsaved, &current);
+        QJsonArray list;
+        for (qsizetype i = 0; i < tabs.size(); ++i) {
+            QJsonObject o = describe(tabs[i]);
+            if (tabs[i].modified) {
+                const QString name = QStringLiteral("%1/%2-%3-%4.txt").arg(unsaved, stamp).arg(n).arg(i);
+                if (!writeAtomically(dir.filePath(name), tabs[i].doc.text)) return false;
+                o.insert(QStringLiteral("text"), name);
+                written << QFileInfo(name).fileName();
+            }
+            list.append(o);
         }
-        list.append(o);
+        const MainWindow::Workspace w = window->workspace();
+        const QJsonObject workspace{
+            {QStringLiteral("folder"), w.folder},
+            {QStringLiteral("sideBar"), w.sideBar},
+            {QStringLiteral("sideBarWidth"), w.sideBarWidth},
+            {QStringLiteral("layout"), int(w.layout)},
+        };
+        windowList.append(QJsonObject{
+            {QStringLiteral("geometry"), QString::fromLatin1(window->saveGeometry().toBase64())},
+            {QStringLiteral("current"), current},
+            {QStringLiteral("tabs"), list},
+            {QStringLiteral("workspace"), workspace},
+        });
     }
-    const MainWindow::Workspace w = window->workspace();
-    const QJsonObject workspace{
-        {QStringLiteral("folder"), w.folder},
-        {QStringLiteral("sideBar"), w.sideBar},
-        {QStringLiteral("sideBarWidth"), w.sideBarWidth},
-        {QStringLiteral("layout"), int(w.layout)},
-    };
     const QJsonObject session{
         {QStringLiteral("version"), kVersion},
-        {QStringLiteral("geometry"), QString::fromLatin1(window->saveGeometry().toBase64())},
-        {QStringLiteral("current"), current},
-        {QStringLiteral("tabs"), list},
-        {QStringLiteral("workspace"), workspace},
+        {QStringLiteral("windows"), windowList},
     };
     if (!writeAtomically(dir.filePath(QStringLiteral("session.json")), QJsonDocument(session).toJson())) return false;
     QDir texts(dir.filePath(unsaved));
@@ -165,7 +197,17 @@ void SessionStore::watch(MainWindow* window) {
         window->setRecentCommands(strings(o.value(QStringLiteral("commands"))));
         window->setRecentFiles(strings(o.value(QStringLiteral("files"))));
     }
-    connect(window, &MainWindow::recentChanged, this, [this, window] { saveRecent(window); });
+    watched_.append(window);
+    connect(window, &QObject::destroyed, this, [this, window] { watched_.removeAll(window); });
+    connect(window, &MainWindow::recentChanged, this, [this, window] {
+        // Every window has the same recent files and commands.
+        for (const QPointer<MainWindow>& other : std::as_const(watched_)) {
+            if (!other || other == window) continue;
+            other->setRecentCommands(window->recentCommands());
+            other->setRecentFiles(window->recentFiles());
+        }
+        saveRecent(window);
+    });
 }
 
 void SessionStore::saveRecent(const MainWindow* window) {

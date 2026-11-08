@@ -37,6 +37,7 @@
 #include <QUrl>
 
 #include "app/SettingsStore.h"
+#include "app/WindowManager.h"
 #include "editor/EditorView.h"
 #include "markdown/MarkdownView.h"
 #include "markdown/MdOutline.h"
@@ -545,6 +546,7 @@ void MainWindow::createMenus() {
 
     QMenu* file = menuBar()->addMenu(tr("&File"));
     command(file, "new_file", tr("&New File"), [this] { newDocument(); });
+    command(file, "new_window", tr("New &Window"), [this] { emit newWindowRequested(); });
     command(file, "open_file", tr("&Open…"), [this] { openFiles(askOpenPaths()); });
     command(file, "prompt_open_folder", tr("Open &Folder…"), [this] {
         if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
@@ -565,11 +567,15 @@ void MainWindow::createMenus() {
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
     });
     command(file, "close_folder", tr("Close F&older"), [this] { closeFolder(); });
+    command(file, "close_window", tr("Close Win&dow"), [this] { close(); });
     file->addSeparator();
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
     command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
     command(file, "edit_keybindings", tr("&Key Bindings…"), [this] { openKeybindings(); })->setMenuRole(QAction::NoRole);
-    command(file, "exit", tr("&Quit"), [] { QApplication::closeAllWindows(); })->setMenuRole(QAction::QuitRole);
+    command(file, "exit", tr("&Quit"), [this] {
+        if (manager_) emit quitRequested();
+        else close();
+    })->setMenuRole(QAction::QuitRole);
 
     auto* edit = menuBar()->addMenu(tr("&Edit"));
     // Edit actions go to the find field when it has the focus, else to the document's view.
@@ -1309,20 +1315,31 @@ void MainWindow::updateTitle() {
     setWindowTitle(tab->fileName() + QStringLiteral("[*]") + folder + QStringLiteral(" — PlumaCode"));
 }
 
+bool MainWindow::confirmCloseAll() {
+    for (DocumentTab* tab : documents())
+        if (!confirmClose(tab)) return false;
+    return true;
+}
+
 void MainWindow::closeEvent(QCloseEvent* event) {
-    // F-06, hot exit: the session keeps the unsaved changes; nothing to ask.
-    if (session_ && settings_->settings().hotExit && session_->save(this, true)) {
+    if (closingForQuit_ || acceptClose()) {
         event->accept();
-        return;
+        emit closed();
+    } else {
+        event->ignore();
     }
-    for (DocumentTab* tab : documents()) {
-        if (!confirmClose(tab)) {
-            event->ignore();
-            return;
-        }
-    }
+}
+
+bool MainWindow::acceptClose() {
+    if (closingForQuit_) return true;  // quitting: the window manager saved the session
+    // U-06: another window stays open, so this one is not part of the next session: its
+    // unsaved changes are asked about.
+    if (manager_ && manager_->windows().size() > 1) return confirmCloseAll();
+    // F-06, hot exit: the session keeps the unsaved changes; nothing to ask.
+    if (session_ && settings_->settings().hotExit && session_->save(this, true)) return true;
+    if (!confirmCloseAll()) return false;
     if (session_) session_->save(this, false);  // the open files, for next time
-    event->accept();
+    return true;
 }
 
 QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* current) const {
