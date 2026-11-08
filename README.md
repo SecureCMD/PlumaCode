@@ -54,6 +54,13 @@ opened files are in **File → Open Recent**.
 **View → Command Palette…** (Cmd/Ctrl+Shift+P) runs any menu command by typing part of its
 name: `dupl` for Line: Duplicate Line, `py` for Language: Python.
 
+## Folders
+
+**File → Open Folder…**, `plumacode some/folder` or dropping a folder on the window shows it
+in the side bar (Cmd/Ctrl+K, Cmd/Ctrl+B hides it). Folders and files matching
+`folderExcludePatterns` and `fileExcludePatterns` in the settings are left out. The folder is
+remembered with the session.
+
 ## Building
 
 Requirements:
@@ -108,6 +115,9 @@ PlumaCode declares text and source files in its `Info.plist`, so it appears in F
 | `tst_fuzzy` | Fuzzy matching for the command palette: characters in order, word starts and consecutive runs ranked first, speed |
 | `tst_palette` | The command palette lists every menu item with its key, filters as you type, runs the chosen one, remembers recent commands and gives the focus back |
 | `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
+| `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
+| `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
+| `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 50 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding), do what they do in Sublime |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
 | `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |

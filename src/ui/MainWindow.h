@@ -35,6 +35,12 @@ class SettingsStore;
 class SessionStore;
 class InfoBar;
 class QuickPanel;
+class QSplitter;
+class SideBar;
+namespace plumacode {
+class FileIndexer;
+struct FolderFilter;
+}
 
 // Main window: one document per tab (U-01), menus and status bar (U-02).
 class MainWindow : public QMainWindow {
@@ -83,6 +89,27 @@ public:
     void restoreSession(const QList<SessionTab>& tabs, int current);
     // Where the session is saved when the window closes (hot exit when the setting is on).
     void setSession(SessionStore* session) { session_ = session; }
+
+    // F-08: the open folder, shown in the side bar; Goto Anything and Find in Files search it.
+    // Opening another folder replaces it (each window has one).
+    bool openFolder(const QString& path);
+    void closeFolder();
+    QString folder() const { return folder_; }
+    SideBar* sideBar() const { return sideBar_; }
+    bool isSideBarVisible() const;
+    void setSideBarVisible(bool visible);
+    // The files of the folder, listed in the background.
+    plumacode::FileIndexer* fileIndex() const { return indexer_; }
+    plumacode::FolderFilter folderFilter() const;
+
+    // What the session keeps of the window besides its tabs.
+    struct Workspace {
+        QString folder;
+        bool sideBar = true;
+        int sideBarWidth = 0;
+    };
+    Workspace workspace() const;
+    void restoreWorkspace(const Workspace& workspace);
 
     // F-07: recently opened files, the most recent first, and recently used palette commands.
     QStringList recentFiles() const { return recentFiles_; }
@@ -143,6 +170,7 @@ protected:
     virtual bool askSaveAsUtf8(DocumentTab* tab, const QString& reason);
     virtual QString askSavePath(DocumentTab* tab);
     virtual QStringList askOpenPaths();
+    virtual QString askOpenFolder();
     virtual void showError(const QString& title, const QString& text);
     // Opens a URL or file in its application (the browser, an image viewer…).
     virtual void openExternal(const QUrl& url);
@@ -172,6 +200,12 @@ private:
     bool systemIsDark() const;
 
     QTabWidget* tabs_ = nullptr;
+    QSplitter* body_ = nullptr;  // the side bar and the documents
+    SideBar* sideBar_ = nullptr;
+    plumacode::FileIndexer* indexer_ = nullptr;
+    QString folder_;
+    int sideBarWidth_ = 220;  // while it is hidden
+    void refreshIndexFor(const QString& savedPath);
     CommandRegistry commands_;
     QuickPanel* palette_ = nullptr;
     QList<QPointer<QAction>> paletteActions_;  // what the palette's items run, by id

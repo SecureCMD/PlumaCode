@@ -106,6 +106,8 @@ qt_add_library(plumaapp STATIC
     ui/MainWindow.cpp
     ui/MainWindow.h
     ui/QuickPanel.cpp
+    ui/SideBar.cpp
+    ui/SideBar.h
     ui/QuickPanel.h
     ui/StatusBar.cpp
     ui/StatusBar.h
