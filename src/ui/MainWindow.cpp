@@ -272,7 +272,14 @@ bool MainWindow::openFolder(const QString& path) {
     }
     sideBar_->setRoot(folder_);
     sideBar_->show();
-    indexer_->setRoot(folder_);
+    // The index is listed once the tree has its first folder: both read the disk, and on
+    // Windows the tree's reader, which the interface waits for, fell behind the listing.
+    indexer_->setRoot(QString());
+    auto start = [this, folder = folder_] {
+        if (folder_ == folder && indexer_->root() != folder) indexer_->setRoot(folder);
+    };
+    connect(sideBar_, &SideBar::rootLoaded, this, start, Qt::SingleShotConnection);
+    QTimer::singleShot(1000, this, start);  // in case the tree says nothing
     if (findInFiles_) {
         findInFiles_->setSource(folder_, [this] { return indexer_->files(); });
         findInFiles_->setListing(true);
