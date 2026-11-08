@@ -38,6 +38,8 @@ public:
 
 signals:
     void fileActivated(const QString& path);
+    // The root folder's entries are loaded (after setRoot()).
+    void rootLoaded();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
