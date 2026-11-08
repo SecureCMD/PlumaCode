@@ -176,6 +176,7 @@ bool FindInFiles::start(const FindInFilesRequest& request, QString* error) {
         QList<std::pair<int, QString>> chunk = files.mid(t * kFilesPerTask, kFilesPerTask);
         QThreadPool::globalInstance()->start([state, chunk = std::move(chunk), id, self = QPointer<FindInFiles>(this)] {
             QList<FileMatches> out;
+            const TextSearch search = state->search;  // a copy per thread: Qt's regular expressions are reentrant
             for (const auto& [order, path] : chunk) {
                 if (state->cancel.load(std::memory_order_relaxed)) break;
                 QFile file(state->root + u'/' + path);
@@ -185,7 +186,7 @@ bool FindInFiles::start(const FindInFilesRequest& request, QString* error) {
                 ++state->searched;
                 const int room = state->maxMatches - state->matches.load();
                 if (room <= 0) break;
-                QList<LineMatch> matches = searchText(state->search, bytes, room);
+                QList<LineMatch> matches = searchText(search, bytes, room);
                 if (matches.isEmpty()) continue;
                 if (state->matches.fetch_add(int(matches.size())) + int(matches.size()) >= state->maxMatches) {
                     state->limited = true;
