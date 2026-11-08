@@ -90,6 +90,8 @@ qt_add_library(plumaapp STATIC
     app/SettingsStore.h
     app/StartupBench.cpp
     app/StartupBench.h
+    app/WindowManager.cpp
+    app/WindowManager.h
     editor/EditorCommands.cpp
     editor/EditorView.cpp
     editor/EditorView.h

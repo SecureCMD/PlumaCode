@@ -7,6 +7,8 @@
 [
     // File
     { "keys": "Ctrl+N", "command": "new_file" },
+    { "keys": "Ctrl+Shift+N", "command": "new_window" },
+    { "keys": "Ctrl+Shift+W", "command": "close_window" },
     { "keys": "Ctrl+O", "command": "open_file" },
     { "keys": "Ctrl+S", "command": "save" },
     { "keys": "Ctrl+Shift+S", "command": "save_as" },

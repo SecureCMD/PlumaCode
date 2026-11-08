@@ -77,6 +77,10 @@ macOS, Alt+Shift+2 elsewhere) or one above the other (Cmd+Option+Shift+2, Alt+Sh
 Ctrl+1 and Ctrl+2 move the focus between them, Ctrl+Shift+1 and Ctrl+Shift+2 move the current
 file (on macOS, Control). The session remembers the layout and which group each file is in.
 
+**File → New Window** (Cmd/Ctrl+Shift+N) opens another window, with its own folder and tabs.
+Quitting keeps every window, with its unsaved changes, for next time; closing one window while
+others stay open asks about its unsaved changes instead.
+
 ## Building
 
 Requirements:
@@ -134,8 +138,9 @@ PlumaCode declares text and source files in its `Info.plist`, so it appears in F
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
-| `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files |
+| `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
 | `tst_splitview` | Two groups of tabs (columns or rows): moving files between them, the group with the focus is current, closing the layout merges the tabs, the session keeps the groups |
+| `tst_windows` | Several windows: new windows, files from the system to the active one, shared recent files, quitting keeps every window with its unsaved changes, closing one of several asks, the session brings them all back |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |

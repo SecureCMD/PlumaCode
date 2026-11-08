@@ -13,6 +13,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QTreeWidget>
 
 #include "app/SettingsStore.h"
@@ -22,6 +23,7 @@
 #include "ui/DocumentTab.h"
 #include "ui/FindInFilesPanel.h"
 #include "ui/MainWindow.h"
+#include "ui/QuickPanel.h"
 
 using plumacode::FileMatches;
 using plumacode::FindInFiles;
@@ -335,6 +337,42 @@ private slots:
         qInfo("First results after %lld ms, all %d matches after %lld ms", first, matches, total);
         QCOMPARE(matches, (folders * perFolder + 996) / 997);
         QVERIFY2(first >= 0 && first < 1000 * benchFactor(), qPrintable(QStringLiteral("%1 ms").arg(first)));
+
+        // The same folder in a window: the interface never stalls while it is listed, and Goto
+        // Anything opens and answers each key press quickly.
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QElapsedTimer gap;
+        qint64 worstGap = 0;
+        QTimer ticker;
+        ticker.setInterval(5);
+        connect(&ticker, &QTimer::timeout, this, [&] {
+            worstGap = std::max(worstGap, gap.restart());
+        });
+        gap.start();
+        ticker.start();
+        QVERIFY(w.openFolder(root_));
+        QTRY_VERIFY_WITH_TIMEOUT(w.fileIndex()->generation() > 0, 20000);
+        QTest::qWait(100);
+        ticker.stop();
+        QCOMPARE(w.fileIndex()->files().size(), folders * perFolder);
+        timer.restart();
+        w.showGotoAnything();
+        const qint64 openMs = timer.elapsed();
+        QCOMPARE(w.gotoAnything()->shown().size(), QuickPanel::maxShown());
+        qint64 worstKey = 0;
+        for (const QChar c : QStringLiteral("mod7sub3file42")) {
+            timer.restart();
+            QTest::keyClick(w.gotoAnything()->field(), c.toLatin1());
+            worstKey = std::max(worstKey, timer.elapsed());
+        }
+        QVERIFY(w.gotoAnything()->shown().value(0).text.startsWith(QStringLiteral("module7/sub3/file42")));
+        qInfo("Window: longest stall while listing %lld ms; Goto Anything opened in %lld ms, worst key press %lld ms",
+              worstGap, openMs, worstKey);
+        QVERIFY2(worstGap < 100 * benchFactor(), qPrintable(QStringLiteral("stalled %1 ms").arg(worstGap)));
+        QVERIFY2(openMs < 100 * benchFactor(), qPrintable(QStringLiteral("opened in %1 ms").arg(openMs)));
+        QVERIFY2(worstKey < 50 * benchFactor(), qPrintable(QStringLiteral("key press %1 ms").arg(worstKey)));
     }
 
 private:

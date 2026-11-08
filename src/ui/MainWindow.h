@@ -34,6 +34,7 @@ class GoToLineBar;
 class StatusBar;
 class SettingsStore;
 class SessionStore;
+class WindowManager;
 class InfoBar;
 class QSplitter;
 class SideBar;
@@ -92,6 +93,14 @@ public:
     void restoreSession(const QList<SessionTab>& tabs, int current);
     // Where the session is saved when the window closes (hot exit when the setting is on).
     void setSession(SessionStore* session) { session_ = session; }
+    // U-06: the application's windows. Closing a window while others stay asks about its
+    // unsaved changes; quitting (or closing the last window) keeps them with the session.
+    void setManager(WindowManager* manager) { manager_ = manager; }
+    WindowManager* manager() const { return manager_; }
+    // Asks about each document with unsaved changes; false if the user cancelled.
+    bool confirmCloseAll();
+    // From now on closes without asking: the session already has everything (quitting).
+    void setClosingForQuit() { closingForQuit_ = true; }
 
     // F-08: the open folder, shown in the side bar; Goto Anything and Find in Files search it.
     // Opening another folder replaces it (each window has one).
@@ -185,6 +194,11 @@ public:
 
 signals:
     void documentAdded(DocumentTab* tab);
+    // File > New Window, File > Quit: the window manager does them.
+    void newWindowRequested();
+    void quitRequested();
+    // The window accepted to close.
+    void closed();
     // The recent files or commands changed.
     void recentChanged();
 
@@ -251,6 +265,9 @@ private:
     QStringList recentCommands_;               // palette texts, the most recent first
     QStringList recentFiles_;
     SessionStore* session_ = nullptr;
+    WindowManager* manager_ = nullptr;
+    bool closingForQuit_ = false;
+    bool acceptClose();
     QMenu* recentMenu_ = nullptr;
     void addRecentFile(const QString& path);
     void fillRecentMenu();

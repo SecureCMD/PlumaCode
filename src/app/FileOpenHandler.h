@@ -8,6 +8,7 @@
 #include <QStringList>
 
 class MainWindow;
+class WindowManager;
 
 // Files that the system asks PlumaCode to open: on macOS, a double click in Finder, "Open With",
 // a drop on the Dock icon or `open -a PlumaCode file` arrive as QFileOpenEvent, not as
@@ -21,6 +22,8 @@ public:
     explicit FileOpenHandler(QObject* parent = nullptr);
 
     void setWindow(MainWindow* window);
+    // With several windows (U-06): files go to the active one.
+    void setManager(WindowManager* manager);
     QStringList pending() const { return pending_; }
 
 protected:
@@ -29,6 +32,9 @@ protected:
 private:
     void open(const QStringList& paths);
 
+    MainWindow* target() const;
+
     QPointer<MainWindow> window_;
+    QPointer<WindowManager> manager_;
     QStringList pending_;
 };
