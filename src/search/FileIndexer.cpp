@@ -215,9 +215,11 @@ void FileIndexer::finish(int scan, QStringList files) {
     if (scan != scan_) return;  // a newer listing is on its way
     scanning_ = false;
     ++finished_;
-    if (files == files_ && finished_ > 1) return;  // nothing came or went
-    files_ = std::move(files);
-    emit filesChanged();
+    if (files != files_ || finished_ == 1) {  // something came or went
+        files_ = std::move(files);
+        emit filesChanged();
+    }
+    emit listed();
 }
 
 }  // namespace plumacode

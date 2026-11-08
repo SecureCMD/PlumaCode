@@ -43,6 +43,7 @@
 #include "search/FileIndexer.h"
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
+#include "ui/FindInFilesPanel.h"
 #include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
 #include "ui/QuickPanel.h"
@@ -98,7 +99,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     central_ = new QVBoxLayout(central);
     central_->setContentsMargins(0, 0, 0, 0);
     central_->setSpacing(0);
-    central_->addWidget(tabs_);
+    // The documents, and under them the Find in Files panel once it is used.
+    docSplit_ = new QSplitter(Qt::Vertical, central);
+    docSplit_->setChildrenCollapsible(false);
+    docSplit_->addWidget(tabs_);
+    central_->addWidget(docSplit_);
     // F-08: the side bar goes at the left of this, when a folder opens.
     body_ = new QSplitter(Qt::Horizontal, this);
     body_->setChildrenCollapsible(false);
@@ -192,6 +197,51 @@ void MainWindow::applySettings() {
     if (sideBar_) sideBar_->setFilter(folderFilter());
 }
 
+FindInFilesPanel* MainWindow::findInFilesPanel() {
+    if (!findInFiles_) {
+        findInFiles_ = new FindInFilesPanel(docSplit_);
+        docSplit_->addWidget(findInFiles_);
+        docSplit_->setStretchFactor(0, 3);
+        docSplit_->setStretchFactor(1, 1);
+        const int total = std::max(docSplit_->height(), 400);
+        docSplit_->setSizes({total * 2 / 3, total / 3});
+        findInFiles_->hide();
+        findInFiles_->setSource(folder_, [this] { return indexer_->files(); });
+        findInFiles_->setListing(indexer_->isScanning());
+        connect(indexer_, &plumacode::FileIndexer::listed, findInFiles_, [this] {
+            findInFiles_->setListing(indexer_->isScanning());
+            findInFiles_->filesListed();
+        });
+        connect(findInFiles_, &FindInFilesPanel::openRequested, this,
+                [this](const QString& path, int line, qsizetype column, qsizetype bytes) { openAt(path, line, column, bytes); });
+        connect(findInFiles_, &FindInFilesPanel::closed, this, [this] {
+            if (DocumentTab* tab = currentDocument()) tab->setFocus();
+        });
+    }
+    return findInFiles_;
+}
+
+bool MainWindow::openAt(const QString& path, int line, qsizetype column, qsizetype bytes) {
+    if (!openFile(path)) return false;
+    DocumentTab* tab = currentDocument();
+    auto go = [tab, line, column, bytes] {
+        TextTarget* target = tab->textTarget();
+        if (!target) return;
+        target->goToLine(line, 1);
+        const qsizetype start = target->selection().start + column;
+        target->select({start, start + bytes});
+    };
+    if (tab->isLoading()) {
+        connect(tab, &DocumentTab::loadFinished, this, [go](bool ok) {
+            if (ok) go();
+        }, Qt::SingleShotConnection);
+    } else {
+        go();
+    }
+    tab->setFocus();
+    return true;
+}
+
 plumacode::FolderFilter MainWindow::folderFilter() const {
     plumacode::FolderFilter filter;
     filter.folderExcludes = settings_->settings().folderExcludePatterns;
@@ -218,6 +268,10 @@ bool MainWindow::openFolder(const QString& path) {
     sideBar_->setRoot(folder_);
     sideBar_->show();
     indexer_->setRoot(folder_);
+    if (findInFiles_) {
+        findInFiles_->setSource(folder_, [this] { return indexer_->files(); });
+        findInFiles_->setListing(true);
+    }
     addRecentFile(folder_);
     updateTitle();
     return true;
@@ -226,6 +280,7 @@ bool MainWindow::openFolder(const QString& path) {
 void MainWindow::closeFolder() {
     folder_.clear();
     indexer_->setRoot(QString());
+    if (findInFiles_) findInFiles_->setSource(QString(), {});
     if (sideBar_) {
         sideBar_->setRoot(QString());
         sideBar_->hide();
@@ -598,6 +653,24 @@ void MainWindow::createMenus() {
         else findBar()->findPrevious();
     });
     command(find, "show_replace", tr("&Replace…"), [this] { findBar()->showReplace(); });
+    find->addSeparator();
+    // B-05: a selection within one line becomes what to find.
+    command(find, "show_find_in_files", tr("Find in F&iles…"), [this] {
+        QString text;
+        if (DocumentTab* tab = currentDocument(); tab && tab->textTarget()) {
+            TextTarget* target = tab->textTarget();
+            const plumacode::TextRange sel = target->selection();
+            const QByteArrayView bytes = target->text().sliced(sel.start, sel.end - sel.start);
+            if (!bytes.isEmpty() && !bytes.contains('\n')) text = QString::fromUtf8(bytes);
+        }
+        findInFilesPanel()->open(text);
+    });
+    command(find, "next_result", tr("Next Resul&t"), [this] {
+        if (findInFiles_) findInFiles_->showResult(1);
+    });
+    command(find, "prev_result", tr("Previous Res&ult"), [this] {
+        if (findInFiles_) findInFiles_->showResult(-1);
+    });
     find->addSeparator();
     command(find, "goto_anything", tr("Goto &Anything…"), [this] { showGotoAnything(); });
     command(find, "goto_line", tr("&Go to Line…"), [this] { goToLineBar()->open(); });

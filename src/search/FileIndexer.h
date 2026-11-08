@@ -56,6 +56,8 @@ public:
 signals:
     // A listing finished with other files than before.
     void filesChanged();
+    // A listing finished (after filesChanged(), if the files changed).
+    void listed();
 
 private:
     void finish(int scan, QStringList files);

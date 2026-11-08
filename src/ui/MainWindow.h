@@ -37,6 +37,7 @@ class SessionStore;
 class InfoBar;
 class QSplitter;
 class SideBar;
+class FindInFilesPanel;
 namespace plumacode {
 class FileIndexer;
 struct FolderFilter;
@@ -129,6 +130,10 @@ public:
     // Created the first time they are used, to keep them out of startup (NF-01).
     FindBar* findBar();
     GoToLineBar* goToLineBar();
+    // B-05: Find in Files (Cmd/Ctrl+Shift+F), under the documents.
+    FindInFilesPanel* findInFilesPanel();
+    // Opens `path` with the given match selected (`column` and `bytes` in UTF-8 bytes).
+    bool openAt(const QString& path, int line, qsizetype column = 0, qsizetype bytes = 0);
 
     // Settings (C-01, U-03, U-04).
     SettingsStore* settings() const { return settings_; }
@@ -205,6 +210,8 @@ private:
 
     QTabWidget* tabs_ = nullptr;
     QSplitter* body_ = nullptr;  // the side bar and the documents
+    QSplitter* docSplit_ = nullptr;  // the documents and the Find in Files panel
+    FindInFilesPanel* findInFiles_ = nullptr;
     SideBar* sideBar_ = nullptr;
     plumacode::FileIndexer* indexer_ = nullptr;
     QString folder_;
