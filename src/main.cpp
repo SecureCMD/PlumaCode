@@ -67,7 +67,7 @@ int main(int argc, char* argv[]) {
     parser.addOption({QStringLiteral("screenshot"),
                       QStringLiteral("Save a picture of the window once it is shown, then exit (development)."),
                       QStringLiteral("png")});
-    parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files to open."), QStringLiteral("[files...]"));
+    parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files or a folder to open."), QStringLiteral("[files...]"));
     parser.process(app);
 
     // Declared before the window so that it outlives it: closing documents removes their copies.
@@ -88,6 +88,9 @@ int main(int argc, char* argv[]) {
     }
 
     window.openFiles(parser.positionalArguments());
+    // The session's folder, unless one was given (it opens before the window shows, so that
+    // the side bar does not pop in afterwards).
+    if (saved) window.restoreWorkspace(saved->workspace);
     fileOpen.setWindow(&window);
     if (bench) bench->mark("file_loaded");
 

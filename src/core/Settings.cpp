@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonObject>
 
 #include "core/Jsonc.h"
@@ -54,6 +55,19 @@ public:
         if (v.isUndefined()) return;
         if (v.isString()) out = v.toString();
         else problem(key, QStringLiteral("must be a string"));
+    }
+
+    void strings(const char* key, QStringList& out) {
+        const QJsonValue v = take(key);
+        if (v.isUndefined()) return;
+        QStringList list;
+        bool ok = v.isArray();
+        for (const QJsonValue& item : v.toArray()) {
+            if (!item.isString() || item.toString().isEmpty()) ok = false;
+            list << item.toString();
+        }
+        if (ok) out = list;
+        else problem(key, QStringLiteral("must be a list of strings [\"…\", …]"));
     }
 
     // One of `choices`; returns its index, or -1 if the key is absent or wrong.
@@ -143,6 +157,8 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.boolean("detectIndentation", s.detectIndentation);
     r.boolean("autoCloseBrackets", s.autoCloseBrackets);
     r.boolean("hotExit", s.hotExit);
+    r.strings("folderExcludePatterns", s.folderExcludePatterns);
+    r.strings("fileExcludePatterns", s.fileExcludePatterns);
 
     const QJsonValue markdown = r.take("markdown");
     if (markdown.isObject()) {
