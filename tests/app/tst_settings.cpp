@@ -18,6 +18,7 @@
 #include "app/SettingsStore.h"
 #include "core/Jsonc.h"
 #include "core/Settings.h"
+#include "search/FileIndexer.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/InfoBar.h"
@@ -152,8 +153,23 @@ private slots:
                                 << "\"markdown.defaultMode\" must be \"preview\" or \"source\"";
         QTest::newRow("nested typo") << QByteArray(R"({"markdown": {"maxwidth": 800}})") << "\"markdown.maxwidth\" is not a setting";
         QTest::newRow("nested type") << QByteArray(R"({"markdown": true})") << "\"markdown\" must be an object { … }";
+        QTest::newRow("list type") << QByteArray(R"({"fileExcludePatterns": "*.o"})")
+                                   << "\"fileExcludePatterns\" must be a list of strings [\"…\", …]";
+        QTest::newRow("list item") << QByteArray(R"({"folderExcludePatterns": [".git", 3]})")
+                                   << "\"folderExcludePatterns\" must be a list of strings [\"…\", …]";
         QTest::newRow("zero or range") << QByteArray(R"({"markdown": {"maxWidth": 50}})")
                                        << "\"markdown.maxWidth\" must be 0 or a number from 200 to 10000";
+    }
+
+    // The side bar's and the index's defaults are the settings' defaults.
+    void excludePatternDefaults() {
+        const plumacode::FolderFilter filter = plumacode::FolderFilter::defaults();
+        QCOMPARE(Settings::defaults().folderExcludePatterns, filter.folderExcludes);
+        QCOMPARE(Settings::defaults().fileExcludePatterns, filter.fileExcludes);
+        const auto s = parse(R"({"fileExcludePatterns": [], "folderExcludePatterns": ["build", "out/tmp"]})");
+        QVERIFY(s);
+        QVERIFY(s->fileExcludePatterns.isEmpty());
+        QCOMPARE(s->folderExcludePatterns, (QStringList{QStringLiteral("build"), QStringLiteral("out/tmp")}));
     }
 
     void wrongValuesAreReportedOneByOne() {

@@ -87,6 +87,10 @@ std::optional<SessionStore::Session> SessionStore::load() const {
     Session session;
     session.geometry = QByteArray::fromBase64(o.value(QStringLiteral("geometry")).toString().toLatin1());
     session.current = o.value(QStringLiteral("current")).toInt(-1);
+    const QJsonObject workspace = o.value(QStringLiteral("workspace")).toObject();
+    session.workspace.folder = workspace.value(QStringLiteral("folder")).toString();
+    session.workspace.sideBar = workspace.value(QStringLiteral("sideBar")).toBool(true);
+    session.workspace.sideBarWidth = workspace.value(QStringLiteral("sideBarWidth")).toInt();
     const QJsonArray tabs = o.value(QStringLiteral("tabs")).toArray();
     for (const QJsonValue& value : tabs) {
         const QJsonObject t = value.toObject();
@@ -128,11 +132,18 @@ bool SessionStore::save(const MainWindow* window, bool withUnsaved) {
         }
         list.append(o);
     }
+    const MainWindow::Workspace w = window->workspace();
+    const QJsonObject workspace{
+        {QStringLiteral("folder"), w.folder},
+        {QStringLiteral("sideBar"), w.sideBar},
+        {QStringLiteral("sideBarWidth"), w.sideBarWidth},
+    };
     const QJsonObject session{
         {QStringLiteral("version"), kVersion},
         {QStringLiteral("geometry"), QString::fromLatin1(window->saveGeometry().toBase64())},
         {QStringLiteral("current"), current},
         {QStringLiteral("tabs"), list},
+        {QStringLiteral("workspace"), workspace},
     };
     if (!writeAtomically(dir.filePath(QStringLiteral("session.json")), QJsonDocument(session).toJson())) return false;
     QDir texts(dir.filePath(unsaved));

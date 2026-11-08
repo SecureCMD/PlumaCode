@@ -30,6 +30,11 @@ struct Settings {
     bool autoCloseBrackets = true;
     bool hotExit = true;
 
+    // F-08, B-03, B-05: left out of the side bar, Goto Anything and Find in Files. Globs: one
+    // without "/" matches a name at any depth, one with "/" a path from the folder.
+    QStringList folderExcludePatterns;
+    QStringList fileExcludePatterns;
+
     struct Markdown {
         bool sourceByDefault = false;
         double maxWidth = 0;  // 0: the theme's
