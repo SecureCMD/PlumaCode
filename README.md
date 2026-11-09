@@ -1,0 +1,165 @@
+# PlumaCode
+
+A fast, minimal, open source code editor for macOS, Windows and Linux, inspired by Sublime Text,
+with an Obsidian-style live-preview Markdown editor, written natively in C++.
+
+> **Status:** early development (phase 2): a usable editor for single files, not released yet.
+
+## Goals
+
+- **Fast:** instant startup, low memory usage, smooth typing in very large files.
+- **Simple:** works well out of the box; no plugins, no mandatory configuration.
+- **Native:** C++20 and Qt 6. No Electron, no web views, no JavaScript.
+- **Markdown live preview:** edit Markdown directly on the rendered document, switch to
+  source with one keystroke. The file is never reformatted.
+- **OS integration:** "Open with", Finder toolbar button and context menu on macOS, Explorer
+  context menu on Windows, `.desktop` integration on Linux.
+
+## Settings
+
+**PlumaCode → Settings…** (Cmd+, on macOS, Ctrl+, elsewhere) opens your `settings.jsonc`, JSON
+with comments. It starts with every setting commented out and explained: remove the `//` in
+front of one to change it. Settings apply as soon as you save the file. A wrong value is
+reported in a bar above the document and only that setting falls back to its default.
+
+The file lives in `~/Library/Application Support/PlumaCode/` on macOS, `%APPDATA%\PlumaCode\`
+on Windows and `~/.config/PlumaCode/` on Linux. Set `PLUMACODE_SETTINGS=/path/to/settings.jsonc`
+to use another one. The defaults are in
+[`resources/settings/default-settings.jsonc`](resources/settings/default-settings.jsonc).
+
+## Key bindings
+
+The keys are Sublime Text's defaults on each system. **File → Key Bindings…** opens your
+`keybindings.jsonc`, next to `settings.jsonc`, with every default commented out. Copy a line,
+remove the `//` and change its keys:
+
+```jsonc
+[
+    { "keys": "Ctrl+Shift+Y", "command": "duplicate_line" },  // another key for a command
+    { "keys": "Ctrl+K, Ctrl+K", "command": "delete_line" },   // two key presses in a row
+    { "keys": "Ctrl+L", "command": "" },                      // unbind a key
+]
+```
+
+On macOS, `Ctrl` means the Command key and `Meta` the Control key. A binding can be limited to
+some systems with `"platform": "macos"` (or `"windows"`, `"linux"`, or a list). Your bindings
+replace the default ones with the same keys and apply when you save. The command names and
+their default keys are in
+[`resources/keymaps/default-keybindings.jsonc`](resources/keymaps/default-keybindings.jsonc).
+
+Closing PlumaCode never asks about unsaved changes: they are kept, with the open tabs, and
+come back the next time it starts (set `"hotExit": false` to be asked instead). Recently
+opened files are in **File → Open Recent**.
+
+**View → Command Palette…** (Cmd/Ctrl+Shift+P) runs any menu command by typing part of its
+name: `dupl` for Line: Duplicate Line, `py` for Language: Python.
+
+## Folders
+
+**File → Open Folder…**, `plumacode some/folder` or dropping a folder on the window shows it
+in the side bar (Cmd/Ctrl+K, Cmd/Ctrl+B hides it). Folders and files matching
+`folderExcludePatterns` and `fileExcludePatterns` in the settings are left out. The folder is
+remembered with the session.
+
+**Find → Goto Anything…** (Cmd/Ctrl+P) opens any file of the folder, or any open document, by
+typing part of its path: `sbar` for `src/ui/SideBar.cpp`. Add `:42` to open it at line 42,
+or type only `:42` to go to that line of the current document. Files that `.gitignore`
+ignores are left out.
+
+**Find → Find in Files…** (Cmd/Ctrl+Shift+F) searches every file of the folder (again without
+what `.gitignore` ignores, binary files and files over 50 MB) and lists the matches by file as
+they come. **Where** narrows it: `*.cpp, *.h` searches only those files, `-*.min.js` leaves
+files out and `-build/` leaves folders out. A click on a result opens the file there; F4 and
+Shift+F4 go to the next and previous result.
+
+**View → Layout** splits the window into two groups of tabs, side by side (Cmd+Option+2 on
+macOS, Alt+Shift+2 elsewhere) or one above the other (Cmd+Option+Shift+2, Alt+Shift+8).
+Ctrl+1 and Ctrl+2 move the focus between them, Ctrl+Shift+1 and Ctrl+Shift+2 move the current
+file (on macOS, Control). The session remembers the layout and which group each file is in.
+
+**File → New Window** (Cmd/Ctrl+Shift+N) opens another window, with its own folder and tabs.
+Quitting keeps every window, with its unsaved changes, for next time; closing one window while
+others stay open asks about its unsaved changes instead.
+
+## Building
+
+Requirements:
+- CMake 3.24 or later
+- Ninja
+- A C++20 compiler (Clang 15+, GCC 12+ or MSVC 2022)
+- Qt 6.8 or later, with the `Core5Compat` module
+
+```bash
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+```
+
+If CMake cannot find Qt, pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/<platform>`.
+
+Scintilla and Lexilla are downloaded automatically at configure time from their official
+release tarballs, and verified by SHA-256. The tests also download the CommonMark and GFM spec
+files (pass `-DPLUMACODE_BUILD_TESTS=OFF` to build offline without tests).
+
+### Packaging for macOS
+
+```bash
+scripts/package-macos.sh
+```
+
+builds `build/dist/PlumaCode-<version>-macOS.zip`: a universal app (Apple Silicon and Intel) for
+macOS 12 or later, with Qt inside. It is signed ad hoc, not notarized, so the first time
+another Mac asks to allow it in System Settings → Privacy & Security ("Open Anyway"). Options:
+`--qt`, `--min-macos`, `--arch`.
+
+PlumaCode declares text and source files in its `Info.plist`, so it appears in Finder's
+"Open With" for them, without becoming their default application.
+
+### Tests
+
+`ctest --preset release` runs:
+
+| Test | What it checks |
+|---|---|
+| `commonmark_spec`, `gfm_extensions_spec` | Every example of the CommonMark 0.31.2 spec and the GFM extension examples (tables, task lists, strikethrough, autolinks) |
+| `plumamd_pathological`, `plumamd_fuzz` | Inputs that make naive parsers quadratic; random inputs (source positions, chunked vs. whole-document parsing) |
+| `tst_textfile` | Encodings, BOMs and line endings round-trip byte-exactly |
+| `tst_fidelity` | A file opened in the Markdown view and saved is byte-identical, whatever happened in between |
+| `tst_layout` | Click <-> cursor, keyboard navigation, checkboxes, IME, and the incremental layout cache through random edits |
+| `tst_documenttab` | The code editor opens and saves files byte-exactly in every encoding and line ending; binaries need confirmation |
+| `tst_mainwindow` | Tabs, opening and saving, unsaved-changes prompts, the status bar and its menus, dropped files, files changed or deleted on disk |
+| `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
+| `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
+| `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |
+| `tst_keymap` | Sublime's default keys on each system, the user's `keybindings.jsonc` (validated binding by binding and applied on save), and the command registry behind the menus |
+| `tst_fuzzy` | Fuzzy matching for the command palette: characters in order, word starts and consecutive runs ranked first, speed |
+| `tst_palette` | The command palette lists every menu item with its key, filters as you type, runs the chosen one, remembers recent commands and gives the focus back |
+| `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
+| `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
+| `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
+| `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
+| `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
+| `tst_splitview` | Two groups of tabs (columns or rows): moving files between them, the group with the focus is current, closing the layout merges the tabs, the session keeps the groups |
+| `tst_windows` | Several windows: new windows, files from the system to the active one, shared recent files, quitting keeps every window with its unsaved changes, closing one of several asks, the session brings them all back |
+| `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
+| `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime |
+| `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
+| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |
+| `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
+| `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents |
+| `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
+| `plumamd_bench`, `startup_smoke` | Performance targets |
+
+`cmake --preset asan && cmake --build --preset asan && ctest --preset asan` runs the same tests
+(without the timing ones) under AddressSanitizer and UndefinedBehaviorSanitizer.
+
+```bash
+build/release/tests/plumamd-spec build/release/spec/commonmark-0.31.2.txt --verbose
+build/release/tools/plumamd-demo/plumamd-demo --dump-lines notes.md
+```
+
+## License
+
+PlumaCode is released under the [MIT License](LICENSE).
+Third-party components and their licenses are listed in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

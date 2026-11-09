@@ -1,0 +1,45 @@
+// PlumaCode settings. Copy the ones you want to change to your own settings.jsonc
+// (PlumaCode → Settings…); what you leave out keeps the value below. Changes apply on save.
+{
+    // "system" follows the light or dark appearance of the system; "light", "dark", or the
+    // path to a theme file (.jsonc, relative to this folder). See the built-in themes for keys.
+    "theme": "system",
+
+    // Code editor font: a family name, or "" for the system's fixed-width font. Size in points.
+    // Cmd/Ctrl + and Cmd/Ctrl − zoom all documents; Cmd/Ctrl 0 goes back to this size.
+    "fontFamily": "",
+    "fontSize": 13,
+
+    // Indentation of new files, and of files whose indentation cannot be detected.
+    "tabSize": 4,
+    "indentUsingSpaces": true,
+    // Take the indentation from the file when it opens.
+    "detectIndentation": true,
+
+    // Typing (, [, {, " , ' or ` also types the closing one, or wraps the selection in them.
+    "autoCloseBrackets": true,
+
+    // Closing PlumaCode keeps unsaved changes without asking and brings them back next time,
+    // with the open tabs. false: ask to save each modified document when closing.
+    "hotExit": true,
+
+    // Left out of the side bar, Goto Anything (Cmd/Ctrl+P) and Find in Files. A pattern without
+    // "/" matches a name at any depth; one with "/" a path from the open folder. Goto Anything
+    // and Find in Files also leave out what .gitignore files say.
+    "folderExcludePatterns": [".git", ".svn", ".hg", "CVS", "node_modules", "__pycache__", ".Trash", ".Trash-*"],
+    "fileExcludePatterns": [".DS_Store", "desktop.ini", "*.pyc", "*.pyo", "*.o", "*.obj", "*.a", "*.lib", "*.so",
+                            "*.dylib", "*.dll", "*.exe", "*.pdb", "*.class"],
+
+    "markdown": {
+        // How .md files open: "preview" (live preview) or "source".
+        "defaultMode": "preview",
+        // Width of the text column, in pixels. 0: the theme's.
+        "maxWidth": 0,
+        // Proportional font of the text: a family name, or "" for the theme's. Size 0: the theme's.
+        "fontFamily": "",
+        "fontSize": 0,
+        // Remote images (https://…): "ask" shows a placeholder until you load them for that
+        // document; "always" loads them without asking. Local images always load.
+        "remoteImages": "ask",
+    },
+}

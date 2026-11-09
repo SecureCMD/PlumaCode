@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QFontDatabase>
+#include <QFontInfo>
+#include <QTimer>
+
+#include <cstdio>
+
+#include <memory>
+#include <thread>
+
+#include "app/FileOpenHandler.h"
+#include "app/RecoveryStore.h"
+#include "app/SessionStore.h"
+#include "app/StartupBench.h"
+#include "app/WindowManager.h"
+#include "ui/MainWindow.h"
+
+namespace {
+
+bool hasArgument(int argc, char* argv[], const char* name) {
+    for (int i = 1; i < argc; ++i) {
+        if (qstrcmp(argv[i], name) == 0) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+    // Created before QApplication so its clock covers Qt's own initialization.
+    std::unique_ptr<StartupBench> bench;
+    if (hasArgument(argc, argv, "--bench-startup")) bench = std::make_unique<StartupBench>();
+
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("PlumaCode"));
+    QApplication::setOrganizationName(QStringLiteral("PlumaCode"));
+    QApplication::setOrganizationDomain(QStringLiteral("plumacode.app"));
+    QApplication::setApplicationVersion(QStringLiteral(PLUMACODE_VERSION));
+    if (bench) bench->mark("qapplication");
+    // macOS hands files from Finder and the Dock over as events, from launch on.
+    FileOpenHandler fileOpen;
+    app.installEventFilter(&fileOpen);
+
+    // The first font lookup populates Qt's font database (~40 ms on macOS). QFontDatabase is
+    // thread-safe, so warm it up in the background while the main thread builds the window
+    // and the native menu bar. The editor then finds its font already resolved.
+    // std::thread + RAII join instead of std::jthread: older Apple libc++ (Xcode 15) lacks it.
+    std::thread fontWarmup([] {
+        QFontInfo(QFontDatabase::systemFont(QFontDatabase::FixedFont)).family();
+    });
+    struct JoinOnExit {
+        std::thread& thread;
+        ~JoinOnExit() {
+            if (thread.joinable()) thread.join();
+        }
+    } joinFontWarmup{fontWarmup};
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("PlumaCode code editor"));
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addOption({QStringLiteral("bench-startup"),
+                      QStringLiteral("Print startup timings and memory usage, then exit.")});
+    parser.addOption({QStringLiteral("screenshot"),
+                      QStringLiteral("Save a picture of the window once it is shown, then exit (development)."),
+                      QStringLiteral("png")});
+    parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files or a folder to open."), QStringLiteral("[files...]"));
+    parser.process(app);
+
+    // Declared before the windows so that they outlive them: closing documents removes their
+    // copies.
+    RecoveryStore recovery(RecoveryStore::defaultRoot());
+    SessionStore session(SessionStore::defaultRoot());
+    WindowManager windows;
+    app.installEventFilter(&windows);  // quitting from the Dock or when logging out
+    const bool clean = bench || parser.isSet(QStringLiteral("screenshot"));
+    if (!clean) windows.setSession(&session);
+    MainWindow& window = *windows.newWindow();
+    if (bench) bench->mark("window");
+
+    // F-06, F-07, U-06: each window of the session where it was, with its folder; their tabs
+    // come back after the first paint. Benchmarks and screenshots start clean.
+    QList<SessionStore::Session> saved = clean ? QList<SessionStore::Session>() : session.loadAll();
+    QList<MainWindow*> opened{&window};
+    for (qsizetype i = 1; i < saved.size(); ++i) opened.append(windows.newWindow());
+    for (qsizetype i = 0; i < saved.size(); ++i)
+        if (!saved[i].geometry.isEmpty()) opened[i]->restoreGeometry(saved[i].geometry);
+
+    // Files and folders given on the command line go to the first window; the session's folder
+    // opens unless one was given (before the window shows, so that the side bar does not pop
+    // in afterwards).
+    window.openFiles(parser.positionalArguments());
+    for (qsizetype i = 0; i < saved.size(); ++i) opened[i]->restoreWorkspace(saved[i].workspace);
+    fileOpen.setManager(&windows);
+    if (bench) bench->mark("file_loaded");
+
+    if (bench) bench->watchFirstPaint(window.editorViewport());
+    for (qsizetype i = opened.size() - 1; i >= 0; --i) opened[i]->show();  // the first ends up in front
+    window.raise();
+    window.activateWindow();
+    if (bench) bench->mark("shown");
+
+    // NF-05: after the first paint, back up unsaved work from now on and bring back what a
+    // previous instance left when it ended unexpectedly.
+    if (!clean) {
+        QTimer::singleShot(0, &window, [&recovery, &windows, &saved, opened] {
+            for (qsizetype i = 0; i < saved.size() && i < opened.size(); ++i)
+                opened[i]->restoreSession(saved[i].tabs, saved[i].current);
+            saved.clear();
+            if (!recovery.open()) return;
+            windows.setRecovery(&recovery);
+            if (MainWindow* active = windows.activeWindow()) recovery.recoverInto(active);
+        });
+    }
+
+    if (parser.isSet(QStringLiteral("screenshot"))) {
+        const QString out = parser.value(QStringLiteral("screenshot"));
+        QTimer::singleShot(300, &window, [&window, out] {
+            const bool ok = window.grab().save(out);
+            std::fprintf(ok ? stdout : stderr, ok ? "Saved %s\n" : "Cannot save %s\n", qPrintable(out));
+            QApplication::exit(ok ? 0 : 1);
+        });
+    }
+
+    return QApplication::exec();
+}

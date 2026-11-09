@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#include "app/SettingsStore.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTimer>
+
+namespace {
+
+QString& testPath() {
+    static QString path;
+    return path;
+}
+
+// The file a user starts from: every setting, commented out, with its explanation.
+QByteArray userTemplate() {
+    QByteArray out =
+        "// Your PlumaCode settings. Remove the // in front of a setting to change it; the\n"
+        "// changes apply when you save. The values shown are the defaults.\n";
+    const QList<QByteArray> lines = plumacode::Settings::defaultsJsonc().split('\n');
+    bool inBody = false;
+    for (QByteArray line : lines) {
+        if (line.endsWith('\r')) line.chop(1);  // a checkout with CRLF line endings
+        if (!inBody) {  // skip the defaults file's own header
+            if (line.startsWith('{')) {
+                inBody = true;
+                out += "{\n";
+            }
+            continue;
+        }
+        const QByteArray trimmed = line.trimmed();
+        // Everything but comments and the closing brace of the whole object is commented out
+        // (nested objects too, so that the file stays valid JSON).
+        if (trimmed.isEmpty() || trimmed.startsWith("//") || line == "}") {
+            out += line + '\n';
+            continue;
+        }
+        out += line.left(line.indexOf(trimmed)) + "// " + trimmed + '\n';
+    }
+    while (out.endsWith("\n\n")) out.chop(1);
+    return out;
+}
+
+// keybindings.jsonc to start from: the defaults of every system, commented out.
+QByteArray keybindingsTemplate() {
+    QByteArray out =
+        "// Your PlumaCode key bindings. They go on top of the defaults below: copy a line, remove\n"
+        "// the // and change its keys. A binding with \"command\": \"\" unbinds its keys. On macOS,\n"
+        "// Ctrl means the Command key and Meta the Control key. Changes apply when you save.\n";
+    bool inBody = false;
+    for (QByteArray line : Keymap::defaultsJsonc().split('\n')) {
+        if (line.endsWith('\r')) line.chop(1);
+        if (!inBody) {
+            if (line.startsWith('[')) {
+                inBody = true;
+                out += "[\n";
+            }
+            continue;
+        }
+        const QByteArray trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith("//") || line == "]") {
+            out += line + '\n';
+            continue;
+        }
+        out += line.left(line.indexOf(trimmed)) + "// " + trimmed + '\n';
+    }
+    while (out.endsWith("\n\n")) out.chop(1);
+    return out;
+}
+
+}  // namespace
+
+SettingsStore::SettingsStore(const QString& path, QObject* parent) : QObject(parent), path_(path) {
+    debounce_ = new QTimer(this);
+    debounce_->setSingleShot(true);
+    debounce_->setInterval(100);
+    connect(debounce_, &QTimer::timeout, this, &SettingsStore::reload);
+    settings_ = plumacode::Settings::defaults();
+    reload();
+}
+
+QString SettingsStore::userPath() {
+    if (!testPath().isEmpty()) return testPath();
+    // Another settings file for this run (a portable setup, or trying settings out).
+    if (const QString path = qEnvironmentVariable("PLUMACODE_SETTINGS"); !path.isEmpty()) return QFileInfo(path).absoluteFilePath();
+#if defined(Q_OS_MACOS)
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+#elif defined(Q_OS_WIN)
+    QString base = qEnvironmentVariable("APPDATA");
+    if (base.isEmpty()) base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+#else
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+#endif
+    return base + QStringLiteral("/PlumaCode/settings.jsonc");
+}
+
+void SettingsStore::setUserPathForTesting(const QString& path) {
+    testPath() = path;
+}
+
+QString SettingsStore::folder() const {
+    return QFileInfo(path_).absolutePath();
+}
+
+QString SettingsStore::keybindingsPath() const {
+    return QDir(folder()).absoluteFilePath(QStringLiteral("keybindings.jsonc"));
+}
+
+bool SettingsStore::ensureKeybindingsFile(QString* error) {
+    const QString path = keybindingsPath();
+    if (QFileInfo::exists(path)) return true;
+    QDir().mkpath(folder());
+    QSaveFile file(path);
+    const QByteArray content = keybindingsTemplate();
+    if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size() || !file.commit()) {
+        if (error) *error = file.errorString();
+        return false;
+    }
+    watch();
+    return true;
+}
+
+void SettingsStore::reloadKeymap() {
+    QStringList problems;
+    QList<Keymap::Binding> user;
+    QFile file(keybindingsPath());
+    if (file.exists()) {
+        if (!file.open(QIODevice::ReadOnly)) {
+            problems << tr("Cannot read %1: %2").arg(QDir::toNativeSeparators(file.fileName()), file.errorString());
+            user = userBindings_;
+        } else if (const auto parsed = Keymap::parse(file.readAll(), &problems)) {
+            user = *parsed;
+        } else {
+            user = userBindings_;  // a broken file keeps what was working until it is fixed
+        }
+    }
+    if (user == userBindings_ && problems == keymapProblems_) return;
+    userBindings_ = user;
+    keymapProblems_ = problems;
+    keymap_ = Keymap::defaults();
+    keymap_.add(user);
+    emit keymapChanged();
+}
+
+bool SettingsStore::ensureFile(QString* error) {
+    if (QFileInfo::exists(path_)) return true;
+    QDir().mkpath(folder());
+    QSaveFile file(path_);
+    const QByteArray content = userTemplate();
+    if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size() || !file.commit()) {
+        if (error) *error = file.errorString();
+        return false;
+    }
+    watch();
+    return true;
+}
+
+void SettingsStore::reload() {
+    QStringList problems;
+    plumacode::Settings settings = plumacode::Settings::defaults();
+    QFile file(path_);
+    if (file.exists()) {
+        if (!file.open(QIODevice::ReadOnly)) {
+            problems << tr("Cannot read %1: %2").arg(QDir::toNativeSeparators(path_), file.errorString());
+            settings = settings_;  // keep what was working
+        } else if (const std::optional<plumacode::Settings> parsed =
+                       plumacode::Settings::fromJsonc(file.readAll(), plumacode::Settings::defaults(), &problems)) {
+            settings = *parsed;
+        } else {
+            settings = settings_;  // a broken file keeps what was working until it is fixed
+        }
+    }
+    // A theme file is checked here so that its problems show with the others.
+    QByteArray themeContent;
+    if (settings.theme == plumacode::Settings::ThemeChoice::File) {
+        settings.resolveTheme(false, folder(), &problems);
+        QFile theme(QDir(folder()).absoluteFilePath(settings.themeFile));
+        if (theme.open(QIODevice::ReadOnly)) themeContent = theme.readAll();
+    }
+    const bool same = settings == settings_ && problems == problems_ && themeContent == themeContent_;
+    settings_ = settings;
+    problems_ = problems;
+    themeContent_ = themeContent;
+    watch();
+    reloadKeymap();
+    if (same) return;
+    emit changed();
+}
+
+void SettingsStore::watch() {
+    if (!watcher_) {
+        watcher_ = new QFileSystemWatcher(this);
+        connect(watcher_, &QFileSystemWatcher::fileChanged, debounce_, qOverload<>(&QTimer::start));
+        connect(watcher_, &QFileSystemWatcher::directoryChanged, debounce_, qOverload<>(&QTimer::start));
+    }
+    // The folder too: editors save by replacing the file, and the file may not exist yet.
+    QStringList wanted;
+    if (QFileInfo::exists(path_)) wanted << path_;
+    if (QFileInfo::exists(keybindingsPath())) wanted << keybindingsPath();
+    if (QFileInfo::exists(folder())) wanted << folder();
+    if (settings_.theme == plumacode::Settings::ThemeChoice::File) {
+        const QString theme = QDir(folder()).absoluteFilePath(settings_.themeFile);
+        if (QFileInfo::exists(theme)) wanted << theme;
+    }
+    const QStringList current = watcher_->files() + watcher_->directories();
+    for (const QString& path : current)
+        if (!wanted.contains(path)) watcher_->removePath(path);
+    for (const QString& path : wanted)
+        if (!current.contains(path)) watcher_->addPath(path);
+}

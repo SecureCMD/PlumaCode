@@ -1,0 +1,56 @@
+// PlumaCode light theme. A user theme only needs the keys it changes: missing keys are taken
+// from the built-in theme of the same kind ("dark": false -> this file).
+{
+    "name": "Light",
+    "dark": false,
+
+    // Code editor
+    "editor": {
+        "background": "#FFFFFF",
+        "foreground": "#1F2328",
+        "caret": "#1F2328",
+        "selection": "#ADD6FF",
+        "currentLine": "#F5F5F5",
+        "lineNumber": "#8C959F",
+        "lineNumberBackground": "#F6F8FA",
+    },
+
+    // Token kinds, shared by the code editor and the Markdown code blocks
+    "syntax": {
+        "comment":      { "color": "#6E7781", "italic": true },
+        "keyword":      { "color": "#CF222E", "bold": true },
+        "string":       { "color": "#0A3069" },
+        "number":       { "color": "#0550AE" },
+        "operator":     { "color": "#1F2328" },
+        "preprocessor": { "color": "#8250DF" },
+        "heading":      { "color": "#0550AE", "bold": true },
+        "emphasis":     { "italic": true },
+        "link":         { "color": "#0969DA" },
+    },
+
+    // Markdown live preview (MD-05)
+    "markdown": {
+        "fontFamily": "",          // empty: the system's UI font
+        "fontSize": 15,
+        "monoFontFamily": "",      // empty: the system's fixed-width font
+        "monoFontSize": 13,
+        "lineHeight": 1.45,        // text lines, relative to the font height
+        "codeLineHeight": 1.25,
+        "maxWidth": 760,           // content width in pixels; the text column is centred
+        "headingScale": [2.0, 1.6, 1.35, 1.15, 1.0, 0.95],
+        "colors": {
+            "background": "#FFFFFF",
+            "text": "#1F2328",
+            "heading": "#1F2328",
+            "marker": "#8C959F",        // syntax shown on the active line, bullets and numbers
+            "link": "#0969DA",
+            "codeBackground": "#F6F8FA",
+            "quoteBar": "#D0D7DE",
+            "quoteText": "#59636E",
+            "tableBorder": "#D0D7DE",
+            "tableHeaderBackground": "#F6F8FA",
+            "checkbox": "#0969DA",
+            "selection": "#ADD6FF",
+        },
+    },
+}

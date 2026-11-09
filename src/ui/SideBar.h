@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#pragma once
+
+#include <QModelIndex>
+#include <QString>
+#include <QWidget>
+
+#include "search/FileIndexer.h"
+
+class QFileSystemModel;
+class QLabel;
+class QTreeView;
+class SideBarFilter;
+
+// F-08: the open folder as a tree, at the left of the window. Folders come first; the
+// excluded folders and files of the settings are left out (files that .gitignore ignores are
+// shown, as in Sublime). The tree loads and watches only the folders that are expanded, so
+// large folders open at once. A click on a folder expands it, on a file opens it.
+class SideBar : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit SideBar(QWidget* parent = nullptr);
+
+    void setRoot(const QString& folder);
+    QString root() const { return root_; }
+    // The excluded folders and files (the filter's .gitignore choice does not apply here).
+    void setFilter(const plumacode::FolderFilter& filter);
+
+    QTreeView* tree() const { return tree_; }
+    // The row of `path` in the tree (invalid if it is not shown, or not loaded yet).
+    QModelIndex indexOf(const QString& path) const;
+    QString pathOf(const QModelIndex& index) const;
+    // Expands the folders down to `path` and selects it.
+    void reveal(const QString& path);
+
+signals:
+    void fileActivated(const QString& path);
+    // The root folder's entries are loaded (after setRoot()).
+    void rootLoaded();
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    void activate(const QModelIndex& index);
+
+    QString root_;
+    QLabel* title_ = nullptr;
+    QTreeView* tree_ = nullptr;
+    QFileSystemModel* model_ = nullptr;
+    SideBarFilter* filter_ = nullptr;
+};

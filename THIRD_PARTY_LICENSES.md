@@ -1,0 +1,92 @@
+# Third-party licenses
+
+PlumaCode is MIT-licensed. It uses the following third-party components.
+
+## Qt 6
+
+- **Modules:** Core, Gui, Widgets, Core5Compat
+- **License:** GNU Lesser General Public License v3.0 (LGPL-3.0)
+- **Website:** https://www.qt.io
+
+PlumaCode links Qt dynamically. You may replace the Qt libraries shipped with PlumaCode with
+your own compatible build. The Qt source code is available at https://download.qt.io.
+
+## Scintilla 5.6.9 and Lexilla 5.5.5
+
+- **Website:** https://www.scintilla.org
+
+```
+License for Lexilla, Scintilla, and SciTE
+
+Copyright 1998-2021 by Neil Hodgson <neilh@scintilla.org>
+
+All Rights Reserved
+
+Permission to use, copy, modify, and distribute this software and its
+documentation for any purpose and without fee is hereby granted,
+provided that the above copyright notice appear in all copies and that
+both that copyright notice and this permission notice appear in
+supporting documentation.
+
+NEIL HODGSON DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS, IN NO EVENT SHALL NEIL HODGSON BE LIABLE FOR ANY
+SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE
+OR PERFORMANCE OF THIS SOFTWARE.
+```
+
+## commonmark.js and cmark-gfm (algorithms)
+
+The Markdown parser in `src/markdown/` (`MdParser.cpp`, `MdInlines.cpp`) is an independent C++
+implementation, but its block and inline algorithms closely follow the CommonMark reference
+implementation commonmark.js, and the GFM extended autolink rules follow cmark-gfm.
+
+- **commonmark.js:** https://github.com/commonmark/commonmark.js
+- **cmark-gfm:** https://github.com/github/cmark-gfm
+
+```
+Copyright (c) 2014, John MacFarlane
+Copyright (c) 2014, John MacFarlane (cmark), GitHub, Inc. (cmark-gfm extensions)
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, INCLUDING NEGLIGENCE OR STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE USE OR MISUSE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+## HTML named character references
+
+`src/markdown/MdEntities.inc` is generated from the WHATWG list of named character references
+(https://html.spec.whatwg.org/entities.json), part of the HTML Living Standard, licensed under
+the Creative Commons Attribution 4.0 International License (CC BY 4.0). Copyright © WHATWG
+(Apple, Google, Mozilla, Microsoft).
+
+## Test data (not distributed)
+
+The tests download the CommonMark spec (https://spec.commonmark.org, CC BY-SA 4.0) and the GFM
+spec (https://github.github.com/gfm/, CC BY-SA 4.0) at configure time. They are not part of the
+source tree or the binaries.

@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#pragma once
+
+#include <QHash>
+#include <QMainWindow>
+#include <QPointer>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+
+#include <optional>
+
+#include "core/TextFile.h"
+
+#include "markdown/MdOutline.h"
+#include "ui/CommandRegistry.h"
+#include "ui/DocumentTab.h"
+#include "ui/QuickPanel.h"
+#include "editor/TextTarget.h"
+
+class QFileSystemWatcher;
+class QTimer;
+class QAction;
+class QMenu;
+class QTabWidget;
+class QDockWidget;
+class QTreeWidget;
+class QUrl;
+class QVBoxLayout;
+class FindBar;
+class GoToLineBar;
+class StatusBar;
+class SettingsStore;
+class SessionStore;
+class WindowManager;
+class InfoBar;
+class QSplitter;
+class SideBar;
+class FindInFilesPanel;
+namespace plumacode {
+class FileIndexer;
+struct FolderFilter;
+}
+
+// Main window: one document per tab (U-01), menus and status bar (U-02).
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+
+public:
+    explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override;
+
+    // Opens `path` in a tab, or switches to it if it is already open. A path that does not
+    // exist starts a new document that will be saved there (like `subl new.txt`).
+    bool openFile(const QString& path);
+    void openFiles(const QStringList& paths);
+    DocumentTab* newDocument();
+
+    bool save(DocumentTab* tab);
+    bool saveAs(DocumentTab* tab);
+    bool saveAll();
+    // Asks about unsaved changes first; returns false if the user cancelled.
+    bool closeTab(DocumentTab* tab);
+    // "Reopen with Encoding" (F-03).
+    bool reopen(DocumentTab* tab, plumacode::Encoding encoding);
+
+    // Documents recovered after a crash (NF-05), shown as unsaved changes.
+    struct RecoveredDocument {
+        QString path;  // empty for an untitled document
+        plumacode::TextFormat format;
+        QString language;
+        QByteArray text;  // UTF-8
+        DocumentTab::DiskStamp stamp;
+    };
+    void restoreDocuments(const QList<RecoveredDocument>& recovered);
+
+    // F-06: what the session keeps of each tab, to reopen it as it was.
+    struct SessionTab {
+        RecoveredDocument doc;  // the text only when `modified`
+        bool modified = false;
+        int markdownSource = -1;  // -1: not a Markdown view; 0: preview; 1: source
+        TextTarget::ViewState view;
+        int group = 0;          // U-05: the group it is in
+        bool selected = false;  // the group's current tab
+    };
+    // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
+    // and modified files are kept as their file.
+    // `current` receives the index of the current tab among them (-1 if none).
+    QList<SessionTab> sessionTabs(bool withUnsaved, int* current = nullptr) const;
+    // Opens the tabs of a session before the ones already open. The current tab stays if files
+    // were already open, else it becomes `current`. Files that no longer exist are skipped.
+    void restoreSession(const QList<SessionTab>& tabs, int current);
+    // Where the session is saved when the window closes (hot exit when the setting is on).
+    void setSession(SessionStore* session) { session_ = session; }
+    // U-06: the application's windows. Closing a window while others stay asks about its
+    // unsaved changes; quitting (or closing the last window) keeps them with the session.
+    void setManager(WindowManager* manager) { manager_ = manager; }
+    WindowManager* manager() const { return manager_; }
+    // Asks about each document with unsaved changes; false if the user cancelled.
+    bool confirmCloseAll();
+    // From now on closes without asking: the session already has everything (quitting).
+    void setClosingForQuit() { closingForQuit_ = true; }
+
+    // F-08: the open folder, shown in the side bar; Goto Anything and Find in Files search it.
+    // Opening another folder replaces it (each window has one).
+    bool openFolder(const QString& path);
+    void closeFolder();
+    QString folder() const { return folder_; }
+    SideBar* sideBar() const { return sideBar_; }
+    bool isSideBarVisible() const;
+    void setSideBarVisible(bool visible);
+    // The files of the folder, listed in the background.
+    plumacode::FileIndexer* fileIndex() const { return indexer_; }
+    plumacode::FolderFilter folderFilter() const;
+
+    // What the session keeps of the window besides its tabs.
+    // U-05: one group of tabs, or two side by side (columns) or one above the other (rows).
+    enum class GroupLayout { Single, Columns, Rows };
+    void setGroupLayout(GroupLayout layout);
+    GroupLayout groupLayout() const { return layout_; }
+    int groupCount() const { return int(groups_.size()); }
+    QTabWidget* group(int index) const { return groups_.value(index); }
+    int activeGroup() const;
+    QTabWidget* groupOf(const DocumentTab* tab) const;
+    void focusGroup(int index);
+    // Moves the tab to the group (making two columns first if there is one group).
+    void moveToGroup(DocumentTab* tab, int index);
+
+    struct Workspace {
+        QString folder;
+        bool sideBar = true;
+        int sideBarWidth = 0;
+        GroupLayout layout = GroupLayout::Single;
+    };
+    Workspace workspace() const;
+    void restoreWorkspace(const Workspace& workspace);
+
+    // F-07: recently opened files, the most recent first, and recently used palette commands.
+    QStringList recentFiles() const { return recentFiles_; }
+    void setRecentFiles(const QStringList& files);
+    void clearRecentFiles();
+    QStringList recentCommands() const { return recentCommands_; }
+    void setRecentCommands(const QStringList& commands) { recentCommands_ = commands; }
+
+    // F-05: compares open documents with their files and reacts (reload or ask).
+    void checkAllDisks();
+
+    DocumentTab* currentDocument() const;
+    QList<DocumentTab*> documents() const;
+    // The current group's tabs.
+    QTabWidget* tabs() const { return tabs_; }
+    StatusBar* statusBarWidget() const { return statusBar_; }
+    QWidget* editorViewport() const;
+    // Created the first time they are used, to keep them out of startup (NF-01).
+    FindBar* findBar();
+    GoToLineBar* goToLineBar();
+    // B-05: Find in Files (Cmd/Ctrl+Shift+F), under the documents.
+    FindInFilesPanel* findInFilesPanel();
+    // Opens `path` with the given match selected (`column` and `bytes` in UTF-8 bytes).
+    bool openAt(const QString& path, int line, qsizetype column = 0, qsizetype bytes = 0);
+
+    // Settings (C-01, U-03, U-04).
+    SettingsStore* settings() const { return settings_; }
+    // Opens the user's settings file in a tab, creating it first if needed.
+    bool openSettings();
+    // Opens the user's keybindings.jsonc (C-02), creating it first if needed.
+    bool openKeybindings();
+    // Every menu command, by id (B-04, C-02).
+    const CommandRegistry& commands() const { return commands_; }
+    // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
+    void showCommandPalette();
+    QuickPanel* commandPalette() const { return palette_; }
+    // B-03: the folder's files and the open documents, filtered as one types (Cmd/Ctrl+P).
+    // "name:42" opens the file at line 42, ":42" goes to line 42 of the current document.
+    void showGotoAnything();
+    QuickPanel* gotoAnything() const { return goto_; }
+    const plumacode::Theme& theme() const { return theme_; }
+    void setZoom(int points);
+    int zoom() const { return zoom_; }
+
+    // Markdown (MD-06): Cmd/Ctrl+E, remembered for each file while PlumaCode runs.
+    bool toggleMarkdownMode();
+    // MD-08: a link of `tab` (Cmd/Ctrl+click): web addresses go to the browser, local files
+    // open in a tab (or in their application, if they are not text), "#heading" scrolls there.
+    void openLink(DocumentTab* tab, const QString& url);
+    // MD-11: the headings of the current Markdown document. Created when first shown.
+    QDockWidget* outlinePanel();
+    QTreeWidget* outlineTree() const { return outlineTree_; }
+    // Reads the headings again now (it otherwise follows edits after a short pause).
+    void refreshOutline();
+
+    enum class Answer { Save, Discard, Cancel };
+
+signals:
+    void documentAdded(DocumentTab* tab);
+    // File > New Window, File > Quit: the window manager does them.
+    void newWindowRequested();
+    void quitRequested();
+    // The window accepted to close.
+    void closed();
+    // The recent files or commands changed.
+    void recentChanged();
+
+protected:
+    // User prompts. Virtual so that tests can answer them.
+    virtual Answer askToSave(DocumentTab* tab);
+    virtual bool askOpenBinary(const QString& path);
+    virtual bool askSaveAsUtf8(DocumentTab* tab, const QString& reason);
+    virtual QString askSavePath(DocumentTab* tab);
+    virtual QStringList askOpenPaths();
+    virtual QString askOpenFolder();
+    virtual void showError(const QString& title, const QString& text);
+    // Opens a URL or file in its application (the browser, an image viewer…).
+    virtual void openExternal(const QUrl& url);
+
+    void closeEvent(QCloseEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    void createMenus();
+    DocumentTab* addTab(QTabWidget* group = nullptr);
+    QTabWidget* createGroup();
+    void setActiveGroup(QTabWidget* group);
+    void showTab(DocumentTab* tab);  // makes it current in its group, and that group current
+    DocumentTab* findTab(const QString& absolutePath) const;
+    bool writeTo(DocumentTab* tab, const QString& path);
+    bool confirmClose(DocumentTab* tab);
+    void currentChanged();
+    void updateTabTitles();
+    void updateTitle();
+    void checkDisk(DocumentTab* tab);
+    void syncWatchedFiles();
+    void discardTab(DocumentTab* tab);
+    void applySettings();
+    void resolveTheme();
+    void showSettingsProblems();
+    void applyKeymap();
+    QStringList keymapProblems() const;
+    bool systemIsDark() const;
+
+    QTabWidget* tabs_ = nullptr;  // the current group
+    QList<QTabWidget*> groups_;
+    QSplitter* groupSplit_ = nullptr;
+    GroupLayout layout_ = GroupLayout::Single;
+    QSplitter* body_ = nullptr;  // the side bar and the documents
+    QSplitter* docSplit_ = nullptr;  // the documents and the Find in Files panel
+    FindInFilesPanel* findInFiles_ = nullptr;
+    SideBar* sideBar_ = nullptr;
+    plumacode::FileIndexer* indexer_ = nullptr;
+    QString folder_;
+    int sideBarWidth_ = 220;  // while it is hidden
+    void refreshIndexFor(const QString& savedPath);
+    CommandRegistry commands_;
+    QuickPanel* palette_ = nullptr;
+    QList<QPointer<QAction>> paletteActions_;  // what the palette's items run, by id
+    QuickPanel* goto_ = nullptr;
+    // What Goto Anything's items open, by id: the open documents, then the folder's files.
+    QStringList gotoPaths_;
+    QStringList gotoFiles_;
+    QList<QuickPanel::Item> gotoItems();
+    void acceptGotoAnything(int id);
+    QStringList recentCommands_;               // palette texts, the most recent first
+    QStringList recentFiles_;
+    SessionStore* session_ = nullptr;
+    WindowManager* manager_ = nullptr;
+    bool closingForQuit_ = false;
+    bool acceptClose();
+    QMenu* recentMenu_ = nullptr;
+    void addRecentFile(const QString& path);
+    void fillRecentMenu();
+    QVBoxLayout* central_ = nullptr;
+    FindBar* findBar_ = nullptr;
+    GoToLineBar* goToLineBar_ = nullptr;
+    SettingsStore* settings_ = nullptr;
+    plumacode::Theme theme_;
+    int zoom_ = 0;
+    bool forcedColorScheme_ = false;  // the theme set the light/dark appearance, not the system
+    QPointer<InfoBar> settingsMessage_;  // where the settings problems are shown
+    QHash<QString, bool> markdownSource_;  // file -> shown as source (MD-06)
+    QDockWidget* outline_ = nullptr;
+    QTreeWidget* outlineTree_ = nullptr;
+    QTimer* outlineTimer_ = nullptr;
+    int outlineGeneration_ = 0;
+    void rememberMarkdownMode(DocumentTab* tab);
+    void applyRememberedMarkdownMode(DocumentTab* tab);
+    void showOutline(const QList<plumamd::OutlineHeading>& headings, bool markdown);
+    StatusBar* statusBar_ = nullptr;
+    QFileSystemWatcher* watcher_ = nullptr;
+    QTimer* diskCheckTimer_ = nullptr;
+    QSet<QString> pendingDiskChecks_;
+    QMenu* viewMenu_ = nullptr;
+    QAction* viewTabsSeparator_ = nullptr;
+};

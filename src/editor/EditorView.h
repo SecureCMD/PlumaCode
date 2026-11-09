@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#pragma once
+
+#include <ScintillaEditBase.h>
+
+#include <QByteArray>
+#include <QByteArrayView>
+#include <QList>
+#include <QString>
+
+#include <utility>
+#include <vector>
+
+#include "core/TextSearch.h"
+#include "core/Theme.h"
+#include "editor/TextTarget.h"
+
+#include "core/LanguageRegistry.h"
+
+// Code editor widget: Scintilla configured with PlumaCode defaults.
+namespace Scintilla {
+class ILoader;
+}
+
+class EditorView : public ScintillaEditBase, public TextTarget {
+    Q_OBJECT
+
+public:
+    explicit EditorView(QWidget* parent = nullptr);
+
+    // Replaces the buffer content (UTF-8) and resets undo history and save point.
+    void setContent(const QByteArray& utf8);
+
+    // Loading without blocking (F-04): createLoader() returns a Scintilla loader whose
+    // AddData() may be called from any thread; adoptDocument() then shows the loaded document
+    // (from ILoader::ConvertToDocument()) in place of the current one, on the GUI thread, with
+    // empty undo history and the editor's settings. A loader that is not adopted must be
+    // released with ILoader::Release().
+    Scintilla::ILoader* createLoader(qsizetype expectedBytes);
+    void adoptDocument(void* document);
+    // Returns the buffer content as UTF-8 without copying it twice.
+    QByteArray content() const;
+    // The buffer itself, valid until the next change (Scintilla makes it contiguous).
+    QByteArrayView text() const;
+
+    // Colours and font (U-03, U-04). `fontFamily` empty: the system's fixed-width font.
+    void setAppearance(const plumacode::Theme& theme, const QString& fontFamily, double fontSize);
+    // Zoom in points added to the font size (Cmd/Ctrl + and −).
+    void setZoom(int points);
+    int zoom() const;
+    QString fontFamily() const { return fontFamily_; }
+
+    void setLanguage(const Language& language);
+    const Language& language() const { return language_; }
+
+    bool isModified() const;
+    void markSaved();
+
+    // Indentation (U-02; detection comes with E-03).
+    bool usesTabs() const;
+    int indentWidth() const;
+    void setIndentation(bool tabs, int width);
+    // E-03: takes the indentation from the document's first lines; false if they do not tell.
+    bool detectIndentation();
+
+    // E-04: comments or uncomments the lines of every selection with the language's line
+    // comment, or wraps each selection (or line) in its block comment. False if the language
+    // has no comments.
+    bool toggleComment();
+
+    // Sublime-style commands (phase 3). Each one works on every selection and is one undo step.
+    // E-02, multiple selections: the next occurrence of the main selection (an empty caret
+    // first selects its word, and then only whole words match), skipping the current one, all
+    // of them; one selection per line of each selection; a caret on the line above or below.
+    void addNextOccurrence();
+    void skipOccurrence();
+    void selectAllOccurrences();
+    void splitSelectionIntoLines();
+    void addCaret(int direction);  // -1: above the first caret, +1: below the last one
+    // Selects the whole lines of each selection; again, one line more.
+    void expandSelectionToLine();
+    // E-05, lines: an empty selection works on its line, a selection on its text (duplicate)
+    // or on the lines it touches.
+    void duplicateLines();
+    void deleteLines();
+    void moveLines(int direction);  // -1: up, +1: down
+    void joinLines();
+    void insertLine(bool above);  // a new indented line below (or above) each caret
+    void indentLines();
+    void outdentLines();
+    // Clipboard, as in Sublime: with nothing selected, copy and cut take the caret's whole
+    // line, and pasting such a copy inserts it as a line above the caret, on every system.
+    void copy();
+    void cut();
+    void paste();
+    // E-06: typing an opening bracket or quote also types its closing one (or wraps the
+    // selection), typing the closing one steps over it, and Backspace deletes an empty pair.
+    void setAutoCloseBrackets(bool on) { autoClose_ = on; }
+    bool autoCloseBrackets() const { return autoClose_; }
+    // Moves the caret to the bracket that matches the one next to it.
+    bool goToMatchingBracket();
+    // E-07, folding (by the language's structure: braces, tags, or indentation for Python and
+    // YAML). fold() and unfold() act on the block around the caret.
+    void fold();
+    void unfold();
+    void foldAll();
+    void unfoldAll();
+
+    // TextTarget (find and go to line, B-01 and B-02). goToLine() scrolls the line into the middle.
+    QWidget* widget() override { return this; }
+    QByteArrayView text() override { return std::as_const(*this).text(); }
+    bool isReadOnly() const override;
+    plumacode::TextRange selection() const override;
+    int selectionCount() const override;
+    void select(plumacode::TextRange range) override;
+    bool selectAll(const QList<plumacode::TextRange>& ranges) override;
+    qsizetype positionAfter(qsizetype position) override;
+    void replace(const QList<std::pair<plumacode::TextRange, QByteArray>>& edits) override;
+    void setFindHighlights(plumacode::TextRange visible, const QList<plumacode::TextRange>& matches) override;
+    void clearFindHighlights() override;
+    plumacode::TextRange visibleRange() override;
+    qsizetype lineCount() const override;
+    void goToLine(qsizetype line, qsizetype column = 1) override;
+    ViewState viewState() const override;
+    void restoreViewState(const ViewState& state) override;
+    QList<QMetaObject::Connection> watch(QObject* receiver, const Callbacks& callbacks) override;
+
+    // 1-based line and column of the main caret (tabs expanded), and selected characters.
+    int caretLine() const;
+    int caretColumn() const;
+    qsizetype selectedCharacters() const;
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
+    // E-06: true if the key was an auto-closed bracket or quote, already handled.
+    bool typeBracket(QKeyEvent* event);
+    void highlightBraces();
+
+private:
+    void applyDefaults();
+    void applyDocumentSettings();
+    void applyStyles();
+    void updateLineNumberMargin();
+    void autoIndentNewLines();
+    void outdentClosingBracket();
+    QByteArray indentUnit() const;
+
+    Language language_ = LanguageRegistry::plainText();
+    plumacode::Theme theme_;
+    QString fontFamily_;
+    double fontSize_ = 13;
+    bool autoClose_ = true;
+    // addNextOccurrence(): the selections it left, and whether they match whole words only.
+    std::vector<std::pair<sptr_t, sptr_t>> occurrenceSelections_;
+    bool occurrenceWholeWord_ = false;
+};

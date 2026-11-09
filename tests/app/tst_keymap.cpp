@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// Commands and key bindings (phase 3, block 2): Sublime's default keys (U-08), the user's
+// keybindings.jsonc applied while the editor runs (C-02), and the command registry (B-04).
+
+#include <QAction>
+#include <QDir>
+#include <QFile>
+#include <QMenuBar>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <Scintilla.h>
+
+#include "app/Keymap.h"
+#include "app/SettingsStore.h"
+#include "editor/EditorView.h"
+#include "ui/DocumentTab.h"
+#include "ui/InfoBar.h"
+#include "ui/MainWindow.h"
+
+namespace {
+
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+}
+
+QKeySequence keys(const char* text) {
+    return QKeySequence::fromString(QString::fromLatin1(text), QKeySequence::PortableText);
+}
+
+std::optional<QList<Keymap::Binding>> parse(const QByteArray& jsonc, QStringList* problems,
+                                            const QString& platform = Keymap::currentPlatform()) {
+    return Keymap::parse(jsonc, problems, platform);
+}
+
+}  // namespace
+
+class TestKeymap : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init() {
+        QVERIFY(dir_.isValid());
+        path_ = dir_.filePath(QStringLiteral("config/settings.jsonc"));
+        QFile::remove(path_);
+        QFile::remove(dir_.filePath(QStringLiteral("config/keybindings.jsonc")));
+        SettingsStore::setUserPathForTesting(path_);
+        QDir().mkpath(QFileInfo(path_).absolutePath());  // as after Settings… once: watched
+    }
+
+    // The defaults of every system parse without problems, with no keys bound twice, and every
+    // command in them exists.
+    void defaultsAreValid() {
+        MainWindow w;
+        for (const QString& platform : {QStringLiteral("macos"), QStringLiteral("windows"), QStringLiteral("linux")}) {
+            QStringList problems;
+            const auto bindings = parse(Keymap::defaultsJsonc(), &problems, platform);
+            QVERIFY(bindings);
+            QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
+            QSet<QKeySequence> seen;
+            for (const Keymap::Binding& b : *bindings) {
+                QVERIFY2(w.commands().contains(b.command), qPrintable(platform + u' ' + b.command));
+                QVERIFY2(!seen.contains(b.keys), qPrintable(platform + u' ' + b.keys.toString()));
+                seen.insert(b.keys);
+            }
+        }
+        // Every command has keys, except those without keys in Sublime either; on Windows Quit
+        // (Alt+F4 is the system's), and Focus Side Bar outside macOS (Ctrl+0 resets the zoom).
+        const QStringList keyless{QStringLiteral("edit_keybindings"), QStringLiteral("prompt_open_folder"),
+                                  QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar")};
+        for (const CommandRegistry::Command& c : w.commands().commands()) {
+            if (keyless.contains(c.id)) continue;
+            if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
+            if (c.id == QLatin1String("focus_side_bar") && Keymap::currentPlatform() != QLatin1String("macos")) continue;
+            QVERIFY2(!Keymap::defaults().keysFor(c.id).isEmpty(), qPrintable(c.id));
+        }
+    }
+
+    void sublimeKeysOnEachSystem() {
+        auto keysOn = [](const QString& platform, const QString& command) {
+            Keymap k;
+            QStringList problems;
+            k.add(*Keymap::parse(Keymap::defaultsJsonc(), &problems, platform));
+            return k.keysFor(command);
+        };
+        // On macOS "Ctrl" is Command and "Meta" Control.
+        QCOMPARE(keysOn(QStringLiteral("macos"), QStringLiteral("goto_line")), QList{keys("Meta+G")});
+        QCOMPARE(keysOn(QStringLiteral("windows"), QStringLiteral("goto_line")), QList{keys("Ctrl+G")});
+        QCOMPARE(keysOn(QStringLiteral("linux"), QStringLiteral("find_next")), QList{keys("F3")});
+        QCOMPARE(keysOn(QStringLiteral("macos"), QStringLiteral("swap_line_up")), QList{keys("Meta+Ctrl+Up")});
+        QCOMPARE(keysOn(QStringLiteral("windows"), QStringLiteral("redo")), (QList{keys("Ctrl+Y"), keys("Ctrl+Shift+Z")}));
+        QCOMPARE(keysOn(QStringLiteral("windows"), QStringLiteral("exit")), QList<QKeySequence>());
+        QCOMPARE(keysOn(QStringLiteral("linux"), QStringLiteral("find_under_expand_skip")), QList{keys("Ctrl+K, Ctrl+D")});
+    }
+
+    void problemsAreReportedOneBindingAtATime() {
+        QStringList problems;
+        const auto bindings = parse(R"([
+            { "keys": "Ctrl+Shift+Y", "command": "duplicate_line" },
+            { "keys": "Ctrl+Bogus", "command": "save" },
+            { "keys": "Ctrl+T", "comand": "save" },
+            { "keys": "Ctrl+T", "command": "save", "platform": "beos" },
+            { "keys": "", "command": "save" },
+            { "keys": "Ctrl+T", "command": 3 },
+            "Ctrl+T",
+        ])", &problems);
+        QVERIFY(bindings);
+        QCOMPARE(bindings->size(), 1);
+        QCOMPARE(bindings->first().command, QStringLiteral("duplicate_line"));
+        QCOMPARE(problems.size(), 7);  // the misspelt field also leaves "command" missing
+        QVERIFY(problems[0].startsWith(QStringLiteral("binding 2: \"Ctrl+Bogus\" is not a key combination")));
+        QVERIFY(problems[1].startsWith(QStringLiteral("binding 3: \"comand\" is not a field")));
+        QVERIFY(problems.join(u'\n').contains(QStringLiteral("binding 4: \"platform\" must be")));
+        QVERIFY(problems.last().startsWith(QStringLiteral("binding 7: must be an object")));
+        // Not a list at all.
+        problems.clear();
+        QVERIFY(!parse(R"({"keys": "Ctrl+T"})", &problems));
+        QCOMPARE(problems.size(), 1);
+        problems.clear();
+        QVERIFY(!parse("[ { \"keys\": ", &problems));
+        QVERIFY(problems.first().contains(QStringLiteral("line")));
+    }
+
+    void userBindingsGoOnTop() {
+        Keymap k = Keymap::defaults();
+        QStringList problems;
+        k.add(*parse(R"([
+            { "keys": "Ctrl+Shift+Y", "command": "duplicate_line" },
+            { "keys": "Ctrl+D", "command": "duplicate_line" },
+            { "keys": "Ctrl+L", "command": "" },
+            { "keys": "Ctrl+M", "command": "toggle_comment", "platform": "beos" },
+        ])", &problems));
+        QCOMPARE(problems.size(), 1);  // "beos"
+        // The user's keys first (the menu shows those), then the defaults that are left.
+        QCOMPARE(k.keysFor(QStringLiteral("duplicate_line")),
+                 (QList{keys("Ctrl+Shift+Y"), keys("Ctrl+D"), keys("Ctrl+Shift+D")}));
+        // Ctrl+D lost its old command, and Ctrl+L has none.
+        QVERIFY(k.keysFor(QStringLiteral("find_under_expand")).isEmpty());
+        QVERIFY(k.keysFor(QStringLiteral("expand_selection_to_line")).isEmpty());
+        QCOMPARE(k.commandFor(keys("Ctrl+L")), QString());
+        // Within one file, the later binding of the same keys wins.
+        Keymap twice;
+        twice.add(*parse(R"([{ "keys": "F5", "command": "save" }, { "keys": "F5", "command": "save_all" }])", &problems));
+        QCOMPARE(twice.commandFor(keys("F5")), QStringLiteral("save_all"));
+    }
+
+    // The window: menus get the keys, and saving keybindings.jsonc changes them at once.
+    void windowFollowsTheFile() {
+        MainWindow w;
+        QAction* duplicate = w.commands().action(QStringLiteral("duplicate_line"));
+        QVERIFY(duplicate);
+        QCOMPARE(duplicate->shortcut(), keys("Ctrl+Shift+D"));
+        QCOMPARE(w.commands().action(QStringLiteral("unfold_all"))->shortcut(), keys("Ctrl+K, Ctrl+J"));
+
+        const QString file = w.settings()->keybindingsPath();
+        QCOMPARE(QFileInfo(file).absolutePath(), QFileInfo(path_).absolutePath());
+        QVERIFY(writeFile(file, R"([{ "keys": "F9", "command": "duplicate_line" }, { "keys": "Ctrl+Shift+D", "command": "" }])"));
+        QTRY_COMPARE_WITH_TIMEOUT(duplicate->shortcuts(), QList{keys("F9")}, 5000);
+
+        // A command that does not exist is reported; the rest apply.
+        QVERIFY(writeFile(file, R"([{ "keys": "F9", "command": "duplicate_lines" }, { "keys": "F8", "command": "join_lines" }])"));
+        QTRY_COMPARE_WITH_TIMEOUT(w.commands().action(QStringLiteral("join_lines"))->shortcut(), keys("F8"), 5000);
+        const QString message = w.currentDocument()->infoBar()->text();
+        QVERIFY2(message.contains(QStringLiteral("keybindings.jsonc")) &&
+                     message.contains(QStringLiteral("binding 1: \"duplicate_lines\" is not a command")),
+                 qPrintable(message));
+        QCOMPARE(duplicate->shortcut(), keys("Ctrl+Shift+D"));  // back to the default
+
+        // A broken file keeps the bindings that worked.
+        QVERIFY(writeFile(file, R"([{ "keys": "F8", )"));
+        QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument()->infoBar()->text().contains(QStringLiteral("line")), 5000);
+        QCOMPARE(w.commands().action(QStringLiteral("join_lines"))->shortcut(), keys("F8"));
+
+        // Fixed: the message goes away.
+        QVERIFY(writeFile(file, "[]"));
+        QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument()->infoBar()->text().isEmpty(), 5000);
+        QCOMPARE(w.commands().action(QStringLiteral("join_lines"))->shortcut(), keys("Ctrl+J"));
+    }
+
+    // File → Key Bindings… creates the file with every default commented out: nothing changes.
+    void openKeybindingsCreatesTheTemplate() {
+        MainWindow w;
+        QVERIFY(w.openKeybindings());
+        const QString file = w.settings()->keybindingsPath();
+        QVERIFY(QFileInfo::exists(file));
+        QCOMPARE(QFileInfo(w.currentDocument()->path()).absoluteFilePath(), QFileInfo(file).absoluteFilePath());
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray content = f.readAll();
+        QVERIFY(content.contains("// { \"keys\": \"Ctrl+D\", \"command\": \"find_under_expand\" },"));
+        QStringList problems;
+        const auto bindings = Keymap::parse(content, &problems);
+        QVERIFY2(bindings && problems.isEmpty(), qPrintable(problems.join(u'\n')));
+        QVERIFY(bindings->isEmpty());
+        // Uncommenting one line works.
+        QByteArray changed = content;
+        changed.replace("// { \"keys\": \"Ctrl+J\", \"command\": \"join_lines\" },", "{ \"keys\": \"F7\", \"command\": \"join_lines\" },");
+        QVERIFY(writeFile(file, changed));
+        QTRY_COMPARE_WITH_TIMEOUT(w.commands().action(QStringLiteral("join_lines"))->shortcut(), keys("F7"), 5000);
+        QVERIFY(w.commands().action(QStringLiteral("edit_keybindings")));
+    }
+
+    // Unbinding Ctrl/Cmd+D must leave it doing nothing, not Scintilla's "duplicate selection".
+    void scintillaKeysDoNotComeBack() {
+        EditorView e;
+        e.setContent("ab");
+        e.send(SCI_SETSEL, 0, 1);
+        QTest::keyClick(&e, Qt::Key_D, Qt::ControlModifier);
+        QTest::keyClick(&e, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(&e, Qt::Key_U, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(e.content(), QByteArray("ab"));
+    }
+
+private:
+    QTemporaryDir dir_;
+    QString path_;
+};
+
+QTEST_MAIN(TestKeymap)
+#include "tst_keymap.moc"
