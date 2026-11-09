@@ -57,6 +57,12 @@ public:
     bool openFile(const QString& path);
     void openFiles(const QStringList& paths);
     DocumentTab* newDocument();
+    // MAC-03: asks for a name, creates the file in `dir` and opens it. False if cancelled or
+    // the folder cannot take new files (reported).
+    bool newFileIn(const QString& dir);
+    // MAC-05: links /usr/local/bin/plumacode to the app's command (macOS asks for the password
+    // when needed).
+    void installCommand();
 
     bool save(DocumentTab* tab);
     bool saveAs(DocumentTab* tab);
@@ -204,6 +210,8 @@ signals:
     void recentChanged();
 
 protected:
+    void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
     // User prompts. Virtual so that tests can answer them.
     virtual Answer askToSave(DocumentTab* tab);
     virtual bool askOpenBinary(const QString& path);
@@ -211,6 +219,8 @@ protected:
     virtual QString askSavePath(DocumentTab* tab);
     virtual QStringList askOpenPaths();
     virtual QString askOpenFolder();
+    // The file created in `dir` by the New File dialog, or "" if cancelled.
+    virtual QString askNewFile(const QString& dir);
     virtual void showError(const QString& title, const QString& text);
     // Opens a URL or file in its application (the browser, an image viewer…).
     virtual void openExternal(const QUrl& url);
@@ -269,6 +279,7 @@ private:
     WindowManager* manager_ = nullptr;
     bool closingForQuit_ = false;
     bool acceptClose();
+    QMenu* windowMenu_ = nullptr;
     QMenu* recentMenu_ = nullptr;
     void addRecentFile(const QString& path);
     void fillRecentMenu();

@@ -16,6 +16,7 @@
     { "keys": "Ctrl+W", "command": "close_file" },
     { "keys": "Ctrl+,", "command": "edit_settings" },
     { "keys": "Ctrl+Q", "command": "exit", "platform": ["macos", "linux"] },
+    { "keys": "Ctrl+M", "command": "minimize", "platform": "macos" },
 
     // Edit
     { "keys": "Ctrl+Z", "command": "undo" },

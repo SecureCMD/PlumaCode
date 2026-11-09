@@ -104,5 +104,8 @@ set_tests_properties(tst_sublimekeys PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=off
 plumacode_add_app_test(tst_settings app/tst_settings.cpp)
 plumacode_add_app_test(tst_markdowntabs app/tst_markdowntabs.cpp)
 plumacode_add_app_test(tst_fileopen app/tst_fileopen.cpp)
+plumacode_add_app_test(tst_urlscheme app/tst_urlscheme.cpp)
+plumacode_add_app_test(tst_finderintegration app/tst_finderintegration.cpp)
+plumacode_add_app_test(tst_commandline app/tst_commandline.cpp)
 plumacode_add_app_test(tst_recovery app/tst_recovery.cpp)
 plumacode_add_app_test(tst_largefile app/tst_largefile.cpp)

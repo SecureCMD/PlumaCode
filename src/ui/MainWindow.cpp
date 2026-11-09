@@ -36,17 +36,21 @@
 #include <QTreeWidget>
 #include <QUrl>
 
+#include "app/CommandLine.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
 #include "editor/EditorView.h"
 #include "markdown/MarkdownView.h"
+#include "macos/MacWindows.h"
 #include "markdown/MdOutline.h"
 #include "search/FileIndexer.h"
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
 #include "ui/FindInFilesPanel.h"
+#include "ui/FinderIntegrationDialog.h"
 #include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
+#include "ui/NewFileDialog.h"
 #include "ui/QuickPanel.h"
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
@@ -584,6 +588,16 @@ void MainWindow::createMenus() {
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
     command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
     command(file, "edit_keybindings", tr("&Key Bindings…"), [this] { openKeybindings(); })->setMenuRole(QAction::NoRole);
+#ifdef Q_OS_MACOS
+    // MAC-02, MAC-03: in the application menu.
+    command(file, "finder_integration", tr("Finder Integration…"), [this] {
+        FinderIntegrationDialog dialog(this);
+        dialog.exec();
+    })->setMenuRole(QAction::ApplicationSpecificRole);
+    // MAC-05.
+    command(file, "install_command", tr("Install 'plumacode' Command…"), [this] { installCommand(); })
+        ->setMenuRole(QAction::ApplicationSpecificRole);
+#endif
     command(file, "exit", tr("&Quit"), [this] {
         if (manager_) emit quitRequested();
         else close();
@@ -744,6 +758,23 @@ void MainWindow::createMenus() {
     command(view, "prev_tab", tr("&Previous Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + tabs_->count() - 1) % tabs_->count());
     });
+
+    // MAC-06: on macOS, the system lists the windows here and adds its tab commands (Show Tab
+    // Bar, Merge All Windows…).
+    QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
+    windowMenu_ = windowMenu;
+    command(windowMenu, "minimize", tr("&Minimize"), [this] { showMinimized(); });
+    command(windowMenu, "zoom_window", tr("&Zoom"), [this] { isMaximized() ? showNormal() : showMaximized(); });
+#ifdef Q_OS_MACOS
+    windowMenu->addSeparator();
+    command(windowMenu, "bring_all_to_front", tr("Bring All to Front"), [this] {
+        const QList<MainWindow*> all = manager_ ? manager_->windows() : QList<MainWindow*>{this};
+        for (MainWindow* w : all)
+            if (w != this && !w->isMinimized()) w->raise();
+        raise();
+        activateWindow();
+    });
+#endif
 }
 
 void MainWindow::showCommandPalette() {
@@ -1083,6 +1114,21 @@ void MainWindow::openFiles(const QStringList& paths) {
         if (QFileInfo(path).isDir()) openFolder(path);  // `plumacode .`, a folder dropped on the window
         else openFile(path);
     }
+}
+
+bool MainWindow::newFileIn(const QString& dir) {
+    const QFileInfo folder(dir);
+    if (!folder.isDir()) {
+        showError(tr("New File"), tr("%1 is not a folder.").arg(QDir::toNativeSeparators(dir)));
+        return false;
+    }
+    if (!folder.isWritable()) {
+        showError(tr("New File"), tr("You do not have permission to create files in “%1”.")
+                                      .arg(QDir::toNativeSeparators(folder.absoluteFilePath())));
+        return false;
+    }
+    const QString path = askNewFile(folder.absoluteFilePath());
+    return !path.isEmpty() && openFile(path);
 }
 
 bool MainWindow::save(DocumentTab* tab) {
@@ -1596,6 +1642,44 @@ QStringList MainWindow::askOpenPaths() {
 
 QString MainWindow::askOpenFolder() {
     return QFileDialog::getExistingDirectory(this, tr("Open Folder"), folder_.isEmpty() ? QDir::homePath() : folder_);
+}
+
+void MainWindow::installCommand() {
+    const QString script = cli::scriptPath();
+    const QString link = QString::fromLatin1(cli::defaultLink);
+    if (script.isEmpty()) {
+        showError(tr("Install Command"), tr("This copy of PlumaCode has no plumacode command."));
+        return;
+    }
+    QString error;
+    cli::Install result = cli::install(script, link, &error);
+    if (result == cli::Install::NeedsAdmin && cli::installAsAdmin(script, link, &error))
+        result = cli::Install::Installed;
+    if (result != cli::Install::Installed) {
+        showError(tr("Install Command"), tr("The plumacode command could not be installed. %1").arg(error));
+        return;
+    }
+    QMessageBox::information(this, tr("Install Command"),
+                             tr("The plumacode command is installed in %1.\n\n"
+                                "Type “plumacode file” in a terminal to open a file, “plumacode .” for "
+                                "the current folder, and use “plumacode -w” as EDITOR.")
+                                 .arg(QFileInfo(link).absolutePath()));
+}
+
+void MainWindow::showEvent(QShowEvent* event) {
+    QMainWindow::showEvent(event);
+    mac::allowWindowTabs(this);  // Qt turns tabs off for each native window it creates
+}
+
+void MainWindow::changeEvent(QEvent* event) {
+    QMainWindow::changeEvent(event);
+    // Each window has its own menu bar: macOS's window list goes to the active one's menu.
+    if (event->type() == QEvent::ActivationChange && isActiveWindow()) mac::setWindowsMenu(windowMenu_);
+}
+
+QString MainWindow::askNewFile(const QString& dir) {
+    NewFileDialog dialog(dir, this);
+    return dialog.exec() == QDialog::Accepted ? dialog.path() : QString();
 }
 
 void MainWindow::showError(const QString& title, const QString& text) {

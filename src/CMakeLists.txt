@@ -78,9 +78,15 @@ endif()
 
 # plumaapp: the editor application (windows, tabs, menus), as a library so tests can drive it.
 qt_add_library(plumaapp STATIC
+    app/CommandLine.cpp
+    app/CommandLine.h
     app/FileOpenHandler.cpp
     app/FileOpenHandler.h
+    app/FinderIntegration.cpp
+    app/FinderIntegration.h
     app/Keymap.cpp
+    app/NewFile.cpp
+    app/NewFile.h
     app/Keymap.h
     app/RecoveryStore.cpp
     app/RecoveryStore.h
@@ -88,8 +94,12 @@ qt_add_library(plumaapp STATIC
     app/SessionStore.h
     app/SettingsStore.cpp
     app/SettingsStore.h
+    app/SingleInstance.cpp
+    app/SingleInstance.h
     app/StartupBench.cpp
     app/StartupBench.h
+    app/UrlRequest.cpp
+    app/UrlRequest.h
     app/WindowManager.cpp
     app/WindowManager.h
     editor/EditorCommands.cpp
@@ -102,6 +112,8 @@ qt_add_library(plumaapp STATIC
     ui/FindBar.cpp
     ui/FindInFilesPanel.cpp
     ui/FindInFilesPanel.h
+    ui/FinderIntegrationDialog.cpp
+    ui/FinderIntegrationDialog.h
     ui/FindBar.h
     ui/GoToLineBar.cpp
     ui/GoToLineBar.h
@@ -111,6 +123,8 @@ qt_add_library(plumaapp STATIC
     ui/InfoBar.h
     ui/MainWindow.cpp
     ui/MainWindow.h
+    ui/NewFileDialog.cpp
+    ui/NewFileDialog.h
     ui/QuickPanel.cpp
     ui/SideBar.cpp
     ui/SideBar.h
@@ -123,8 +137,18 @@ qt_add_resources(plumaapp "keymaps"
     BASE "${PROJECT_SOURCE_DIR}/resources/keymaps"
     FILES
         "${PROJECT_SOURCE_DIR}/resources/keymaps/default-keybindings.jsonc")
+# MAC-06: window tabs and the Window menu (Objective-C++ on macOS).
+if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm)
+    set_source_files_properties(macos/MacWindows.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(plumaapp PRIVATE "-framework AppKit")
+else()
+    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
+endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(plumaapp PUBLIC Qt6::Widgets scintilla_qt plumacore plumamd)
+target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumamd)
+target_compile_definitions(plumaapp PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     target_compile_options(plumaapp PRIVATE /W4 /permissive- /utf-8)
 else()
@@ -132,6 +156,12 @@ else()
 endif()
 
 qt_add_executable(plumacode main.cpp)
+if(APPLE)
+    # MAC-05: the plumacode command, in Contents/Resources/bin.
+    target_sources(plumacode PRIVATE "${PROJECT_SOURCE_DIR}/resources/macos/plumacode")
+    set_source_files_properties("${PROJECT_SOURCE_DIR}/resources/macos/plumacode" PROPERTIES
+        MACOSX_PACKAGE_LOCATION "Resources/bin")
+endif()
 target_compile_definitions(plumacode PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
 target_link_libraries(plumacode PRIVATE plumaapp)
 
@@ -158,6 +188,63 @@ if(APPLE)
         execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE PLUMACODE_MACOS_MINIMUM
                         OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     endif()
+endif()
+
+# MAC-02, MAC-03: the Finder Sync extension, in Swift, built with swiftc (one file needs no
+# Xcode project) for each architecture of the app and put in Contents/PlugIns. Finder only
+# loads it signed and sandboxed: ad hoc here, with Developer ID in scripts/package-macos.sh.
+if(APPLE)
+    option(PLUMACODE_FINDER_EXTENSION "Build the Finder extension (needs Swift)" ON)
+endif()
+if(APPLE AND PLUMACODE_FINDER_EXTENSION)
+    set(finder_src "${CMAKE_CURRENT_SOURCE_DIR}/macos/FinderExtension")
+    set(appex "${CMAKE_CURRENT_BINARY_DIR}/PlumaCodeFinder.appex")
+    set(finder_binary "${appex}/Contents/MacOS/PlumaCodeFinder")
+    configure_file("${finder_src}/Info.plist.in" "${appex}/Contents/Info.plist" @ONLY)
+    set(finder_archs ${CMAKE_OSX_ARCHITECTURES})
+    if(NOT finder_archs)
+        set(finder_archs ${CMAKE_SYSTEM_PROCESSOR})
+    endif()
+    set(finder_slices "")
+    foreach(arch IN LISTS finder_archs)
+        set(slice "${CMAKE_CURRENT_BINARY_DIR}/finder/PlumaCodeFinder-${arch}")
+        add_custom_command(
+            OUTPUT "${slice}"
+            COMMAND xcrun swiftc -target "${arch}-apple-macos${PLUMACODE_MACOS_MINIMUM}" -O
+                    -module-name PlumaCodeFinder -parse-as-library -application-extension
+                    -framework FinderSync -Xlinker -e -Xlinker _NSExtensionMain
+                    "${finder_src}/FinderSync.swift" -o "${slice}"
+            DEPENDS "${finder_src}/FinderSync.swift"
+            COMMENT "Building the Finder extension (${arch})"
+            VERBATIM)
+        list(APPEND finder_slices "${slice}")
+    endforeach()
+    add_custom_command(
+        OUTPUT "${finder_binary}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${appex}/Contents/MacOS"
+        COMMAND lipo -create ${finder_slices} -output "${finder_binary}"
+        DEPENDS ${finder_slices}
+        VERBATIM)
+    # Into the bundle, signed from the inside out (the extension with its sandbox).
+    set(bundle_plugins "$<TARGET_BUNDLE_CONTENT_DIR:plumacode>/PlugIns")
+    set(finder_stamp "${CMAKE_CURRENT_BINARY_DIR}/finder/bundled.stamp")
+    add_custom_command(
+        OUTPUT "${finder_stamp}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${bundle_plugins}/PlumaCodeFinder.appex"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${appex}" "${bundle_plugins}/PlumaCodeFinder.appex"
+        COMMAND codesign --force --sign - --entitlements "${finder_src}/FinderExtension.entitlements"
+                "${bundle_plugins}/PlumaCodeFinder.appex"
+        COMMAND codesign --force --sign - "$<TARGET_BUNDLE_DIR:plumacode>"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${finder_stamp}"
+        DEPENDS "${finder_binary}" "${finder_src}/FinderExtension.entitlements"
+                "${appex}/Contents/Info.plist" plumacode
+        COMMENT "Adding the Finder extension to PlumaCode.app"
+        VERBATIM)
+    add_custom_target(plumacode_finder ALL DEPENDS "${finder_stamp}")
+    # In the bundle, signed with its sandbox, and the app's signature covers it.
+    add_test(NAME finder_extension_bundle
+        COMMAND "${CMAKE_COMMAND}" -DAPP=$<TARGET_BUNDLE_DIR:plumacode>
+                -P "${PROJECT_SOURCE_DIR}/cmake/CheckFinderExtension.cmake")
 endif()
 
 # Smoke test + startup benchmark: opens a file, waits for the first paint, reports and exits.

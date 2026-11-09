@@ -3,8 +3,10 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QSettings>
 #include <QTimer>
 
 #include <cstdio>
@@ -12,11 +14,15 @@
 #include <memory>
 #include <thread>
 
+#include "app/CommandLine.h"
 #include "app/FileOpenHandler.h"
+#include "app/FinderIntegration.h"
 #include "app/RecoveryStore.h"
 #include "app/SessionStore.h"
+#include "app/SingleInstance.h"
 #include "app/StartupBench.h"
 #include "app/WindowManager.h"
+#include "ui/FinderIntegrationDialog.h"
 #include "ui/MainWindow.h"
 
 namespace {
@@ -32,6 +38,9 @@ bool hasArgument(int argc, char* argv[], const char* name) {
 
 int main(int argc, char* argv[]) {
     // Created before QApplication so its clock covers Qt's own initialization.
+    // MAC-05: `plumacode file` (the terminal command) runs this first, without a window.
+    if (hasArgument(argc, argv, "--cli")) return cli::run(argc, argv);
+
     std::unique_ptr<StartupBench> bench;
     if (hasArgument(argc, argv, "--bench-startup")) bench = std::make_unique<StartupBench>();
 
@@ -71,13 +80,22 @@ int main(int argc, char* argv[]) {
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files or a folder to open."), QStringLiteral("[files...]"));
     parser.process(app);
 
+    const bool clean = parser.isSet(QStringLiteral("bench-startup")) || parser.isSet(QStringLiteral("screenshot"));
+    // MAC-05: one PlumaCode at a time. Started again (from a terminal, with files), it hands
+    // them to the one that is running.
+    if (!clean) {
+        OpenRequest forward;
+        for (const QString& path : parser.positionalArguments())
+            forward.paths.append(QDir::cleanPath(QDir::current().absoluteFilePath(path)));
+        if (instance::send(forward, InstanceServer::defaultName(), 300) == instance::Result::Opened) return 0;
+    }
+
     // Declared before the windows so that they outlive them: closing documents removes their
     // copies.
     RecoveryStore recovery(RecoveryStore::defaultRoot());
     SessionStore session(SessionStore::defaultRoot());
     WindowManager windows;
     app.installEventFilter(&windows);  // quitting from the Dock or when logging out
-    const bool clean = bench || parser.isSet(QStringLiteral("screenshot"));
     if (!clean) windows.setSession(&session);
     MainWindow& window = *windows.newWindow();
     if (bench) bench->mark("window");
@@ -98,6 +116,10 @@ int main(int argc, char* argv[]) {
     fileOpen.setManager(&windows);
     if (bench) bench->mark("file_loaded");
 
+    // Requests from the plumacode command and from PlumaCode started again.
+    InstanceServer server([&fileOpen](const OpenRequest& request) { return fileOpen.openRequest(request); });
+    if (!clean) server.listen();
+
     if (bench) bench->watchFirstPaint(window.editorViewport());
     for (qsizetype i = opened.size() - 1; i >= 0; --i) opened[i]->show();  // the first ends up in front
     window.raise();
@@ -116,6 +138,22 @@ int main(int argc, char* argv[]) {
             if (MainWindow* active = windows.activeWindow()) recovery.recoverInto(active);
         });
     }
+
+#ifdef Q_OS_MACOS
+    // MAC-02, MAC-03: macOS keeps the Finder extension off until the user turns it on. Offer it
+    // once, a moment after the first start.
+    if (!clean && !QSettings().value(QStringLiteral("finder/offered")).toBool()) {
+        QTimer::singleShot(1500, &window, [&windows] {
+            const finder::State state = finder::state();
+            if (state == finder::State::Missing) return;
+            QSettings().setValue(QStringLiteral("finder/offered"), true);
+            if (state == finder::State::Enabled) return;
+            auto* dialog = new FinderIntegrationDialog(windows.activeWindow());
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->show();
+        });
+    }
+#endif
 
     if (parser.isSet(QStringLiteral("screenshot"))) {
         const QString out = parser.value(QStringLiteral("screenshot"));
