@@ -137,6 +137,15 @@ qt_add_resources(plumaapp "keymaps"
     BASE "${PROJECT_SOURCE_DIR}/resources/keymaps"
     FILES
         "${PROJECT_SOURCE_DIR}/resources/keymaps/default-keybindings.jsonc")
+# MAC-06: window tabs and the Window menu (Objective-C++ on macOS).
+if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm)
+    set_source_files_properties(macos/MacWindows.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(plumaapp PRIVATE "-framework AppKit")
+else()
+    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
+endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumamd)
 target_compile_definitions(plumaapp PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
