@@ -60,6 +60,9 @@ public:
     // MAC-03: asks for a name, creates the file in `dir` and opens it. False if cancelled or
     // the folder cannot take new files (reported).
     bool newFileIn(const QString& dir);
+    // MAC-05: links /usr/local/bin/plumacode to the app's command (macOS asks for the password
+    // when needed).
+    void installCommand();
 
     bool save(DocumentTab* tab);
     bool saveAs(DocumentTab* tab);

@@ -3,6 +3,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QSettings>
@@ -13,10 +14,12 @@
 #include <memory>
 #include <thread>
 
+#include "app/CommandLine.h"
 #include "app/FileOpenHandler.h"
 #include "app/FinderIntegration.h"
 #include "app/RecoveryStore.h"
 #include "app/SessionStore.h"
+#include "app/SingleInstance.h"
 #include "app/StartupBench.h"
 #include "app/WindowManager.h"
 #include "ui/FinderIntegrationDialog.h"
@@ -35,6 +38,9 @@ bool hasArgument(int argc, char* argv[], const char* name) {
 
 int main(int argc, char* argv[]) {
     // Created before QApplication so its clock covers Qt's own initialization.
+    // MAC-05: `plumacode file` (the terminal command) runs this first, without a window.
+    if (hasArgument(argc, argv, "--cli")) return cli::run(argc, argv);
+
     std::unique_ptr<StartupBench> bench;
     if (hasArgument(argc, argv, "--bench-startup")) bench = std::make_unique<StartupBench>();
 
@@ -74,13 +80,22 @@ int main(int argc, char* argv[]) {
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files or a folder to open."), QStringLiteral("[files...]"));
     parser.process(app);
 
+    const bool clean = parser.isSet(QStringLiteral("bench-startup")) || parser.isSet(QStringLiteral("screenshot"));
+    // MAC-05: one PlumaCode at a time. Started again (from a terminal, with files), it hands
+    // them to the one that is running.
+    if (!clean) {
+        OpenRequest forward;
+        for (const QString& path : parser.positionalArguments())
+            forward.paths.append(QDir::cleanPath(QDir::current().absoluteFilePath(path)));
+        if (instance::send(forward, InstanceServer::defaultName(), 300) == instance::Result::Opened) return 0;
+    }
+
     // Declared before the windows so that they outlive them: closing documents removes their
     // copies.
     RecoveryStore recovery(RecoveryStore::defaultRoot());
     SessionStore session(SessionStore::defaultRoot());
     WindowManager windows;
     app.installEventFilter(&windows);  // quitting from the Dock or when logging out
-    const bool clean = bench || parser.isSet(QStringLiteral("screenshot"));
     if (!clean) windows.setSession(&session);
     MainWindow& window = *windows.newWindow();
     if (bench) bench->mark("window");
@@ -100,6 +115,10 @@ int main(int argc, char* argv[]) {
     for (qsizetype i = 0; i < saved.size(); ++i) opened[i]->restoreWorkspace(saved[i].workspace);
     fileOpen.setManager(&windows);
     if (bench) bench->mark("file_loaded");
+
+    // Requests from the plumacode command and from PlumaCode started again.
+    InstanceServer server([&fileOpen](const OpenRequest& request) { return fileOpen.openRequest(request); });
+    if (!clean) server.listen();
 
     if (bench) bench->watchFirstPaint(window.editorViewport());
     for (qsizetype i = opened.size() - 1; i >= 0; --i) opened[i]->show();  // the first ends up in front

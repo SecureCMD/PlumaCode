@@ -36,6 +36,7 @@
 #include <QTreeWidget>
 #include <QUrl>
 
+#include "app/CommandLine.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
 #include "editor/EditorView.h"
@@ -592,6 +593,9 @@ void MainWindow::createMenus() {
         FinderIntegrationDialog dialog(this);
         dialog.exec();
     })->setMenuRole(QAction::ApplicationSpecificRole);
+    // MAC-05.
+    command(file, "install_command", tr("Install 'plumacode' Command…"), [this] { installCommand(); })
+        ->setMenuRole(QAction::ApplicationSpecificRole);
 #endif
     command(file, "exit", tr("&Quit"), [this] {
         if (manager_) emit quitRequested();
@@ -1620,6 +1624,28 @@ QStringList MainWindow::askOpenPaths() {
 
 QString MainWindow::askOpenFolder() {
     return QFileDialog::getExistingDirectory(this, tr("Open Folder"), folder_.isEmpty() ? QDir::homePath() : folder_);
+}
+
+void MainWindow::installCommand() {
+    const QString script = cli::scriptPath();
+    const QString link = QString::fromLatin1(cli::defaultLink);
+    if (script.isEmpty()) {
+        showError(tr("Install Command"), tr("This copy of PlumaCode has no plumacode command."));
+        return;
+    }
+    QString error;
+    cli::Install result = cli::install(script, link, &error);
+    if (result == cli::Install::NeedsAdmin && cli::installAsAdmin(script, link, &error))
+        result = cli::Install::Installed;
+    if (result != cli::Install::Installed) {
+        showError(tr("Install Command"), tr("The plumacode command could not be installed. %1").arg(error));
+        return;
+    }
+    QMessageBox::information(this, tr("Install Command"),
+                             tr("The plumacode command is installed in %1.\n\n"
+                                "Type “plumacode file” in a terminal to open a file, “plumacode .” for "
+                                "the current folder, and use “plumacode -w” as EDITOR.")
+                                 .arg(QFileInfo(link).absolutePath()));
 }
 
 QString MainWindow::askNewFile(const QString& dir) {

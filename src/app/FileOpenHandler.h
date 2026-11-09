@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QUrl>
 
+struct OpenRequest;
 class MainWindow;
 class WindowManager;
 
@@ -32,6 +33,8 @@ public:
     // active one has no folder yet), or handles a plumacode:// URL.
     void handle(const QUrl& url);
     void open(const QStringList& paths);
+    // From the plumacode command (MAC-05): returns the tabs of the files, for `plumacode -w`.
+    QList<QPointer<QObject>> openRequest(const OpenRequest& request);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

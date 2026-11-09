@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SecureCMD
+#
+# The plumacode command (MAC-05): opens files and folders in PlumaCode, in the window that is
+# open, starting PlumaCode if needed. `plumacode --help` lists the options. Installed as a link
+# from /usr/local/bin by PlumaCode → Install 'plumacode' Command.
+
+# Follow the links to find the app this script is in.
+self="$0"
+while [ -L "$self" ]; do
+    target="$(readlink "$self")"
+    case "$target" in
+        /*) self="$target" ;;
+        *) self="$(dirname "$self")/$target" ;;
+    esac
+done
+app="$(cd "$(dirname "$self")/../../.." && pwd -P)"
+exec "$app/Contents/MacOS/PlumaCode" --cli "$@"
