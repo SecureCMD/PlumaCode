@@ -57,6 +57,9 @@ public:
     bool openFile(const QString& path);
     void openFiles(const QStringList& paths);
     DocumentTab* newDocument();
+    // MAC-03: asks for a name, creates the file in `dir` and opens it. False if cancelled or
+    // the folder cannot take new files (reported).
+    bool newFileIn(const QString& dir);
 
     bool save(DocumentTab* tab);
     bool saveAs(DocumentTab* tab);
@@ -211,6 +214,8 @@ protected:
     virtual QString askSavePath(DocumentTab* tab);
     virtual QStringList askOpenPaths();
     virtual QString askOpenFolder();
+    // The file created in `dir` by the New File dialog, or "" if cancelled.
+    virtual QString askNewFile(const QString& dir);
     virtual void showError(const QString& title, const QString& text);
     // Opens a URL or file in its application (the browser, an image viewer…).
     virtual void openExternal(const QUrl& url);

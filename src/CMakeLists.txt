@@ -81,6 +81,8 @@ qt_add_library(plumaapp STATIC
     app/FileOpenHandler.cpp
     app/FileOpenHandler.h
     app/Keymap.cpp
+    app/NewFile.cpp
+    app/NewFile.h
     app/Keymap.h
     app/RecoveryStore.cpp
     app/RecoveryStore.h
@@ -90,6 +92,8 @@ qt_add_library(plumaapp STATIC
     app/SettingsStore.h
     app/StartupBench.cpp
     app/StartupBench.h
+    app/UrlRequest.cpp
+    app/UrlRequest.h
     app/WindowManager.cpp
     app/WindowManager.h
     editor/EditorCommands.cpp
@@ -111,6 +115,8 @@ qt_add_library(plumaapp STATIC
     ui/InfoBar.h
     ui/MainWindow.cpp
     ui/MainWindow.h
+    ui/NewFileDialog.cpp
+    ui/NewFileDialog.h
     ui/QuickPanel.cpp
     ui/SideBar.cpp
     ui/SideBar.h
