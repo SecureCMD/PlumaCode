@@ -131,6 +131,8 @@ jobs:
         # again with QtTest writing to a file, which it flushes line by line.
         if: failure()
         shell: bash
+        env:
+          PLUMAMD_BENCH_FACTOR: "2"  # as in the Test step, or timing checks fail for nothing
         run: |
           failed=build/windows-msvc/Testing/Temporary/LastTestsFailed.log
           [ -f "$failed" ] || exit 0
