@@ -72,11 +72,13 @@ private slots:
         // (Alt+F4 is the system's), and Focus Side Bar outside macOS (Ctrl+0 resets the zoom).
         const QStringList keyless{QStringLiteral("edit_keybindings"), QStringLiteral("prompt_open_folder"),
                                   QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar"),
-                                  QStringLiteral("finder_integration")};
+                                  QStringLiteral("finder_integration"), QStringLiteral("install_command"),
+                                  QStringLiteral("zoom_window"), QStringLiteral("bring_all_to_front")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
             if (c.id == QLatin1String("focus_side_bar") && Keymap::currentPlatform() != QLatin1String("macos")) continue;
+            if (c.id == QLatin1String("minimize") && Keymap::currentPlatform() != QLatin1String("macos")) continue;
             QVERIFY2(!Keymap::defaults().keysFor(c.id).isEmpty(), qPrintable(c.id));
         }
     }
