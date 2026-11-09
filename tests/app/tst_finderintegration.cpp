@@ -33,6 +33,19 @@ private slots:
                  State::Disabled);
     }
 
+    void registeredCopies() {
+        const QString id = QString::fromLatin1(finder::extensionId);
+        const QString output = QStringLiteral(
+            "+    %1(0.1.0)\tF8C3E30F\t2026-11-09 10:48:58 +0000\t/Users/me/src/build/PlumaCode.app/Contents/PlugIns/PlumaCodeFinder.appex\n"
+            "     %1(0.1.0)\t89874564\t2026-11-09 10:54:07 +0000\t/Applications/Pluma Code.app/Contents/PlugIns/PlumaCodeFinder.appex\n"
+            "+    com.other.Finder(1.0)\tAAAA\t2026-11-09\t/Applications/Other.app/Contents/PlugIns/X.appex\n"
+            " (3 plug-ins)\n").arg(id);
+        QCOMPARE(finder::registeredPaths(output),
+                 QStringList({QStringLiteral("/Users/me/src/build/PlumaCode.app/Contents/PlugIns/PlumaCodeFinder.appex"),
+                              QStringLiteral("/Applications/Pluma Code.app/Contents/PlugIns/PlumaCodeFinder.appex")}));
+        QVERIFY(finder::registeredPaths(QString()).isEmpty());
+    }
+
     void dialog() {
         State state = State::Disabled;
         int enabled = 0;
