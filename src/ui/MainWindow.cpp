@@ -41,6 +41,7 @@
 #include "app/WindowManager.h"
 #include "editor/EditorView.h"
 #include "markdown/MarkdownView.h"
+#include "macos/MacWindows.h"
 #include "markdown/MdOutline.h"
 #include "search/FileIndexer.h"
 #include "ui/DocumentTab.h"
@@ -757,6 +758,23 @@ void MainWindow::createMenus() {
     command(view, "prev_tab", tr("&Previous Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + tabs_->count() - 1) % tabs_->count());
     });
+
+    // MAC-06: on macOS, the system lists the windows here and adds its tab commands (Show Tab
+    // Bar, Merge All Windows…).
+    QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
+    windowMenu_ = windowMenu;
+    command(windowMenu, "minimize", tr("&Minimize"), [this] { showMinimized(); });
+    command(windowMenu, "zoom_window", tr("&Zoom"), [this] { isMaximized() ? showNormal() : showMaximized(); });
+#ifdef Q_OS_MACOS
+    windowMenu->addSeparator();
+    command(windowMenu, "bring_all_to_front", tr("Bring All to Front"), [this] {
+        const QList<MainWindow*> all = manager_ ? manager_->windows() : QList<MainWindow*>{this};
+        for (MainWindow* w : all)
+            if (w != this && !w->isMinimized()) w->raise();
+        raise();
+        activateWindow();
+    });
+#endif
 }
 
 void MainWindow::showCommandPalette() {
@@ -1646,6 +1664,17 @@ void MainWindow::installCommand() {
                                 "Type “plumacode file” in a terminal to open a file, “plumacode .” for "
                                 "the current folder, and use “plumacode -w” as EDITOR.")
                                  .arg(QFileInfo(link).absolutePath()));
+}
+
+void MainWindow::showEvent(QShowEvent* event) {
+    QMainWindow::showEvent(event);
+    mac::allowWindowTabs(this);  // Qt turns tabs off for each native window it creates
+}
+
+void MainWindow::changeEvent(QEvent* event) {
+    QMainWindow::changeEvent(event);
+    // Each window has its own menu bar: macOS's window list goes to the active one's menu.
+    if (event->type() == QEvent::ActivationChange && isActiveWindow()) mac::setWindowsMenu(windowMenu_);
 }
 
 QString MainWindow::askNewFile(const QString& dir) {

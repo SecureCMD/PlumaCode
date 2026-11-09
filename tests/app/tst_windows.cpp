@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileOpenEvent>
+#include <QGuiApplication>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -19,6 +20,7 @@
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
 #include "editor/EditorView.h"
+#include "macos/MacWindows.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
 
@@ -223,6 +225,32 @@ private slots:
         QVERIFY(w2.close());
         QCOMPARE(store.loadAll().size(), 2);
         QVERIFY(store.loadAll().first().tabs.isEmpty());
+    }
+
+    // MAC-06: the windows can be tabs of one another (Window → Merge All Windows), and the
+    // Window menu has Minimize and Zoom.
+    void windowTabsAndMenu() {
+        WindowManager manager;
+        MainWindow* first = manager.newWindow();
+        first->show();
+        QVERIFY(first->commands().action(QStringLiteral("minimize")));
+        QVERIFY(first->commands().action(QStringLiteral("zoom_window")));
+#ifdef Q_OS_MACOS
+        if (QGuiApplication::platformName() == QLatin1String("cocoa")) {
+            QVERIFY(mac::windowTabsAllowed(first));
+            QCOMPARE(mac::windowTabbingIdentifier(first), QStringLiteral("PlumaCode"));
+            MainWindow* second = manager.newWindow();
+            second->show();
+            QVERIFY(mac::windowTabsAllowed(second));
+            // Shown again (Qt may make a new native window): still allowed.
+            second->hide();
+            second->show();
+            QVERIFY(mac::windowTabsAllowed(second));
+            QVERIFY(first->commands().action(QStringLiteral("bring_all_to_front")));
+        }
+#else
+        QVERIFY(!mac::windowTabsAllowed(first));
+#endif
     }
 
 private:
