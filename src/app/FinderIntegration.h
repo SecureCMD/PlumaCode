@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 // The Finder extension (MAC-02, MAC-03): macOS turns extensions off until the user turns them
 // on. PlumaCode asks pluginkit whether it is on, and can turn it on.
@@ -25,7 +26,11 @@ State parsePluginKit(const QString& output, const QString& id = QString::fromLat
 // Contents/PlugIns/PlumaCodeFinder.appex of the running app ("" if there is none).
 QString extensionPath();
 State state();
-// Registers the extension of this app with macOS and turns it on. False if pluginkit failed.
+// The paths of the copies of the extension macOS has registered, from `pluginkit -m -v`.
+QStringList registeredPaths(const QString& output, const QString& id = QString::fromLatin1(extensionId));
+// Registers the extension of this app with macOS (forgetting other copies, such as development
+// builds: Finder may pick one whose signature no longer matches) and turns it on. False if
+// pluginkit failed.
 bool enable(QString* error = nullptr);
 // Opens the place in System Settings where extensions are turned on and off.
 void openSystemSettings();
