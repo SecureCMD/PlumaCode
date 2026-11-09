@@ -49,6 +49,17 @@ State parsePluginKit(const QString& output, const QString& id) {
     return State::NotRegistered;
 }
 
+QStringList registeredPaths(const QString& output, const QString& id) {
+    QStringList paths;
+    for (const QString& line : output.split(QLatin1Char('\n'))) {
+        if (!line.contains(id + QLatin1Char('('))) continue;
+        // "+    id(0.1.0)\tUUID\tdate\t/path/to/PlumaCodeFinder.appex"
+        const QString path = line.section(QLatin1Char('\t'), -1).trimmed();
+        if (path.startsWith(QLatin1Char('/')) && !paths.contains(path)) paths.append(path);
+    }
+    return paths;
+}
+
 QString extensionPath() {
     const QString path = QDir::cleanPath(QCoreApplication::applicationDirPath() +
                                          QStringLiteral("/../PlugIns/PlumaCodeFinder.appex"));
@@ -72,6 +83,13 @@ bool enable(QString* error) {
     if (path.isEmpty()) {
         if (error) *error = QCoreApplication::translate("Finder", "This copy of PlumaCode has no Finder extension.");
         return false;
+    }
+    // Other copies first: macOS would keep using one of them.
+    QString output;
+    if (pluginkit({QStringLiteral("-m"), QStringLiteral("-v"), QStringLiteral("-i"), QString::fromLatin1(extensionId)}, &output)) {
+        for (const QString& other : registeredPaths(output))
+            if (QFileInfo(other).canonicalFilePath() != QFileInfo(path).canonicalFilePath())
+                pluginkit({QStringLiteral("-r"), other}, nullptr);
     }
     // Registered from this copy of the app, then turned on.
     return pluginkit({QStringLiteral("-a"), path}, nullptr, error) &&
