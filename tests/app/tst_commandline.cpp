@@ -57,13 +57,13 @@ private slots:
 
     void arguments() {
         const QString cwd = dir_.path();
-        cli::Options o = cli::parse({QStringLiteral("a.txt"), QStringLiteral("."), QStringLiteral("../b.md"),
-                                     QStringLiteral("/abs/c.cpp")},
+        const QString absolute = QDir::rootPath() + QStringLiteral("abs/c.cpp");  // "C:/abs/c.cpp" on Windows
+        cli::Options o = cli::parse({QStringLiteral("a.txt"), QStringLiteral("."), QStringLiteral("../b.md"), absolute},
                                     cwd);
         QVERIFY(o.error.isEmpty());
         QCOMPARE(o.request.paths, QStringList({QDir(cwd).filePath(QStringLiteral("a.txt")), QDir::cleanPath(cwd),
                                                 QDir::cleanPath(cwd + QStringLiteral("/../b.md")),
-                                                QStringLiteral("/abs/c.cpp")}));
+                                                absolute}));
         QVERIFY(!o.request.wait && !o.request.newWindow);
         o = cli::parse({QStringLiteral("-w"), QStringLiteral("--new-window"), QStringLiteral("x")}, cwd);
         QVERIFY(o.request.wait && o.request.newWindow);
@@ -178,6 +178,9 @@ private slots:
     }
 
     void installTheCommand() {
+#ifdef Q_OS_WIN
+        QSKIP("The command is installed on macOS (QFile::link makes .lnk shortcuts on Windows).");
+#endif
         const QString script = dir_.filePath(QStringLiteral("app/bin/plumacode"));
         QVERIFY(writeFile(script, "#!/bin/sh\n"));
         const QString link = dir_.filePath(QStringLiteral("usr/local/bin/plumacode"));
