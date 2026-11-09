@@ -53,6 +53,11 @@ app="$build/src/PlumaCode.app"
 echo "==> Bundling Qt"
 "$qt/bin/macdeployqt" "$app"
 codesign --force --deep --sign - "$app"
+# --deep signs the Finder extension without its sandbox, which Finder requires: again with it,
+# then the app over it.
+codesign --force --sign - --entitlements "$root/src/macos/FinderExtension/FinderExtension.entitlements" \
+    "$app/Contents/PlugIns/PlumaCodeFinder.appex"
+codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 
 echo "==> Checking the bundle"

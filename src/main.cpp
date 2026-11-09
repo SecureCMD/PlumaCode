@@ -5,6 +5,7 @@
 #include <QCommandLineParser>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QSettings>
 #include <QTimer>
 
 #include <cstdio>
@@ -13,10 +14,12 @@
 #include <thread>
 
 #include "app/FileOpenHandler.h"
+#include "app/FinderIntegration.h"
 #include "app/RecoveryStore.h"
 #include "app/SessionStore.h"
 #include "app/StartupBench.h"
 #include "app/WindowManager.h"
+#include "ui/FinderIntegrationDialog.h"
 #include "ui/MainWindow.h"
 
 namespace {
@@ -116,6 +119,22 @@ int main(int argc, char* argv[]) {
             if (MainWindow* active = windows.activeWindow()) recovery.recoverInto(active);
         });
     }
+
+#ifdef Q_OS_MACOS
+    // MAC-02, MAC-03: macOS keeps the Finder extension off until the user turns it on. Offer it
+    // once, a moment after the first start.
+    if (!clean && !QSettings().value(QStringLiteral("finder/offered")).toBool()) {
+        QTimer::singleShot(1500, &window, [&windows] {
+            const finder::State state = finder::state();
+            if (state == finder::State::Missing) return;
+            QSettings().setValue(QStringLiteral("finder/offered"), true);
+            if (state == finder::State::Enabled) return;
+            auto* dialog = new FinderIntegrationDialog(windows.activeWindow());
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->show();
+        });
+    }
+#endif
 
     if (parser.isSet(QStringLiteral("screenshot"))) {
         const QString out = parser.value(QStringLiteral("screenshot"));
