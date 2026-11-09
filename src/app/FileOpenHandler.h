@@ -3,18 +3,20 @@
 
 #pragma once
 
+#include <QList>
 #include <QObject>
 #include <QPointer>
-#include <QStringList>
+#include <QUrl>
 
 class MainWindow;
 class WindowManager;
 
-// Files that the system asks PlumaCode to open: on macOS, a double click in Finder, "Open With",
+// What the system asks PlumaCode to open: on macOS, a double click in Finder, "Open With",
 // a drop on the Dock icon or `open -a PlumaCode file` arrive as QFileOpenEvent, not as
-// command-line arguments, and also while PlumaCode is already running. Install it on the
-// application before the event loop starts; files that arrive before there is a window wait
-// for setWindow().
+// command-line arguments, and also while PlumaCode is already running. So do `plumacode://`
+// URLs from Finder's extension (MAC-02, MAC-03; see UrlRequest). Install it on the
+// application before the event loop starts; requests that arrive before there is a window
+// wait for setWindow() or setManager().
 class FileOpenHandler : public QObject {
     Q_OBJECT
 
@@ -24,17 +26,21 @@ public:
     void setWindow(MainWindow* window);
     // With several windows (U-06): files go to the active one.
     void setManager(WindowManager* manager);
-    QStringList pending() const { return pending_; }
+    QList<QUrl> pending() const { return pending_; }
+
+    // Opens files (in the active window) and folders (each in a window of its own, unless the
+    // active one has no folder yet), or handles a plumacode:// URL.
+    void handle(const QUrl& url);
+    void open(const QStringList& paths);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    void open(const QStringList& paths);
-
     MainWindow* target() const;
+    void flush();
 
     QPointer<MainWindow> window_;
     QPointer<WindowManager> manager_;
-    QStringList pending_;
+    QList<QUrl> pending_;
 };

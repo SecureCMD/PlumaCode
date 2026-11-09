@@ -36,6 +36,22 @@
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
 
+    <!-- MAC-02, MAC-03: plumacode://open?path=… and plumacode://new-file?dir=…, launched by
+         the Finder extension (see UrlRequest). -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.plumacode.app</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>plumacode</string>
+            </array>
+        </dict>
+    </array>
+
     <!-- MAC-01: PlumaCode is offered in Finder's "Open With" for text files. "Alternate":
          it is listed, but never becomes the default application on its own. -->
     <key>CFBundleDocumentTypes</key>

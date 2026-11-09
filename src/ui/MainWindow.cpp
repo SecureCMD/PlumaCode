@@ -47,6 +47,7 @@
 #include "ui/FindInFilesPanel.h"
 #include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
+#include "ui/NewFileDialog.h"
 #include "ui/QuickPanel.h"
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
@@ -1085,6 +1086,21 @@ void MainWindow::openFiles(const QStringList& paths) {
     }
 }
 
+bool MainWindow::newFileIn(const QString& dir) {
+    const QFileInfo folder(dir);
+    if (!folder.isDir()) {
+        showError(tr("New File"), tr("%1 is not a folder.").arg(QDir::toNativeSeparators(dir)));
+        return false;
+    }
+    if (!folder.isWritable()) {
+        showError(tr("New File"), tr("You do not have permission to create files in “%1”.")
+                                      .arg(QDir::toNativeSeparators(folder.absoluteFilePath())));
+        return false;
+    }
+    const QString path = askNewFile(folder.absoluteFilePath());
+    return !path.isEmpty() && openFile(path);
+}
+
 bool MainWindow::save(DocumentTab* tab) {
     return tab->isUntitled() ? saveAs(tab) : writeTo(tab, tab->path());
 }
@@ -1596,6 +1612,11 @@ QStringList MainWindow::askOpenPaths() {
 
 QString MainWindow::askOpenFolder() {
     return QFileDialog::getExistingDirectory(this, tr("Open Folder"), folder_.isEmpty() ? QDir::homePath() : folder_);
+}
+
+QString MainWindow::askNewFile(const QString& dir) {
+    NewFileDialog dialog(dir, this);
+    return dialog.exec() == QDialog::Accepted ? dialog.path() : QString();
 }
 
 void MainWindow::showError(const QString& title, const QString& text) {
