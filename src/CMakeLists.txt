@@ -78,6 +78,8 @@ endif()
 
 # plumaapp: the editor application (windows, tabs, menus), as a library so tests can drive it.
 qt_add_library(plumaapp STATIC
+    app/CommandLine.cpp
+    app/CommandLine.h
     app/FileOpenHandler.cpp
     app/FileOpenHandler.h
     app/FinderIntegration.cpp
@@ -92,6 +94,8 @@ qt_add_library(plumaapp STATIC
     app/SessionStore.h
     app/SettingsStore.cpp
     app/SettingsStore.h
+    app/SingleInstance.cpp
+    app/SingleInstance.h
     app/StartupBench.cpp
     app/StartupBench.h
     app/UrlRequest.cpp
@@ -133,8 +137,18 @@ qt_add_resources(plumaapp "keymaps"
     BASE "${PROJECT_SOURCE_DIR}/resources/keymaps"
     FILES
         "${PROJECT_SOURCE_DIR}/resources/keymaps/default-keybindings.jsonc")
+# MAC-06: window tabs and the Window menu (Objective-C++ on macOS).
+if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm)
+    set_source_files_properties(macos/MacWindows.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(plumaapp PRIVATE "-framework AppKit")
+else()
+    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
+endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(plumaapp PUBLIC Qt6::Widgets scintilla_qt plumacore plumamd)
+target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumamd)
+target_compile_definitions(plumaapp PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     target_compile_options(plumaapp PRIVATE /W4 /permissive- /utf-8)
 else()
@@ -142,6 +156,12 @@ else()
 endif()
 
 qt_add_executable(plumacode main.cpp)
+if(APPLE)
+    # MAC-05: the plumacode command, in Contents/Resources/bin.
+    target_sources(plumacode PRIVATE "${PROJECT_SOURCE_DIR}/resources/macos/plumacode")
+    set_source_files_properties("${PROJECT_SOURCE_DIR}/resources/macos/plumacode" PROPERTIES
+        MACOSX_PACKAGE_LOCATION "Resources/bin")
+endif()
 target_compile_definitions(plumacode PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
 target_link_libraries(plumacode PRIVATE plumaapp)
 

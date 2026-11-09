@@ -9,8 +9,10 @@
 #include <QTimer>
 #include <utility>
 
+#include "app/SingleInstance.h"
 #include "app/UrlRequest.h"
 #include "app/WindowManager.h"
+#include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
 
 namespace {
@@ -85,6 +87,10 @@ void FileOpenHandler::handle(const QUrl& url) {
 void FileOpenHandler::open(const QStringList& paths) {
     MainWindow* window = target();
     if (!window) return;
+    if (paths.isEmpty()) {
+        bringToFront(window);
+        return;
+    }
     QStringList files;
     for (const QString& path : paths) {
         if (!QFileInfo(path).isDir()) {
@@ -102,4 +108,17 @@ void FileOpenHandler::open(const QStringList& paths) {
     if (files.isEmpty()) return;
     window->openFiles(files);
     bringToFront(window);
+}
+
+QList<QPointer<QObject>> FileOpenHandler::openRequest(const OpenRequest& request) {
+    if (manager_ && (request.newWindow || !manager_->activeWindow())) manager_->newWindow();
+    open(request.paths);
+    QList<QPointer<QObject>> tabs;
+    const QList<MainWindow*> windows = manager_ ? manager_->windows() : QList<MainWindow*>{window_.data()};
+    for (MainWindow* window : windows) {
+        if (!window) continue;
+        for (DocumentTab* tab : window->documents())
+            if (request.paths.contains(tab->path())) tabs.append(tab);
+    }
+    return tabs;
 }

@@ -81,6 +81,21 @@ file (on macOS, Control). The session remembers the layout and which group each 
 Quitting keeps every window, with its unsaved changes, for next time; closing one window while
 others stay open asks about its unsaved changes instead.
 
+## macOS
+
+- **Finder:** right click on files or folders → **Open in PlumaCode**; right click on the
+  background of a folder → **New File…** (asks for the name, `.txt` by default, and opens it; a
+  `.md` file opens in the live preview). macOS keeps the extension off until you turn it on:
+  **PlumaCode → Finder Integration…** does it, and explains how to add the toolbar button.
+  PlumaCode also appears in **Open With** for text and source files, without becoming their
+  default application.
+- **Terminal:** **PlumaCode → Install 'plumacode' Command…** links `/usr/local/bin/plumacode`.
+  `plumacode file`, `plumacode .` (the current folder), `plumacode -n` (a new window) and
+  `plumacode -w file` (waits until the tab is closed: `git config --global core.editor
+  "plumacode -w"`). Files go to the PlumaCode that is running.
+- **Window tabs:** windows follow the system setting *Prefer tabs when opening documents*, and
+  **Window → Merge All Windows** turns them into tabs of one window.
+
 ## Building
 
 Requirements:
@@ -107,13 +122,19 @@ files (pass `-DPLUMACODE_BUILD_TESTS=OFF` to build offline without tests).
 scripts/package-macos.sh
 ```
 
-builds `build/dist/PlumaCode-<version>-macOS.zip`: a universal app (Apple Silicon and Intel) for
-macOS 12 or later, with Qt inside. It is signed ad hoc, not notarized, so the first time
-another Mac asks to allow it in System Settings → Privacy & Security ("Open Anyway"). Options:
-`--qt`, `--min-macos`, `--arch`.
+builds `build/dist/PlumaCode-<version>-macOS.dmg` and `.zip`: a universal app (Apple Silicon and
+Intel) for macOS 12 or later, with Qt and the Finder extension inside. Without options it is
+signed ad hoc, so the first time another Mac asks to allow it in System Settings → Privacy &
+Security ("Open Anyway"). For a release:
 
-PlumaCode declares text and source files in its `Info.plist`, so it appears in Finder's
-"Open With" for them, without becoming their default application.
+```bash
+xcrun notarytool store-credentials plumacode   # once: Apple ID, app-specific password, Team ID
+scripts/package-macos.sh --sign "Developer ID Application: <name> (<team>)" --notarize plumacode
+```
+
+signs everything from the inside out with the Hardened Runtime, notarizes the `.dmg` and
+staples the ticket, so Gatekeeper opens it without warnings. Other options: `--qt`,
+`--min-macos`, `--arch`.
 
 ### Tests
 
@@ -140,12 +161,16 @@ PlumaCode declares text and source files in its `Info.plist`, so it appears in F
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
 | `tst_splitview` | Two groups of tabs (columns or rows): moving files between them, the group with the focus is current, closing the layout merges the tabs, the session keeps the groups |
-| `tst_windows` | Several windows: new windows, files from the system to the active one, shared recent files, quitting keeps every window with its unsaved changes, closing one of several asks, the session brings them all back |
+| `tst_windows` | Several windows: new windows, files from the system to the active one, shared recent files, quitting keeps every window with its unsaved changes, closing one of several asks, the session brings them all back, macOS window tabs |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
 | `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
+| `tst_urlscheme` | `plumacode://` URLs from the Finder extension are checked (paths, limits, actions); New File numbers taken names and never writes over a file; folders open with the side bar |
+| `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the dialog that turns it on |
+| `tst_commandline` | The `plumacode` command: options, requests to the running PlumaCode, one instance at a time, `-w` waits until the tab is closed, installing the link |
+| `finder_extension_bundle` | The app carries the Finder extension, signed with its sandbox (macOS) |
 | `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents |
 | `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
 | `plumamd_bench`, `startup_smoke` | Performance targets |
