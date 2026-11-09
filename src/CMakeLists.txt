@@ -80,6 +80,8 @@ endif()
 qt_add_library(plumaapp STATIC
     app/FileOpenHandler.cpp
     app/FileOpenHandler.h
+    app/FinderIntegration.cpp
+    app/FinderIntegration.h
     app/Keymap.cpp
     app/NewFile.cpp
     app/NewFile.h
@@ -106,6 +108,8 @@ qt_add_library(plumaapp STATIC
     ui/FindBar.cpp
     ui/FindInFilesPanel.cpp
     ui/FindInFilesPanel.h
+    ui/FinderIntegrationDialog.cpp
+    ui/FinderIntegrationDialog.h
     ui/FindBar.h
     ui/GoToLineBar.cpp
     ui/GoToLineBar.h
@@ -164,6 +168,63 @@ if(APPLE)
         execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE PLUMACODE_MACOS_MINIMUM
                         OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     endif()
+endif()
+
+# MAC-02, MAC-03: the Finder Sync extension, in Swift, built with swiftc (one file needs no
+# Xcode project) for each architecture of the app and put in Contents/PlugIns. Finder only
+# loads it signed and sandboxed: ad hoc here, with Developer ID in scripts/package-macos.sh.
+if(APPLE)
+    option(PLUMACODE_FINDER_EXTENSION "Build the Finder extension (needs Swift)" ON)
+endif()
+if(APPLE AND PLUMACODE_FINDER_EXTENSION)
+    set(finder_src "${CMAKE_CURRENT_SOURCE_DIR}/macos/FinderExtension")
+    set(appex "${CMAKE_CURRENT_BINARY_DIR}/PlumaCodeFinder.appex")
+    set(finder_binary "${appex}/Contents/MacOS/PlumaCodeFinder")
+    configure_file("${finder_src}/Info.plist.in" "${appex}/Contents/Info.plist" @ONLY)
+    set(finder_archs ${CMAKE_OSX_ARCHITECTURES})
+    if(NOT finder_archs)
+        set(finder_archs ${CMAKE_SYSTEM_PROCESSOR})
+    endif()
+    set(finder_slices "")
+    foreach(arch IN LISTS finder_archs)
+        set(slice "${CMAKE_CURRENT_BINARY_DIR}/finder/PlumaCodeFinder-${arch}")
+        add_custom_command(
+            OUTPUT "${slice}"
+            COMMAND xcrun swiftc -target "${arch}-apple-macos${PLUMACODE_MACOS_MINIMUM}" -O
+                    -module-name PlumaCodeFinder -parse-as-library -application-extension
+                    -framework FinderSync -Xlinker -e -Xlinker _NSExtensionMain
+                    "${finder_src}/FinderSync.swift" -o "${slice}"
+            DEPENDS "${finder_src}/FinderSync.swift"
+            COMMENT "Building the Finder extension (${arch})"
+            VERBATIM)
+        list(APPEND finder_slices "${slice}")
+    endforeach()
+    add_custom_command(
+        OUTPUT "${finder_binary}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${appex}/Contents/MacOS"
+        COMMAND lipo -create ${finder_slices} -output "${finder_binary}"
+        DEPENDS ${finder_slices}
+        VERBATIM)
+    # Into the bundle, signed from the inside out (the extension with its sandbox).
+    set(bundle_plugins "$<TARGET_BUNDLE_CONTENT_DIR:plumacode>/PlugIns")
+    set(finder_stamp "${CMAKE_CURRENT_BINARY_DIR}/finder/bundled.stamp")
+    add_custom_command(
+        OUTPUT "${finder_stamp}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${bundle_plugins}/PlumaCodeFinder.appex"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${appex}" "${bundle_plugins}/PlumaCodeFinder.appex"
+        COMMAND codesign --force --sign - --entitlements "${finder_src}/FinderExtension.entitlements"
+                "${bundle_plugins}/PlumaCodeFinder.appex"
+        COMMAND codesign --force --sign - "$<TARGET_BUNDLE_DIR:plumacode>"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${finder_stamp}"
+        DEPENDS "${finder_binary}" "${finder_src}/FinderExtension.entitlements"
+                "${appex}/Contents/Info.plist" plumacode
+        COMMENT "Adding the Finder extension to PlumaCode.app"
+        VERBATIM)
+    add_custom_target(plumacode_finder ALL DEPENDS "${finder_stamp}")
+    # In the bundle, signed with its sandbox, and the app's signature covers it.
+    add_test(NAME finder_extension_bundle
+        COMMAND "${CMAKE_COMMAND}" -DAPP=$<TARGET_BUNDLE_DIR:plumacode>
+                -P "${PROJECT_SOURCE_DIR}/cmake/CheckFinderExtension.cmake")
 endif()
 
 # Smoke test + startup benchmark: opens a file, waits for the first paint, reports and exits.

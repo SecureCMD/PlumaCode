@@ -45,6 +45,7 @@
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
 #include "ui/FindInFilesPanel.h"
+#include "ui/FinderIntegrationDialog.h"
 #include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
 #include "ui/NewFileDialog.h"
@@ -585,6 +586,13 @@ void MainWindow::createMenus() {
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
     command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
     command(file, "edit_keybindings", tr("&Key Bindings…"), [this] { openKeybindings(); })->setMenuRole(QAction::NoRole);
+#ifdef Q_OS_MACOS
+    // MAC-02, MAC-03: in the application menu.
+    command(file, "finder_integration", tr("Finder Integration…"), [this] {
+        FinderIntegrationDialog dialog(this);
+        dialog.exec();
+    })->setMenuRole(QAction::ApplicationSpecificRole);
+#endif
     command(file, "exit", tr("&Quit"), [this] {
         if (manager_) emit quitRequested();
         else close();
