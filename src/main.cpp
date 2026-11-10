@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QIcon>
 #include <QSettings>
 #include <QTimer>
 
@@ -49,6 +50,14 @@ int main(int argc, char* argv[]) {
     QApplication::setOrganizationName(QStringLiteral("PlumaCode"));
     QApplication::setOrganizationDomain(QStringLiteral("plumacode.app"));
     QApplication::setApplicationVersion(QStringLiteral(PLUMACODE_VERSION));
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
+    // Wayland matches windows to plumacode.desktop (and its icon) by this name.
+    QGuiApplication::setDesktopFileName(QStringLiteral("plumacode"));
+    QIcon icon;
+    icon.addFile(QStringLiteral(":/icons/64x64/apps/plumacode.png"));
+    icon.addFile(QStringLiteral(":/icons/256x256/apps/plumacode.png"));
+    QApplication::setWindowIcon(icon);
+#endif
     if (bench) bench->mark("qapplication");
     // macOS hands files from Finder and the Dock over as events, from launch on.
     FileOpenHandler fileOpen;

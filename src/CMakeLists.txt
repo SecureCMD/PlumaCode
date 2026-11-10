@@ -156,11 +156,28 @@ else()
 endif()
 
 qt_add_executable(plumacode main.cpp)
+set(icons "${PROJECT_SOURCE_DIR}/resources/icons")
 if(APPLE)
-    # MAC-05: the plumacode command, in Contents/Resources/bin.
-    target_sources(plumacode PRIVATE "${PROJECT_SOURCE_DIR}/resources/macos/plumacode")
+    # MAC-05: the plumacode command, in Contents/Resources/bin; the icon (CFBundleIconFile).
+    target_sources(plumacode PRIVATE "${PROJECT_SOURCE_DIR}/resources/macos/plumacode"
+                                     "${icons}/plumacode.icns")
     set_source_files_properties("${PROJECT_SOURCE_DIR}/resources/macos/plumacode" PROPERTIES
         MACOSX_PACKAGE_LOCATION "Resources/bin")
+    set_source_files_properties("${icons}/plumacode.icns" PROPERTIES
+        MACOSX_PACKAGE_LOCATION "Resources")
+elseif(WIN32)
+    # The .exe's icon and version details (Explorer, taskbar, installer).
+    string(REPLACE "." "," PLUMACODE_VERSION_COMMAS "${PROJECT_VERSION}.0")
+    configure_file("${PROJECT_SOURCE_DIR}/resources/windows/plumacode.rc.in"
+                   "${CMAKE_CURRENT_BINARY_DIR}/plumacode.rc" @ONLY)
+    target_sources(plumacode PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/plumacode.rc")
+else()
+    # The window icon on X11 (Wayland takes it from the .desktop file).
+    qt_add_resources(plumacode "icon"
+        PREFIX "/icons"
+        BASE "${icons}/hicolor"
+        FILES "${icons}/hicolor/64x64/apps/plumacode.png"
+              "${icons}/hicolor/256x256/apps/plumacode.png")
 endif()
 target_compile_definitions(plumacode PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
 target_link_libraries(plumacode PRIVATE plumaapp)
