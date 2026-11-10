@@ -3,7 +3,7 @@
 ;
 ; Inno Setup script for the PlumaCode installer (WIN-01, WIN-02). Built by
 ; scripts/package-windows.ps1, which passes /DVersion, /DSourceDir (the deployed app),
-; /DOutputDir and /DRoot, and fills in the file types at ;@EXTENSIONS@.
+; /DOutputDir and /DRoot, and fills in the file types (the marker in [Registry]).
 ;
 ; Installs for the current user without administrator rights (or for everyone, if chosen),
 ; adds PlumaCode to "Open with" for text and code files, and, optionally, "Open with PlumaCode"
