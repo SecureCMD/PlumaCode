@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SecureCMD
+#
+# Builds the Windows packages (WIN-01): a portable .zip and an installer made with Inno Setup.
+#
+# Usage: scripts\package-windows.ps1 [-Qt C:\Qt\6.8.3\msvc2022_64] [-InnoSetup path\to\ISCC.exe]
+#
+# Needs Visual Studio 2022 (C++), CMake and Qt for MSVC ($env:QT_ROOT_DIR or -Qt). Inno Setup 6
+# is looked up in Program Files; without it only the .zip is made. Not signed yet: SmartScreen
+# shows "unknown publisher" the first time.
+# Result: build\dist-windows\PlumaCode-<version>-Windows-x64.zip and -Setup.exe
+
+param(
+    [string]$Qt = $env:QT_ROOT_DIR,
+    [string]$InnoSetup = ""
+)
+
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+
+$root = Split-Path -Parent $PSScriptRoot
+if (-not $Qt -or -not (Test-Path "$Qt\bin\windeployqt.exe")) {
+    throw "Qt for MSVC not found; pass -Qt C:\Qt\6.x\msvc2022_64 or set QT_ROOT_DIR."
+}
+$version = (Select-String -Path "$root\CMakeLists.txt" -Pattern '^\s*VERSION ([0-9.]+)' |
+            Select-Object -First 1).Matches[0].Groups[1].Value
+$dist = "$root\build\dist-windows"
+$build = "$dist\build"
+$stage = "$dist\PlumaCode"
+New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+function Invoke-Checked {
+    & $args[0] $args[1..($args.Length - 1)]
+    if ($LASTEXITCODE -ne 0) { throw "$($args[0]) failed with exit code $LASTEXITCODE" }
+}
+
+Write-Host "==> Building PlumaCode $version"
+Invoke-Checked cmake -S $root -B $build -G "Visual Studio 17 2022" -A x64 `
+    "-DCMAKE_PREFIX_PATH=$Qt" -DPLUMACODE_BUILD_TESTS=OFF -DPLUMACODE_BUILD_TOOLS=OFF
+Invoke-Checked cmake --build $build --config Release
+
+Write-Host "==> Bundling Qt and the C++ runtime"
+if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+New-Item -ItemType Directory -Path $stage | Out-Null
+Copy-Item "$build\src\Release\PlumaCode.exe" $stage
+Invoke-Checked "$Qt\bin\windeployqt.exe" --release --no-translations --no-system-d3d-compiler `
+    --no-opengl-sw --no-compiler-runtime "$stage\PlumaCode.exe"
+# The Visual C++ runtime next to the app (no vc_redist installer needed).
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs = & $vswhere -latest -products * -property installationPath
+$crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -Directory |
+       Sort-Object FullName | Select-Object -Last 1
+if (-not $crt) { throw "The Visual C++ runtime was not found under $vs" }
+Copy-Item "$($crt.FullName)\*.dll" $stage
+Copy-Item "$root\LICENSE", "$root\THIRD_PARTY_LICENSES.md" $stage
+
+Write-Host "==> Portable .zip"
+$zip = "$dist\PlumaCode-$version-Windows-x64.zip"
+if (Test-Path $zip) { Remove-Item $zip }
+Compress-Archive -Path $stage -DestinationPath $zip
+
+if (-not $InnoSetup) {
+    $InnoSetup = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+                   "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+                 Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $InnoSetup) {
+    Write-Warning "Inno Setup 6 not found: no installer. Install it from https://jrsoftware.org/isinfo.php"
+} else {
+    Write-Host "==> Installer"
+    # The file types PlumaCode offers in "Open with".
+    $extensions = ".txt .text .md .markdown .log .csv .tsv .json .jsonc .xml .yaml .yml .toml .ini .cfg .conf .env " +
+                  ".c .h .cc .cpp .cxx .hh .hpp .hxx .cs .java .kt .go .rs .swift .py .rb .php .pl .lua .r .sql " +
+                  ".js .mjs .cjs .ts .tsx .jsx .css .scss .html .htm .vue .svelte .sh .bash .zsh .fish .ps1 .psm1 .bat .cmd " +
+                  ".cmake .mk .gradle .properties .diff .patch .gitignore .gitattributes .editorconfig"
+    $lines = foreach ($ext in $extensions.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)) {
+        "Root: HKA; Subkey: `"Software\Classes\$ext\OpenWithProgids`"; ValueType: string; ValueName: `"PlumaCode.File`"; ValueData: `"`"; Flags: uninsdeletevalue"
+        "Root: HKA; Subkey: `"Software\Classes\Applications\PlumaCode.exe\SupportedTypes`"; ValueType: string; ValueName: `"$ext`"; ValueData: `"`""
+    }
+    $iss = "$dist\plumacode.iss"
+    (Get-Content "$root\resources\windows\plumacode.iss" -Raw).Replace(";@EXTENSIONS@", ($lines -join "`r`n")) |
+        Set-Content -Path $iss -Encoding UTF8
+    Invoke-Checked $InnoSetup /Q "/DVersion=$version" "/DSourceDir=$stage" "/DOutputDir=$dist" "/DRoot=$root" $iss
+    $setup = "$dist\PlumaCode-$version-Windows-x64-Setup.exe"
+    Write-Host ("==> {0} ({1:N1} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))
+}
+Write-Host ("==> {0} ({1:N1} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
