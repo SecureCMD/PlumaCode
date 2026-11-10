@@ -117,15 +117,79 @@ jobs:
         with:
           name: appimage
       - name: Install a display server
+        # Plus two libraries every desktop has but minimal containers lack (AppImages expect
+        # them from the system: they are on linuxdeploy's exclude list).
         run: |
           if command -v apt-get >/dev/null; then
             apt-get update
-            apt-get install -y --no-install-recommends xvfb xauth libgl1 libegl1 libfontconfig1
+            apt-get install -y --no-install-recommends xvfb xauth libgl1 libegl1 libfontconfig1 \
+              libgpg-error0 libcom-err2
           else
-            dnf install -y xorg-x11-server-Xvfb xauth mesa-libGL mesa-libEGL fontconfig which
+            dnf install -y xorg-x11-server-Xvfb xauth mesa-libGL mesa-libEGL fontconfig which \
+              libgpg-error libcom_err
           fi
       - name: Start
         run: |
           chmod +x PlumaCode-*.AppImage
           echo "hello" > hello.txt
           xvfb-run -a ./PlumaCode-*.AppImage --bench-startup hello.txt
+
+  windows:
+    name: Windows installer and .zip
+    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ci:packages')
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: "6.8.3"
+          arch: win64_msvc2022_64
+          modules: qt5compat
+          cache: true
+      - name: Install Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+      - name: Package
+        run: scripts\package-windows.ps1
+      - name: Start the portable app
+        run: |
+          Expand-Archive build\dist-windows\PlumaCode-*-Windows-x64.zip -DestinationPath portable
+          $out = & portable\PlumaCode\PlumaCode.exe --bench-startup LICENSE | Out-String
+          $out
+          if ($out -notmatch "first_paint_ms=") { throw "The portable app did not start" }
+      - name: Install, start and uninstall
+        run: |
+          $setup = (Get-Item build\dist-windows\PlumaCode-*-Setup.exe).FullName
+          $dir = "$env:RUNNER_TEMP\PlumaCode"
+          Start-Process -Wait $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/TASKS=contextmenu", "/DIR=$dir"
+          $keys = "HKCU:\Software\Classes\*\shell\PlumaCode\command", "HKCU:\Software\Classes\Directory\shell\PlumaCode\command",
+                  "HKCU:\Software\Classes\Directory\Background\shell\PlumaCode\command",
+                  "HKCU:\Software\Classes\Applications\PlumaCode.exe\shell\open\command",
+                  "HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\PlumaCode.exe"
+          foreach ($key in $keys) {
+            if (-not (Test-Path -LiteralPath $key)) { throw "Missing $key" }
+          }
+          (Get-ItemProperty -LiteralPath $keys[0]).'(default)'
+          $progids = (Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.md\OpenWithProgids").PSObject.Properties.Name
+          if ($progids -notcontains "PlumaCode.File") { throw "PlumaCode is not in Open with for .md" }
+          $out = & "$dir\PlumaCode.exe" --bench-startup LICENSE | Out-String
+          $out
+          if ($out -notmatch "first_paint_ms=") { throw "The installed app did not start" }
+          Start-Process -Wait "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES"
+          for ($i = 0; $i -lt 60 -and (Test-Path "$dir\PlumaCode.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir\PlumaCode.exe") { throw "The uninstaller left PlumaCode.exe" }
+          foreach ($key in $keys) {
+            if (Test-Path -LiteralPath $key) { throw "The uninstaller left $key" }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: |
+            build/dist-windows/*.zip
+            build/dist-windows/*-Setup.exe
+          if-no-files-found: error
