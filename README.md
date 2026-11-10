@@ -136,6 +136,12 @@ signs everything from the inside out with the Hardened Runtime, notarizes the `.
 staples the ticket, so Gatekeeper opens it without warnings. Other options: `--qt`,
 `--min-macos`, `--arch`.
 
+### App icon
+
+`resources/icons/plumacode.svg` is the source. After changing it, `scripts/make-icons.sh`
+(on macOS) renders the PNG sizes for Linux, `plumacode.ico` for Windows and `plumacode.icns`
+for macOS next to it; commit the results.
+
 ### Tests
 
 `ctest --preset release` runs:

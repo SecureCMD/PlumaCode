@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- PlumaCode icon: a quill over a page. SPDX-License-Identifier: MIT -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f6fd6"/>
+      <stop offset="1" stop-color="#1b3f8f"/>
+    </linearGradient>
+    <linearGradient id="vane" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9e6ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <!-- code lines on the page -->
+  <g fill="#ffffff" fill-opacity="0.28">
+    <rect x="228" y="610" width="200" height="40" rx="20"/>
+    <rect x="228" y="690" width="320" height="40" rx="20"/>
+    <rect x="290" y="770" width="230" height="40" rx="20"/>
+  </g>
+  <!-- the quill, drawn upright and tilted -->
+  <g transform="translate(560 470) rotate(38)">
+    <path fill="url(#vane)" d="M0 -360
+        C 120 -280 170 -120 120 60
+        L 104 70 L 128 110
+        C 100 190 60 250 14 300
+        L 0 300
+        L -14 300
+        C -70 230 -110 140 -112 60
+        L -90 40 L -116 10
+        C -116 -150 -70 -280 0 -360 Z"/>
+    <path fill="none" stroke="#1b3f8f" stroke-opacity="0.55" stroke-width="16" stroke-linecap="round"
+          d="M0 -300 L 0 300"/>
+    <path fill="#ffffff" d="M-9 290 L 9 290 L 6 440 L 0 470 L -6 440 Z"/>
+  </g>
+</svg>
