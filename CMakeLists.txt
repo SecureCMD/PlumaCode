@@ -44,3 +44,24 @@ endif()
 if(PLUMACODE_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
+
+# LIN-01: `cpack -G DEB` in the build folder makes the .deb (scripts/package-linux.sh deb). It
+# depends on the distribution's Qt (6.8 or later: Debian 13, Ubuntu 25.04).
+if(UNIX AND NOT APPLE)
+    set(CPACK_PACKAGE_NAME "plumacode")
+    set(CPACK_PACKAGE_VENDOR "SecureCMD")
+    set(CPACK_PACKAGE_CONTACT "PlumaCode <https://github.com/SecureCMD/PlumaCode>")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${PROJECT_DESCRIPTION}")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "PlumaCode")
+    set(CPACK_STRIP_FILES ON)
+    set(CPACK_DEBIAN_FILE_NAME "PlumaCode-${PROJECT_VERSION}-Linux-amd64.deb")
+    set(CPACK_DEBIAN_PACKAGE_SECTION "editors")
+    set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "${PROJECT_HOMEPAGE_URL}")
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    # Qt's platform plugins are not linked, so dpkg-shlibdeps cannot see them.
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins")
+    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "qt6-wayland")
+    set(CPACK_PACKAGE_DESCRIPTION
+        "Fast to start and light on memory, with a native Markdown live preview.")
+    include(CPack)
+endif()
