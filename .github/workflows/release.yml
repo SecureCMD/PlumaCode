@@ -117,12 +117,16 @@ jobs:
         with:
           name: appimage
       - name: Install a display server
+        # Plus two libraries every desktop has but minimal containers lack (AppImages expect
+        # them from the system: they are on linuxdeploy's exclude list).
         run: |
           if command -v apt-get >/dev/null; then
             apt-get update
-            apt-get install -y --no-install-recommends xvfb xauth libgl1 libegl1 libfontconfig1
+            apt-get install -y --no-install-recommends xvfb xauth libgl1 libegl1 libfontconfig1 \
+              libgpg-error0 libcom-err2
           else
-            dnf install -y xorg-x11-server-Xvfb xauth mesa-libGL mesa-libEGL fontconfig which
+            dnf install -y xorg-x11-server-Xvfb xauth mesa-libGL mesa-libEGL fontconfig which \
+              libgpg-error libcom_err
           fi
       - name: Start
         run: |
