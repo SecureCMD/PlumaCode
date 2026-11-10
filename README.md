@@ -133,8 +133,40 @@ scripts/package-macos.sh --sign "Developer ID Application: <name> (<team>)" --no
 ```
 
 signs everything from the inside out with the Hardened Runtime, notarizes the `.dmg` and
-staples the ticket, so Gatekeeper opens it without warnings. Other options: `--qt`,
-`--min-macos`, `--arch`.
+staples the ticket, so Gatekeeper opens it without warnings. With an App Store Connect API key
+instead of a keychain profile: `--notary-key AuthKey_XXXX.p8 --notary-key-id ID
+--notary-issuer UUID`. Other options: `--qt`, `--min-macos`, `--arch`.
+
+### Packaging for Windows
+
+```powershell
+scripts\package-windows.ps1 -Qt C:\Qt\6.8.3\msvc2022_64
+```
+
+builds `build\dist-windows\PlumaCode-<version>-Windows-x64.zip` (portable, with Qt and the
+Visual C++ runtime) and, if [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed,
+`PlumaCode-<version>-Windows-x64-Setup.exe` from `resources/windows/plumacode.iss`: it installs
+without administrator rights, adds PlumaCode to "Open with" and, optionally, "Open with
+PlumaCode" to the context menu of files and folders.
+
+### Packaging for Linux
+
+```bash
+scripts/package-linux.sh deb                                    # on Debian 13, with its Qt
+scripts/package-linux.sh appimage --qt ~/Qt/6.8.3/gcc_64        # on Ubuntu 22.04
+```
+
+The `.deb` uses the distribution's Qt (6.8 or later). The AppImage bundles Qt with the X11 and
+Wayland plugins and runs on distributions with the glibc of the build machine or newer.
+
+### Releases
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`: it builds every package, starts each
+one on a clean system, and publishes the GitHub release with the notes of that version from
+`CHANGELOG.md` (a tag such as `v0.9.0-beta` makes a prerelease). The macOS job signs and
+notarizes with the certificate and API key stored in the `release` environment, which only
+tags can use. A pull request labeled `ci:packages` builds and tests the packages without
+publishing.
 
 ### App icon
 

@@ -6,14 +6,16 @@
 # 12 or later, with Qt inside the bundle, and packs it as a .dmg and a .zip.
 #
 # Usage: scripts/package-macos.sh [--qt /path/to/Qt/6.x/macos] [--min-macos 12.0]
-#            [--arch "arm64;x86_64"] [--sign "Developer ID Application: …"] [--notarize PROFILE]
+#            [--arch "arm64;x86_64"] [--sign "Developer ID Application: …"]
+#            [--notarize PROFILE | --notary-key AuthKey_XXXX.p8 --notary-key-id ID --notary-issuer UUID]
 #
 # Without --sign it is signed ad hoc: the first time, macOS asks to allow it in System Settings
 # → Privacy & Security. With --sign, everything is signed from the inside out with that
 # identity and the Hardened Runtime; --notarize then sends the .dmg to Apple with the
 # notarytool keychain profile PROFILE (made once with `xcrun notarytool store-credentials`)
 # and staples the ticket to the .dmg and to the app in the .zip, so Gatekeeper opens them
-# without warnings, also offline.
+# without warnings, also offline. In CI, --notary-key and its ID and issuer use an App Store
+# Connect API key instead of a keychain profile.
 # Qt is looked up in $QT_PREFIX, then in ~/Qt/<newest 6.x>/macos.
 # Result: build/dist/PlumaCode-<version>-macOS.dmg and .zip
 
@@ -25,6 +27,9 @@ min_macos="12.0"
 archs="arm64;x86_64"
 identity="-"
 profile=""
+notary_key=""
+notary_key_id=""
+notary_issuer=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -33,12 +38,25 @@ while [ $# -gt 0 ]; do
         --arch) archs="$2"; shift 2 ;;
         --sign) identity="$2"; shift 2 ;;
         --notarize) profile="$2"; shift 2 ;;
-        -h|--help) sed -n '4,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --notary-key) notary_key="$2"; shift 2 ;;
+        --notary-key-id) notary_key_id="$2"; shift 2 ;;
+        --notary-issuer) notary_issuer="$2"; shift 2 ;;
+        -h|--help) sed -n '4,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
 done
 
-if [ -n "$profile" ] && [ "$identity" = "-" ]; then
+notary=()
+if [ -n "$profile" ]; then
+    notary=(--keychain-profile "$profile")
+elif [ -n "$notary_key" ]; then
+    if [ -z "$notary_key_id" ] || [ -z "$notary_issuer" ]; then
+        echo "--notary-key needs --notary-key-id and --notary-issuer." >&2
+        exit 2
+    fi
+    notary=(--key "$notary_key" --key-id "$notary_key_id" --issuer "$notary_issuer")
+fi
+if [ ${#notary[@]} -gt 0 ] && [ "$identity" = "-" ]; then
     echo "--notarize needs --sign with a Developer ID Application identity." >&2
     exit 2
 fi
@@ -114,9 +132,9 @@ if [ "$identity" != "-" ]; then
     codesign --force --sign "$identity" --timestamp "$dmg"
 fi
 
-if [ -n "$profile" ]; then
+if [ ${#notary[@]} -gt 0 ]; then
     echo "==> Notarizing (this takes a few minutes)"
-    xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait
+    xcrun notarytool submit "$dmg" "${notary[@]}" --wait --timeout 1h
     xcrun stapler staple "$dmg"
     # The ticket also covers the app: staple it before zipping.
     xcrun stapler staple "$app"
