@@ -42,7 +42,11 @@ Invoke-Checked cmake --build $build --config Release
 Write-Host "==> Bundling Qt and the C++ runtime"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Path $stage | Out-Null
-Copy-Item "$build\src\Release\PlumaCode.exe" $stage
+# Qt's project setup puts executables in the build folder's root.
+$exe = @("$build\Release\PlumaCode.exe", "$build\src\Release\PlumaCode.exe") |
+       Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $exe) { throw "PlumaCode.exe was not built" }
+Copy-Item $exe $stage
 Invoke-Checked "$Qt\bin\windeployqt.exe" --release --no-translations --no-system-d3d-compiler `
     --no-opengl-sw --no-compiler-runtime "$stage\PlumaCode.exe"
 # The Visual C++ runtime next to the app (no vc_redist installer needed).
