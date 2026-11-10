@@ -86,6 +86,9 @@ int main(int argc, char* argv[]) {
     parser.addOption({QStringLiteral("screenshot"),
                       QStringLiteral("Save a picture of the window once it is shown, then exit (development)."),
                       QStringLiteral("png")});
+    const QCommandLineOption newWindow({QStringLiteral("n"), QStringLiteral("new-window")},
+                                       QStringLiteral("Open in a new window."));
+    parser.addOption(newWindow);
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files or a folder to open."), QStringLiteral("[files...]"));
     parser.process(app);
 
@@ -94,6 +97,7 @@ int main(int argc, char* argv[]) {
     // them to the one that is running.
     if (!clean) {
         OpenRequest forward;
+        forward.newWindow = parser.isSet(newWindow);
         for (const QString& path : parser.positionalArguments())
             forward.paths.append(QDir::cleanPath(QDir::current().absoluteFilePath(path)));
         if (instance::send(forward, InstanceServer::defaultName(), 300) == instance::Result::Opened) return 0;

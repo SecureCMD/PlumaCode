@@ -197,6 +197,18 @@ set_target_properties(plumacode PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/resources/macos/Info.plist.in")
+if(UNIX AND NOT APPLE)
+    # LIN-01: lowercase, as commands are on Linux (`plumacode file`).
+    set_target_properties(plumacode PROPERTIES OUTPUT_NAME "plumacode")
+    include(GNUInstallDirs)
+    install(TARGETS plumacode RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(FILES "${PROJECT_SOURCE_DIR}/resources/linux/plumacode.desktop"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+    install(DIRECTORY "${icons}/hicolor" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons")
+    install(FILES "${icons}/plumacode.svg" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
+    install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/plumacode")
+endif()
 if(APPLE)
     # The oldest macOS the build runs on, as the binary says (LSMinimumSystemVersion).
     if(CMAKE_OSX_DEPLOYMENT_TARGET)

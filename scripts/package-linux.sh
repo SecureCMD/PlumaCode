@@ -1,0 +1,94 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SecureCMD
+#
+# Builds the Linux packages (LIN-01) for x86_64.
+#
+# Usage: scripts/package-linux.sh deb
+#        scripts/package-linux.sh appimage [--qt /path/to/Qt/6.x/gcc_64]
+#
+#   deb       a .deb that uses the distribution's Qt (6.8 or later): build it on the oldest
+#             system it is for (Debian 13). Needs cmake, ninja, g++, dpkg-dev and Qt's -dev
+#             packages.
+#   appimage  an AppImage with Qt inside (xcb and Wayland), for any distribution with the
+#             glibc of the build machine or newer: build it on an old one (Ubuntu 22.04) with
+#             Qt from qt.io ($QT_PREFIX or --qt). Downloads linuxdeploy (checked by SHA-256).
+#
+# Result: build/dist-linux/PlumaCode-<version>-Linux-amd64.deb or -x86_64.AppImage
+
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+kind="${1:-}"
+[ $# -gt 0 ] && shift
+qt="${QT_PREFIX:-}"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --qt) qt="$2"; shift 2 ;;
+        *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+done
+case "$kind" in
+    deb|appimage) ;;
+    -h|--help) sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "Usage: $0 deb | appimage [--qt PREFIX]" >&2; exit 2 ;;
+esac
+
+version="$(sed -n 's/^ *VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt" | head -1)"
+dist="$root/build/dist-linux"
+build="$dist/$kind"
+mkdir -p "$dist"
+
+configure=(cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release
+           -DCMAKE_INSTALL_PREFIX=/usr -DPLUMACODE_BUILD_TESTS=OFF -DPLUMACODE_BUILD_TOOLS=OFF)
+[ -n "$qt" ] && configure+=(-DCMAKE_PREFIX_PATH="$qt")
+
+echo "==> Building PlumaCode $version ($kind)"
+"${configure[@]}" >/dev/null
+cmake --build "$build"
+
+if [ "$kind" = deb ]; then
+    (cd "$build" && cpack -G DEB -B "$dist" >/dev/null)
+    rm -rf "$dist/_CPack_Packages"
+    deb="$dist/PlumaCode-$version-Linux-amd64.deb"
+    dpkg-deb --info "$deb" | sed -n '/Package:/,$p'
+    echo "==> $deb ($(du -h "$deb" | cut -f1))"
+    exit 0
+fi
+
+# AppImage: install into an AppDir, then linuxdeploy copies Qt and its plugins next to it.
+if [ -z "$qt" ]; then
+    qt="$(dirname "$(dirname "$(command -v qmake6 || command -v qmake)")")"
+fi
+tools="$dist/tools"
+mkdir -p "$tools"
+fetch() {  # url, file, sha256
+    if [ ! -f "$tools/$2" ] || ! echo "$3  $tools/$2" | sha256sum -c --status; then
+        curl -fsSL -o "$tools/$2" "$1"
+        echo "$3  $tools/$2" | sha256sum -c --quiet
+    fi
+    chmod +x "$tools/$2"
+}
+fetch https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage \
+      linuxdeploy-x86_64.AppImage c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+fetch https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-x86_64.AppImage \
+      linuxdeploy-plugin-qt-x86_64.AppImage 15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c92724
+
+appdir="$build/AppDir"
+rm -rf "$appdir"
+DESTDIR="$appdir" cmake --install "$build" >/dev/null
+appimage="$dist/PlumaCode-$version-Linux-x86_64.AppImage"
+rm -f "$appimage"
+
+export PATH="$tools:$PATH"
+export QMAKE="$qt/bin/qmake"
+export LD_LIBRARY_PATH="$qt/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so"
+export APPIMAGE_EXTRACT_AND_RUN=1   # no FUSE in containers
+export LDAI_OUTPUT="$appimage" OUTPUT="$appimage"
+(cd "$dist" && linuxdeploy-x86_64.AppImage --appdir "$appdir" \
+    --desktop-file "$appdir/usr/share/applications/plumacode.desktop" \
+    --icon-file "$appdir/usr/share/icons/hicolor/256x256/apps/plumacode.png" \
+    --plugin qt --output appimage)
+echo "    platform plugins: $(ls "$appdir/usr/plugins/platforms" | tr '\n' ' ')"
+echo "==> $appimage ($(du -h "$appimage" | cut -f1))"
