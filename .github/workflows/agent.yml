@@ -130,7 +130,7 @@ jobs:
       - name: Build remote-probe
         run: |
           sudo apt-get update -q >/dev/null
-          sudo apt-get install -y -q ninja-build libgl-dev libxkbcommon-dev >/dev/null
+          sudo apt-get install -y -q ninja-build libgl-dev libegl-dev libxkbcommon-dev >/dev/null
           cmake -S . -B build/probe -G Ninja -DCMAKE_BUILD_TYPE=Release -DPLUMACODE_BUILD_TESTS=OFF
           cmake --build build/probe --target remote-probe
       - name: Start the test server
