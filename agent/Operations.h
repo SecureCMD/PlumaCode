@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#pragma once
+
+#include <sys/stat.h>
+
+#include <atomic>
+#include <cstdint>
+
+#include "Output.h"
+
+namespace agent {
+
+// The requests that touch the file system, each answering through `out` until its last reply
+// (Done, SearchDone or Error). They run on worker threads; `cancel` is set by a Cancel request.
+using Reader = protocol::Reader;
+void stat(Output& out, uint32_t id, Reader& in);
+void listDirectory(Output& out, uint32_t id, Reader& in);
+void listFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);
+void readFile(Output& out, uint32_t id, Reader& in);
+void writeFile(Output& out, uint32_t id, Reader& in);
+void createFile(Output& out, uint32_t id, Reader& in);
+void findInFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);
+
+protocol::FileStat statOf(const struct stat& st);
+
+}  // namespace agent

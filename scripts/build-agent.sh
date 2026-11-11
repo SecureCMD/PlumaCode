@@ -67,6 +67,7 @@ done
 for pid in "${pids[@]}"; do wait "$pid"; done
 
 mkdir -p "$(dirname "$out")"
-"${cxx[@]}" -std=c++20 -O2 -s ${static[@]+"${static[@]}"} "${defines[@]}" -DPLUMACODE_AGENT_VERSION="\"$version\"" \
-    -I"$root/src" -I"$work" "$root/agent/agent.cpp" "$root"/src/shared/*.cpp "$work"/*.o -o "$out"
+"${cxx[@]}" -std=c++20 -O2 -s -pthread ${static[@]+"${static[@]}"} "${defines[@]}" \
+    -DPLUMACODE_AGENT_VERSION="\"$version\"" -I"$root/src" -I"$work" \
+    "$root"/agent/*.cpp "$root"/src/shared/*.cpp "$work"/*.o -o "$out"
 echo "$out ($(wc -c < "$out" | tr -d ' ') bytes)"
