@@ -3,19 +3,16 @@
 
 #include "search/FileIndexer.h"
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QPointer>
-#include <QThread>
-#include <QThreadPool>
 
 #include <algorithm>
 #include <filesystem>
 #include <list>
 #include <vector>
 
+#include "fs/FileSystem.h"
 #include "search/GitIgnore.h"
 
 namespace fs = std::filesystem;
@@ -23,20 +20,6 @@ namespace fs = std::filesystem;
 namespace plumacode {
 
 namespace {
-
-// Background work yields to the interface: on machines with few cores, a thread listing or
-// searching tens of thousands of files would otherwise take turns with it.
-class LowPriority {
-public:
-    LowPriority() : thread_(QThread::currentThread()), old_(thread_->priority()) {
-        thread_->setPriority(QThread::LowPriority);
-    }
-    ~LowPriority() { thread_->setPriority(old_ == QThread::InheritPriority ? QThread::NormalPriority : old_); }
-
-private:
-    QThread* thread_;
-    QThread::Priority old_;
-};
 
 QString fromPath(const fs::path& path) {
 #ifdef _WIN32
@@ -180,7 +163,7 @@ QStringList listFiles(const QString& root, const FolderFilter& filter, const std
     return Walker(filter, cancel).list(root);
 }
 
-FileIndexer::FileIndexer(QObject* parent) : QObject(parent) {}
+FileIndexer::FileIndexer(QObject* parent) : QObject(parent), fileSystem_(FileSystem::local()) {}
 
 FileIndexer::~FileIndexer() {
     if (cancel_) cancel_->store(true);
@@ -213,18 +196,8 @@ void FileIndexer::refresh() {
     }
     scanning_ = true;
     cancel_ = std::make_shared<std::atomic<bool>>(false);
-    QThreadPool::globalInstance()->start(
-        [root = root_, filter = filter_, cancel = cancel_, scan, self = QPointer<FileIndexer>(this)] {
-            const LowPriority low;
-            QStringList files = listFiles(root, filter, cancel.get());
-            if (cancel->load()) return;
-            QMetaObject::invokeMethod(
-                QCoreApplication::instance(),
-                [self, scan, files = std::move(files)]() mutable {
-                    if (self) self->finish(scan, std::move(files));
-                },
-                Qt::QueuedConnection);
-        });
+    fileSystem_->listFiles(root_, filter_, cancel_, this,
+                           [this, scan](QStringList files) { finish(scan, std::move(files)); });
 }
 
 void FileIndexer::finish(int scan, QStringList files) {
