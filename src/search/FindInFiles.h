@@ -11,25 +11,21 @@
 #include <memory>
 
 #include "core/TextSearch.h"
+#include "shared/PathFilter.h"
 
 namespace plumacode {
 
 // Sublime's "Where" field (B-05): comma-separated globs. "*.cpp" keeps only matching files,
 // "-*.min.js" leaves files out, "-build/" (a trailing "/") leaves out every folder of that name.
 // A glob without "/" matches a file or folder name; with "/" a path from the folder's root.
+// (The Qt front end of shared::PathFilter, which the remote agent uses too.)
 class PathFilter {
 public:
-    explicit PathFilter(const QString& where = {});
-    bool accepts(QStringView path) const;  // relative to the folder, with "/" separators
+    explicit PathFilter(const QString& where = {}) : filter_(where.toUtf8().toStdString()) {}
+    bool accepts(QStringView path) const { return filter_.accepts(path.toUtf8().toStdString()); }
 
 private:
-    struct Glob {
-        QString pattern;
-        bool folder = false;  // matches a folder somewhere in the path
-    };
-    static bool matches(const Glob& glob, QStringView path);
-    QList<Glob> includes_;
-    QList<Glob> excludes_;
+    shared::PathFilter filter_;
 };
 
 // One match, in a line of a file.
