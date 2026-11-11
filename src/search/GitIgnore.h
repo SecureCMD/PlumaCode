@@ -7,6 +7,11 @@
 #include <QString>
 #include <QStringView>
 
+#include "shared/GitIgnore.h"
+
+// Qt front ends of the shared core's .gitignore rules (shared/GitIgnore.h), which the remote
+// agent uses too.
+
 namespace plumacode {
 
 // Glob matching as git does it (wildmatch): `*` and `?` do not match "/" when `pathname` is
@@ -38,28 +43,24 @@ public:
     bool isEmpty() const { return rules_.isEmpty(); }
     const QString& base() const { return base_; }
 
+    const shared::GitIgnore& rules() const { return rules_; }
+
 private:
-    struct Rule {
-        QString pattern;
-        bool negated = false;
-        bool dirOnly = false;
-        bool anchored = false;  // matched against the whole path below the base
-    };
     QString base_;
-    QList<Rule> rules_;
+    shared::GitIgnore rules_;
 };
 
 // Several .gitignore files, the root's first and deeper ones after it: a rule of a deeper file
 // wins over the root's, as in git.
 class IgnoreRules {
 public:
-    void add(const GitIgnore* rules) { stack_.append(rules); }
+    void add(const GitIgnore* rules) { stack_.add(&rules->rules()); }
     void removeLast() { stack_.removeLast(); }
-    qsizetype size() const { return stack_.size(); }
+    qsizetype size() const { return qsizetype(stack_.size()); }
     bool isIgnored(QStringView path, bool isDir) const;
 
 private:
-    QList<const GitIgnore*> stack_;
+    shared::IgnoreRules stack_;
 };
 
 }  // namespace plumacode

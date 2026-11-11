@@ -142,6 +142,48 @@ private slots:
         QCOMPARE(found[1].second, QByteArray("<é>"));
     }
 
+    // Files are searched as they are on disk: Latin-1 bytes are not valid UTF-8. Those bytes
+    // never match a pattern character, and what is around them is found at the right place.
+    void invalidUtf8() {
+        const QByteArray text = "caf\xe9 x\n\xff\xfe abc x";
+        QCOMPARE(spans(make(QStringLiteral("x")), text), QStringLiteral("5-6 14-15"));
+        QCOMPARE(spans(make(QStringLiteral("x"), {false, false, true}), text), QStringLiteral("5-6 14-15"));
+        QCOMPARE(spans(make(QStringLiteral("a.c"), {true, false, false}), text), QStringLiteral("10-13"));
+        QCOMPARE(spans(make(QStringLiteral("caf."), {true, false, false}), text), QString());
+        QCOMPARE(spans(make(QStringLiteral("^"), {true, false, false}), text), QStringLiteral("0-0 7-7"));
+        TextSearch s = make(QStringLiteral("(\\w+) x$"), {true, false, false});
+        QCOMPARE(s.replacements(text, QStringLiteral("[$1]")).value(0).second, QByteArray("[abc]"));
+    }
+
+    // Find in Files reads whole folders (B-05): 20 MB of code-like text, in each mode.
+    void speed() {
+        QByteArray text;
+        text.reserve(21 * 1024 * 1024);
+        for (int i = 0; text.size() < 20 * 1024 * 1024; ++i)
+            text += "    const auto value_" + QByteArray::number(i) + " = compute(items[i], \"label é\") + offset;\n";
+        struct Case {
+            const char* name;
+            QString pattern;
+            SearchOptions options;
+        };
+        const Case cases[] = {
+            {"literal, case", QStringLiteral("value_12345 "), {false, true, false}},
+            {"literal, any case", QStringLiteral("VALUE_12345 "), {false, false, false}},
+            {"whole word", QStringLiteral("compute"), {false, false, true}},
+            {"regex", QStringLiteral("value_\\d+5 ="), {true, true, false}},
+        };
+        for (const Case& c : cases) {
+            const TextSearch s = make(c.pattern, c.options);
+            QElapsedTimer timer;
+            timer.start();
+            const qsizetype found = all(s, text).size();
+            const qint64 ms = timer.elapsed();
+            qInfo("%-18s %5lld ms (%lld matches)", c.name, ms, qint64(found));
+            QVERIFY(found > 0);
+            QVERIFY2(ms < 5000, c.name);
+        }
+    }
+
     void deadline() {
         // A search that runs out of time says so instead of blocking.
         QByteArray text;

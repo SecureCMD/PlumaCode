@@ -13,7 +13,7 @@
 #include <cstring>
 
 #include "core/TextFile.h"
-#include "search/GitIgnore.h"
+#include "shared/Search.h"
 
 namespace plumacode {
 
@@ -72,66 +72,15 @@ LineMatch describe(QByteArrayView line, int number, qsizetype column, qsizetype 
 // The matches of one file, up to `limit`.
 QList<LineMatch> searchText(const TextSearch& search, QByteArrayView text, int limit) {
     QList<LineMatch> out;
-    qsizetype lineStart = 0;
-    int line = 1;
-    search.forEach(text, 0, -1, [&](TextRange r) {
-        // Count the lines up to the match.
-        while (true) {
-            const void* nl = std::memchr(text.data() + lineStart, '\n', size_t(r.start - lineStart));
-            if (!nl) break;
-            lineStart = static_cast<const char*>(nl) - text.data() + 1;
-            ++line;
-        }
-        const void* end = std::memchr(text.data() + r.start, '\n', size_t(text.size() - r.start));
-        qsizetype lineEnd = end ? static_cast<const char*>(end) - text.data() : text.size();
-        if (lineEnd > lineStart && text[lineEnd - 1] == '\r') --lineEnd;
-        const qsizetype bytes = std::max<qsizetype>(0, std::min(r.end, lineEnd) - r.start);
-        if (r.start <= lineEnd) out.append(describe(text.sliced(lineStart, lineEnd - lineStart), line, r.start - lineStart, bytes));
-        return out.size() < limit;
-    });
+    for (const shared::LineHit& hit :
+         shared::findInText(search.matcher(), {text.data(), size_t(text.size())}, size_t(limit))) {
+        const QByteArrayView line = text.sliced(qsizetype(hit.lineStart), qsizetype(hit.lineEnd - hit.lineStart));
+        out.append(describe(line, hit.line, qsizetype(hit.start - hit.lineStart), qsizetype(hit.end - hit.start)));
+    }
     return out;
 }
 
 }  // namespace
-
-PathFilter::PathFilter(const QString& where) {
-    for (QString token : where.split(u',', Qt::SkipEmptyParts)) {
-        token = token.trimmed();
-        const bool exclude = token.startsWith(u'-');
-        if (exclude) token = token.mid(1).trimmed();
-        Glob glob;
-        glob.folder = token.endsWith(u'/');
-        if (glob.folder) token.chop(1);
-        if (token.startsWith(QLatin1String("./"))) token = token.mid(2);
-        if (token.isEmpty()) continue;
-        glob.pattern = token;
-        (exclude ? excludes_ : includes_).append(glob);
-    }
-}
-
-bool PathFilter::matches(const Glob& glob, QStringView path) {
-    const bool anchored = glob.pattern.contains(u'/');
-    if (!glob.folder) {
-        const qsizetype slash = path.lastIndexOf(u'/');
-        return wildmatch(glob.pattern, anchored || slash < 0 ? path : path.sliced(slash + 1));
-    }
-    // A folder: each folder of the path, or each path down to one.
-    qsizetype start = 0;
-    for (qsizetype slash = path.indexOf(u'/'); slash >= 0; slash = path.indexOf(u'/', slash + 1)) {
-        if (wildmatch(glob.pattern, anchored ? path.first(slash) : path.sliced(start, slash - start))) return true;
-        start = slash + 1;
-    }
-    return false;
-}
-
-bool PathFilter::accepts(QStringView path) const {
-    for (const Glob& glob : excludes_)
-        if (matches(glob, path)) return false;
-    if (includes_.isEmpty()) return true;
-    for (const Glob& glob : includes_)
-        if (matches(glob, path)) return true;
-    return false;
-}
 
 struct FindInFiles::State {
     std::atomic<bool> cancel{false};

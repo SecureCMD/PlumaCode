@@ -7,21 +7,17 @@
 #include <QByteArrayView>
 #include <QList>
 #include <QDeadlineTimer>
-#include <QRegularExpression>
 #include <QString>
 
 #include <functional>
 #include <optional>
 #include <utility>
 
+#include "shared/Search.h"
+
 namespace plumacode {
 
-struct SearchOptions {
-    bool regex = false;
-    bool matchCase = false;
-    bool wholeWord = false;
-    bool operator==(const SearchOptions&) const = default;
-};
+using SearchOptions = shared::SearchOptions;
 
 // A match, as byte offsets into the searched text.
 struct TextRange {
@@ -30,17 +26,19 @@ struct TextRange {
     bool operator==(const TextRange&) const = default;
 };
 
-// Find and replace over UTF-8 text with '\n' line endings (B-01), the editor buffer as is.
-// Regular expressions are Perl-compatible (PCRE2, through QRegularExpression) and match within
-// a line: "^" and "$" are the line's start and end, and a match does not span lines. PCRE2 has
+// Find and replace over UTF-8 text with '\n' line endings (B-01), the editor buffer as is: the
+// Qt front end of the shared core's Matcher (shared/Search.h), which Find in Files and the
+// remote agent use too. Regular expressions are Perl-compatible (PCRE2) and match within a
+// line: "^" and "$" are the line's start and end, and a match does not span lines. PCRE2 has
 // match limits and no recursion on the machine stack, so no pattern can hang or crash the
 // editor (std::regex, which Scintilla offers, can on long lines).
 class TextSearch {
 public:
     // False, with `error`, for an invalid regular expression. An empty pattern matches nothing.
     bool setPattern(const QString& pattern, const SearchOptions& options, QString* error = nullptr);
-    bool isEmpty() const { return empty_; }
-    const SearchOptions& options() const { return options_; }
+    bool isEmpty() const { return matcher_.isEmpty(); }
+    const SearchOptions& options() const { return matcher_.options(); }
+    const shared::Matcher& matcher() const { return matcher_; }
 
     // Calls `found` with each match that starts in [from, to), in order, until it returns
     // false; with `to` at the end of the text (or -1), an empty match there counts too.
@@ -61,18 +59,7 @@ public:
                                                          qsizetype from = 0, qsizetype to = -1) const;
 
 private:
-    using MatchFn = std::function<bool(TextRange, const QRegularExpressionMatch*)>;
-    bool forEachMatch(QByteArrayView text, qsizetype from, qsizetype to, const MatchFn& found,
-                      QDeadlineTimer deadline) const;
-    void forEachInLine(QByteArrayView text, qsizetype lineStart, qsizetype lineEnd, qsizetype from, qsizetype to,
-                       const MatchFn& found, bool* stop) const;
-    QByteArray expand(const QRegularExpressionMatch& match, const QString& replace) const;
-
-    SearchOptions options_;
-    bool empty_ = true;
-    bool literal_ = false;  // a plain case-sensitive search: bytes are compared directly
-    QByteArray bytes_;
-    QRegularExpression re_;
+    shared::Matcher matcher_;
 };
 
 }  // namespace plumacode
