@@ -77,7 +77,7 @@ jobs:
           codesign -dv build/agents/plumacode-agent-macos-arm64 2>&1 | grep -E "Signature|flags" || true
           python3 agent/test_agent.py build/agents/plumacode-agent-macos-arm64
           if arch -x86_64 /usr/bin/true 2>/dev/null; then
-            arch -x86_64 python3 agent/test_agent.py build/agents/plumacode-agent-macos-x86_64
+            arch -x86_64 /usr/bin/python3 agent/test_agent.py build/agents/plumacode-agent-macos-x86_64
           else
             echo "No Rosetta on this runner: the x86_64 agent is not run"
           fi
@@ -126,8 +126,10 @@ jobs:
           version: "6.8.3"
           modules: qt5compat
           cache: true
+          install-deps: false  # only the probe is built; the next step installs what it needs
       - name: Build remote-probe
         run: |
+          sudo apt-get update -q >/dev/null
           sudo apt-get install -y -q ninja-build libgl-dev libxkbcommon-dev >/dev/null
           cmake -S . -B build/probe -G Ninja -DCMAKE_BUILD_TYPE=Release -DPLUMACODE_BUILD_TESTS=OFF
           cmake --build build/probe --target remote-probe
