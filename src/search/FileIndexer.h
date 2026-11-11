@@ -10,6 +10,8 @@
 #include <atomic>
 #include <memory>
 
+#include "shared/ListFiles.h"
+
 namespace plumacode {
 
 class FileSystem;
@@ -22,12 +24,13 @@ struct FolderFilter {
     bool gitIgnore = true;  // also leave out what .gitignore files and .git/info/exclude say
 
     static FolderFilter defaults();
+    shared::FolderFilter toShared() const;
     bool operator==(const FolderFilter&) const = default;
 };
 
 // The files below `root`, relative to it with "/" separators: each folder's files, sorted by
 // name, then its subfolders. Symbolic links to folders are not followed. Stops early, with
-// what it has, when `cancel` becomes true.
+// what it has, when `cancel` becomes true. (shared::listFiles(), which the agent uses too.)
 QStringList listFiles(const QString& root, const FolderFilter& filter, const std::atomic<bool>* cancel = nullptr);
 
 // The files of the open folder, for Goto Anything and Find in Files, listed in the background

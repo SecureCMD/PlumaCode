@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "shared/Search.h"
+
 namespace plumacode {
 
 namespace {
@@ -348,8 +350,7 @@ std::optional<TextFormat> decodeToUtf8(QByteArrayView bytes, const DecodeOptions
 }
 
 bool looksBinary(QByteArrayView bytes) {
-    if (bytes.startsWith("\xFF\xFE") || bytes.startsWith("\xFE\xFF")) return false;
-    return bytes.first(std::min<qsizetype>(bytes.size(), 8 * 1024)).contains('\0');
+    return shared::looksBinary({bytes.data(), size_t(bytes.size())});
 }
 
 std::optional<QByteArray> encodeText(QStringView text, const TextFormat& format) {

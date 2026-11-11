@@ -1,3 +1,5 @@
+add_subdirectory(shared)
+
 # plumacore: platform-independent building blocks shared by the editors.
 qt_add_library(plumacore STATIC
     core/Indentation.cpp
@@ -40,7 +42,7 @@ qt_add_resources(plumacore "settings"
         "${PROJECT_SOURCE_DIR}/resources/settings/default-settings.jsonc")
 target_include_directories(plumacore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(plumacore PRIVATE "${scintilla_SOURCE_DIR}/include")
-target_link_libraries(plumacore PUBLIC Qt6::Core lexilla)
+target_link_libraries(plumacore PUBLIC Qt6::Core lexilla plumashared)
 if(MSVC)
     target_compile_options(plumacore PRIVATE /W4 /permissive- /utf-8)
 else()

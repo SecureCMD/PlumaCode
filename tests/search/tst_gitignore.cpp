@@ -99,6 +99,13 @@ private slots:
         // Without pathname, * and ? match "/" too.
         row("foo*bar", "foo/baz/bar", false, true);
         row("foo?bar", "foo/bar", false, true);
+        // A character is a UTF-8 sequence, not a byte.
+        row("caf?", "café", true, true);
+        row("caf?", "cafe\xcc\x81", true, false);  // e + combining accent: two characters
+        row("?.txt", "😀.txt", true, true);
+        row("[á-é]x", "éx", true, true);
+        row("[!é]x", "éx", true, false);
+        row("ñ*", "ñandú", true, true);
     }
 
     void wildmatch() {
