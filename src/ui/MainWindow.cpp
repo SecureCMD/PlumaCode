@@ -10,7 +10,6 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFileSystemWatcher>
 #include <QGuiApplication>
 #include <QTimer>
 #include <QHash>
@@ -39,6 +38,7 @@
 #include "app/CommandLine.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
+#include "fs/FileSystem.h"
 #include "editor/EditorView.h"
 #include "markdown/MarkdownView.h"
 #include "macos/MacWindows.h"
@@ -130,11 +130,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     // F-05: changes on disk. Editors often save in several steps (write a temporary file,
     // delete, rename), so changes are looked at once things have settled.
-    watcher_ = new QFileSystemWatcher(this);
+    watcher_ = plumacode::FileSystem::local()->createWatcher(this);
     diskCheckTimer_ = new QTimer(this);
     diskCheckTimer_->setSingleShot(true);
     diskCheckTimer_->setInterval(200);
-    connect(watcher_, &QFileSystemWatcher::fileChanged, this, [this](const QString& path) {
+    connect(watcher_, &plumacode::FileWatcher::fileChanged, this, [this](const QString& path) {
         pendingDiskChecks_.insert(path);
         diskCheckTimer_->start();
     });
@@ -276,8 +276,8 @@ bool MainWindow::openFolder(const QString& path) {
     }
     sideBar_->setRoot(folder_);
     sideBar_->show();
-    // The index is listed once the tree has its first folder: both read the disk, and on
-    // Windows the tree's reader, which the interface waits for, fell behind the listing.
+    // The index is listed once the tree has its first folder: both read the disk, and the
+    // folder's first entries should not wait behind tens of thousands of files.
     indexer_->setRoot(QString());
     auto start = [this, folder = folder_] {
         if (folder_ == folder && indexer_->root() != folder) indexer_->setRoot(folder);
@@ -1212,15 +1212,7 @@ void MainWindow::syncWatchedFiles() {
     QStringList wanted;
     for (DocumentTab* tab : documents())
         if (!tab->isUntitled() && QFileInfo::exists(tab->path())) wanted.append(tab->path());
-    const QStringList watched = watcher_->files();
-    QStringList stale;
-    for (const QString& path : watched)
-        if (!wanted.contains(path)) stale.append(path);
-    if (!stale.isEmpty()) watcher_->removePaths(stale);
-    QStringList added;
-    for (const QString& path : wanted)
-        if (!watched.contains(path)) added.append(path);
-    if (!added.isEmpty()) watcher_->addPaths(added);
+    watcher_->setFiles(wanted);
 }
 
 void MainWindow::checkAllDisks() {

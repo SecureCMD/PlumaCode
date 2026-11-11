@@ -20,7 +20,6 @@
 #include "ui/QuickPanel.h"
 #include "editor/TextTarget.h"
 
-class QFileSystemWatcher;
 class QTimer;
 class QAction;
 class QMenu;
@@ -41,6 +40,7 @@ class SideBar;
 class FindInFilesPanel;
 namespace plumacode {
 class FileIndexer;
+class FileWatcher;
 struct FolderFilter;
 }
 
@@ -300,7 +300,7 @@ private:
     void applyRememberedMarkdownMode(DocumentTab* tab);
     void showOutline(const QList<plumamd::OutlineHeading>& headings, bool markdown);
     StatusBar* statusBar_ = nullptr;
-    QFileSystemWatcher* watcher_ = nullptr;
+    plumacode::FileWatcher* watcher_ = nullptr;
     QTimer* diskCheckTimer_ = nullptr;
     QSet<QString> pendingDiskChecks_;
     QMenu* viewMenu_ = nullptr;

@@ -18,6 +18,8 @@ qt_add_library(plumacore STATIC
     core/TextSearch.h
     core/Theme.cpp
     core/Theme.h
+    fs/FileSystem.cpp
+    fs/FileSystem.h
     search/FileIndexer.cpp
     search/FindInFiles.cpp
     search/FindInFiles.h
@@ -126,6 +128,8 @@ qt_add_library(plumaapp STATIC
     ui/NewFileDialog.cpp
     ui/NewFileDialog.h
     ui/QuickPanel.cpp
+    ui/FileTreeModel.cpp
+    ui/FileTreeModel.h
     ui/SideBar.cpp
     ui/SideBar.h
     ui/QuickPanel.h
