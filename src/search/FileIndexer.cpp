@@ -3,147 +3,29 @@
 
 #include "search/FileIndexer.h"
 
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
 
-#include <algorithm>
-#include <filesystem>
-#include <list>
 #include <vector>
 
 #include "fs/FileSystem.h"
-#include "search/GitIgnore.h"
-
-namespace fs = std::filesystem;
+#include "shared/ListFiles.h"
 
 namespace plumacode {
 
 namespace {
 
-QString fromPath(const fs::path& path) {
-#ifdef _WIN32
-    return QString::fromStdWString(path.native());
-#else
-    return QFile::decodeName(path.native().c_str());
-#endif
+std::vector<std::string> toStd(const QStringList& list) {
+    std::vector<std::string> out;
+    out.reserve(size_t(list.size()));
+    for (const QString& s : list) out.push_back(s.toUtf8().toStdString());
+    return out;
 }
-
-fs::path toPath(const QString& path) {
-#ifdef _WIN32
-    return fs::path(path.toStdWString());
-#else
-    return fs::path(QFile::encodeName(path).toStdString());
-#endif
-}
-
-QString readText(const QString& path) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(file.read(1024 * 1024));
-}
-
-bool matchesAny(const QStringList& patterns, QStringView name, QStringView path) {
-    for (const QString& pattern : patterns)
-        if (wildmatch(pattern, pattern.contains(u'/') ? path : name)) return true;
-    return false;
-}
-
-class Walker {
-public:
-    Walker(const FolderFilter& filter, const std::atomic<bool>* cancel) : filter_(filter), cancel_(cancel) {}
-
-    QStringList list(const QString& root) {
-        const QString absolute = QFileInfo(root).absoluteFilePath();
-        if (filter_.gitIgnore) loadRepository(absolute);
-        walk(toPath(absolute), QString(), 0);
-        return std::move(out_);
-    }
-
-private:
-    // In a git repository, the rules above the folder apply too: .git/info/exclude, then the
-    // .gitignore of the repository's root and of each folder down to this one. Rules are
-    // matched against paths from the repository's root, so the folder's path is a prefix.
-    void loadRepository(const QString& root) {
-        QDir dir(root);
-        QStringList below;  // folder names from the repository's root down to `root`
-        while (!QFileInfo::exists(dir.filePath(QStringLiteral(".git")))) {
-            below.prepend(dir.dirName());
-            if (!dir.cdUp()) return;  // not in a repository
-        }
-        const QString repo = dir.absolutePath();
-        if (const QString exclude = readText(repo + QStringLiteral("/.git/info/exclude")); !exclude.isEmpty())
-            push(exclude, QString());
-        QString path = repo;
-        for (const QString& name : below) {
-            if (const QString text = readText(path + QStringLiteral("/.gitignore")); !text.isEmpty()) push(text, prefix_);
-            path += u'/' + name;
-            prefix_ += name + u'/';
-        }
-    }
-
-    bool push(const QString& text, const QString& base) {
-        GitIgnore rules(text, base);
-        if (rules.isEmpty()) return false;
-        owned_.push_back(std::move(rules));
-        rules_.add(&owned_.back());
-        return true;
-    }
-
-    void walk(const fs::path& dir, const QString& relative, int depth) {
-        if (depth > 128 || (cancel_ && cancel_->load(std::memory_order_relaxed))) return;
-        struct Entry {
-            QString name;
-            bool isDir;
-        };
-        std::vector<Entry> entries;
-        bool hasGitIgnore = false;
-        std::error_code error;
-        for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, error), end; !error && it != end;
-             it.increment(error)) {
-            std::error_code ignored;
-            const fs::file_status status = it->symlink_status(ignored);
-            bool isDir = fs::is_directory(status);
-            if (fs::is_symlink(status)) {
-                if (fs::is_directory(it->status(ignored))) continue;  // not followed: it could loop
-            } else if (!isDir && !fs::is_regular_file(status)) {
-                continue;  // sockets, devices…
-            }
-            QString name = fromPath(it->path().filename());
-            if (!isDir && name == QLatin1String(".gitignore")) hasGitIgnore = true;
-            entries.push_back({std::move(name), isDir});
-        }
-        const bool pushed = hasGitIgnore && filter_.gitIgnore &&
-                            push(readText(fromPath(dir / ".gitignore")), prefix_ + relative);
-        std::vector<QString> files;
-        std::vector<QString> dirs;
-        for (Entry& entry : entries) {
-            const QString path = relative + entry.name;
-            const QStringList& excludes = entry.isDir ? filter_.folderExcludes : filter_.fileExcludes;
-            if (matchesAny(excludes, entry.name, path)) continue;
-            if (rules_.size() > 0 && rules_.isIgnored(QString(prefix_ + path), entry.isDir)) continue;
-            (entry.isDir ? dirs : files).push_back(std::move(entry.name));
-        }
-        auto byName = [](const QString& a, const QString& b) {
-            const int c = a.compare(b, Qt::CaseInsensitive);
-            return c != 0 ? c < 0 : a < b;
-        };
-        std::sort(files.begin(), files.end(), byName);
-        std::sort(dirs.begin(), dirs.end(), byName);
-        for (const QString& name : files) out_.append(relative + name);
-        for (const QString& name : dirs) walk(dir / toPath(name), relative + name + u'/', depth + 1);
-        if (pushed) rules_.removeLast();
-    }
-
-    const FolderFilter& filter_;
-    const std::atomic<bool>* cancel_;
-    QString prefix_;  // the folder's path from the repository's root, with a trailing "/"
-    std::list<GitIgnore> owned_;  // stable addresses for rules_
-    IgnoreRules rules_;
-    QStringList out_;
-};
 
 }  // namespace
+
+shared::FolderFilter FolderFilter::toShared() const {
+    return {toStd(folderExcludes), toStd(fileExcludes), gitIgnore};
+}
 
 FolderFilter FolderFilter::defaults() {
     FolderFilter f;
@@ -159,8 +41,12 @@ FolderFilter FolderFilter::defaults() {
 }
 
 QStringList listFiles(const QString& root, const FolderFilter& filter, const std::atomic<bool>* cancel) {
-    if (root.isEmpty() || !QFileInfo(root).isDir()) return {};
-    return Walker(filter, cancel).list(root);
+    if (root.isEmpty()) return {};
+    const std::vector<std::string> files = shared::listFiles(root.toUtf8().toStdString(), filter.toShared(), cancel);
+    QStringList out;
+    out.reserve(qsizetype(files.size()));
+    for (const std::string& file : files) out.append(QString::fromUtf8(file));
+    return out;
 }
 
 FileIndexer::FileIndexer(QObject* parent) : QObject(parent), fileSystem_(FileSystem::local()) {}
