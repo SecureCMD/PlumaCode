@@ -78,6 +78,11 @@ plumacode_add_test(tst_textsearch core/tst_textsearch.cpp)
 plumacode_add_test(tst_fuzzy core/tst_fuzzy.cpp)
 plumacode_add_test(tst_gitignore search/tst_gitignore.cpp)
 plumacode_add_test(tst_fileindexer search/tst_fileindexer.cpp)
+if(TARGET plumacode-agent)
+    plumacode_add_test(tst_bootstrap core/tst_bootstrap.cpp)
+    target_compile_definitions(tst_bootstrap PRIVATE PLUMACODE_AGENT_PATH="$<TARGET_FILE:plumacode-agent>")
+    add_dependencies(tst_bootstrap plumacode-agent)
+endif()
 
 # Application tests (windows, tabs, files).
 function(plumacode_add_app_test name)

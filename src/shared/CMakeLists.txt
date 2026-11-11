@@ -3,12 +3,15 @@
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/Pcre2.cmake")
 
 add_library(plumashared STATIC
+    Bootstrap.cpp
+    Bootstrap.h
     GitIgnore.cpp
     GitIgnore.h
     ListFiles.cpp
     ListFiles.h
     PathFilter.cpp
     PathFilter.h
+    Protocol.h
     Search.cpp
     Search.h)
 target_compile_features(plumashared PUBLIC cxx_std_20)

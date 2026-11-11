@@ -9,10 +9,25 @@ endif()
 if(NOT TARGET plumashared)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../src/shared" shared)
 endif()
+find_package(Threads REQUIRED)
 
-add_executable(plumacode-agent agent.cpp)
+add_executable(plumacode-agent main.cpp Install.cpp Install.h Operations.cpp Operations.h Output.cpp Output.h
+                               Watcher.cpp Watcher.h)
 target_compile_features(plumacode-agent PRIVATE cxx_std_20)
-target_link_libraries(plumacode-agent PRIVATE plumashared)
+target_link_libraries(plumacode-agent PRIVATE plumashared Threads::Threads)
 if(DEFINED PLUMACODE_AGENT_VERSION)
     target_compile_definitions(plumacode-agent PRIVATE PLUMACODE_AGENT_VERSION="${PLUMACODE_AGENT_VERSION}")
+endif()
+if(NOT MSVC)
+    target_compile_options(plumacode-agent PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# The protocol tests (agent/test_agent.py), when the project's tests are built.
+if(PLUMACODE_BUILD_TESTS)
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_FOUND)
+        add_test(NAME agent_protocol COMMAND Python3::Interpreter "${CMAKE_CURRENT_LIST_DIR}/test_agent.py"
+                                             "$<TARGET_FILE:plumacode-agent>")
+        set_tests_properties(agent_protocol PROPERTIES TIMEOUT 300 PASS_REGULAR_EXPRESSION "PASSED")
+    endif()
 endif()
