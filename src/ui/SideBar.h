@@ -9,15 +9,14 @@
 
 #include "search/FileIndexer.h"
 
-class QFileSystemModel;
+class FileTreeModel;
 class QLabel;
 class QTreeView;
-class SideBarFilter;
 
 // F-08: the open folder as a tree, at the left of the window. Folders come first; the
 // excluded folders and files of the settings are left out (files that .gitignore ignores are
-// shown, as in Sublime). The tree loads and watches only the folders that are expanded, so
-// large folders open at once. A click on a folder expands it, on a file opens it.
+// shown, as in Sublime). The tree lists and watches only the folders that are expanded, so
+// large folders open at once (FileTreeModel). A click on a folder expands it, on a file opens it.
 class SideBar : public QWidget {
     Q_OBJECT
 
@@ -33,7 +32,7 @@ public:
     // The row of `path` in the tree (invalid if it is not shown, or not loaded yet).
     QModelIndex indexOf(const QString& path) const;
     QString pathOf(const QModelIndex& index) const;
-    // Expands the folders down to `path` and selects it.
+    // Expands the folders down to `path` and selects it, once they are listed.
     void reveal(const QString& path);
 
 signals:
@@ -46,10 +45,11 @@ protected:
 
 private:
     void activate(const QModelIndex& index);
+    void select(const QString& path);
 
     QString root_;
     QLabel* title_ = nullptr;
     QTreeView* tree_ = nullptr;
-    QFileSystemModel* model_ = nullptr;
-    SideBarFilter* filter_ = nullptr;
+    FileTreeModel* model_ = nullptr;
+    QString revealing_;  // the path given to reveal(), until its folders are listed
 };

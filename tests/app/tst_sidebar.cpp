@@ -164,8 +164,9 @@ private slots:
         w.commands().action(QStringLiteral("toggle_side_bar"))->trigger();
         QVERIFY(w.isSideBarVisible());
         // Reveal: the folders down to the file expand and it is selected.
+        // The folders are not listed yet: revealing lists them.
         QTreeView* tree = w.sideBar()->tree();
-        QTRY_VERIFY(w.sideBar()->indexOf(root_ + QStringLiteral("/src/util/str.h")).isValid());
+        QVERIFY(!w.sideBar()->indexOf(root_ + QStringLiteral("/src/util/str.h")).isValid());
         w.commands().action(QStringLiteral("reveal_in_side_bar"))->trigger();
         QTRY_COMPARE(w.sideBar()->pathOf(tree->currentIndex()), root_ + QStringLiteral("/src/util/str.h"));
         QVERIFY(tree->isExpanded(w.sideBar()->indexOf(root_ + QStringLiteral("/src"))));
