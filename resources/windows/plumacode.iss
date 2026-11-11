@@ -1,0 +1,78 @@
+; SPDX-License-Identifier: MIT
+; Copyright (c) 2026 SecureCMD
+;
+; Inno Setup script for the PlumaCode installer (WIN-01, WIN-02). Built by
+; scripts/package-windows.ps1, which passes /DVersion, /DSourceDir (the deployed app),
+; /DOutputDir and /DRoot, and fills in the file types (the marker in [Registry]).
+;
+; Installs for the current user without administrator rights (or for everyone, if chosen),
+; adds PlumaCode to "Open with" for text and code files, and, optionally, "Open with PlumaCode"
+; to the context menu of files, folders and the background of a folder. The uninstaller
+; removes all of it.
+
+[Setup]
+AppId={{F25B236C-1A39-4426-AD52-57E209BAA351}
+AppName=PlumaCode
+AppVersion={#Version}
+AppVerName=PlumaCode {#Version}
+AppPublisher=SecureCMD
+AppPublisherURL=https://github.com/SecureCMD/PlumaCode
+AppSupportURL=https://github.com/SecureCMD/PlumaCode/issues
+VersionInfoVersion={#Version}
+DefaultDirName={autopf}\PlumaCode
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputDir={#OutputDir}
+OutputBaseFilename=PlumaCode-{#Version}-Windows-x64-Setup
+SetupIconFile={#Root}\resources\icons\plumacode.ico
+UninstallDisplayIcon={app}\PlumaCode.exe
+UninstallDisplayName=PlumaCode
+LicenseFile={#Root}\LICENSE
+WizardStyle=modern
+Compression=lzma2/max
+SolidCompression=yes
+ChangesAssociations=yes
+CloseApplications=yes
+
+[Tasks]
+Name: "contextmenu"; Description: "Add ""Open with PlumaCode"" to the context menu of files and folders"
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\PlumaCode"; Filename: "{app}\PlumaCode.exe"
+Name: "{autodesktop}\PlumaCode"; Filename: "{app}\PlumaCode.exe"; Tasks: desktopicon
+
+[Registry]
+; `PlumaCode` from Run (Win+R) and the Start menu search.
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\PlumaCode.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\PlumaCode.exe"; Flags: uninsdeletekey
+
+; "Open with": the application and the file type it offers.
+Root: HKA; Subkey: "Software\Classes\Applications\PlumaCode.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "PlumaCode"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\PlumaCode.exe\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\PlumaCode.exe,0"
+Root: HKA; Subkey: "Software\Classes\Applications\PlumaCode.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\PlumaCode.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\PlumaCode.File"; ValueType: string; ValueName: ""; ValueData: "Text Document (PlumaCode)"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\PlumaCode.File\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\PlumaCode.exe,0"
+Root: HKA; Subkey: "Software\Classes\PlumaCode.File\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\PlumaCode.exe"" ""%1"""
+;@EXTENSIONS@
+
+; WIN-02: "Open with PlumaCode" on files, folders and the background of a folder (on Windows 11,
+; under "Show more options").
+Root: HKA; Subkey: "Software\Classes\*\shell\PlumaCode"; ValueType: string; ValueName: ""; ValueData: "Open with PlumaCode"; Tasks: contextmenu; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\*\shell\PlumaCode"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\PlumaCode.exe,0"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\PlumaCode\command"; ValueType: string; ValueName: ""; ValueData: """{app}\PlumaCode.exe"" ""%1"""; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\PlumaCode"; ValueType: string; ValueName: ""; ValueData: "Open with PlumaCode"; Tasks: contextmenu; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Directory\shell\PlumaCode"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\PlumaCode.exe,0"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\PlumaCode\command"; ValueType: string; ValueName: ""; ValueData: """{app}\PlumaCode.exe"" ""%1"""; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\PlumaCode"; ValueType: string; ValueName: ""; ValueData: "Open with PlumaCode"; Tasks: contextmenu; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\PlumaCode"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\PlumaCode.exe,0"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\PlumaCode\command"; ValueType: string; ValueName: ""; ValueData: """{app}\PlumaCode.exe"" ""%V"""; Tasks: contextmenu
+
+[Run]
+Filename: "{app}\PlumaCode.exe"; Description: "{cm:LaunchProgram,PlumaCode}"; Flags: nowait postinstall skipifsilent

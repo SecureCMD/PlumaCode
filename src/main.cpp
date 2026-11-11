@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QIcon>
 #include <QSettings>
 #include <QTimer>
 
@@ -49,6 +50,14 @@ int main(int argc, char* argv[]) {
     QApplication::setOrganizationName(QStringLiteral("PlumaCode"));
     QApplication::setOrganizationDomain(QStringLiteral("plumacode.app"));
     QApplication::setApplicationVersion(QStringLiteral(PLUMACODE_VERSION));
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
+    // Wayland matches windows to plumacode.desktop (and its icon) by this name.
+    QGuiApplication::setDesktopFileName(QStringLiteral("plumacode"));
+    QIcon icon;
+    icon.addFile(QStringLiteral(":/icons/64x64/apps/plumacode.png"));
+    icon.addFile(QStringLiteral(":/icons/256x256/apps/plumacode.png"));
+    QApplication::setWindowIcon(icon);
+#endif
     if (bench) bench->mark("qapplication");
     // macOS hands files from Finder and the Dock over as events, from launch on.
     FileOpenHandler fileOpen;
@@ -77,6 +86,9 @@ int main(int argc, char* argv[]) {
     parser.addOption({QStringLiteral("screenshot"),
                       QStringLiteral("Save a picture of the window once it is shown, then exit (development)."),
                       QStringLiteral("png")});
+    const QCommandLineOption newWindow({QStringLiteral("n"), QStringLiteral("new-window")},
+                                       QStringLiteral("Open in a new window."));
+    parser.addOption(newWindow);
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files or a folder to open."), QStringLiteral("[files...]"));
     parser.process(app);
 
@@ -85,6 +97,7 @@ int main(int argc, char* argv[]) {
     // them to the one that is running.
     if (!clean) {
         OpenRequest forward;
+        forward.newWindow = parser.isSet(newWindow);
         for (const QString& path : parser.positionalArguments())
             forward.paths.append(QDir::cleanPath(QDir::current().absoluteFilePath(path)));
         if (instance::send(forward, InstanceServer::defaultName(), 300) == instance::Result::Opened) return 0;
