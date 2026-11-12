@@ -355,8 +355,8 @@ def test_find(agent, root):
     check(hits == [], "whole word: value_ is not the word value")
     _, hits, *_ = find(agent, base, "value", where="*.cpp,-sub/")
     check({h[1] for h in hits} == {"a.cpp"}, "where: *.cpp without sub/")
-    _, hits, _, _, complete = find(agent, base, "value", max_matches=2)
-    check(len(hits) <= 3 and complete == 0, "stops at the limit, incomplete")
+    _, hits, _, matches, complete = find(agent, base, "value", max_matches=2)
+    check(len(hits) == 2 and matches == 2 and complete == 0, f"stops at the limit, incomplete: {len(hits)} hits")
     t, *_ = find(agent, base, "(unclosed", regex=True)
     check(t == ERROR, "an invalid regular expression is an error")
 
