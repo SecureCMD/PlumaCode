@@ -25,6 +25,8 @@
 #include "editor/EditorView.h"
 #include "fs/FileSystem.h"
 #include "fs/Paths.h"
+#include "remote/Connection.h"
+#include "remote/RemotePath.h"
 #include "markdown/MarkdownView.h"
 #include "markdown/MdLayout.h"
 #include "ui/InfoBar.h"
@@ -383,6 +385,9 @@ DocumentTab::LoadResult DocumentTab::loadRemote(const QString& absolute, bool al
                 if (result.code == plumacode::FileResult::NotFound) {
                     startNew(absolute);
                     emit loadFinished(true, {});
+                } else if (result.code == plumacode::FileResult::Disconnected) {
+                    waitForServer(absolute, allowBinary, encoding);
+                    emit loadFinished(true, {});
                 } else {
                     emit loadFinished(false, result.message);
                 }
@@ -428,6 +433,27 @@ DocumentTab::LoadResult DocumentTab::loadRemote(const QString& absolute, bool al
                                                 QString& message) { return decodeBytes(bytes, loader, options, keepGoing, message); });
         });
     return LoadResult::Loading;
+}
+
+// R-16, R-21: a file of a server that cannot be reached now (a restored session, a dropped
+// connection) waits in its tab, empty and read-only, and loads when the connection is back.
+void DocumentTab::waitForServer(const QString& absolute, bool allowBinary, std::optional<Encoding> encoding) {
+    const std::optional<plumacode::remote::RemotePath> remote = plumacode::remote::parse(absolute);
+    if (!remote) return;
+    plumacode::remote::Connection* connection = plumacode::remote::Connection::to(remote->destination);
+    startNew(absolute);
+    waiting_ = true;
+    setReadOnly(true);
+    infoBar_->showMessage(tr("Cannot reach %1: %2 opens when the connection is back.")
+                              .arg(remote->destination, plumacode::paths::fileName(absolute)),
+                          {{tr("Reconnect"), [connection] { connection->open(); }}});
+    connect(connection, &plumacode::remote::Connection::connected, this, [this, absolute, allowBinary, encoding] {
+        if (!waiting_ || path_ != absolute) return;
+        waiting_ = false;
+        setReadOnly(false);
+        infoBar_->dismiss();
+        load(absolute, nullptr, allowBinary, encoding);
+    }, Qt::SingleShotConnection);
 }
 
 std::optional<DocumentTab::ViewState> DocumentTab::viewFor(const QString& absolute) const {
@@ -576,6 +602,10 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
 
 void DocumentTab::startNew(const QString& path) {
     cancelLoad();
+    if (waiting_) {
+        waiting_ = false;
+        setReadOnly(false);
+    }
     path_ = plumacode::paths::absolute(path);
     format_ = {};
     forcedEncoding_.reset();
@@ -618,8 +648,8 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
 }
 
 DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, bool overwrite) {
-    if (isLoading() || saving_) {
-        if (error) *error = isLoading() ? tr("The file is still loading.") : tr("The file is being saved.");
+    if (isLoading() || saving_ || waiting_) {
+        if (error) *error = saving_ ? tr("The file is being saved.") : tr("The file is still loading.");
         return SaveResult::Busy;
     }
     QByteArray bytes;
@@ -697,9 +727,9 @@ void DocumentTab::written(const QString& absolute, const DiskStamp& stamp) {
 }
 
 QString DocumentTab::markdownBase() const {
-    // MD-07 on a server (R-20) is not there yet: relative images of a remote file do not load.
-    if (isUntitled() || plumacode::paths::isRemote(path_)) return {};
-    return QFileInfo(path_).absolutePath();
+    // R-20: a file on a server has its images there; the image store reads them through it.
+    if (isUntitled()) return {};
+    return plumacode::paths::isRemote(path_) ? plumacode::paths::parent(path_) : QFileInfo(path_).absolutePath();
 }
 
 void DocumentTab::applySettings(const plumacode::Settings& settings, const plumacode::Theme& theme, int zoom) {

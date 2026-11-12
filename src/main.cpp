@@ -23,6 +23,7 @@
 #include "app/SingleInstance.h"
 #include "app/StartupBench.h"
 #include "app/WindowManager.h"
+#include "fs/Paths.h"
 #include "remote/Connection.h"
 #include "ui/FinderIntegrationDialog.h"
 #include "ui/MainWindow.h"
@@ -106,7 +107,8 @@ int main(int argc, char* argv[]) {
         OpenRequest forward;
         forward.newWindow = parser.isSet(newWindow);
         for (const QString& path : parser.positionalArguments())
-            forward.paths.append(QDir::cleanPath(QDir::current().absoluteFilePath(path)));
+            forward.paths.append(plumacode::paths::isRemote(path) ? plumacode::paths::absolute(path)  // R-22
+                                                                  : QDir::cleanPath(QDir::current().absoluteFilePath(path)));
         if (instance::send(forward, InstanceServer::defaultName(), 300) == instance::Result::Opened) return 0;
     }
 
