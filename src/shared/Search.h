@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <functional>
@@ -54,9 +55,10 @@ public:
 
     // Calls `found` with each match that starts in [from, to), in order, until it returns
     // false; with `to` at the end of the text (or npos), an empty match there counts too.
-    // Returns false if `deadline` passed before the search was complete.
+    // Returns false if `deadline` passed, or `cancel` became true, before the search was
+    // complete (both are checked line by line).
     bool forEach(std::string_view text, size_t from, size_t to, const std::function<bool(TextRange)>& found,
-                 Deadline deadline = kNoDeadline) const;
+                 Deadline deadline = kNoDeadline, const std::atomic<bool>* cancel = nullptr) const;
     // The first match that starts at `from` or after it, and before `to`.
     std::optional<TextRange> findForward(std::string_view text, size_t from, size_t to = std::string_view::npos) const;
     // The last match that starts before `before`, and at `limit` or after it.
@@ -75,7 +77,8 @@ private:
     struct Regex;
     using Groups = std::function<std::string_view(int)>;
     using MatchFn = std::function<bool(TextRange, const Groups&)>;
-    bool forEachMatch(std::string_view text, size_t from, size_t to, const MatchFn& found, Deadline deadline) const;
+    bool forEachMatch(std::string_view text, size_t from, size_t to, const MatchFn& found, Deadline deadline,
+                      const std::atomic<bool>* cancel = nullptr) const;
     void forEachInLine(std::string_view text, size_t lineStart, size_t lineEnd, size_t from, size_t to,
                        const MatchFn& found, bool* stop) const;
     std::string expand(const Groups& group, std::string_view replace) const;
@@ -99,7 +102,8 @@ struct LineHit {
     size_t end = 0;
 };
 
-// The matches of a whole file's bytes, up to `limit`.
-std::vector<LineHit> findInText(const Matcher& matcher, std::string_view text, size_t limit);
+// The matches of a whole file's bytes, up to `limit`; stops early if `cancel` becomes true.
+std::vector<LineHit> findInText(const Matcher& matcher, std::string_view text, size_t limit,
+                                const std::atomic<bool>* cancel = nullptr);
 
 }  // namespace plumacode::shared
