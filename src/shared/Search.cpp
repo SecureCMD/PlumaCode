@@ -127,12 +127,13 @@ void Matcher::forEachInLine(std::string_view text, size_t lineStart, size_t line
 }
 
 bool Matcher::forEach(std::string_view text, size_t from, size_t to, const std::function<bool(TextRange)>& found,
-                      Deadline deadline) const {
-    return forEachMatch(text, from, to, [&](TextRange match, const Groups&) { return found(match); }, deadline);
+                      Deadline deadline, const std::atomic<bool>* cancel) const {
+    return forEachMatch(text, from, to, [&](TextRange match, const Groups&) { return found(match); }, deadline, cancel);
 }
 
-bool Matcher::forEachMatch(std::string_view text, size_t from, size_t to, const MatchFn& found,
-                           Deadline deadline) const {
+bool Matcher::forEachMatch(std::string_view text, size_t from, size_t to, const MatchFn& found, Deadline deadline,
+                           const std::atomic<bool>* cancel) const {
+    auto stopped = [&] { return expired(deadline) || (cancel && cancel->load(std::memory_order_relaxed)); };
     if (empty_) return true;
     to = std::min(to, text.size());
     from = std::min(from, text.size());
@@ -144,7 +145,7 @@ bool Matcher::forEachMatch(std::string_view text, size_t from, size_t to, const 
             if (!found({at, at + bytes_.size()}, none)) return true;
             if (++sinceCheck == 4096) {
                 sinceCheck = 0;
-                if (expired(deadline)) return false;
+                if (stopped()) return false;
             }
         }
         return true;
@@ -162,7 +163,7 @@ bool Matcher::forEachMatch(std::string_view text, size_t from, size_t to, const 
         forEachInLine(text, lineStart, lineEnd, std::max(from, lineStart), to, found, &stop);
         if (stop || lineEnd >= text.size()) return true;
         lineStart = lineEnd + 1;
-        if (expired(deadline)) return false;
+        if (stopped()) return false;
     }
     return true;
 }
@@ -287,7 +288,8 @@ bool looksBinary(std::string_view bytes) {
     return bytes.substr(0, 8 * 1024).find('\0') != npos;
 }
 
-std::vector<LineHit> findInText(const Matcher& matcher, std::string_view text, size_t limit) {
+std::vector<LineHit> findInText(const Matcher& matcher, std::string_view text, size_t limit,
+                                const std::atomic<bool>* cancel) {
     std::vector<LineHit> out;
     size_t lineStart = 0;
     int line = 1;
@@ -304,7 +306,7 @@ std::vector<LineHit> findInText(const Matcher& matcher, std::string_view text, s
         if (lineEnd > lineStart && text[lineEnd - 1] == '\r') --lineEnd;
         if (r.start <= lineEnd) out.push_back({line, lineStart, lineEnd, r.start, std::max(r.start, std::min(r.end, lineEnd))});
         return out.size() < limit;
-    });
+    }, kNoDeadline, cancel);
     return out;
 }
 

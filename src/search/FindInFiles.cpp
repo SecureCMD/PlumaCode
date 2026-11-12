@@ -13,6 +13,7 @@
 #include <cstring>
 
 #include "core/TextFile.h"
+#include "shared/Protocol.h"
 #include "shared/Search.h"
 
 namespace plumacode {
@@ -20,7 +21,6 @@ namespace plumacode {
 namespace {
 
 constexpr int kFilesPerTask = 32;
-constexpr qsizetype kLongLine = 300;  // longer lines are cut around the match
 
 // Background work yields to the interface: on machines with few cores, a thread listing or
 // searching tens of thousands of files would otherwise take turns with it.
@@ -36,19 +36,12 @@ private:
     QThread::Priority old_;
 };
 
-bool isContinuation(char c) {
-    return (static_cast<unsigned char>(c) & 0xC0) == 0x80;
-}
-
 LineMatch describe(QByteArrayView line, int number, qsizetype column, qsizetype bytes) {
-    qsizetype from = 0;
-    qsizetype to = line.size();
-    if (line.size() > kLongLine) {
-        from = std::max<qsizetype>(0, column - 60);
-        to = std::min(line.size(), std::max(column + bytes, column + bytes + 200));
-        while (from > 0 && isContinuation(line[from])) --from;
-        while (to < line.size() && isContinuation(line[to])) ++to;
-    }
+    // Cut as the remote agent cuts (shared/Protocol.h), so local and remote results read the same.
+    const shared::protocol::Cut cut =
+        shared::protocol::cutLine({line.data(), size_t(line.size())}, size_t(column), size_t(bytes));
+    const qsizetype from = qsizetype(cut.from);
+    const qsizetype to = qsizetype(cut.to);
     QString before = QString::fromUtf8(line.sliced(from, column - from));
     if (from == 0) {  // indentation says little in a list of results
         qsizetype indent = 0;
@@ -70,10 +63,10 @@ LineMatch describe(QByteArrayView line, int number, qsizetype column, qsizetype 
 }
 
 // The matches of one file, up to `limit`.
-QList<LineMatch> searchText(const TextSearch& search, QByteArrayView text, int limit) {
+QList<LineMatch> searchText(const TextSearch& search, QByteArrayView text, int limit, const std::atomic<bool>* cancel) {
     QList<LineMatch> out;
     for (const shared::LineHit& hit :
-         shared::findInText(search.matcher(), {text.data(), size_t(text.size())}, size_t(limit))) {
+         shared::findInText(search.matcher(), {text.data(), size_t(text.size())}, size_t(limit), cancel)) {
         const QByteArrayView line = text.sliced(qsizetype(hit.lineStart), qsizetype(hit.lineEnd - hit.lineStart));
         out.append(describe(line, hit.line, qsizetype(hit.start - hit.lineStart), qsizetype(hit.end - hit.start)));
     }
@@ -151,7 +144,7 @@ bool FindInFiles::start(const FindInFilesRequest& request, QString* error) {
                 ++state->searched;
                 const int room = state->maxMatches - state->matches.load();
                 if (room <= 0) break;
-                QList<LineMatch> matches = searchText(search, bytes, room);
+                QList<LineMatch> matches = searchText(search, bytes, room, &state->cancel);
                 if (matches.isEmpty()) continue;
                 if (state->matches.fetch_add(int(matches.size())) + int(matches.size()) >= state->maxMatches) {
                     state->limited = true;

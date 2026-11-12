@@ -162,7 +162,7 @@ jobs:
           PLUMACODE_ASKPASS_ANSWER=test-only-password build/probe/tools/remote-probe/remote-probe \
               -F "$RUNNER_TEMP/ssh_config" -o PubkeyAuthentication=no --agents build/agents server /home/dev/tree50k 2>&1 | tee out.txt
           grep -q "\[askpass\] dev@127.0.0.1's password" out.txt
-          grep -q "^list tree" out.txt
+          grep -q "^first level" out.txt
 
   windows:
     name: SSH_ASKPASS with ssh.exe (Windows)
