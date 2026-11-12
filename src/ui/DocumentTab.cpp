@@ -24,6 +24,7 @@
 
 #include "editor/EditorView.h"
 #include "fs/FileSystem.h"
+#include "fs/Paths.h"
 #include "markdown/MarkdownView.h"
 #include "markdown/MdLayout.h"
 #include "ui/InfoBar.h"
@@ -50,26 +51,12 @@ QString notValidIn(Encoding encoding) {
     return DocumentTab::tr("The file is not valid %1.").arg(QLatin1StringView(plumacode::encodingName(encoding)));
 }
 
-// Feeds a file into a Scintilla loader. Runs on the GUI thread for small files and on a pool
+// Feeds bytes into a Scintilla loader. Runs on the GUI thread for small files and on a pool
 // thread for large ones. Returns the format, or nullopt with `error` set (or cancelled).
-std::optional<plumacode::TextFormat> decodeInto(QFile& file, Scintilla::ILoader* loader,
-                                                const plumacode::DecodeOptions& options,
-                                                const std::function<bool(qsizetype consumed)>& keepGoing,
-                                                QString& error) {
-    const qint64 size = file.size();
-    QByteArray buffer;
-    QByteArrayView bytes;
-    uchar* mapped = size > 0 ? file.map(0, size) : nullptr;  // no copy of large files
-    if (mapped) {
-        bytes = QByteArrayView(reinterpret_cast<const char*>(mapped), size);
-    } else {
-        buffer = file.readAll();
-        if (file.error() != QFileDevice::NoError) {
-            error = file.errorString();
-            return std::nullopt;
-        }
-        bytes = buffer;
-    }
+std::optional<plumacode::TextFormat> decodeBytes(QByteArrayView bytes, Scintilla::ILoader* loader,
+                                                 const plumacode::DecodeOptions& options,
+                                                 const std::function<bool(qsizetype consumed)>& keepGoing,
+                                                 QString& error) {
     bool failed = false;
     std::optional<plumacode::TextFormat> format =
         plumacode::decodeToUtf8(bytes, options, [&](QByteArrayView utf8, qsizetype consumed) {
@@ -79,33 +66,54 @@ std::optional<plumacode::TextFormat> decodeInto(QFile& file, Scintilla::ILoader*
             }
             return keepGoing(consumed);
         });
-    if (mapped) file.unmap(mapped);
     if (failed) error = DocumentTab::tr("Not enough memory to open the file.");
     else if (!format && options.encoding) error = notValidIn(*options.encoding);
     return format;
 }
 
-}  // namespace
+// The same for a local file, mapped instead of copied when it can be.
+std::optional<plumacode::TextFormat> decodeInto(QFile& file, Scintilla::ILoader* loader,
+                                                const plumacode::DecodeOptions& options,
+                                                const std::function<bool(qsizetype consumed)>& keepGoing,
+                                                QString& error) {
+    const qint64 size = file.size();
+    uchar* mapped = size > 0 ? file.map(0, size) : nullptr;
+    if (mapped) {
+        auto format = decodeBytes(QByteArrayView(reinterpret_cast<const char*>(mapped), size), loader, options, keepGoing, error);
+        file.unmap(mapped);
+        return format;
+    }
+    const QByteArray buffer = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        error = file.errorString();
+        return std::nullopt;
+    }
+    return decodeBytes(buffer, loader, options, keepGoing, error);
+}
 
-// A background load. The GUI thread owns the tab; the worker only touches the job and the
-// loader, and reports back through the application object.
-struct DocumentTab::LoadJob {
-    std::atomic<bool> cancelled{false};
-    std::atomic<qint64> consumed{0};
-    qint64 total = 1;
-    QSemaphore done;
-};
-
-DocumentTab::DiskStamp DocumentTab::DiskStamp::of(const QString& path) {
+DocumentTab::DiskStamp localStamp(const QString& path) {
     const QFileInfo info(path);
-    DiskStamp stamp;
+    DocumentTab::DiskStamp stamp;
     stamp.exists = info.exists();
     if (stamp.exists) {
+        stamp.isDir = info.isDir();
         stamp.size = info.size();
-        stamp.modified = info.lastModified(QTimeZone::UTC);
+        stamp.modified = info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch() * 1000000;
     }
     return stamp;
 }
+
+}  // namespace
+
+// A background load. The GUI thread owns the tab; the worker only touches the job and the
+// loader, and reports back through the application object. `done` has a permit whenever no
+// worker holds the loader: a remote file is downloaded first, with no worker yet.
+struct DocumentTab::LoadJob {
+    std::atomic<bool> cancelled{false};
+    std::atomic<qint64> consumed{0};
+    std::atomic<qint64> total{1};
+    QSemaphore done;
+};
 
 DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
@@ -195,7 +203,7 @@ void DocumentTab::ensureMarkdownView() {
 
 void DocumentTab::showMarkdown(const QString& text) {
     ensureMarkdownView();
-    markdown_->setMarkdown(text, isUntitled() ? QString() : QFileInfo(path_).absolutePath());
+    markdown_->setMarkdown(text, markdownBase());
     markdown_->setSourceMode(settings_.markdown.sourceByDefault);
     editor_->setContent({});  // the code editor does not keep a second copy
     const bool hadFocus = editor_->hasFocus();
@@ -284,17 +292,18 @@ void DocumentTab::setBackgroundLoadThreshold(qint64 bytes) {
 }
 
 double DocumentTab::loadProgress() const {
-    return job_ ? double(job_->consumed.load()) / double(job_->total) : 0.0;
+    return job_ ? double(job_->consumed.load()) / double(std::max<qint64>(1, job_->total.load())) : 0.0;
 }
 
 DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, bool allowBinary,
                                           std::optional<Encoding> encoding) {
+    if (plumacode::paths::isRemote(path)) return loadRemote(plumacode::paths::absolute(path), allowBinary, encoding);
     QString message;
     auto fail = [&](LoadResult result) {
         if (error) *error = message;
         return result;
     };
-    const DiskStamp stamp = DiskStamp::of(path);  // before reading: a later change is noticed
+    const DiskStamp stamp = localStamp(path);  // before reading: a later change is noticed
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         message = file.errorString();
@@ -307,11 +316,7 @@ DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, b
     options.encoding = encoding;
     options.verbatim = binary;  // a binary opened anyway is kept byte for byte
     const QString absolute = QFileInfo(path).absoluteFilePath();
-    std::optional<ViewState> view;
-    if (absolute == path_ && !isUntitled()) {
-        view = ViewState{qint64(caretLine() - 1),
-                         markdownActive_ ? 0 : qint64(editor_->send(SCI_GETFIRSTVISIBLELINE))};
-    }
+    const std::optional<ViewState> view = viewFor(absolute);
 
     // MD-06: Markdown files open in the live preview, read here at once (they are small).
     if (!binary && isMarkdownLanguage(LanguageRegistry::forPath(absolute)) && wantsMarkdownView(file.size())) {
@@ -320,32 +325,8 @@ DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, b
             message = file.errorString();
             return fail(LoadResult::Error);
         }
-        std::optional<plumacode::DecodedText> decoded;
-        if (encoding) decoded = plumacode::decodeTextAs(bytes, *encoding);
-        else decoded = plumacode::decodeText(bytes);
-        if (!decoded) {
-            message = notValidIn(*encoding);
-            return fail(LoadResult::InvalidEncoding);
-        }
-        cancelLoad();
-        forcedEncoding_ = encoding;
-        verbatim_ = false;
-        const bool samePath = absolute == path_;
-        const bool source = samePath && markdownActive_ ? markdown_->sourceMode() : settings_.markdown.sourceByDefault;
-        path_ = absolute;
-        format_ = decoded->format;
-        stamp_ = stamp;
-        recovered_ = false;
-        missing_ = false;
-        viewDirty_ = false;
-        editor_->setLanguage(LanguageRegistry::forPath(absolute));
-        showMarkdown(decoded->text);
-        markdown_->setSourceMode(source);
-        if (view) markdownTarget_->goToLine(view->caretLine + 1, 1);
-        setFormatDirty(false);
-        emit formatChanged();
-        emit modifiedChanged();
-        return LoadResult::Ok;
+        const LoadResult result = loadMarkdown(absolute, bytes, encoding, stamp, view, message);
+        return result == LoadResult::Ok ? result : fail(result);
     }
     cancelLoad();
     forcedEncoding_ = encoding;
@@ -366,8 +347,129 @@ DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, b
     // F-04: large files are read and converted on another thread. The editor shows what it
     // had (empty for a new tab) and is read-only until the new document is swapped in.
     file.close();
+    const std::shared_ptr<LoadJob> job = beginLoading(absolute, std::max<qint64>(1, QFileInfo(path).size()));
+    decodeInBackground(job, loader, absolute, stamp, view,
+                       [absolute, options](Scintilla::ILoader* loader, const std::function<bool(qsizetype)>& keepGoing,
+                                           QString& message) -> std::optional<plumacode::TextFormat> {
+                           QFile file(absolute);
+                           if (!file.open(QIODevice::ReadOnly)) {
+                               message = file.errorString();
+                               return std::nullopt;
+                           }
+                           return decodeInto(file, loader, options, keepGoing, message);
+                       });
+    return LoadResult::Loading;
+}
+
+// R-14: a file on a server is downloaded (with progress, the editor read-only meanwhile) and
+// then decoded as a local one. Nothing waits for the network: the result comes with
+// loadFinished(), or binaryRefused(). A file that is not there starts a new document.
+DocumentTab::LoadResult DocumentTab::loadRemote(const QString& absolute, bool allowBinary, std::optional<Encoding> encoding) {
+    const std::optional<ViewState> view = viewFor(absolute);
+    cancelLoad();
+    const std::shared_ptr<LoadJob> job = beginLoading(absolute, 1);
+    job->done.release();  // no worker yet
+    plumacode::FileSystem::forPath(absolute)->readFile(
+        absolute, this,
+        [this, job](qint64 received, qint64 total) {
+            if (job_ != job) return;
+            job->total = std::max<qint64>(1, total);
+            job->consumed = received;
+        },
+        [this, job, absolute, allowBinary, encoding, view](QByteArray bytes, plumacode::FileInfo info, plumacode::FileResult result) {
+            if (job_ != job) return;  // cancelled, or another load since
+            if (!result.ok()) {
+                endLoading();
+                if (result.code == plumacode::FileResult::NotFound) {
+                    startNew(absolute);
+                    emit loadFinished(true, {});
+                } else {
+                    emit loadFinished(false, result.message);
+                }
+                return;
+            }
+            const bool binary = !encoding && plumacode::looksBinary(QByteArrayView(bytes).first(std::min(bytes.size(), kBinaryProbeBytes)));
+            if (binary && !allowBinary) {
+                endLoading();
+                emit binaryRefused(absolute);
+                return;
+            }
+            QString message;
+            if (!binary && isMarkdownLanguage(LanguageRegistry::forPath(absolute)) && wantsMarkdownView(bytes.size())) {
+                endLoading();
+                const LoadResult loaded = loadMarkdown(absolute, bytes, encoding, info, view, message);
+                emit loadFinished(loaded == LoadResult::Ok, message);
+                return;
+            }
+            plumacode::DecodeOptions options;
+            options.encoding = encoding;
+            options.verbatim = binary;
+            forcedEncoding_ = encoding;
+            verbatim_ = binary;
+            Scintilla::ILoader* loader = editor_->createLoader(bytes.size());
+            if (bytes.size() < backgroundThreshold) {
+                const std::optional<plumacode::TextFormat> format =
+                    decodeBytes(bytes, loader, options, [](qsizetype) { return true; }, message);
+                endLoading();
+                if (!format) {
+                    loader->Release();
+                    emit loadFinished(false, message);
+                    return;
+                }
+                finishLoad(absolute, *format, loader->ConvertToDocument(), info, view);
+                emit loadFinished(true, {});
+                return;
+            }
+            job->done.acquire();  // the worker has the loader from here on
+            job->total = std::max<qint64>(1, bytes.size());
+            job->consumed = 0;
+            decodeInBackground(job, loader, absolute, info, view,
+                               [bytes, options](Scintilla::ILoader* loader, const std::function<bool(qsizetype)>& keepGoing,
+                                                QString& message) { return decodeBytes(bytes, loader, options, keepGoing, message); });
+        });
+    return LoadResult::Loading;
+}
+
+std::optional<DocumentTab::ViewState> DocumentTab::viewFor(const QString& absolute) const {
+    if (absolute != path_ || isUntitled()) return std::nullopt;
+    return ViewState{qint64(caretLine() - 1), markdownActive_ ? 0 : qint64(editor_->send(SCI_GETFIRSTVISIBLELINE))};
+}
+
+DocumentTab::LoadResult DocumentTab::loadMarkdown(const QString& absolute, const QByteArray& bytes,
+                                                  std::optional<Encoding> encoding, const DiskStamp& stamp,
+                                                  std::optional<ViewState> view, QString& message) {
+    std::optional<plumacode::DecodedText> decoded;
+    if (encoding) decoded = plumacode::decodeTextAs(bytes, *encoding);
+    else decoded = plumacode::decodeText(bytes);
+    if (!decoded) {
+        message = notValidIn(*encoding);
+        return LoadResult::InvalidEncoding;
+    }
+    cancelLoad();
+    forcedEncoding_ = encoding;
+    verbatim_ = false;
+    const bool samePath = absolute == path_;
+    const bool source = samePath && markdownActive_ ? markdown_->sourceMode() : settings_.markdown.sourceByDefault;
+    path_ = absolute;
+    format_ = decoded->format;
+    stamp_ = stamp;
+    recovered_ = false;
+    missing_ = false;
+    viewDirty_ = false;
+    saveFailed_ = false;
+    editor_->setLanguage(LanguageRegistry::forPath(absolute));
+    showMarkdown(decoded->text);
+    markdown_->setSourceMode(source);
+    if (view) markdownTarget_->goToLine(view->caretLine + 1, 1);
+    setFormatDirty(false);
+    emit formatChanged();
+    emit modifiedChanged();
+    return LoadResult::Ok;
+}
+
+std::shared_ptr<DocumentTab::LoadJob> DocumentTab::beginLoading(const QString& absolute, qint64 total) {
     auto job = std::make_shared<LoadJob>();
-    job->total = std::max<qint64>(1, QFileInfo(path).size());
+    job->total = total;
     job_ = job;
     loadingPath_ = absolute;
     setReadOnly(true);
@@ -379,20 +481,28 @@ DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, b
         connect(progressTimer_, &QTimer::timeout, this, [this] { progress_->setValue(int(loadProgress() * 1000)); });
     }
     progressTimer_->start();
+    return job;
+}
 
-    QThreadPool::globalInstance()->start([job, loader, absolute, options, stamp, view, self = QPointer<DocumentTab>(this)] {
+void DocumentTab::endLoading() {
+    job_.reset();
+    loadingPath_.clear();
+    if (progressTimer_) progressTimer_->stop();
+    progress_->hide();
+    setReadOnly(false);
+}
+
+void DocumentTab::decodeInBackground(const std::shared_ptr<LoadJob>& job, Scintilla::ILoader* loader,
+                                     const QString& absolute, const DiskStamp& stamp, std::optional<ViewState> view,
+                                     Decode decode) {
+    QThreadPool::globalInstance()->start([job, loader, decode = std::move(decode), absolute, stamp, view,
+                                          self = QPointer<DocumentTab>(this)] {
         QString message;
         void* document = nullptr;
-        std::optional<plumacode::TextFormat> format;
-        QFile file(absolute);
-        if (!file.open(QIODevice::ReadOnly)) {
-            message = file.errorString();
-        } else {
-            format = decodeInto(file, loader, options, [&job](qsizetype consumed) {
-                job->consumed = consumed;
-                return !job->cancelled.load();
-            }, message);
-        }
+        const std::optional<plumacode::TextFormat> format = decode(loader, [&job](qsizetype consumed) {
+            job->consumed = consumed;
+            return !job->cancelled.load();
+        }, message);
         const bool cancelled = job->cancelled.load();
         if (format && !cancelled)
             document = loader->ConvertToDocument();
@@ -406,11 +516,7 @@ DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, b
                 releaseDocument(document);
                 return;
             }
-            self->job_.reset();
-            self->loadingPath_.clear();
-            self->progressTimer_->stop();
-            self->progress_->hide();
-            self->setReadOnly(false);
+            self->endLoading();
             if (!format) {
                 emit self->loadFinished(false, message.isEmpty() ? tr("The file could not be read.") : message);
                 return;
@@ -419,7 +525,6 @@ DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, b
             emit self->loadFinished(true, {});
         }, Qt::QueuedConnection);
     });
-    return LoadResult::Loading;
 }
 
 DocumentTab::LoadResult DocumentTab::reload(QString* error) {
@@ -448,6 +553,7 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
     recovered_ = false;
     missing_ = false;
     viewDirty_ = false;
+    saveFailed_ = false;
     if (markdownActive_) showCode({});
     editor_->adoptDocument(document);
     if (isMarkdownLanguage(LanguageRegistry::forPath(path_)) && !wantsMarkdownView(stamp.size))
@@ -470,7 +576,7 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
 
 void DocumentTab::startNew(const QString& path) {
     cancelLoad();
-    path_ = path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath();
+    path_ = plumacode::paths::absolute(path);
     format_ = {};
     forcedEncoding_.reset();
     verbatim_ = false;
@@ -511,9 +617,9 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
     emit modifiedChanged();
 }
 
-DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error) {
-    if (isLoading()) {
-        if (error) *error = tr("The file is still loading.");
+DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, bool overwrite) {
+    if (isLoading() || saving_) {
+        if (error) *error = isLoading() ? tr("The file is still loading.") : tr("The file is being saved.");
         return SaveResult::Busy;
     }
     QByteArray bytes;
@@ -528,32 +634,72 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error) {
         }
         bytes = std::move(*encoded);
     }
+    const QString absolute = plumacode::paths::absolute(path);
+    if (plumacode::paths::isRemote(absolute)) {
+        // R-14: overwrite the file only if it is still what was opened (or still missing, for
+        // a new one); Save As, only a file that is not there.
+        std::optional<DiskStamp> expected;
+        if (!overwrite) expected = absolute == path_ ? stamp_ : DiskStamp{};
+        saveRemote(absolute, bytes, expected);
+        return SaveResult::Saving;
+    }
 
     QString writeError;
     if (!plumacode::writeAtomically(path, bytes, &writeError)) {
         if (error) *error = writeError;
         return SaveResult::Error;
     }
-    const QString absolute = QFileInfo(path).absoluteFilePath();
+    editor_->markSaved();
+    if (markdownActive_) markdown_->document()->setModified(false);
+    written(absolute, localStamp(absolute));
+    return SaveResult::Ok;
+}
+
+// R-NF-1: the document stays editable while it is written. What is written is the text of
+// now, so the editor's save point moves to it at once; until the server confirms, the
+// document still counts as modified (closing it or quitting keeps it), and if writing fails it
+// stays so.
+void DocumentTab::saveRemote(const QString& absolute, const QByteArray& bytes, const std::optional<DiskStamp>& expected) {
+    saving_ = true;
+    editor_->markSaved();
+    if (markdownActive_) markdown_->document()->setModified(false);
+    emit modifiedChanged();
+    plumacode::FileSystem::forPath(absolute)->writeFile(
+        absolute, bytes, expected, this, [this, absolute](plumacode::FileInfo info, plumacode::FileResult result) {
+            saving_ = false;
+            if (!result.ok()) {
+                saveFailed_ = true;
+                emit modifiedChanged();
+                emit saveFinished(absolute, result);
+                return;
+            }
+            written(absolute, info);
+            emit saveFinished(absolute, result);
+        });
+}
+
+void DocumentTab::written(const QString& absolute, const DiskStamp& stamp) {
     if (absolute != path_) {
         const bool wasUntitledPlain = path_.isEmpty() && language().lexer == nullptr;
         path_ = absolute;
         if (wasUntitledPlain) setLanguage(LanguageRegistry::forFile(path_, firstLine()));
     }
-    stamp_ = DiskStamp::of(path_);
+    stamp_ = stamp;
     format_.mixedLineEndings = false;  // the file now has a single style
     recovered_ = false;
     missing_ = false;
     viewDirty_ = false;
-    editor_->markSaved();
-    if (markdownActive_) {
-        markdown_->document()->setModified(false);
-        markdown_->setBaseDirectory(QFileInfo(path_).absolutePath());
-    }
+    saveFailed_ = false;
+    if (markdownActive_) markdown_->setBaseDirectory(markdownBase());
     setFormatDirty(false);
     emit formatChanged();
     emit modifiedChanged();
-    return SaveResult::Ok;
+}
+
+QString DocumentTab::markdownBase() const {
+    // MD-07 on a server (R-20) is not there yet: relative images of a remote file do not load.
+    if (isUntitled() || plumacode::paths::isRemote(path_)) return {};
+    return QFileInfo(path_).absolutePath();
 }
 
 void DocumentTab::applySettings(const plumacode::Settings& settings, const plumacode::Theme& theme, int zoom) {
@@ -584,8 +730,8 @@ QByteArrayView DocumentTab::firstLine() const {
 }
 
 QString DocumentTab::fileName() const {
-    if (path_.isEmpty() && !loadingPath_.isEmpty()) return QFileInfo(loadingPath_).fileName();
-    return path_.isEmpty() ? tr("untitled") : QFileInfo(path_).fileName();
+    if (path_.isEmpty() && !loadingPath_.isEmpty()) return plumacode::paths::fileName(loadingPath_);
+    return path_.isEmpty() ? tr("untitled") : plumacode::paths::fileName(path_);
 }
 
 bool DocumentTab::isPristine() const {
@@ -595,18 +741,42 @@ bool DocumentTab::isPristine() const {
 
 bool DocumentTab::isModified() const {
     const bool edited = markdownActive_ ? markdown_->document()->isModified() : editor_->isModified();
-    return formatDirty_ || recovered_ || missing_ || viewDirty_ || edited;
+    return formatDirty_ || recovered_ || missing_ || viewDirty_ || saving_ || saveFailed_ || edited;
 }
 
-DocumentTab::DiskState DocumentTab::checkDisk() const {
+DocumentTab::DiskState DocumentTab::compare(const DiskStamp& now) const {
     if (isUntitled() || !stamp_.exists) return DiskState::Unchanged;  // never on disk
-    const DiskStamp now = DiskStamp::of(path_);
     if (!now.exists) return DiskState::Deleted;
     return now == stamp_ ? DiskState::Unchanged : DiskState::Changed;
 }
 
+DocumentTab::DiskState DocumentTab::checkDisk() const {
+    if (isUntitled() || !stamp_.exists || plumacode::paths::isRemote(path_)) return DiskState::Unchanged;
+    return compare(localStamp(path_));
+}
+
+void DocumentTab::checkDisk(std::function<void(DiskState state)> done) {
+    if (!plumacode::paths::isRemote(path_) || isUntitled() || !stamp_.exists) {
+        done(checkDisk());
+        return;
+    }
+    plumacode::FileSystem::forPath(path_)->stat(
+        path_, this, [this, path = path_, done = std::move(done)](plumacode::FileInfo info, plumacode::FileResult result) {
+            // Not connected, or the document changed meanwhile: nothing can be said now.
+            if (!result.ok() || path != path_ || isLoading() || saving_) return;
+            done(compare(info));
+        });
+}
+
 void DocumentTab::acknowledgeDisk() {
-    if (!isUntitled()) stamp_ = DiskStamp::of(path_);
+    if (isUntitled()) return;
+    if (!plumacode::paths::isRemote(path_)) {
+        stamp_ = localStamp(path_);
+        return;
+    }
+    plumacode::FileSystem::forPath(path_)->stat(path_, this, [this, path = path_](plumacode::FileInfo info, plumacode::FileResult result) {
+        if (result.ok() && path == path_) stamp_ = info;
+    });
 }
 
 void DocumentTab::setMissingOnDisk(bool missing) {

@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// Phase 7, block 4: a window with a folder on a server. The "server" is this machine, reached
+// through the fake ssh of tst_remote (core/fake-ssh.sh) and this machine's agent: the tree,
+// opening and saving (R-13, R-14), changes on the server (R-15), the server in the title and
+// status bar (R-05, R-23) and the Connect to Server dialogs (R-01).
+
+#include <QComboBox>
+#include <QDir>
+#include <QFile>
+#include <QLabel>
+#include <QListWidget>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTreeView>
+
+#include <Scintilla.h>
+
+#include "app/SettingsStore.h"
+#include "core/TextSearch.h"
+#include "editor/EditorView.h"
+#include "editor/TextTarget.h"
+#include "remote/Connection.h"
+#include "remote/RemotePath.h"
+#include "search/FileIndexer.h"
+#include "ui/DocumentTab.h"
+#include "ui/InfoBar.h"
+#include "ui/MainWindow.h"
+#include "ui/RemoteDialogs.h"
+#include "ui/SideBar.h"
+#include "ui/StatusBar.h"
+
+using plumacode::remote::Connection;
+
+namespace {
+
+constexpr int kTimeout = 20000;
+const QString kHost = QStringLiteral("test-server");
+
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+}
+
+QByteArray readFile(const QString& path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+class Window : public MainWindow {
+public:
+    bool openBinary = false;
+    int binaryQuestions = 0;
+    QStringList errors;
+    QString savePath;
+
+protected:
+    QString askSavePath(DocumentTab*) override { return savePath; }
+    bool askOpenBinary(const QString&) override {
+        ++binaryQuestions;
+        return openBinary;
+    }
+    void showError(const QString&, const QString& text) override { errors.append(text); }
+};
+
+}  // namespace
+
+class TestRemoteWindow : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir tmp_;
+    QString root_;
+
+    QString remote(const QString& relative = {}) const {
+        return plumacode::remote::join(kHost, relative.isEmpty() ? root_ : root_ + u'/' + relative);
+    }
+    static bool loaded(DocumentTab* tab) {
+        return QTest::qWaitFor([tab] { return !tab->isLoading() && !tab->isUntitled(); }, kTimeout);
+    }
+    static QString text(DocumentTab* tab) { return QString::fromUtf8(tab->content()); }
+
+private slots:
+    void initTestCase() {
+        QVERIFY(tmp_.isValid());
+        root_ = tmp_.filePath(QStringLiteral("server"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/src/main.cpp"), "int main() {}\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/notes.txt"), "first\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/data.bin"), QByteArray("\x00\x01\x02 binary", 10)));
+        QVERIFY(writeFile(root_ + QStringLiteral("/.git/config"), "x"));
+
+        const QByteArray agent = readFile(QStringLiteral(PLUMACODE_AGENT_PATH));
+        QVERIFY(!agent.isEmpty());
+        const QString agents = tmp_.filePath(QStringLiteral("agents"));
+        for (const char* name : {"linux-x86_64", "linux-arm64", "macos-x86_64", "macos-arm64", "freebsd-x86_64", "freebsd-arm64"})
+            QVERIFY(writeFile(agents + QStringLiteral("/plumacode-agent-") + QLatin1String(name), agent));
+        const QString ssh = tmp_.filePath(QStringLiteral("fake-ssh"));
+        QVERIFY(writeFile(ssh, readFile(QStringLiteral(FAKE_SSH_PATH))));
+        QFile::setPermissions(ssh, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("FAKE_SSH_LOG", tmp_.filePath(QStringLiteral("ssh.log")).toLocal8Bit());
+
+        // The windows take ssh and the agents' folder from the settings; where the agents come
+        // from is not a setting.
+        Connection::Options options;
+        options.agentsDir = agents;
+        Connection::setOptions(options);
+        const QString settings = QStringLiteral("{\"remote\": {\"ssh\": \"%1\", \"agentDir\": \"%2\"}}")
+                                     .arg(ssh, tmp_.filePath(QStringLiteral("installed")));
+        QVERIFY(writeFile(SettingsStore::userPath(), settings.toUtf8()));
+    }
+
+    void folderOnAServer() {
+        Window w;
+        QVERIFY(w.openFolder(remote()));
+        QCOMPARE(w.folder(), remote());
+        // The tree lists the server's folder, without the excluded .git.
+        QTreeView* tree = w.sideBar()->tree();
+        QTRY_COMPARE_WITH_TIMEOUT(tree->model()->rowCount(tree->rootIndex()), 3, kTimeout);
+        QVERIFY(w.sideBar()->indexOf(remote(QStringLiteral("src"))).isValid());
+        QVERIFY(w.sideBar()->indexOf(remote(QStringLiteral("notes.txt"))).isValid());
+        // Goto Anything's index comes from the agent.
+        QTRY_VERIFY_WITH_TIMEOUT(w.fileIndex()->files().contains(QStringLiteral("src/main.cpp")), kTimeout);
+        QVERIFY(!w.fileIndex()->files().contains(QStringLiteral(".git/config")));
+        // R-23: the server in the status bar and the title.
+        QTRY_COMPARE_WITH_TIMEOUT(w.statusBarWidget()->connectionText(), kHost, kTimeout);
+        QVERIFY(w.openFile(remote(QStringLiteral("notes.txt"))));
+        QVERIFY(w.windowTitle().contains(QStringLiteral("[%1]").arg(kHost)));
+        w.closeFolder();
+        QCOMPARE(w.statusBarWidget()->connectionText(), QString());
+    }
+
+    // R-14: open, edit and save; the file on the server changes, and the tab is saved.
+    void openEditSave() {
+        Window w;
+        QVERIFY(w.openFile(remote(QStringLiteral("notes.txt"))));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(loaded(tab));
+        QCOMPARE(tab->path(), remote(QStringLiteral("notes.txt")));
+        QCOMPARE(text(tab), QStringLiteral("first\n"));
+        QVERIFY(!tab->isModified());
+        // Opening it again goes to the same tab.
+        QVERIFY(w.openFile(remote(QStringLiteral("notes.txt"))));
+        QCOMPARE(w.documents().size(), 1);
+
+        tab->textTarget()->replace({{plumacode::TextRange{0, 5}, QByteArray("second")}});
+        QVERIFY(tab->isModified());
+        QSignalSpy saved(tab, &DocumentTab::saveFinished);
+        QVERIFY(w.save(tab));
+        QVERIFY(tab->isSaving());
+        QVERIFY(tab->isModified());  // until the server says it is written
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 1, kTimeout);
+        QVERIFY(saved.constFirst().at(1).value<plumacode::FileResult>().ok());
+        QVERIFY(!tab->isModified());
+        QCOMPARE(readFile(root_ + QStringLiteral("/notes.txt")), QByteArray("second\n"));
+
+        // Typing while it saves: the document is modified afterwards (by what was typed).
+        tab->editor()->send(SCI_DOCUMENTEND);
+        tab->editor()->send(SCI_ADDTEXT, 1, reinterpret_cast<sptr_t>("A"));
+        QVERIFY(w.save(tab));
+        tab->editor()->send(SCI_ADDTEXT, 1, reinterpret_cast<sptr_t>("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 2, kTimeout);
+        QCOMPARE(readFile(root_ + QStringLiteral("/notes.txt")), QByteArray("second\nA"));
+        QVERIFY(tab->isModified());
+        QVERIFY(w.save(tab));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 3, kTimeout);
+        QVERIFY(!tab->isModified());
+        QCOMPARE(readFile(root_ + QStringLiteral("/notes.txt")), QByteArray("second\nAB"));
+    }
+
+    // R-14: a file changed on the server since it was opened is not overwritten without asking.
+    void conflict() {
+        Window w;
+        QVERIFY(w.openFile(remote(QStringLiteral("src/main.cpp"))));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(loaded(tab));
+        tab->editor()->send(SCI_DOCUMENTEND);
+        tab->editor()->send(SCI_ADDTEXT, 6, reinterpret_cast<sptr_t>("// me\n"));
+        // Someone saves on the server, and the save here goes before the news arrive.
+        QVERIFY(writeFile(root_ + QStringLiteral("/src/main.cpp"), "int main() { return 1; }\n"));
+        QSignalSpy saved(tab, &DocumentTab::saveFinished);
+        QVERIFY(w.save(tab));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 1, kTimeout);
+        QCOMPARE(saved.constFirst().at(1).value<plumacode::FileResult>().code, plumacode::FileResult::Conflict);
+        QCOMPARE(readFile(root_ + QStringLiteral("/src/main.cpp")), QByteArray("int main() { return 1; }\n"));
+        QVERIFY(tab->isModified());
+        QVERIFY(tab->infoBar()->isVisibleTo(tab));
+        QVERIFY(tab->infoBar()->text().contains(QLatin1String("changed on the server")));
+        // "Overwrite".
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Overwrite")));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 2, kTimeout);
+        QVERIFY(saved.constLast().at(1).value<plumacode::FileResult>().ok());
+        QCOMPARE(readFile(root_ + QStringLiteral("/src/main.cpp")), QByteArray("int main() {}\n// me\n"));
+        QVERIFY(!tab->isModified());
+    }
+
+    // R-15: an unmodified document follows its file on the server.
+    void changedOnTheServer() {
+        Window w;
+        QVERIFY(writeFile(root_ + QStringLiteral("/follow.txt"), "v1\n"));
+        QVERIFY(w.openFile(remote(QStringLiteral("follow.txt"))));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(loaded(tab));
+        // Let the watch reach the agent.
+        QTest::qWait(300);
+        QVERIFY(writeFile(root_ + QStringLiteral("/follow.txt"), "v2 from elsewhere\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(text(tab), QStringLiteral("v2 from elsewhere\n"), kTimeout);
+        QVERIFY(!tab->isModified());
+        // Deleted there: the document says so and counts as modified.
+        QFile::remove(root_ + QStringLiteral("/follow.txt"));
+        QTRY_VERIFY_WITH_TIMEOUT(tab->isMissingOnDisk(), kTimeout);
+        QVERIFY(tab->isModified());
+    }
+
+    // F-10: a binary file asks first; a missing one starts a new document, created on save.
+    void binaryAndNew() {
+        Window w;
+        QVERIFY(w.openFile(remote(QStringLiteral("data.bin"))));
+        QTRY_COMPARE_WITH_TIMEOUT(w.binaryQuestions, 1, kTimeout);
+        QTRY_VERIFY_WITH_TIMEOUT(w.documents().size() == 1 && w.currentDocument()->isPristine(), kTimeout);
+
+        w.openBinary = true;
+        QVERIFY(w.openFile(remote(QStringLiteral("data.bin"))));
+        QTRY_COMPARE_WITH_TIMEOUT(w.binaryQuestions, 2, kTimeout);
+        QVERIFY(loaded(w.currentDocument()));
+        QCOMPARE(w.currentDocument()->content().size(), 10);
+
+        QVERIFY(w.openFile(remote(QStringLiteral("new/fresh.md"))));
+        DocumentTab* fresh = w.currentDocument();
+        QTRY_VERIFY_WITH_TIMEOUT(!fresh->isLoading(), kTimeout);
+        QCOMPARE(fresh->path(), remote(QStringLiteral("new/fresh.md")));
+        QVERIFY(w.errors.isEmpty());
+        fresh->textTarget()->replace({{plumacode::TextRange{0, 0}, QByteArray("# New\n")}});
+        QSignalSpy saved(fresh, &DocumentTab::saveFinished);
+        QVERIFY(w.save(fresh));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 1, kTimeout);
+        // The folder did not exist: the agent does not create folders.
+        QCOMPARE(saved.constFirst().at(1).value<plumacode::FileResult>().code, plumacode::FileResult::NotFound);
+        QVERIFY(fresh->isModified());
+        QVERIFY(QDir().mkpath(root_ + QStringLiteral("/new")));
+        QVERIFY(w.save(fresh));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 2, kTimeout);
+        QVERIFY(saved.constLast().at(1).value<plumacode::FileResult>().ok());
+        QCOMPARE(readFile(root_ + QStringLiteral("/new/fresh.md")), QByteArray("# New\n"));
+    }
+
+    // R-19: a new document saved on the server; Save As never replaces a file without asking.
+    void saveAsOnTheServer() {
+        Window w;
+        QVERIFY(w.openFolder(remote()));
+        DocumentTab* tab = w.newDocument();
+        tab->textTarget()->replace({{plumacode::TextRange{0, 0}, QByteArray("made here\n")}});
+        QSignalSpy saved(tab, &DocumentTab::saveFinished);
+        w.savePath = remote(QStringLiteral("made.txt"));
+        QVERIFY(w.saveAs(tab));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 1, kTimeout);
+        QVERIFY(saved.constFirst().at(1).value<plumacode::FileResult>().ok());
+        QCOMPARE(tab->path(), remote(QStringLiteral("made.txt")));
+        QCOMPARE(readFile(root_ + QStringLiteral("/made.txt")), QByteArray("made here\n"));
+        QVERIFY(!tab->isModified());
+
+        w.savePath = remote(QStringLiteral("notes.txt"));  // there already
+        QVERIFY(w.saveAs(tab));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 2, kTimeout);
+        QCOMPARE(saved.constLast().at(1).value<plumacode::FileResult>().code, plumacode::FileResult::Conflict);
+        QCOMPARE(tab->path(), remote(QStringLiteral("made.txt")));
+        QVERIFY(tab->infoBar()->text().contains(QLatin1String("already exists")));
+        QVERIFY(readFile(root_ + QStringLiteral("/notes.txt")) != "made here\n");
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Replace It")));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 3, kTimeout);
+        QCOMPARE(tab->path(), remote(QStringLiteral("notes.txt")));
+        QCOMPARE(readFile(root_ + QStringLiteral("/notes.txt")), QByteArray("made here\n"));
+    }
+
+    // R-01: the folder dialog connects, starts at the home folder and goes into folders.
+    void folderDialog() {
+        RemoteFolderDialog dialog(kHost);
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog.serverPath().isEmpty(), kTimeout);
+        QCOMPARE(dialog.serverPath(), Connection::to(kHost)->server().home);
+        dialog.go(root_);
+        QTRY_COMPARE_WITH_TIMEOUT(dialog.serverPath(), root_, kTimeout);
+        QTRY_COMPARE_WITH_TIMEOUT(dialog.list()->count(), 3, kTimeout);  // .git, new, src
+        QCOMPARE(dialog.list()->item(2)->text(), QStringLiteral("src"));
+        emit dialog.list()->itemActivated(dialog.list()->item(2));
+        QTRY_COMPARE_WITH_TIMEOUT(dialog.serverPath(), root_ + QStringLiteral("/src"), kTimeout);
+        QCOMPARE(dialog.folder(), remote(QStringLiteral("src")));
+        dialog.go(root_ + QStringLiteral("/nothing"));
+        QTRY_VERIFY_WITH_TIMEOUT(dialog.status()->text().startsWith(QLatin1String("Cannot open")), kTimeout);
+        QCOMPARE(dialog.serverPath(), root_ + QStringLiteral("/src"));  // stays where it was
+
+        ConnectDialog connect({QStringLiteral("recent-one")});
+        QCOMPARE(connect.hosts()->itemText(0), QStringLiteral("recent-one"));
+        connect.hosts()->setEditText(QStringLiteral("me@host:2222"));
+        QCOMPARE(connect.destination(), QStringLiteral("me@host:2222"));
+    }
+
+    void cleanupTestCase() {
+        for (Connection* c : Connection::all()) c->close();
+    }
+};
+
+QTEST_MAIN(TestRemoteWindow)
+#include "tst_remotewindow.moc"

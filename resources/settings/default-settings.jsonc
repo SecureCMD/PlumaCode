@@ -42,4 +42,14 @@
         // document; "always" loads them without asking. Local images always load.
         "remoteImages": "ask",
     },
+
+    // Folders on other machines over SSH (File > Connect to Server…).
+    "remote": {
+        // The ssh program to run: "" for the ssh of the system (OpenSSH, from the PATH).
+        "ssh": "",
+        // Where the PlumaCode agent is installed on servers: "" for ~/.cache/plumacode/agent.
+        // Change it for servers where the home folder is not writable or does not allow
+        // running programs. "~/" is the home folder on the server.
+        "agentDir": "",
+    },
 }
