@@ -38,6 +38,7 @@ public:
 
     // Where the folder lives (default: this machine). Set it before the root.
     void setFileSystem(plumacode::FileSystem* fileSystem);
+    plumacode::FileSystem* fileSystem() const { return fileSystem_; }
     // Empty for no folder. Starts listing it.
     void setRoot(const QString& folder);
     QString root() const { return root_; }

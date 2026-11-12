@@ -174,6 +174,15 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     } else if (!markdown.isUndefined()) {
         r.problem("markdown", QStringLiteral("must be an object { … }"));
     }
+    const QJsonValue remote = r.take("remote");
+    if (remote.isObject()) {
+        Reader m(remote.toObject(), QStringLiteral("remote."), problems);
+        m.string("ssh", s.remote.ssh);
+        m.string("agentDir", s.remote.agentDir);
+        m.reportUnknown();
+    } else if (!remote.isUndefined()) {
+        r.problem("remote", QStringLiteral("must be an object { … }"));
+    }
     r.reportUnknown();
     return s;
 }

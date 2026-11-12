@@ -23,6 +23,7 @@
 #include "remote/Connection.h"
 #include "remote/RemoteFileSystem.h"
 #include "remote/RemotePath.h"
+#include "remote/SshConfig.h"
 
 using plumacode::FileEntry;
 using plumacode::FileInfo;
@@ -137,6 +138,25 @@ private slots:
         QVERIFY(!sshArguments(QString()));
         QVERIFY(FileSystem::forPath(QStringLiteral("ssh://dev/x")) == RemoteFileSystem::of(QStringLiteral("dev")));
         QVERIFY(FileSystem::forPath(QStringLiteral("/x")) == FileSystem::local());
+    }
+
+    // R-01: the hosts of ~/.ssh/config, without patterns, following Include.
+    void sshConfig() {
+        const QString dir = tmp_.filePath(QStringLiteral("sshconfig"));
+        QVERIFY(writeFile(dir + QStringLiteral("/config"),
+                          "# comment\n"
+                          "Host dev prod *.internal !bad\n"
+                          "    HostName 10.0.0.1\n"
+                          "host=\"quoted one\"\n"
+                          "Include " + dir.toUtf8() + "/conf.d/*.conf\n"
+                          "Host dev\n"
+                          "Host *\n"));
+        QVERIFY(writeFile(dir + QStringLiteral("/conf.d/a.conf"), "Host from-include\n"));
+        QVERIFY(writeFile(dir + QStringLiteral("/conf.d/b.txt"), "Host not-included\n"));
+        QCOMPARE(plumacode::remote::sshConfigHosts(dir + QStringLiteral("/config")),
+                 (QStringList{QStringLiteral("dev"), QStringLiteral("prod"), QStringLiteral("quoted one"),
+                              QStringLiteral("from-include")}));
+        QCOMPARE(plumacode::remote::sshConfigHosts(dir + QStringLiteral("/missing")), QStringList());
     }
 
     // R-06: the first connection installs the agent; the agent then answers.

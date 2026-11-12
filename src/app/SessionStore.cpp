@@ -35,7 +35,9 @@ QJsonObject describe(const MainWindow::SessionTab& tab) {
         {QStringLiteral("language"), tab.doc.language},
         {QStringLiteral("diskExists"), stamp.exists},
         {QStringLiteral("diskSize"), stamp.size},
-        {QStringLiteral("diskModified"), stamp.modified.isValid() ? stamp.modified.toMSecsSinceEpoch() : qint64(-1)},
+        // Milliseconds for versions before 0.4; nanoseconds, as servers give them, since.
+        {QStringLiteral("diskModified"), stamp.exists ? stamp.modified / 1000000 : qint64(-1)},
+        {QStringLiteral("diskModifiedNs"), stamp.exists ? stamp.modified : qint64(-1)},
         {QStringLiteral("modified"), tab.modified},
         {QStringLiteral("markdownSource"), tab.markdownSource},
         {QStringLiteral("anchor"), qint64(tab.view.anchor)},
@@ -55,8 +57,9 @@ MainWindow::SessionTab read(const QJsonObject& o) {
     tab.doc.language = o.value(QStringLiteral("language")).toString();
     tab.doc.stamp.exists = o.value(QStringLiteral("diskExists")).toBool();
     tab.doc.stamp.size = o.value(QStringLiteral("diskSize")).toInteger(-1);
+    const qint64 ns = o.value(QStringLiteral("diskModifiedNs")).toInteger(-1);
     const qint64 ms = o.value(QStringLiteral("diskModified")).toInteger(-1);
-    if (ms >= 0) tab.doc.stamp.modified = QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::UTC);
+    tab.doc.stamp.modified = ns >= 0 ? ns : ms >= 0 ? ms * 1000000 : 0;
     tab.modified = o.value(QStringLiteral("modified")).toBool();
     tab.markdownSource = o.value(QStringLiteral("markdownSource")).toInt(-1);
     tab.view.anchor = o.value(QStringLiteral("anchor")).toInteger();
