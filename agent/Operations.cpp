@@ -292,10 +292,18 @@ void findInFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& 
                 limited = true;
                 return;
             }
-            const auto hits = plumacode::shared::findInText(local, bytes, maxMatches - used, &cancel);
+            auto hits = plumacode::shared::findInText(local, bytes, maxMatches - used, &cancel);
             if (cancel.load(std::memory_order_relaxed)) return;
             if (hits.empty()) continue;
-            if (matches.fetch_add(uint32_t(hits.size())) + hits.size() >= maxMatches) limited = true;
+            // Other threads may have taken some of the room meanwhile: keep only what is left.
+            uint32_t before = matches.load();
+            uint32_t take;
+            do {
+                take = std::min(uint32_t(hits.size()), maxMatches - std::min(before, maxMatches));
+            } while (!matches.compare_exchange_weak(before, before + take));
+            if (before + take >= maxMatches) limited = true;
+            if (take == 0) return;
+            hits.resize(take);
             Writer w;
             w.u32(files[i].first).str(files[i].second).u32(uint32_t(hits.size()));
             for (const auto& hit : hits) {
