@@ -13,6 +13,8 @@
 
 #include <cstdio>
 
+#include "fs/Paths.h"
+
 namespace cli {
 
 namespace {
@@ -77,7 +79,9 @@ Options parse(const QStringList& arguments, const QString& cwd) {
             }
             continue;
         }
-        options.request.paths.append(QDir::cleanPath(QDir(cwd).absoluteFilePath(argument)));
+        // R-22: "ssh://host/path" opens a folder or file on a server.
+        options.request.paths.append(plumacode::paths::isRemote(argument) ? plumacode::paths::absolute(argument)
+                                                                         : QDir::cleanPath(QDir(cwd).absoluteFilePath(argument)));
     }
     return options;
 }

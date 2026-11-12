@@ -379,7 +379,8 @@ MainWindow::Workspace MainWindow::workspace() const {
 void MainWindow::restoreWorkspace(const Workspace& w) {
     setGroupLayout(w.layout);
     // A folder given on the command line stays.
-    if (folder_.isEmpty() && !w.folder.isEmpty() && QFileInfo(w.folder).isDir()) openFolder(w.folder);
+    if (folder_.isEmpty() && !w.folder.isEmpty() && (plumacode::paths::isRemote(w.folder) || QFileInfo(w.folder).isDir()))
+        openFolder(w.folder);  // R-21: a server's folder reconnects
     if (!sideBar_ || folder_.isEmpty()) return;
     if (w.sideBarWidth > 0) sideBarWidth_ = w.sideBarWidth;
     body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
@@ -448,6 +449,12 @@ void MainWindow::openLink(DocumentTab* tab, const QString& link) {
     if (QFileInfo(path).isRelative()) {
         if (tab->isUntitled()) {
             tab->infoBar()->showMessage(tr("Save the document first: %1 is relative to its folder.").arg(path), {{tr("OK"), nullptr}});
+            return;
+        }
+        // A document on a server links to files there: they open in a tab (a server has no
+        // application to show the others with).
+        if (plumacode::paths::isRemote(tab->path())) {
+            openRemote(plumacode::paths::parent(tab->path()) + u'/' + path);
             return;
         }
         path = QFileInfo(tab->path()).dir().absoluteFilePath(path);
@@ -1190,8 +1197,29 @@ bool MainWindow::openRemoteFile(const QString& absolute) {
     return true;
 }
 
+// R-21, R-22: a path on a server may be a folder or a file; the server says which.
+void MainWindow::openRemote(const QString& path) {
+    const QString absolute = plumacode::paths::absolute(path);
+    plumacode::remote::Connection* connection = connectionFor(absolute);
+    plumacode::FileSystem::forPath(absolute)->stat(
+        absolute, this, [this, absolute, connection](plumacode::FileInfo info, plumacode::FileResult result) {
+            if (!result.ok()) {
+                showError(tr("Open"), tr("Cannot open %1:\n%2")
+                                          .arg(plumacode::paths::display(absolute),
+                                               connection->error().isEmpty() ? result.message : connection->error()));
+                return;
+            }
+            if (info.isDir) openFolder(absolute);
+            else openRemoteFile(absolute);  // a missing file starts a new document
+        });
+}
+
 void MainWindow::openFiles(const QStringList& paths) {
     for (const QString& path : paths) {
+        if (plumacode::paths::isRemote(path)) {
+            openRemote(path);
+            continue;
+        }
         if (QFileInfo(path).isDir()) openFolder(path);  // `plumacode .`, a folder dropped on the window
         else openFile(path);
     }
@@ -1298,6 +1326,24 @@ void MainWindow::remoteSaveFinished(DocumentTab* tab, const QString& path, const
                                      {tr("Keep Editing"), nullptr}});
         return;
     }
+    // R-16: without a connection, the changes stay here (and in the recovery files), and the
+    // document is saved when the connection is back, still checking that the file there did
+    // not change meanwhile.
+    if (result.code == FileResult::Disconnected) {
+        const std::optional<plumacode::remote::RemotePath> remote = plumacode::remote::parse(path);
+        if (!remote) return;
+        plumacode::remote::Connection* connection = plumacode::remote::Connection::to(remote->destination);
+        tab->infoBar()->showMessage(tr("Not connected to %1: %2 will be saved when the connection is back. Your changes are "
+                                       "kept here.")
+                                        .arg(remote->destination, name),
+                                    {{tr("Reconnect"), [connection] { connection->open(); }}, {tr("OK"), nullptr}});
+        connect(connection, &plumacode::remote::Connection::connected, tab, [this, tab, path] {
+            if (tab->path() == path || tab->isUntitled()) {
+                if (tab->isModified() && !tab->isSaving()) writeTo(tab, path);
+            }
+        }, Qt::SingleShotConnection);
+        return;
+    }
     tab->infoBar()->showMessage(tr("Cannot save %1: %2 Your changes are kept here.").arg(name, result.message),
                                 {{tr("Try Again"), [this, tab] { save(tab); }}, {tr("OK"), nullptr}});
 }
@@ -1306,7 +1352,7 @@ void MainWindow::restoreDocuments(const QList<RecoveredDocument>& recovered) {
     for (const RecoveredDocument& doc : recovered) {
         DocumentTab* current = currentDocument();
         // The file may be open already (from the session): the recovered text replaces it.
-        DocumentTab* open = doc.path.isEmpty() ? nullptr : findTab(QFileInfo(doc.path).absoluteFilePath());
+        DocumentTab* open = doc.path.isEmpty() ? nullptr : findTab(plumacode::paths::absolute(doc.path));
         DocumentTab* tab = open ? open : current && current->isPristine() ? current : addTab();
         tab->restore(doc.path, doc.format, doc.language, doc.text, doc.stamp);
         tab->infoBar()->showMessage(tr("Unsaved changes recovered after PlumaCode closed unexpectedly."),
@@ -1579,10 +1625,12 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
     int placed = 0;
     for (qsizetype i = 0; i < tabs.size(); ++i) {
         const SessionTab& s = tabs[i];
-        const QString path = s.doc.path.isEmpty() ? QString() : QFileInfo(s.doc.path).absoluteFilePath();
+        const QString path = plumacode::paths::absolute(s.doc.path);
         DocumentTab* tab = path.isEmpty() ? nullptr : findTab(path);
         if (!tab) {
-            if (!s.modified && !QFileInfo(path).isFile()) continue;  // gone since
+            // R-21: a server's file is asked for; if the server cannot be reached, its tab waits.
+            const bool remote = connectionFor(path) != nullptr;
+            if (!s.modified && !remote && !QFileInfo(path).isFile()) continue;  // gone since
             tab = addTab(groups_[std::clamp(s.group, 0, int(groups_.size()) - 1)]);
             if (s.modified) {
                 tab->restore(path, s.doc.format, s.doc.language, s.doc.text, s.doc.stamp);
@@ -1655,10 +1703,11 @@ void MainWindow::fillRecentMenu() {
     recentMenu_->clear();
     const QString home = QDir::homePath();
     for (const QString& path : recentFiles_) {
-        QString shown = QDir::toNativeSeparators(path);
+        QString shown = plumacode::paths::display(path);
         if (path.startsWith(home + u'/')) shown = QStringLiteral("~") + QDir::toNativeSeparators(path.mid(home.size()));
         QAction* action = recentMenu_->addAction(shown, this, [this, path] { openFiles({path}); });
-        action->setEnabled(QFileInfo::exists(path));
+        // R-21: a server's files and folders are there as far as this machine knows.
+        action->setEnabled(plumacode::paths::isRemote(path) || QFileInfo::exists(path));
     }
     if (!recentFiles_.isEmpty()) recentMenu_->addSeparator();
     QAction* clear = recentMenu_->addAction(tr("Clear Items"), this, &MainWindow::clearRecentFiles);
@@ -1786,6 +1835,7 @@ QStringList MainWindow::askOpenPaths() {
     QString dir;
     if (DocumentTab* tab = currentDocument(); tab && !tab->isUntitled()) dir = QFileInfo(tab->path()).absolutePath();
     else dir = folder_;
+    if (plumacode::paths::isRemote(dir)) dir = QDir::homePath();  // the system's dialog only knows this machine
     return QFileDialog::getOpenFileNames(this, tr("Open File"), dir);
 }
 

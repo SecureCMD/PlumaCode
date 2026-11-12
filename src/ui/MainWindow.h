@@ -247,6 +247,7 @@ private:
     void showTab(DocumentTab* tab);  // makes it current in its group, and that group current
     DocumentTab* findTab(const QString& absolutePath) const;
     bool openRemoteFile(const QString& absolute);
+    void openRemote(const QString& path);
     // The connection to the server of `path` (opened if it was not), or nullptr if it is local.
     plumacode::remote::Connection* connectionFor(const QString& path);
     bool writeTo(DocumentTab* tab, const QString& path);
