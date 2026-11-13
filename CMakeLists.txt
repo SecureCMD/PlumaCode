@@ -34,6 +34,9 @@ include(cmake/ThirdParty.cmake)
 
 option(PLUMACODE_BUILD_TOOLS "Build development tools and prototypes" ON)
 option(PLUMACODE_BUILD_TESTS "Build the tests (downloads the CommonMark/GFM spec files)" ON)
+# R-NF-9: a folder with the agents for every server system (scripts/build-agent.sh), installed
+# with the application on Linux. The macOS and Windows packaging scripts copy them themselves.
+set(PLUMACODE_AGENTS_DIR "" CACHE PATH "Folder with plumacode-agent-<os>-<arch> to install")
 
 enable_testing()
 add_subdirectory(src)

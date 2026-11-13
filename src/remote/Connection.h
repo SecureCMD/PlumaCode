@@ -59,7 +59,8 @@ public:
         QString ssh = QStringLiteral("ssh");  // the program
         QStringList sshOptions;               // extra arguments, before the destination
         // The folder with plumacode-agent-<os>-<arch> for each server system. Default:
-        // $PLUMACODE_AGENTS, else "agents" next to the application.
+        // $PLUMACODE_AGENTS, else where the packages put them (agentsDir() in Connection.cpp),
+        // else "agents" next to the application.
         QString agentsDir;
         // R-12: where the agent is installed on servers (default: ~/.cache/plumacode/agent).
         QString agentDir;
