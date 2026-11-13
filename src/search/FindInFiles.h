@@ -11,6 +11,7 @@
 #include <memory>
 
 #include "core/TextSearch.h"
+#include "search/FileIndexer.h"
 #include "shared/PathFilter.h"
 
 namespace plumacode {
@@ -46,7 +47,10 @@ struct FileMatches {
 
 struct FindInFilesRequest {
     QString root;
-    QStringList files;  // relative to root, in the order to show them
+    // Relative to root, in the order to show them. A folder on a server ("ssh://…") is
+    // searched there by the agent (R-18), which lists its files itself with `filter`.
+    QStringList files;
+    FolderFilter filter;
     QString pattern;
     SearchOptions options;
     QString where;  // a PathFilter
@@ -56,6 +60,7 @@ struct FindInFilesRequest {
 
 // Searches files on the thread pool (B-05): binary files and those over the size limit are
 // skipped, and results come in batches as files are searched, so the first ones show at once.
+// A folder on a server is searched there, with the same results (R-18).
 class FindInFiles : public QObject {
     Q_OBJECT
 
@@ -73,9 +78,14 @@ signals:
     void found(const QList<plumacode::FileMatches>& files);
     // `searched`: files read; `complete` is false when cancelled or stopped at the limit.
     void finished(int searched, int matches, bool complete);
+    // The search could not run (on a server: not connected, or the agent refused it); no
+    // finished() follows.
+    void failed(const QString& message);
 
 private:
     struct State;
+    void startRemote(const FindInFilesRequest& request, int search);
+    void stop();
     void deliver(int search, QList<FileMatches> files);
     void done(int search);
 

@@ -206,6 +206,7 @@ void MainWindow::applySettings() {
     resolveTheme();
     for (DocumentTab* tab : documents()) tab->applySettings(settings_->settings(), theme_, zoom_);
     indexer_->setFilter(folderFilter());
+    if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
     applyRemoteSettings();
 }
@@ -228,8 +229,8 @@ FindInFilesPanel* MainWindow::findInFilesPanel() {
         const int total = std::max(docSplit_->height(), 400);
         docSplit_->setSizes({total * 2 / 3, total / 3});
         findInFiles_->hide();
-        // Find in Files on a server comes with phase 7, block 5.
-        findInFiles_->setSource(plumacode::paths::isRemote(folder_) ? QString() : folder_, [this] { return indexer_->files(); });
+        findInFiles_->setSource(folder_, [this] { return indexer_->files(); });
+        findInFiles_->setFolderFilter(folderFilter());
         findInFiles_->setListing(indexer_->isScanning());
         connect(indexer_, &plumacode::FileIndexer::listed, findInFiles_, [this] {
             findInFiles_->setListing(indexer_->isScanning());
@@ -307,10 +308,8 @@ bool MainWindow::openFolder(const QString& path) {
     // R-05, R-23: the server's name and connection in the status bar.
     statusBar_->setConnection(connectionFor(folder_));
     if (findInFiles_) {
-        // Find in Files on a server comes with phase 7, block 5.
-        const bool remote = plumacode::paths::isRemote(folder_);
-        findInFiles_->setSource(remote ? QString() : folder_, [this] { return indexer_->files(); });
-        findInFiles_->setListing(!remote);
+        findInFiles_->setSource(folder_, [this] { return indexer_->files(); });
+        findInFiles_->setListing(true);
     }
     addRecentFile(folder_);
     updateTitle();
@@ -886,7 +885,9 @@ void MainWindow::showGotoAnything() {
         });
     }
     if (!folder_.isEmpty() && !indexer_->isScanning()) indexer_->refresh();  // files may have come or gone
-    goto_->open(gotoItems(), folder_.isEmpty() ? tr("Open file (name:line)") : tr("File in %1 (name:line)").arg(QFileInfo(folder_).fileName()));
+    goto_->open(gotoItems(), folder_.isEmpty()
+                                 ? tr("Open file (name:line)")
+                                 : tr("File in %1 (name:line)").arg(plumacode::paths::fileName(folder_)));
 }
 
 QList<QuickPanel::Item> MainWindow::gotoItems() {

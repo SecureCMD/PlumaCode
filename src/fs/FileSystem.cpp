@@ -190,7 +190,7 @@ public:
     }
 
     void listFiles(const QString& root, const FolderFilter& filter, const Cancel& cancel, QObject* context,
-                   FilesCallback done) override {
+                   FilesCallback /*some: the whole list comes at once here*/, FilesCallback done) override {
         inBackground(context, [root, filter, cancel] { return plumacode::listFiles(root, filter, cancel.get()); },
                      [cancel, done = std::move(done)](QStringList files) {
                          if (!cancel->load()) done(std::move(files));
