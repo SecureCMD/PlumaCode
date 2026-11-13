@@ -23,6 +23,7 @@
 #include "app/SingleInstance.h"
 #include "app/StartupBench.h"
 #include "app/WindowManager.h"
+#include "remote/Connection.h"
 #include "ui/FinderIntegrationDialog.h"
 #include "ui/MainWindow.h"
 
@@ -41,6 +42,8 @@ int main(int argc, char* argv[]) {
     // Created before QApplication so its clock covers Qt's own initialization.
     // MAC-05: `plumacode file` (the terminal command) runs this first, without a window.
     if (hasArgument(argc, argv, "--cli")) return cli::run(argc, argv);
+    // ssh runs this program to ask for a password or to confirm a host key (phase 7, R-03).
+    if (const std::optional<int> askpass = plumacode::remote::askpassMain(argc, argv)) return *askpass;
 
     std::unique_ptr<StartupBench> bench;
     if (hasArgument(argc, argv, "--bench-startup")) bench = std::make_unique<StartupBench>();

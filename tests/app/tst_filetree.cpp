@@ -63,6 +63,11 @@ public:
         });
     }
     void listFiles(const QString&, const plumacode::FolderFilter&, const Cancel&, QObject*, FilesCallback) override {}
+    void stat(const QString&, QObject*, StatCallback) override {}
+    void readFile(const QString&, QObject*, ProgressCallback, ReadCallback) override {}
+    void writeFile(const QString&, const QByteArray&, const std::optional<plumacode::FileInfo>&, QObject*,
+                   WriteCallback) override {}
+    void createFile(const QString&, QObject*, DoneCallback) override {}
     FileWatcher* createWatcher(QObject* parent) override {
         auto* w = new Watcher(parent);
         watchers.append(w);

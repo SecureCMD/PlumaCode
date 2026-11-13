@@ -11,6 +11,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include "search/FileIndexer.h"
 
@@ -22,6 +23,28 @@ struct FileEntry {
     bool isDir = false;
 
     bool operator==(const FileEntry&) const = default;
+};
+
+// What a file looked like when it was looked at. `modified` is in nanoseconds since 1970 (UTC),
+// with the precision the file system has.
+struct FileInfo {
+    bool exists = false;
+    bool isDir = false;
+    qint64 size = -1;
+    qint64 modified = 0;
+
+    bool operator==(const FileInfo&) const = default;
+};
+
+// How an operation ended. `message` is for people; `code` is for deciding what to do.
+struct FileResult {
+    enum Code { Ok, NotFound, Exists, Denied, NoSpace, Conflict, Disconnected, Other };
+
+    Code code = Ok;
+    QString message;
+
+    bool ok() const { return code == Ok; }
+    static FileResult failed(Code code, const QString& message) { return {code, message}; }
 };
 
 // Tells a FileSystem's owner when watched files or folders change. Each window has its own.
@@ -43,13 +66,14 @@ signals:
     void directoryChanged(const QString& path);
 };
 
-// Where the files of a window live: this machine (local()) or, in phase 7, a server reached
-// over SSH. Paths are absolute, with "/" separators. What may wait for the disk or the network
-// answers on the GUI thread through a callback tied to a context object: if the context is
-// destroyed first, the callback is dropped.
+// Where the files of a window live: this machine (local()) or a server reached over SSH
+// (phase 7), whose paths are "ssh://destination/absolute/path" (remote/RemotePath.h). Paths
+// are absolute, with "/" separators. What may wait for the disk or the network answers on the
+// GUI thread through a callback tied to a context object: if the context is destroyed first,
+// the callback is dropped.
 //
-// Loading and saving documents and Find in Files still read the local disk directly; they move
-// here with the remote file system (phase 7, blocks 4 and 5).
+// Loading and saving local documents still read the disk directly, and Find in Files too;
+// remote ones go through here (phase 7, blocks 4 and 5).
 class FileSystem : public QObject {
     Q_OBJECT
 
@@ -57,11 +81,33 @@ public:
     using Cancel = std::shared_ptr<std::atomic<bool>>;
     using EntriesCallback = std::function<void(QList<FileEntry> entries, QString error)>;
     using FilesCallback = std::function<void(QStringList files)>;
+    using StatCallback = std::function<void(FileInfo info, FileResult result)>;
+    // While reading: bytes received so far, and the file's size.
+    using ProgressCallback = std::function<void(qint64 received, qint64 total)>;
+    // `info` is what the file looked like when reading started.
+    using ReadCallback = std::function<void(QByteArray bytes, FileInfo info, FileResult result)>;
+    // `info` is what the file looks like once written.
+    using WriteCallback = std::function<void(FileInfo info, FileResult result)>;
+    using DoneCallback = std::function<void(FileResult result)>;
 
     using QObject::QObject;
 
     // This machine's file system.
     static FileSystem* local();
+    // The file system `path` is on: a server's for "ssh://…" paths, else local().
+    static FileSystem* forPath(const QString& path);
+
+    // What `path` looks like now. A missing file is not an error: `info.exists` is false.
+    virtual void stat(const QString& path, QObject* context, StatCallback done) = 0;
+    // The whole file. `progress` (may be empty) is called as the bytes arrive.
+    virtual void readFile(const QString& path, QObject* context, ProgressCallback progress, ReadCallback done) = 0;
+    // Writes `bytes` atomically (a temporary file renamed over it, keeping its permissions).
+    // With `expected`, fails with Conflict instead if the file is no longer what it was then
+    // (its size or modification time changed, or it was created or deleted meanwhile).
+    virtual void writeFile(const QString& path, const QByteArray& bytes, const std::optional<FileInfo>& expected,
+                           QObject* context, WriteCallback done) = 0;
+    // Creates an empty file; fails with Exists if there is one.
+    virtual void createFile(const QString& path, QObject* context, DoneCallback done) = 0;
 
     // The entries of the folder `path`, without "." and "..", in no particular order.
     virtual void listDirectory(const QString& path, QObject* context, EntriesCallback done) = 0;
@@ -71,5 +117,10 @@ public:
                            FilesCallback done) = 0;
     virtual FileWatcher* createWatcher(QObject* parent) = 0;
 };
+
+// NF-05: writes `bytes` to `path` through a temporary file that then replaces it, so the old
+// file stays intact if writing fails. On Windows the replacement is tried again for about a
+// second while another program (a virus scanner, the search indexer) has the file open.
+bool writeAtomically(const QString& path, const QByteArray& bytes, QString* error);
 
 }  // namespace plumacode
