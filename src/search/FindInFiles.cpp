@@ -9,10 +9,15 @@
 #include <QThread>
 #include <QThreadPool>
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 
 #include "core/TextFile.h"
+#include "fs/Paths.h"
+#include "remote/Connection.h"
+#include "remote/RemoteFileSystem.h"
+#include "remote/RemotePath.h"
 #include "shared/Protocol.h"
 #include "shared/Search.h"
 
@@ -36,20 +41,19 @@ private:
     QThread::Priority old_;
 };
 
-LineMatch describe(QByteArrayView line, int number, qsizetype column, qsizetype bytes) {
-    // Cut as the remote agent cuts (shared/Protocol.h), so local and remote results read the same.
-    const shared::protocol::Cut cut =
-        shared::protocol::cutLine({line.data(), size_t(line.size())}, size_t(column), size_t(bytes));
-    const qsizetype from = qsizetype(cut.from);
-    const qsizetype to = qsizetype(cut.to);
-    QString before = QString::fromUtf8(line.sliced(from, column - from));
+// A match at byte `column` of its line, `bytes` long, shown with `text`: the part of the line
+// from byte `from` (cut around the match when long), which goes on after it when `more`.
+LineMatch describe(QByteArrayView text, qsizetype from, bool more, int number, qsizetype column, qsizetype bytes) {
+    const qsizetype at = std::clamp<qsizetype>(column - from, 0, text.size());
+    bytes = std::clamp<qsizetype>(bytes, 0, text.size() - at);
+    QString before = QString::fromUtf8(text.first(at));
     if (from == 0) {  // indentation says little in a list of results
         qsizetype indent = 0;
         while (indent < before.size() && (before[indent] == u' ' || before[indent] == u'\t')) ++indent;
         before.remove(0, indent);
     }
-    const QString match = QString::fromUtf8(line.sliced(column, bytes));
-    const QString after = QString::fromUtf8(line.sliced(column + bytes, to - column - bytes));
+    const QString match = QString::fromUtf8(text.sliced(at, bytes));
+    const QString after = QString::fromUtf8(text.sliced(at + bytes));
     LineMatch m;
     m.line = number;
     m.column = column;
@@ -58,8 +62,17 @@ LineMatch describe(QByteArrayView line, int number, qsizetype column, qsizetype 
     m.text = (from > 0 ? ellipsis : QString()) + before;
     m.start = int(m.text.size());
     m.length = int(match.size());
-    m.text += match + after + (to < line.size() ? ellipsis : QString());
+    m.text += match + after + (more ? ellipsis : QString());
     return m;
+}
+
+LineMatch describe(QByteArrayView line, int number, qsizetype column, qsizetype bytes) {
+    // Cut as the remote agent cuts (shared/Protocol.h), so local and remote results read the same.
+    const shared::protocol::Cut cut =
+        shared::protocol::cutLine({line.data(), size_t(line.size())}, size_t(column), size_t(bytes));
+    const qsizetype from = qsizetype(cut.from);
+    const qsizetype to = qsizetype(cut.to);
+    return describe(line.sliced(from, to - from), from, to < line.size(), number, column, bytes);
 }
 
 // The matches of one file, up to `limit`.
@@ -81,6 +94,8 @@ struct FindInFiles::State {
     std::atomic<int> matches{0};
     std::atomic<int> searched{0};
     std::atomic<int> pending{0};
+    uint32_t remote = 0;  // the agent's request, for a folder on a server
+    remote::Connection* connection = nullptr;
     QString root;
     TextSearch search;
     qint64 maxFileSize = 0;
@@ -90,11 +105,17 @@ struct FindInFiles::State {
 FindInFiles::FindInFiles(QObject* parent) : QObject(parent) {}
 
 FindInFiles::~FindInFiles() {
-    if (state_) state_->cancel = true;
+    stop();
+}
+
+void FindInFiles::stop() {
+    if (!state_) return;
+    state_->cancel = true;
+    if (state_->remote && running_) state_->connection->cancel(state_->remote);
 }
 
 void FindInFiles::cancel() {
-    if (state_) state_->cancel = true;
+    stop();
     if (running_) {
         running_ = false;
         ++search_;  // what is still on its way is dropped
@@ -109,7 +130,7 @@ bool FindInFiles::start(const FindInFilesRequest& request, QString* error) {
         if (error) *error = tr("Type what to find.");
         return false;
     }
-    if (state_) state_->cancel = true;
+    stop();
     const int id = ++search_;
     running_ = true;
     auto state = std::make_shared<State>();
@@ -118,6 +139,10 @@ bool FindInFiles::start(const FindInFilesRequest& request, QString* error) {
     state->maxFileSize = request.maxFileSize;
     state->maxMatches = request.maxMatches;
     state_ = state;
+    if (paths::isRemote(request.root)) {
+        startRemote(request, id);
+        return true;
+    }
 
     const PathFilter filter(request.where);
     QList<std::pair<int, QString>> files;
@@ -164,6 +189,58 @@ bool FindInFiles::start(const FindInFilesRequest& request, QString* error) {
         });
     }
     return true;
+}
+
+void FindInFiles::startRemote(const FindInFilesRequest& request, int search) {
+    namespace protocol = shared::protocol;
+    const std::optional<remote::RemotePath> where = remote::parse(request.root);
+    remote::Connection* connection = remote::RemoteFileSystem::of(where->destination)->connection();
+    auto utf8 = [](const QString& s) { return s.toUtf8().toStdString(); };
+    protocol::Writer w;
+    w.str(utf8(where->path)).filter(request.filter.toShared()).str(utf8(request.pattern));
+    w.u8(request.options.regex).u8(request.options.matchCase).u8(request.options.wholeWord);
+    w.str(utf8(request.where)).u64(uint64_t(std::max<qint64>(0, request.maxFileSize)));
+    w.u32(uint32_t(std::max(0, request.maxMatches)));
+    const std::shared_ptr<State> state = state_;
+    state->connection = connection;
+    state->remote = connection->request(
+        protocol::FindInFiles, w.payload(), this,
+        [this, search, state, destination = where->destination](protocol::Type type, std::string_view payload) {
+            if (search != search_ || !running_) return;  // cancelled, or another search since
+            protocol::Reader r(payload);
+            auto text = [](std::string_view s) { return QString::fromUtf8(s.data(), qsizetype(s.size())); };
+            if (type == protocol::Hits) {
+                FileMatches file;
+                file.order = int(r.u32());
+                file.path = text(r.str());
+                for (uint32_t n = r.u32(); r.ok() && n > 0; --n) {
+                    const uint32_t line = r.u32();
+                    const uint32_t column = r.u32();
+                    const uint32_t length = r.u32();
+                    const uint32_t from = r.u32();
+                    const std::string_view cut = r.str();
+                    const bool more = r.u8() != 0;
+                    if (!r.ok()) break;
+                    const QByteArrayView bytes(cut.data(), qsizetype(cut.size()));
+                    file.matches.append(describe(bytes, from, more, int(line), column, length));
+                }
+                if (!file.matches.isEmpty()) deliver(search, {std::move(file)});
+                return;
+            }
+            running_ = false;
+            if (type == protocol::SearchDone) {
+                state->searched = int(r.u32());
+                state->matches = int(r.u32());
+                const bool complete = r.u8() != 0;
+                emit finished(state->searched, state->matches, complete);
+                return;
+            }
+            const uint32_t code = type == protocol::Error ? r.u32() : 0;
+            const QString message = type == protocol::Error ? text(r.str()) : QString();
+            emit failed(code == remote::Connection::kLost ? tr("Not connected to %1.").arg(destination)
+                        : message.isEmpty()                ? tr("The server could not search.")
+                                                           : message);
+        });
 }
 
 void FindInFiles::deliver(int search, QList<FileMatches> files) {

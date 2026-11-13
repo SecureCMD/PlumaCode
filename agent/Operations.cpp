@@ -311,7 +311,7 @@ void findInFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& 
                 const size_t column = hit.start - hit.lineStart;
                 const protocol::Cut cut = protocol::cutLine(line, column, hit.end - hit.start);
                 w.u32(uint32_t(hit.line)).u32(uint32_t(column)).u32(uint32_t(hit.end - hit.start)).u32(uint32_t(cut.from));
-                w.str(line.substr(cut.from, cut.to - cut.from));
+                w.str(line.substr(cut.from, cut.to - cut.from)).u8(cut.to < line.size());
             }
             out.send(id, protocol::Hits, w.payload());
         }

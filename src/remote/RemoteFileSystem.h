@@ -25,7 +25,7 @@ public:
 
     void listDirectory(const QString& path, QObject* context, EntriesCallback done) override;
     void listFiles(const QString& root, const FolderFilter& filter, const Cancel& cancel, QObject* context,
-                   FilesCallback done) override;
+                   FilesCallback some, FilesCallback done) override;
     FileWatcher* createWatcher(QObject* parent) override;
     void stat(const QString& path, QObject* context, StatCallback done) override;
     void readFile(const QString& path, QObject* context, ProgressCallback progress, ReadCallback done) override;

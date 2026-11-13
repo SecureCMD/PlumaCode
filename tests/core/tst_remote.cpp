@@ -25,6 +25,8 @@
 #include "remote/RemoteFileSystem.h"
 #include "remote/RemotePath.h"
 #include "remote/SshConfig.h"
+#include "search/FileIndexer.h"
+#include "search/FindInFiles.h"
 
 using plumacode::FileEntry;
 using plumacode::FileInfo;
@@ -200,7 +202,7 @@ private slots:
         std::optional<QStringList> files;
         plumacode::FolderFilter filter;
         filter.folderExcludes = {QStringLiteral("build")};
-        fs->listFiles(path(d), filter, std::make_shared<std::atomic<bool>>(false), this, [&](QStringList f) { files = f; });
+        fs->listFiles(path(d), filter, std::make_shared<std::atomic<bool>>(false), this, {}, [&](QStringList f) { files = f; });
         QVERIFY(wait(files));
         QCOMPARE(*files, (QStringList{QStringLiteral("README.md"), QStringLiteral("src/main.cpp")}));
 
@@ -413,6 +415,175 @@ private slots:
         Connection::setOptions(options);
         QVERIFY(failure(QStringLiteral("server-d")).contains(QLatin1String("does not include the remote agent")));
         Connection::setOptions(saved);
+    }
+
+    // R-18: Find in Files on a server gives what it gives here, match for match: the agent
+    // and the app share the search, the listing and the cutting of long lines.
+    void searching() {
+        const QString base = root_ + QStringLiteral("/find");
+        QVERIFY(writeFile(base + QStringLiteral("/a.cpp"), "int main() {\n    return value_1 + Value_2;\n}\n"));
+        QVERIFY(writeFile(base + QStringLiteral("/b.txt"), "no match here\n\tvalue_3\r\n"));
+        QVERIFY(writeFile(base + QStringLiteral("/sub/c.cpp"),
+                          "café value_4\n" + QByteArray(500, 'x') + "value_5" + QByteArray(500, 'y') + "\n" +
+                              QByteArray(30, 'z') + " value_6 ñ" + QByteArray(400, 'w') + "\n"));
+        QVERIFY(writeFile(base + QStringLiteral("/sub/d.min.js"), "value_7\n"));
+        QVERIFY(writeFile(base + QStringLiteral("/bin.dat"), QByteArray("value_8\0\0binary", 15)));
+        QVERIFY(writeFile(base + QStringLiteral("/ignored.log"), "value_9\n"));
+        QVERIFY(writeFile(base + QStringLiteral("/build/e.cpp"), "value_10\n"));
+        QVERIFY(writeFile(base + QStringLiteral("/.gitignore"), "*.log\n"));
+        plumacode::FolderFilter filter = plumacode::FolderFilter::defaults();
+        filter.folderExcludes.append(QStringLiteral("build"));
+
+        struct Outcome {
+            QList<plumacode::FileMatches> files;
+            int searched = -1;
+            bool complete = false;
+            QString error;
+        };
+        auto search = [&](const QString& root, const QString& pattern, plumacode::SearchOptions options,
+                          const QString& where = {}, int maxMatches = 10000) {
+            plumacode::FindInFiles finder;
+            plumacode::FindInFilesRequest request;
+            request.root = root;
+            if (!plumacode::remote::isRemote(root)) request.files = plumacode::listFiles(root, filter);
+            request.filter = filter;
+            request.pattern = pattern;
+            request.options = options;
+            request.where = where;
+            request.maxMatches = maxMatches;
+            Outcome out;
+            bool done = false;
+            connect(&finder, &plumacode::FindInFiles::found, &finder,
+                    [&](const QList<plumacode::FileMatches>& files) { out.files.append(files); });
+            connect(&finder, &plumacode::FindInFiles::finished, &finder, [&](int searched, int, bool complete) {
+                out.searched = searched;
+                out.complete = complete;
+                done = true;
+            });
+            connect(&finder, &plumacode::FindInFiles::failed, &finder, [&](const QString& error) {
+                out.error = error;
+                done = true;
+            });
+            if (!finder.start(request)) return out;
+            if (!QTest::qWaitFor([&] { return done; }, kTimeout)) out.error = QStringLiteral("timed out");
+            std::sort(out.files.begin(), out.files.end(), [](auto& a, auto& b) { return a.order < b.order; });
+            return out;
+        };
+        auto describe = [](const QList<plumacode::FileMatches>& files) {
+            QStringList out;
+            for (const plumacode::FileMatches& f : files)
+                for (const plumacode::LineMatch& m : f.matches)
+                    out.append(QStringLiteral("%1 %2:%3 %4+%5 [%6] %7+%8")
+                                   .arg(f.order)
+                                   .arg(f.path)
+                                   .arg(m.line)
+                                   .arg(m.column)
+                                   .arg(m.bytes)
+                                   .arg(m.text)
+                                   .arg(m.start)
+                                   .arg(m.length));
+            return out;
+        };
+
+        QVERIFY(connected(QStringLiteral("server-search")));  // as the window does for its folder
+        const QString remoteBase = plumacode::remote::join(QStringLiteral("server-search"), base);
+        const struct {
+            QString pattern;
+            plumacode::SearchOptions options;
+            QString where;
+        } cases[] = {
+            {QStringLiteral("value_\\d+"), {true, true, false}, {}},
+            {QStringLiteral("value_"), {}, {}},
+            {QStringLiteral("return"), {false, false, true}, {}},
+            {QStringLiteral("value_"), {}, QStringLiteral("*.cpp")},
+            {QStringLiteral("value_"), {}, QStringLiteral("-sub/")},
+            {QStringLiteral("café|ñ"), {true, false, false}, {}},
+        };
+        for (const auto& c : cases) {
+            const Outcome local = search(base, c.pattern, c.options, c.where);
+            const Outcome remote = search(remoteBase, c.pattern, c.options, c.where);
+            QVERIFY2(remote.error.isEmpty(), qPrintable(remote.error));
+            QVERIFY2(!local.files.isEmpty(), qPrintable(c.pattern));
+            QCOMPARE(describe(remote.files), describe(local.files));
+            QCOMPARE(remote.searched, local.searched);
+            QVERIFY(remote.complete && local.complete);
+        }
+        // The long lines are cut, at both ends when the line goes on.
+        const QStringList all = describe(search(remoteBase, QStringLiteral("value_[56]"), {true, false, false}).files);
+        QCOMPARE(all.size(), 2);
+        QVERIFY2(all[0].contains(QStringLiteral("[…x")) && all[0].contains(QStringLiteral("y…]")), qPrintable(all[0]));
+        QVERIFY2(!all[1].contains(QStringLiteral("[…")) && all[1].contains(QStringLiteral("w…]")), qPrintable(all[1]));
+
+        // At the limit, as many matches as here, and not complete.
+        const Outcome limited = search(remoteBase, QStringLiteral("value_"), {}, {}, 2);
+        int matches = 0;
+        for (const plumacode::FileMatches& f : limited.files) matches += int(f.matches.size());
+        QCOMPARE(matches, 2);
+        QVERIFY(!limited.complete);
+
+        // An invalid expression is refused before asking the server; a server not connected
+        // says so.
+        plumacode::FindInFiles finder;
+        plumacode::FindInFilesRequest invalid;
+        invalid.root = remoteBase;
+        invalid.pattern = QStringLiteral("(");
+        invalid.options.regex = true;
+        QString error;
+        QVERIFY(!finder.start(invalid, &error));
+        QVERIFY(!error.isEmpty());
+        const Outcome unreachable =
+            search(plumacode::remote::join(QStringLiteral("unknown-search"), base), QStringLiteral("value"), {});
+        QVERIFY2(unreachable.error.contains(QLatin1String("unknown-search")), qPrintable(unreachable.error));
+
+        // Cancelling stops it on the server: nothing more comes.
+        plumacode::FindInFiles cancelled;
+        int after = 0;
+        plumacode::FindInFilesRequest request;
+        request.root = remoteBase;
+        request.filter = filter;
+        request.pattern = QStringLiteral("value");
+        QVERIFY(cancelled.start(request));
+        cancelled.cancel();
+        connect(&cancelled, &plumacode::FindInFiles::found, this, [&] { ++after; });
+        QTest::qWait(300);
+        QCOMPARE(after, 0);
+        QVERIFY(!cancelled.isRunning());
+    }
+
+    // R-17, R-NF-6: a server's index shows its first files before the listing ends, then
+    // keeps the old list on a new listing until that one is complete.
+    void indexArrivesInBatches() {
+        const QString base = root_ + QStringLiteral("/many");
+        for (int d = 0; d < 20; ++d)
+            for (int f = 0; f < 500; ++f)
+                QVERIFY(writeFile(base + QStringLiteral("/dir%1/file%2.txt").arg(d).arg(f), "x"));
+        QVERIFY(connected(QStringLiteral("server-index")));
+
+        plumacode::FileIndexer indexer;
+        QList<qsizetype> seen;
+        connect(&indexer, &plumacode::FileIndexer::filesChanged, this, [&] { seen.append(indexer.files().size()); });
+        QSignalSpy listed(&indexer, &plumacode::FileIndexer::listed);
+        indexer.setRoot(plumacode::remote::join(QStringLiteral("server-index"), base));
+        QVERIFY(listed.wait(kTimeout));
+        QCOMPARE(indexer.files().size(), 10000);
+        QVERIFY2(seen.size() >= 2 && seen.first() < 10000, qPrintable(QStringLiteral("%1 announcements").arg(seen.size())));
+        QCOMPARE(seen.last(), 10000);
+        QCOMPARE(indexer.files(), plumacode::listFiles(base, indexer.filter()));
+
+        // Listing again: no partial lists meanwhile.
+        seen.clear();
+        QVERIFY(QFile::remove(base + QStringLiteral("/dir0/file0.txt")));
+        indexer.refresh();
+        QVERIFY(listed.wait(kTimeout));
+        QCOMPARE(seen, (QList<qsizetype>{9999}));
+
+        // Reconnecting lists the folder again (files may have changed meanwhile).
+        Connection* c = Connection::to(QStringLiteral("server-index"));
+        QVERIFY(writeFile(base + QStringLiteral("/dir0/file0.txt"), "x"));
+        c->close();
+        c->open();
+        QVERIFY(listed.wait(kTimeout));
+        QCOMPARE(indexer.files().size(), 10000);
     }
 
     // Against a real ssh server, when asked (the CI's end-to-end test, or by hand):

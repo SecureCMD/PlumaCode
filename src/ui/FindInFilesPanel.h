@@ -31,6 +31,8 @@ public:
     void setSource(const QString& root, std::function<QStringList()> files);
     // The folder's files are still being listed: a search waits for filesListed().
     void setListing(bool listing) { listing_ = listing; }
+    // What the folder's listing leaves out, for a folder on a server: its agent lists the files.
+    void setFolderFilter(const plumacode::FolderFilter& filter) { filter_ = filter; }
     void filesListed();
 
     // Shows the panel with the focus in the find field; `text`, if any, becomes what to find.
@@ -68,6 +70,7 @@ private:
 
     QString root_;
     std::function<QStringList()> files_;
+    plumacode::FolderFilter filter_;
     plumacode::FindInFiles* finder_ = nullptr;
     QLineEdit* find_ = nullptr;
     QLineEdit* where_ = nullptr;

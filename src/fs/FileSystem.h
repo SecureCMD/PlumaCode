@@ -112,9 +112,10 @@ public:
     // The entries of the folder `path`, without "." and "..", in no particular order.
     virtual void listDirectory(const QString& path, QObject* context, EntriesCallback done) = 0;
     // The files below `root` for the index, as listFiles() in FileIndexer.h describes. Not
-    // called back if `cancel` becomes true first.
+    // called back if `cancel` becomes true first. `some` (may be empty) is given the files as
+    // they come, in batches, where listing takes a while (on a server, R-17); `done` gets them all.
     virtual void listFiles(const QString& root, const FolderFilter& filter, const Cancel& cancel, QObject* context,
-                           FilesCallback done) = 0;
+                           FilesCallback some, FilesCallback done) = 0;
     virtual FileWatcher* createWatcher(QObject* parent) = 0;
 };
 
