@@ -4,6 +4,11 @@
 # Builds the Windows packages (WIN-01): a portable .zip and an installer made with Inno Setup.
 #
 # Usage: scripts\package-windows.ps1 [-Qt C:\Qt\6.8.3\msvc2022_64] [-InnoSetup path\to\ISCC.exe]
+#            [-Agents path\to\agents]
+#
+# -Agents: a folder with the remote agents (plumacode-agent-<os>-<arch>, made by
+# scripts/build-agent.sh), copied to an "agents" folder next to PlumaCode.exe. Without it the
+# app cannot open folders on servers.
 #
 # Needs Visual Studio 2022 (C++), CMake and Qt for MSVC ($env:QT_ROOT_DIR or -Qt). Inno Setup 6
 # is looked up in Program Files; without it only the .zip is made. Not signed yet: SmartScreen
@@ -12,7 +17,8 @@
 
 param(
     [string]$Qt = $env:QT_ROOT_DIR,
-    [string]$InnoSetup = ""
+    [string]$InnoSetup = "",
+    [string]$Agents = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -57,6 +63,13 @@ $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -Directory |
 if (-not $crt) { throw "The Visual C++ runtime was not found under $vs" }
 Copy-Item "$($crt.FullName)\*.dll" $stage
 Copy-Item "$root\LICENSE", "$root\THIRD_PARTY_LICENSES.md" $stage
+if ($Agents) {
+    $found = @(Get-ChildItem -Path $Agents -Filter "plumacode-agent-*" -File)
+    if ($found.Count -eq 0) { throw "No plumacode-agent-* in $Agents" }
+    New-Item -ItemType Directory -Path "$stage\agents" | Out-Null
+    $found | Copy-Item -Destination "$stage\agents"
+    Write-Host "    agents: $($found.Count)"
+}
 
 Write-Host "==> Portable .zip"
 $zip = "$dist\PlumaCode-$version-Windows-x64.zip"

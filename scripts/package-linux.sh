@@ -4,8 +4,8 @@
 #
 # Builds the Linux packages (LIN-01) for x86_64.
 #
-# Usage: scripts/package-linux.sh deb
-#        scripts/package-linux.sh appimage [--qt /path/to/Qt/6.x/gcc_64]
+# Usage: scripts/package-linux.sh deb [--agents DIR]
+#        scripts/package-linux.sh appimage [--qt /path/to/Qt/6.x/gcc_64] [--agents DIR]
 #
 #   deb       a .deb that uses the distribution's Qt (6.8 or later): build it on the oldest
 #             system it is for (Debian 13). Needs cmake, ninja, g++, dpkg-dev and Qt's -dev
@@ -13,6 +13,9 @@
 #   appimage  an AppImage with Qt inside (xcb and Wayland), for any distribution with the
 #             glibc of the build machine or newer: build it on an old one (Ubuntu 22.04) with
 #             Qt from qt.io ($QT_PREFIX or --qt). Downloads linuxdeploy (checked by SHA-256).
+#   --agents  a folder with the remote agents (plumacode-agent-<os>-<arch>, made by
+#             scripts/build-agent.sh), installed in share/plumacode/agents. Without it the
+#             package cannot open folders on servers.
 #
 # Result: build/dist-linux/PlumaCode-<version>-Linux-amd64.deb or -x86_64.AppImage
 
@@ -22,16 +25,18 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 kind="${1:-}"
 [ $# -gt 0 ] && shift
 qt="${QT_PREFIX:-}"
+agents=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --qt) qt="$2"; shift 2 ;;
+        --agents) agents="$(cd "$2" && pwd)"; shift 2 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
 done
 case "$kind" in
     deb|appimage) ;;
-    -h|--help) sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "Usage: $0 deb | appimage [--qt PREFIX]" >&2; exit 2 ;;
+    -h|--help) sed -n '4,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "Usage: $0 deb | appimage [--qt PREFIX] [--agents DIR]" >&2; exit 2 ;;
 esac
 
 version="$(sed -n 's/^ *VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt" | head -1)"
@@ -42,6 +47,7 @@ mkdir -p "$dist"
 configure=(cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release
            -DCMAKE_INSTALL_PREFIX=/usr -DPLUMACODE_BUILD_TESTS=OFF -DPLUMACODE_BUILD_TOOLS=OFF)
 [ -n "$qt" ] && configure+=(-DCMAKE_PREFIX_PATH="$qt")
+configure+=(-DPLUMACODE_AGENTS_DIR="$agents")  # also "": none, even if a previous build had them
 
 echo "==> Building PlumaCode $version ($kind)"
 "${configure[@]}" >/dev/null
@@ -52,6 +58,7 @@ if [ "$kind" = deb ]; then
     rm -rf "$dist/_CPack_Packages"
     deb="$dist/PlumaCode-$version-Linux-amd64.deb"
     dpkg-deb --info "$deb" | sed -n '/Package:/,$p'
+    echo "    agents: $(dpkg-deb -c "$deb" | grep -c 'share/plumacode/agents/plumacode-agent-' || true)"
     echo "==> $deb ($(du -h "$deb" | cut -f1))"
     exit 0
 fi
@@ -91,4 +98,5 @@ export LDAI_OUTPUT="$appimage" OUTPUT="$appimage"
     --icon-file "$appdir/usr/share/icons/hicolor/256x256/apps/plumacode.png" \
     --plugin qt --output appimage)
 echo "    platform plugins: $(ls "$appdir/usr/plugins/platforms" | tr '\n' ' ')"
+echo "    agents: $(ls "$appdir/usr/share/plumacode/agents" 2>/dev/null | wc -l)"
 echo "==> $appimage ($(du -h "$appimage" | cut -f1))"
