@@ -8,6 +8,11 @@
 # Usage: scripts/package-macos.sh [--qt /path/to/Qt/6.x/macos] [--min-macos 12.0]
 #            [--arch "arm64;x86_64"] [--sign "Developer ID Application: …"]
 #            [--notarize PROFILE | --notary-key AuthKey_XXXX.p8 --notary-key-id ID --notary-issuer UUID]
+#            [--agents DIR]
+#
+# --agents: a folder with the remote agents (plumacode-agent-<os>-<arch>, made by
+# scripts/build-agent.sh), copied to Contents/Resources/agents; the macOS ones are signed like
+# the rest. Without it the app cannot open folders on servers.
 #
 # Without --sign it is signed ad hoc: the first time, macOS asks to allow it in System Settings
 # → Privacy & Security. With --sign, everything is signed from the inside out with that
@@ -30,6 +35,7 @@ profile=""
 notary_key=""
 notary_key_id=""
 notary_issuer=""
+agents=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -40,8 +46,9 @@ while [ $# -gt 0 ]; do
         --notarize) profile="$2"; shift 2 ;;
         --notary-key) notary_key="$2"; shift 2 ;;
         --notary-key-id) notary_key_id="$2"; shift 2 ;;
-        --notary-issuer) notary_issuer="$2"; shift 2 ;;
-        -h|--help) sed -n '4,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+--notary-issuer) notary_issuer="$2"; shift 2 ;;
+        --agents) agents="$(cd "$2" && pwd)"; shift 2 ;;
+        -h|--help) sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -87,6 +94,13 @@ cmake --build "$build"
 app="$build/src/PlumaCode.app"
 echo "==> Bundling Qt"
 "$qt/bin/macdeployqt" "$app"
+rm -rf "$app/Contents/Resources/agents"
+if [ -n "$agents" ]; then
+    echo "==> Bundling the remote agents"
+    mkdir -p "$app/Contents/Resources/agents"
+    cp "$agents"/plumacode-agent-* "$app/Contents/Resources/agents/"
+    chmod 755 "$app/Contents/Resources/agents"/*
+fi
 
 # From the inside out, never with --deep (it would sign the Finder extension without its
 # sandbox): Qt's plugins and frameworks, the extension with its entitlements, the app.
@@ -96,6 +110,9 @@ echo "==> Signing ($([ "$identity" = "-" ] && echo "ad hoc" || echo "$identity")
 sign=(codesign --force --sign "$identity")
 [ "$identity" != "-" ] && sign+=(--options runtime --timestamp)
 find "$app/Contents/PlugIns" -name '*.dylib' -print0 | xargs -0 "${sign[@]}"
+# The macOS agents are programs (uploaded to Macs that are servers); notarization wants every
+# Mach-O inside signed. The Linux and FreeBSD ones are plain resources to it.
+find "$app/Contents/Resources" -path '*/agents/plumacode-agent-macos-*' -print0 | xargs -0 -r "${sign[@]}"
 find "$app/Contents/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 \
     | xargs -0 "${sign[@]}"
 "${sign[@]}" --entitlements "$root/src/macos/FinderExtension/FinderExtension.entitlements" \
@@ -118,6 +135,7 @@ if ! codesign -d --entitlements - "$app/Contents/PlugIns/PlumaCodeFinder.appex" 
     exit 1
 fi
 echo "    architectures: $(lipo -archs "$app/Contents/MacOS/PlumaCode")"
+echo "    agents: $(ls "$app/Contents/Resources/agents" 2>/dev/null | wc -l | tr -d ' ')"
 echo "    minimum macOS: $(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")"
 
 echo "==> Disk image"

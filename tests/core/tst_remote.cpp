@@ -10,6 +10,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QSignalSpy>
 #include <QTimer>
@@ -591,6 +592,7 @@ private slots:
     //   PLUMACODE_TEST_AGENTS       folder with the agents for the server's system
     //   PLUMACODE_TEST_SSH_OPTIONS  extra ssh arguments, separated by spaces (-i key, -o …)
     //   PLUMACODE_TEST_SSH_PASSWORD answer to a password question, if one comes
+    //   PLUMACODE_TEST_BIG_FOLDER   a folder in the home folder to index, if any
     void realServer() {
         const QString destination = qEnvironmentVariable("PLUMACODE_TEST_SSH");
         if (destination.isEmpty()) QSKIP("PLUMACODE_TEST_SSH is not set");
@@ -628,6 +630,56 @@ private slots:
         fs->listDirectory(home, this, [&](QList<FileEntry> e, const QString&) { entries = e; });
         QVERIFY(wait(entries));
         QVERIFY(entries->contains(FileEntry{QStringLiteral("plumacode-test.txt"), false}));
+
+        // R-18, R-NF-7: Find in Files, run by the agent (only that file, through Where: the
+        // home folder may hold many more).
+        {
+            plumacode::FindInFiles finder;
+            plumacode::FindInFilesRequest request;
+            request.root = home;
+            request.filter = plumacode::FolderFilter::defaults();
+            request.pattern = QStringLiteral("from the");
+            request.where = QStringLiteral("plumacode-test.txt");
+            QList<plumacode::FileMatches> found;
+            qint64 firstMs = -1;
+            bool done = false;
+            QElapsedTimer timer;
+            connect(&finder, &plumacode::FindInFiles::found, this, [&](const QList<plumacode::FileMatches>& files) {
+                if (firstMs < 0) firstMs = timer.elapsed();
+                found.append(files);
+            });
+            connect(&finder, &plumacode::FindInFiles::finished, this, [&] { done = true; });
+            connect(&finder, &plumacode::FindInFiles::failed, this, [&](const QString& error) {
+                qWarning() << error;
+                done = true;
+            });
+            timer.start();
+            QVERIFY(finder.start(request));
+            QVERIFY(QTest::qWaitFor([&] { return done; }, 3 * kTimeout));
+            qInfo() << "find in files: first results" << firstMs << "ms, all" << timer.elapsed() << "ms";
+            QCOMPARE(found.size(), 1);
+            QCOMPARE(found[0].path, QStringLiteral("plumacode-test.txt"));
+            QCOMPARE(found[0].matches.size(), 1);
+            QCOMPARE(found[0].matches[0].text, QStringLiteral("hello from the test"));
+        }
+
+        // R-17, R-NF-6: Goto Anything's index of a big folder, if the server has one
+        // ($PLUMACODE_TEST_BIG_FOLDER, relative to the home folder: the CI's has 50 000 files).
+        if (const QString big = qEnvironmentVariable("PLUMACODE_TEST_BIG_FOLDER"); !big.isEmpty()) {
+            plumacode::FileIndexer indexer;
+            qint64 firstMs = -1;
+            QElapsedTimer timer;
+            connect(&indexer, &plumacode::FileIndexer::filesChanged, this, [&] {
+                if (firstMs < 0 && !indexer.files().isEmpty()) firstMs = timer.elapsed();
+            });
+            QSignalSpy listed(&indexer, &plumacode::FileIndexer::listed);
+            timer.start();
+            indexer.setRoot(home + u'/' + big);
+            QVERIFY(listed.wait(3 * kTimeout));
+            qInfo() << "index:" << indexer.files().size() << "files, first" << firstMs << "ms, all" << timer.elapsed() << "ms";
+            QVERIFY(!indexer.files().isEmpty());
+            QVERIFY2(firstMs >= 0 && firstMs < 1000, "R-NF-6: the first files in less than a second");
+        }
 
         // Watching, then a drop and the reconnection.
         plumacode::FileWatcher* watcher = fs->createWatcher(this);

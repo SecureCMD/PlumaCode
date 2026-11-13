@@ -1,9 +1,9 @@
 name: Remote agent
 
-# Phase 7 (folders over SSH): builds plumacode-agent, with the shared core and PCRE2, for every
-# server system with zig (scripts/build-agent.sh), runs its protocol test on Linux, macOS and
-# FreeBSD, measures a real ssh session against a test server, and checks that ssh.exe on
-# Windows asks through SSH_ASKPASS.
+# Phase 7 (folders over SSH): builds plumacode-agent for every server system
+# (build-agents.yml), runs its protocol test on Linux, macOS and FreeBSD, measures a real ssh
+# session against a test server and runs the application's remote test against it (R-NF-10),
+# and checks that ssh.exe on Windows asks through SSH_ASKPASS.
 
 on:
   pull_request:
@@ -13,7 +13,12 @@ on:
       - "cmake/Pcre2.cmake"
       - "scripts/build-agent.sh"
       - "tools/remote-probe/**"
+      - "src/remote/**"
+      - "src/fs/**"
+      - "src/search/**"
+      - "tests/core/tst_remote.cpp"
       - ".github/workflows/agent.yml"
+      - ".github/workflows/build-agents.yml"
 
 permissions:
   contents: read
@@ -22,40 +27,9 @@ concurrency:
   group: agent-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-env:
-  ZIG_VERSION: "0.17.1"
-  ZIG_SHA256: "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"
-
 jobs:
   build:
-    name: Build the agents (zig)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install zig
-        run: |
-          curl -fsSL -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
-          echo "$ZIG_SHA256  zig.tar.xz" | sha256sum -c
-          mkdir zig && tar xf zig.tar.xz -C zig --strip-components=1
-          echo "$PWD/zig" >> "$GITHUB_PATH"
-      - name: Build
-        run: |
-          for t in x86_64-linux-musl:linux-x86_64 aarch64-linux-musl:linux-arm64 x86_64-macos:macos-x86_64 \
-                   aarch64-macos:macos-arm64 x86_64-freebsd:freebsd-x86_64 aarch64-freebsd:freebsd-arm64; do
-            scripts/build-agent.sh "${t%%:*}" "build/agents/plumacode-agent-${t#*:}"
-          done
-          {
-            echo "| Agent | Size | Type |"; echo "|---|---|---|"
-            for f in build/agents/*; do
-              echo "| $(basename "$f") | $(stat -c %s "$f") | $(file -b "$f" | cut -c1-90) |"
-            done
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Protocol test (Linux x86_64)
-        run: python3 agent/test_agent.py build/agents/plumacode-agent-linux-x86_64
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: agents
-          path: build/agents/
+    uses: ./.github/workflows/build-agents.yml
 
   macos:
     name: Protocol test (macOS)
@@ -123,12 +97,12 @@ jobs:
           modules: qt5compat
           cache: true
           install-deps: false  # only the probe is built; the next step installs what it needs
-      - name: Build remote-probe
+      - name: Build remote-probe and tst_remote
         run: |
           sudo apt-get update -q >/dev/null
           sudo apt-get install -y -q ninja-build libgl-dev libegl-dev libxkbcommon-dev >/dev/null
-          cmake -S . -B build/probe -G Ninja -DCMAKE_BUILD_TYPE=Release -DPLUMACODE_BUILD_TESTS=OFF
-          cmake --build build/probe --target remote-probe
+          cmake -S . -B build/probe -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/probe --target remote-probe tst_remote
       - name: Start the test server
         run: |
           ssh-keygen -q -t ed25519 -N '' -C plumacode-test -f "$RUNNER_TEMP/key"
@@ -157,6 +131,20 @@ jobs:
           run "150 ms round trip" --write /home/dev/probe.txt server /home/dev/tree50k
           run "150 ms round trip, ssh compression" -o Compression=yes --write /home/dev/probe.txt server /home/dev/tree50k
           docker exec sshd tc qdisc del dev eth0 root
+      - name: The application against the server (R-NF-10)
+        # tst_remote's realServer: installs the agents built above, reads, writes, lists,
+        # watches, searches and indexes 50 000 files, then reconnects after a drop; once with
+        # the key and once with a password asked through SSH_ASKPASS.
+        env:
+          PLUMACODE_TEST_SSH: server
+          PLUMACODE_TEST_AGENTS: ${{ github.workspace }}/build/agents
+          PLUMACODE_TEST_BIG_FOLDER: tree50k
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          tst="$(find build/probe -name tst_remote -type f -perm -u+x | head -1)"
+          PLUMACODE_TEST_SSH_OPTIONS="-F $RUNNER_TEMP/ssh_config" "$tst" realServer
+          PLUMACODE_TEST_SSH_OPTIONS="-F $RUNNER_TEMP/ssh_config -o PubkeyAuthentication=no" \
+            PLUMACODE_TEST_SSH_PASSWORD=test-only-password "$tst" realServer
       - name: Password through SSH_ASKPASS
         run: |
           PLUMACODE_ASKPASS_ANSWER=test-only-password build/probe/tools/remote-probe/remote-probe \

@@ -59,10 +59,16 @@ QString agentsDir() {
     const Connection::Options& o = currentOptions();
     if (!o.agentsDir.isEmpty()) return o.agentsDir;
     if (qEnvironmentVariableIsSet("PLUMACODE_AGENTS")) return qEnvironmentVariable("PLUMACODE_AGENTS");
+    // Where the packages put them (R-NF-9): in the bundle's resources on macOS, in
+    // share/plumacode next to bin/ on Linux (.deb and AppImage), next to the program on Windows
+    // (and in a build folder).
     const QString app = QCoreApplication::applicationDirPath();
 #ifdef Q_OS_MACOS
-    if (QFileInfo::exists(app + QStringLiteral("/../Resources/agents"))) return QDir::cleanPath(app + QStringLiteral("/../Resources/agents"));
+    const QString bundled = QDir::cleanPath(app + QStringLiteral("/../Resources/agents"));
+#else
+    const QString bundled = QDir::cleanPath(app + QStringLiteral("/../share/plumacode/agents"));
 #endif
+    if (QFileInfo::exists(bundled)) return bundled;
     return app + QStringLiteral("/agents");
 }
 
