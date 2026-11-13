@@ -2,6 +2,17 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 0.4.0
+
+Folders on servers, over SSH.
+
+- **File > Connect to Server…** opens a folder on any server you reach with `ssh`: a host of `~/.ssh/config` or `user@host[:port]`. Passwords, passphrases and new host keys are asked in PlumaCode's own dialogs.
+- **A small agent** goes up to the server the first time (Linux, macOS and FreeBSD; x86_64 and arm64) and does the work there: no extra setup on the server, nothing to install by hand. It ships inside every package.
+- **Remote files** open and save in the background, reload when they change on the server, and are never overwritten without asking when someone else changed them.
+- **Goto Anything and Find in Files** work on the server's folder: the first results show up in a fraction of a second, even in folders of 50 000 files.
+- **No lost work:** if the connection drops, PlumaCode reconnects by itself; saves wait for the connection and then go through.
+- **Sessions, recent files and the command line** (`plumacode ssh://host/path`) know about servers; images and links in Markdown files on a server work too.
+
 ## 0.3.0
 
 Packages for the three systems, built and published automatically.
