@@ -8,6 +8,7 @@
 
 #include <QComboBox>
 #include <QDir>
+#include <QImage>
 #include <QFile>
 #include <QLabel>
 #include <QListWidget>
@@ -20,6 +21,7 @@
 #include <Scintilla.h>
 
 #include "app/SettingsStore.h"
+#include "markdown/MdImages.h"
 #include "core/TextSearch.h"
 #include "editor/EditorView.h"
 #include "editor/TextTarget.h"
@@ -106,6 +108,8 @@ private slots:
         // from is not a setting.
         Connection::Options options;
         options.agentsDir = agents;
+        options.ssh = ssh;  // the windows set it again from the settings
+        options.agentDir = tmp_.filePath(QStringLiteral("installed"));
         Connection::setOptions(options);
         const QString settings = QStringLiteral("{\"remote\": {\"ssh\": \"%1\", \"agentDir\": \"%2\"}}")
                                      .arg(ssh, tmp_.filePath(QStringLiteral("installed")));
@@ -274,16 +278,99 @@ private slots:
         QCOMPARE(readFile(root_ + QStringLiteral("/notes.txt")), QByteArray("made here\n"));
     }
 
+    // R-16: without a connection a save waits, and happens once the connection is back
+    // (still checking the file there).
+    void saveWithoutConnection() {
+        Window w;
+        QVERIFY(writeFile(root_ + QStringLiteral("/offline.txt"), "online\n"));
+        QVERIFY(w.openFile(remote(QStringLiteral("offline.txt"))));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(loaded(tab));
+        Connection* connection = Connection::to(kHost);
+        connection->close();
+        tab->textTarget()->replace({{plumacode::TextRange{0, 6}, QByteArray("edited offline")}});
+        QSignalSpy saved(tab, &DocumentTab::saveFinished);
+        QVERIFY(w.save(tab));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 1, kTimeout);
+        QCOMPARE(saved.constFirst().at(1).value<plumacode::FileResult>().code, plumacode::FileResult::Disconnected);
+        QVERIFY(tab->isModified());
+        QVERIFY(tab->infoBar()->text().contains(QLatin1String("will be saved when the connection is back")));
+        QCOMPARE(readFile(root_ + QStringLiteral("/offline.txt")), QByteArray("online\n"));
+        // Still editable meanwhile.
+        QVERIFY(!tab->textTarget()->isReadOnly());
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Reconnect")));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 2, kTimeout);
+        QVERIFY(saved.constLast().at(1).value<plumacode::FileResult>().ok());
+        QCOMPARE(readFile(root_ + QStringLiteral("/offline.txt")), QByteArray("edited offline\n"));
+        QVERIFY(!tab->isModified());
+    }
+
+    // R-16, R-21: a file of a server that cannot be reached waits in its tab, and loads when
+    // the connection is back; the session brings back folders and files of servers.
+    void waitingForTheServer() {
+        Window w;
+        Connection* connection = Connection::to(kHost);
+        connection->close();
+        const Connection::Options saved = Connection::options();
+        Connection::Options broken = saved;
+        broken.ssh = tmp_.filePath(QStringLiteral("no-such-ssh"));
+        Connection::setOptions(broken);
+        QVERIFY(w.openFile(remote(QStringLiteral("src/main.cpp"))));
+        DocumentTab* tab = w.currentDocument();
+        QTRY_VERIFY_WITH_TIMEOUT(tab->isWaitingForServer(), kTimeout);
+        QCOMPARE(tab->path(), remote(QStringLiteral("src/main.cpp")));
+        QVERIFY(tab->textTarget()->isReadOnly());
+        QVERIFY(!tab->isModified());
+        QCOMPARE(tab->save(tab->path()), DocumentTab::SaveResult::Busy);  // never writes an empty file there
+        Connection::setOptions(saved);
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Reconnect")));
+        QTRY_VERIFY_WITH_TIMEOUT(!tab->isWaitingForServer() && !tab->isLoading() && !tab->content().isEmpty(), kTimeout);
+        QVERIFY(!tab->textTarget()->isReadOnly());
+
+        Window restored;
+        MainWindow::Workspace workspace;
+        workspace.folder = remote();
+        restored.restoreWorkspace(workspace);
+        QCOMPARE(restored.folder(), remote());
+        MainWindow::SessionTab file;
+        file.doc.path = remote(QStringLiteral("notes.txt"));
+        restored.restoreSession({file}, 0);
+        QVERIFY(loaded(restored.currentDocument()));
+        QCOMPARE(restored.currentDocument()->path(), remote(QStringLiteral("notes.txt")));
+    }
+
+    // R-20: a Markdown file on a server shows its relative images, read through the connection.
+    void markdownImages() {
+        QImage picture(4, 3, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        QVERIFY(picture.save(root_ + QStringLiteral("/docs/img/pic.png")) || (QDir().mkpath(root_ + QStringLiteral("/docs/img")) &&
+                                                                              picture.save(root_ + QStringLiteral("/docs/img/pic.png"))));
+        plumamd::ImageStore store;
+        store.setBaseDirectory(remote(QStringLiteral("docs")));
+        QSignalSpy changed(&store, &plumamd::ImageStore::changed);
+        QCOMPARE(store.request(QStringLiteral("img/pic.png")).state, plumamd::ImageStore::State::Loading);
+        QTRY_VERIFY_WITH_TIMEOUT(store.request(QStringLiteral("img/pic.png")).state != plumamd::ImageStore::State::Loading, kTimeout);
+        QCOMPARE(store.request(QStringLiteral("img/pic.png")).state, plumamd::ImageStore::State::Ready);
+        QCOMPARE(store.request(QStringLiteral("img/pic.png")).image.size(), QSize(4, 3));
+        QCOMPARE(store.request(QStringLiteral("missing.png")).state, plumamd::ImageStore::State::Loading);
+        QTRY_COMPARE_WITH_TIMEOUT(store.request(QStringLiteral("missing.png")).state, plumamd::ImageStore::State::Failed, kTimeout);
+    }
+
     // R-01: the folder dialog connects, starts at the home folder and goes into folders.
     void folderDialog() {
+        QVERIFY(QDir().mkpath(root_ + QStringLiteral("/docs")));
+        QVERIFY(QDir().mkpath(root_ + QStringLiteral("/new")));
         RemoteFolderDialog dialog(kHost);
         QTRY_VERIFY_WITH_TIMEOUT(!dialog.serverPath().isEmpty(), kTimeout);
         QCOMPARE(dialog.serverPath(), Connection::to(kHost)->server().home);
         dialog.go(root_);
         QTRY_COMPARE_WITH_TIMEOUT(dialog.serverPath(), root_, kTimeout);
-        QTRY_COMPARE_WITH_TIMEOUT(dialog.list()->count(), 3, kTimeout);  // .git, new, src
-        QCOMPARE(dialog.list()->item(2)->text(), QStringLiteral("src"));
-        emit dialog.list()->itemActivated(dialog.list()->item(2));
+        // Folders only, sorted.
+        QTRY_VERIFY_WITH_TIMEOUT(dialog.list()->count() > 0, kTimeout);
+        QStringList shown;
+        for (int i = 0; i < dialog.list()->count(); ++i) shown.append(dialog.list()->item(i)->text());
+        QCOMPARE(shown, (QStringList{QStringLiteral(".git"), QStringLiteral("docs"), QStringLiteral("new"), QStringLiteral("src")}));
+        emit dialog.list()->itemActivated(dialog.list()->item(3));
         QTRY_COMPARE_WITH_TIMEOUT(dialog.serverPath(), root_ + QStringLiteral("/src"), kTimeout);
         QCOMPARE(dialog.folder(), remote(QStringLiteral("src")));
         dialog.go(root_ + QStringLiteral("/nothing"));

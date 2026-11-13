@@ -14,6 +14,7 @@
 #include <QSignalSpy>
 #include <QTimer>
 #include <QTemporaryDir>
+#include <QScopeGuard>
 #include <QTest>
 
 #include <memory>
@@ -412,6 +413,70 @@ private slots:
         Connection::setOptions(options);
         QVERIFY(failure(QStringLiteral("server-d")).contains(QLatin1String("does not include the remote agent")));
         Connection::setOptions(saved);
+    }
+
+    // Against a real ssh server, when asked (the CI's end-to-end test, or by hand):
+    //   PLUMACODE_TEST_SSH          destination (user@host:port)
+    //   PLUMACODE_TEST_AGENTS       folder with the agents for the server's system
+    //   PLUMACODE_TEST_SSH_OPTIONS  extra ssh arguments, separated by spaces (-i key, -o …)
+    //   PLUMACODE_TEST_SSH_PASSWORD answer to a password question, if one comes
+    void realServer() {
+        const QString destination = qEnvironmentVariable("PLUMACODE_TEST_SSH");
+        if (destination.isEmpty()) QSKIP("PLUMACODE_TEST_SSH is not set");
+        const Connection::Options saved = Connection::options();
+        Connection::Options options;
+        options.ssh = QStringLiteral("ssh");
+        options.sshOptions = qEnvironmentVariable("PLUMACODE_TEST_SSH_OPTIONS").split(u' ', Qt::SkipEmptyParts);
+        options.agentsDir = qEnvironmentVariable("PLUMACODE_TEST_AGENTS");
+        options.agentDir = QStringLiteral("~/.cache/plumacode-test/agent");
+        options.connectTimeoutMs = kTimeout;
+        Connection::setOptions(options);
+        answer_ = qEnvironmentVariable("PLUMACODE_TEST_SSH_PASSWORD");
+        questions_ = 0;
+        auto restore = qScopeGuard([saved] { Connection::setOptions(saved); });
+
+        Connection* c = connected(destination);
+        QVERIFY(c);
+        qInfo() << "server:" << c->server().os << c->server().arch << "home" << c->server().home << "questions" << questions_;
+        RemoteFileSystem* fs = RemoteFileSystem::of(destination);
+        const QString home = plumacode::remote::join(destination, c->server().home);
+        const QString file = home + QStringLiteral("/plumacode-test.txt");
+
+        std::optional<FileResult> written;
+        fs->writeFile(file, "hello from the test\n", std::nullopt, this, [&](FileInfo, FileResult r) { written = r; });
+        QVERIFY(wait(written));
+        QVERIFY2(written->ok(), qPrintable(written->message));
+        std::optional<QByteArray> read;
+        fs->readFile(file, this, {}, [&](QByteArray bytes, FileInfo, FileResult r) {
+            QVERIFY(r.ok());
+            read = bytes;
+        });
+        QVERIFY(wait(read));
+        QCOMPARE(*read, QByteArray("hello from the test\n"));
+        std::optional<QList<FileEntry>> entries;
+        fs->listDirectory(home, this, [&](QList<FileEntry> e, const QString&) { entries = e; });
+        QVERIFY(wait(entries));
+        QVERIFY(entries->contains(FileEntry{QStringLiteral("plumacode-test.txt"), false}));
+
+        // Watching, then a drop and the reconnection.
+        plumacode::FileWatcher* watcher = fs->createWatcher(this);
+        QSignalSpy changes(watcher, &plumacode::FileWatcher::fileChanged);
+        watcher->setFiles({file});
+        std::optional<bool> ready;
+        fs->stat(home, this, [&](FileInfo, FileResult) { ready = true; });
+        QVERIFY(wait(ready));
+        written.reset();
+        fs->writeFile(file, "changed\n", std::nullopt, this, [&](FileInfo, FileResult r) { written = r; });
+        QVERIFY(wait(written));
+        QTRY_VERIFY_WITH_TIMEOUT(!changes.isEmpty(), kTimeout);
+        c->dropForTesting();
+        QTRY_VERIFY_WITH_TIMEOUT(c->reconnecting(), kTimeout);
+        QTRY_VERIFY_WITH_TIMEOUT(c->state() == Connection::State::Connected, 3 * kTimeout);
+        delete watcher;
+        std::optional<FileResult> removed;
+        fs->writeFile(file, "", std::nullopt, this, [&](FileInfo, FileResult r) { removed = r; });
+        QVERIFY(wait(removed));
+        c->close();
     }
 
     void cleanupTestCase() {

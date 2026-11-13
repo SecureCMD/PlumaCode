@@ -75,12 +75,15 @@ private slots:
         QVERIFY(!o.request.wait);
         QCOMPARE(o.request.paths, QStringList({QDir(cwd).filePath(QStringLiteral("-w"))}));
         QVERIFY(cli::parse({QStringLiteral("--frobnicate")}, cwd).error.contains(QStringLiteral("--frobnicate")));
+        // R-22: a folder or file on a server, kept as it is (cleaned).
+        o = cli::parse({QStringLiteral("ssh://me@dev:2222/home/me/./project/")}, cwd);
+        QCOMPARE(o.request.paths, QStringList{QStringLiteral("ssh://me@dev:2222/home/me/project")});
         QVERIFY(cli::usage().contains(QStringLiteral("--wait")));
     }
 
     void requests() {
         OpenRequest r;
-        r.paths = {QStringLiteral("/a/b.txt"), QStringLiteral("/c d/é.md")};
+        r.paths = {QStringLiteral("/a/b.txt"), QStringLiteral("/c d/é.md"), QStringLiteral("ssh://dev/home/x.cpp")};
         r.wait = true;
         const std::optional<OpenRequest> back = OpenRequest::fromLine(r.toLine());
         QVERIFY(back);

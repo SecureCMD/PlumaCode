@@ -74,6 +74,8 @@ public:
     // unless `overwrite`: saveFinished() says how it went (Conflict if it had changed).
     SaveResult save(const QString& path, QString* error = nullptr, bool overwrite = false);
     bool isSaving() const { return saving_; }
+    // A file of a server that could not be reached: it loads when the connection is back.
+    bool isWaitingForServer() const { return waiting_; }
 
     QString path() const { return path_; }
     // The file being loaded in the background, if any (it becomes path() when it finishes).
@@ -163,6 +165,7 @@ private:
         Scintilla::ILoader* loader, const std::function<bool(qsizetype consumed)>& keepGoing, QString& error)>;
 
     LoadResult loadRemote(const QString& absolute, bool allowBinary, std::optional<plumacode::Encoding> encoding);
+    void waitForServer(const QString& absolute, bool allowBinary, std::optional<plumacode::Encoding> encoding);
     LoadResult loadMarkdown(const QString& absolute, const QByteArray& bytes, std::optional<plumacode::Encoding> encoding,
                             const DiskStamp& stamp, std::optional<ViewState> view, QString& message);
     std::optional<ViewState> viewFor(const QString& absolute) const;
@@ -204,6 +207,7 @@ private:
     bool missing_ = false;      // the file was deleted from disk
     bool saving_ = false;       // being written to a server
     bool saveFailed_ = false;   // the last write to a server failed: the text is not there
+    bool waiting_ = false;      // waitForServer()
     DiskStamp stamp_;
     std::shared_ptr<LoadJob> job_;
     plumamd::MarkdownView* markdown_ = nullptr;  // created for the first Markdown document
