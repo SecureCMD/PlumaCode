@@ -15,6 +15,8 @@
 #include <unistd.h>
 #endif
 
+#include "fs/Paths.h"
+
 namespace {
 
 const QByteArray openedLine = R"({"event":"opened"})" "\n";
@@ -41,6 +43,10 @@ std::optional<OpenRequest> OpenRequest::fromLine(const QByteArray& line) {
     OpenRequest request;
     for (const QJsonValue& value : o.value(QStringLiteral("paths")).toArray()) {
         const QString path = value.toString();
+        if (plumacode::paths::isRemote(path)) {  // R-22
+            request.paths.append(plumacode::paths::absolute(path));
+            continue;
+        }
         if (path.isEmpty() || !QDir::isAbsolutePath(path)) return std::nullopt;
         request.paths.append(QDir::cleanPath(path));
     }

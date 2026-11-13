@@ -12,6 +12,9 @@
 #include <QPainter>
 #include <QSvgRenderer>
 
+#include "fs/FileSystem.h"
+#include "fs/Paths.h"
+
 namespace plumamd {
 
 namespace {
@@ -98,6 +101,12 @@ const ImageStore::Entry& ImageStore::request(const QString& url) {
         }
         return slots_[url].entry;
     }
+    // R-20: the images of a document on a server come through its connection.
+    if (plumacode::paths::isRemote(baseDir_) && (parsed.scheme().isEmpty() || parsed.scheme().size() == 1) &&
+        !url.startsWith(u'/')) {
+        startServer(url, plumacode::paths::absolute(baseDir_ + u'/' + QUrl::fromPercentEncoding(url.toUtf8())));
+        return slots_[url].entry;
+    }
     QString path;
     if (parsed.isLocalFile())
         path = parsed.toLocalFile();
@@ -128,6 +137,21 @@ void ImageStore::startLocal(const QString& url, const QString& path) {
         const QByteArray data = file.readAll();
         decode(url, data, isSvg(path, data));
     });
+}
+
+void ImageStore::startServer(const QString& url, const QString& path) {
+    plumacode::FileSystem::forPath(path)->readFile(
+        path, this, {}, [this, url, path](QByteArray data, plumacode::FileInfo info, plumacode::FileResult result) {
+            if (!result.ok()) {
+                finish(url, {}, result.code == plumacode::FileResult::NotFound ? tr("Image not found: %1").arg(url) : result.message);
+                return;
+            }
+            if (info.size > kMaxFileBytes || data.size() > kMaxFileBytes) {
+                finish(url, {}, tr("Image too large"));
+                return;
+            }
+            pool_.start([this, url, path, data] { decode(url, data, isSvg(path, data)); });
+        });
 }
 
 void ImageStore::startRemote(const QString& url, const QUrl& remote) {
