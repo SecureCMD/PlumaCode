@@ -50,7 +50,7 @@
 // Files does locally: `where` is a PathFilter, larger or binary files are skipped, at most
 // `maxMatches` matches. Hits' `order` is the file's place in that listing; `column` and
 // `length` are bytes in the line; `text` is the line from byte `from`, cut around the match
-// when long (cutLine()).
+// when long (cutLine()); `more` is 1 when the line goes on after `text`.
 
 #pragma once
 
@@ -65,7 +65,7 @@
 
 namespace plumacode::shared::protocol {
 
-inline constexpr uint32_t kVersion = 1;
+inline constexpr uint32_t kVersion = 2;
 inline constexpr uint32_t kMaxFrame = 1u << 30;
 
 enum Type : uint8_t {

@@ -5,10 +5,12 @@
 
 #include <QFileInfo>
 
+#include <utility>
 #include <vector>
 
 #include "fs/FileSystem.h"
 #include "fs/Paths.h"
+#include "remote/Connection.h"
 #include "remote/RemoteFileSystem.h"
 #include "shared/ListFiles.h"
 
@@ -51,7 +53,12 @@ QStringList listFiles(const QString& root, const FolderFilter& filter, const std
     return out;
 }
 
-FileIndexer::FileIndexer(QObject* parent) : QObject(parent), fileSystem_(FileSystem::local()) {}
+FileIndexer::FileIndexer(QObject* parent)
+    : QObject(parent), fileSystem_(FileSystem::local()), pause_(new QTimer(this)) {
+    pause_->setSingleShot(true);
+    pause_->setInterval(kStreamInterval);
+    connect(pause_, &QTimer::timeout, this, &FileIndexer::flush);
+}
 
 FileIndexer::~FileIndexer() {
     if (cancel_) cancel_->store(true);
@@ -65,6 +72,13 @@ void FileIndexer::setRoot(const QString& root) {
     // this machine again (a file system set by setFileSystem() otherwise stays).
     if (paths::isRemote(root_)) fileSystem_ = FileSystem::forPath(root_);
     else if (!root_.isEmpty() && qobject_cast<remote::RemoteFileSystem*>(fileSystem_)) fileSystem_ = FileSystem::local();
+    // Files may have come or gone on the server while the connection was down.
+    disconnect(reconnected_);
+    if (auto* remoteFs = qobject_cast<remote::RemoteFileSystem*>(fileSystem_); remoteFs && !root_.isEmpty())
+        reconnected_ = connect(remoteFs->connection(), &remote::Connection::connected, this, [this] {
+            if (!scanning_) refresh();
+        });
+    unannounced_ = false;
     if (!files_.isEmpty()) {
         files_.clear();
         emit filesChanged();
@@ -82,21 +96,44 @@ void FileIndexer::refresh() {
     if (cancel_) cancel_->store(true);
     cancel_.reset();
     const int scan = ++scan_;
+    pause_->stop();  // files not announced yet are, when this listing finishes
+    streaming_ = false;
     if (root_.isEmpty()) {
         scanning_ = false;
         return;
     }
     scanning_ = true;
+    // A new listing of a folder already listed keeps the old list until it is complete: one
+    // that showed its files as they came would make them disappear meanwhile.
+    streaming_ = files_.isEmpty();
     cancel_ = std::make_shared<std::atomic<bool>>(false);
-    fileSystem_->listFiles(root_, filter_, cancel_, this,
-                           [this, scan](QStringList files) { finish(scan, std::move(files)); });
+    fileSystem_->listFiles(
+        root_, filter_, cancel_, this, [this, scan](const QStringList& files) { arrived(scan, files); },
+        [this, scan](QStringList files) { finish(scan, std::move(files)); });
+}
+
+void FileIndexer::arrived(int scan, const QStringList& files) {
+    if (scan != scan_ || !streaming_) return;
+    files_.append(files);
+    unannounced_ = true;
+    if (!pause_->isActive()) flush();  // the first files at once, then at most every kStreamInterval
+}
+
+void FileIndexer::flush() {
+    if (!unannounced_) return;
+    unannounced_ = false;
+    pause_->start();
+    emit filesChanged();
 }
 
 void FileIndexer::finish(int scan, QStringList files) {
     if (scan != scan_) return;  // a newer listing is on its way
     scanning_ = false;
+    streaming_ = false;
+    pause_->stop();
+    const bool unannounced = std::exchange(unannounced_, false);
     ++finished_;
-    if (files != files_ || finished_ == 1) {  // something came or went
+    if (files != files_ || finished_ == 1 || unannounced) {  // something came or went
         files_ = std::move(files);
         emit filesChanged();
     }

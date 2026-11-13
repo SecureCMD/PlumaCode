@@ -170,7 +170,7 @@ void RemoteFileSystem::listDirectory(const QString& path, QObject* context, Entr
 }
 
 void RemoteFileSystem::listFiles(const QString& root, const FolderFilter& filter, const Cancel& cancel,
-                                 QObject* context, FilesCallback done) {
+                                 QObject* context, FilesCallback some, FilesCallback done) {
     // On failure the index stays empty: FilesCallback has no error to give.
     const auto where = serverPath(destination(), root, context, [done, cancel](const FileResult&) {
         if (!cancel->load()) done({});
@@ -182,13 +182,15 @@ void RemoteFileSystem::listFiles(const QString& root, const FolderFilter& filter
     watch->setInterval(100);
     const uint32_t id = connection_->request(
         protocol::ListFiles, protocol::Writer().str(*where).filter(filter.toShared()).payload(), context,
-        [files, done, cancel, watch](protocol::Type type, std::string_view payload) {
+        [files, some, done, cancel, watch](protocol::Type type, std::string_view payload) {
             protocol::Reader r(payload);
             if (type == protocol::Paths) {
+                const qsizetype before = files->size();
                 for (uint32_t n = r.u32(); r.ok() && n > 0; --n) {
                     const QString file = text(r.str());
                     if (r.ok()) files->append(file);
                 }
+                if (some && !cancel->load() && files->size() > before) some(files->mid(before));
                 return;
             }
             watch->deleteLater();

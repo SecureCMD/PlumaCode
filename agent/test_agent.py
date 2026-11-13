@@ -165,7 +165,7 @@ def test_hello(agent):
     t, p = agent.queue(0).get(timeout=10)  # said at once, without being asked
     r = Payload(p)
     protocol, version, system, machine, home = r.take("<I"), r.str(), r.str(), r.str(), r.str()
-    check(t == HELLO_REPLY and protocol == 1 and home, f"hello: {version.decode()} on {system.decode()} {machine.decode()}")
+    check(t == HELLO_REPLY and protocol == 2 and home, f"hello: {version.decode()} on {system.decode()} {machine.decode()}")
     [(t, _)] = agent.request(HELLO)
     check(t == HELLO_REPLY, "hello on request too")
 
@@ -323,8 +323,8 @@ def find(agent, root, pattern, regex=False, case=False, word=False, where="", ma
             order, path, n = r.take("<I"), r.str().decode(), r.take("<I")
             for _ in range(n):
                 line, column, length, cut = r.take("<I"), r.take("<I"), r.take("<I"), r.take("<I")
-                text = r.str()
-                hits.append((order, path, line, column, length, cut, text))
+                text, more = r.str(), r.take("<B")
+                hits.append((order, path, line, column, length, cut, text, more))
     hits.sort()
     t, p = frames[-1]
     searched, matches, complete = struct.unpack("<IIB", p) if t == SEARCH_DONE else (0, 0, 0)
@@ -346,9 +346,9 @@ def test_find(agent, root):
           "matches: file, line and byte column (binary and ignored files skipped)")
     check(matches == 4 and searched == 4, f"counted: {matches} matches in {searched} files")
     long_hit = hits[-1]
-    check(long_hit[5] == 440 and long_hit[6].startswith(b"x") and long_hit[6].endswith(b"y") and len(long_hit[6]) < 300,
-          "a long line is cut around the match")
-    check(hits[0][6] == b"    return value_1 + Value_2;", "the line comes as it is")
+    check(long_hit[5] == 440 and long_hit[6].startswith(b"x") and long_hit[6].endswith(b"y") and len(long_hit[6]) < 300
+          and long_hit[7] == 1, "a long line is cut around the match")
+    check(hits[0][6] == b"    return value_1 + Value_2;" and hits[0][7] == 0, "the line comes as it is")
     _, hits, *_ = find(agent, base, "value_", case=False)
     check(len(hits) == 5, "any case: Value_2 too")
     _, hits, *_ = find(agent, base, "value", word=True)
