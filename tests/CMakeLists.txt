@@ -82,6 +82,11 @@ if(TARGET plumacode-agent)
     plumacode_add_test(tst_bootstrap core/tst_bootstrap.cpp)
     target_compile_definitions(tst_bootstrap PRIVATE PLUMACODE_AGENT_PATH="$<TARGET_FILE:plumacode-agent>")
     add_dependencies(tst_bootstrap plumacode-agent)
+    # A fake ssh (a sh script) runs the agent on this machine.
+    plumacode_add_test(tst_remote core/tst_remote.cpp)
+    target_compile_definitions(tst_remote PRIVATE PLUMACODE_AGENT_PATH="$<TARGET_FILE:plumacode-agent>"
+        FAKE_SSH_PATH="${CMAKE_CURRENT_SOURCE_DIR}/core/fake-ssh.sh")
+    add_dependencies(tst_remote plumacode-agent)
 endif()
 
 # Application tests (windows, tabs, files).

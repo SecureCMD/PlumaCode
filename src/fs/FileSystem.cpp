@@ -4,16 +4,22 @@
 #include "fs/FileSystem.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QHash>
 #include <QPointer>
+#include <QSaveFile>
+#include <QTimeZone>
 #include <QThread>
 #include <QThreadPool>
 
 #include <filesystem>
 #include <system_error>
+
+#include "remote/RemotePath.h"
+#include "remote/RemoteFileSystem.h"
 
 namespace fs = std::filesystem;
 
@@ -87,6 +93,42 @@ Listing listLocalDirectory(const QString& path) {
     return out;
 }
 
+FileInfo localInfo(const QString& path) {
+    const QFileInfo info(path);
+    FileInfo out;
+    if (!info.exists()) return out;
+    out.exists = true;
+    out.isDir = info.isDir();
+    out.size = info.size();
+    out.modified = info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch() * 1000000;
+    return out;
+}
+
+FileResult::Code codeOf(QFileDevice::FileError error) {
+    switch (error) {
+    case QFileDevice::PermissionsError: return FileResult::Denied;
+    case QFileDevice::ResourceError: return FileResult::NoSpace;
+    default: return FileResult::Other;
+    }
+}
+
+// QFile does not tell a missing file apart from other failures to open.
+FileResult openFailure(const QString& path, const QFile& file) {
+    if (!QFileInfo::exists(path)) return FileResult::failed(FileResult::NotFound, file.errorString());
+    return FileResult::failed(codeOf(file.error()), file.errorString());
+}
+
+struct Read {
+    QByteArray bytes;
+    FileInfo info;
+    FileResult result;
+};
+
+struct Written {
+    FileInfo info;
+    FileResult result;
+};
+
 // QFileSystemWatcher, with each folder watched once by its real path: the tree may show the
 // same folder twice (expanded twice, or through a link to it), and the system reports a change
 // under one of the paths only. A change is told for every path the folder was added with.
@@ -156,6 +198,63 @@ public:
     }
 
     FileWatcher* createWatcher(QObject* parent) override { return new LocalWatcher(parent); }
+
+    void stat(const QString& path, QObject* context, StatCallback done) override {
+        inBackground(context, [path] { return localInfo(path); },
+                     [done = std::move(done)](FileInfo info) { done(info, {}); });
+    }
+
+    void readFile(const QString& path, QObject* context, ProgressCallback progress, ReadCallback done) override {
+        inBackground(context,
+                     [path] {
+                         Read out;
+                         out.info = localInfo(path);
+                         QFile file(path);
+                         if (!file.open(QIODevice::ReadOnly)) {
+                             out.result = openFailure(path, file);
+                             return out;
+                         }
+                         out.bytes = file.readAll();
+                         if (file.error() != QFileDevice::NoError)
+                             out.result = FileResult::failed(codeOf(file.error()), file.errorString());
+                         return out;
+                     },
+                     [progress = std::move(progress), done = std::move(done)](Read read) {
+                         if (progress && read.result.ok()) progress(read.bytes.size(), read.bytes.size());
+                         done(std::move(read.bytes), read.info, read.result);
+                     });
+    }
+
+    void writeFile(const QString& path, const QByteArray& bytes, const std::optional<FileInfo>& expected,
+                   QObject* context, WriteCallback done) override {
+        inBackground(context,
+                     [path, bytes, expected] {
+                         Written out;
+                         if (expected && localInfo(path) != *expected) {
+                             out.result = FileResult::failed(FileResult::Conflict, QStringLiteral("The file changed since it was read."));
+                             return out;
+                         }
+                         QString error;
+                         if (!writeAtomically(path, bytes, &error)) {
+                             out.result = FileResult::failed(QFileInfo(path).dir().exists() ? FileResult::Other : FileResult::NotFound, error);
+                             return out;
+                         }
+                         out.info = localInfo(path);
+                         return out;
+                     },
+                     [done = std::move(done)](Written written) { done(written.info, written.result); });
+    }
+
+    void createFile(const QString& path, QObject* context, DoneCallback done) override {
+        inBackground(context,
+                     [path] {
+                         QFile file(path);
+                         if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return FileResult{};
+                         if (QFileInfo::exists(path)) return FileResult::failed(FileResult::Exists, file.errorString());
+                         return FileResult::failed(codeOf(file.error()), file.errorString());
+                     },
+                     [done = std::move(done)](FileResult result) { done(result); });
+    }
 };
 
 }  // namespace
@@ -163,6 +262,30 @@ public:
 FileSystem* FileSystem::local() {
     static LocalFileSystem* instance = new LocalFileSystem;  // lives as long as the program
     return instance;
+}
+
+FileSystem* FileSystem::forPath(const QString& path) {
+    if (const std::optional<remote::RemotePath> r = remote::parse(path)) return remote::RemoteFileSystem::of(r->destination);
+    return local();
+}
+
+bool writeAtomically(const QString& path, const QByteArray& bytes, QString* error) {
+#ifdef Q_OS_WIN
+    constexpr int kAttempts = 6;  // waits 25, 50, 100, 200 and 400 ms between them
+#else
+    constexpr int kAttempts = 1;
+#endif
+    for (int attempt = 1;; ++attempt) {
+        QSaveFile out(path);
+        if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size()) {
+            *error = out.errorString();
+            return false;  // writing itself failed: trying again will not help
+        }
+        if (out.commit()) return true;
+        *error = out.errorString();
+        if (attempt == kAttempts || !QFileInfo::exists(path)) return false;
+        QThread::msleep(25u << (attempt - 1));
+    }
 }
 
 }  // namespace plumacode

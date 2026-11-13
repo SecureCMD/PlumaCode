@@ -22,6 +22,12 @@ qt_add_library(plumacore STATIC
     core/Theme.h
     fs/FileSystem.cpp
     fs/FileSystem.h
+    remote/Connection.cpp
+    remote/Connection.h
+    remote/RemoteFileSystem.cpp
+    remote/RemoteFileSystem.h
+    remote/RemotePath.cpp
+    remote/RemotePath.h
     search/FileIndexer.cpp
     search/FindInFiles.cpp
     search/FindInFiles.h
@@ -42,7 +48,9 @@ qt_add_resources(plumacore "settings"
         "${PROJECT_SOURCE_DIR}/resources/settings/default-settings.jsonc")
 target_include_directories(plumacore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(plumacore PRIVATE "${scintilla_SOURCE_DIR}/include")
-target_link_libraries(plumacore PUBLIC Qt6::Core lexilla plumashared)
+target_link_libraries(plumacore PUBLIC Qt6::Core lexilla plumashared PRIVATE Qt6::Network)
+# The agent's install folder on servers is named after this version (R-06, R-11).
+target_compile_definitions(plumacore PRIVATE PLUMACODE_AGENT_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     target_compile_options(plumacore PRIVATE /W4 /permissive- /utf-8)
 else()
