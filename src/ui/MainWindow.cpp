@@ -29,6 +29,7 @@
 #include <QDesktopServices>
 #include <QDockWidget>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QPointer>
 #include <QStyleHints>
 #include <QThreadPool>
@@ -43,6 +44,9 @@
 #include "markdown/MarkdownView.h"
 #include "macos/MacWindows.h"
 #include "markdown/MdOutline.h"
+#include "remote/Connection.h"
+#include "remote/RemotePath.h"
+#include "fs/Paths.h"
 #include "search/FileIndexer.h"
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
@@ -52,6 +56,7 @@
 #include "ui/InfoBar.h"
 #include "ui/NewFileDialog.h"
 #include "ui/QuickPanel.h"
+#include "ui/RemoteDialogs.h"
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
 #include "ui/StatusBar.h"
@@ -77,6 +82,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Settings before the first document, so that it starts with them.
     settings_ = new SettingsStore(SettingsStore::userPath(), this);
     resolveTheme();
+    applyRemoteSettings();
     connect(settings_, &SettingsStore::changed, this, [this] {
         applySettings();
         showSettingsProblems();
@@ -130,14 +136,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     // F-05: changes on disk. Editors often save in several steps (write a temporary file,
     // delete, rename), so changes are looked at once things have settled.
-    watcher_ = plumacode::FileSystem::local()->createWatcher(this);
     diskCheckTimer_ = new QTimer(this);
     diskCheckTimer_->setSingleShot(true);
     diskCheckTimer_->setInterval(200);
-    connect(watcher_, &plumacode::FileWatcher::fileChanged, this, [this](const QString& path) {
-        pendingDiskChecks_.insert(path);
-        diskCheckTimer_->start();
-    });
+    watcherFor(plumacode::FileSystem::local());
     connect(diskCheckTimer_, &QTimer::timeout, this, [this] {
         const QSet<QString> paths = std::exchange(pendingDiskChecks_, {});
         for (DocumentTab* tab : documents())
@@ -152,7 +154,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* poll = new QTimer(this);
     poll->setInterval(2000);
     connect(poll, &QTimer::timeout, this, [this] {
-        if (DocumentTab* tab = currentDocument()) checkDisk(tab);
+        // A server tells of its changes itself (R-15): no need to ask it every two seconds.
+        if (DocumentTab* tab = currentDocument(); tab && !plumacode::paths::isRemote(tab->path())) checkDisk(tab);
     });
     poll->start();
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
@@ -204,6 +207,16 @@ void MainWindow::applySettings() {
     for (DocumentTab* tab : documents()) tab->applySettings(settings_->settings(), theme_, zoom_);
     indexer_->setFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
+    applyRemoteSettings();
+}
+
+// Phase 7: how connections run ssh. The same for every window (they read the same file).
+void MainWindow::applyRemoteSettings() {
+    plumacode::remote::Connection::Options options = plumacode::remote::Connection::options();
+    const plumacode::Settings::Remote& remote = settings_->settings().remote;
+    options.ssh = remote.ssh.isEmpty() ? QStringLiteral("ssh") : remote.ssh;
+    options.agentDir = remote.agentDir;
+    plumacode::remote::Connection::setOptions(options);
 }
 
 FindInFilesPanel* MainWindow::findInFilesPanel() {
@@ -215,7 +228,8 @@ FindInFilesPanel* MainWindow::findInFilesPanel() {
         const int total = std::max(docSplit_->height(), 400);
         docSplit_->setSizes({total * 2 / 3, total / 3});
         findInFiles_->hide();
-        findInFiles_->setSource(folder_, [this] { return indexer_->files(); });
+        // Find in Files on a server comes with phase 7, block 5.
+        findInFiles_->setSource(plumacode::paths::isRemote(folder_) ? QString() : folder_, [this] { return indexer_->files(); });
         findInFiles_->setListing(indexer_->isScanning());
         connect(indexer_, &plumacode::FileIndexer::listed, findInFiles_, [this] {
             findInFiles_->setListing(indexer_->isScanning());
@@ -259,12 +273,18 @@ plumacode::FolderFilter MainWindow::folderFilter() const {
 }
 
 bool MainWindow::openFolder(const QString& path) {
-    const QFileInfo info(path);
-    if (!info.isDir()) {
-        showError(tr("Open Folder"), tr("%1 is not a folder.").arg(QDir::toNativeSeparators(info.absoluteFilePath())));
-        return false;
+    if (plumacode::paths::isRemote(path)) {
+        // Phase 7: the tree says so if it is not there (the server answers later).
+        folder_ = plumacode::paths::absolute(path);
+        connectionFor(folder_);
+    } else {
+        const QFileInfo info(path);
+        if (!info.isDir()) {
+            showError(tr("Open Folder"), tr("%1 is not a folder.").arg(QDir::toNativeSeparators(info.absoluteFilePath())));
+            return false;
+        }
+        folder_ = QDir::cleanPath(info.absoluteFilePath());
     }
-    folder_ = QDir::cleanPath(info.absoluteFilePath());
     if (!sideBar_) {
         sideBar_ = new SideBar(body_);
         sideBar_->setFilter(folderFilter());
@@ -284,16 +304,44 @@ bool MainWindow::openFolder(const QString& path) {
     };
     connect(sideBar_, &SideBar::rootLoaded, this, start, Qt::SingleShotConnection);
     QTimer::singleShot(1000, this, start);  // in case the tree says nothing
+    // R-05, R-23: the server's name and connection in the status bar.
+    statusBar_->setConnection(connectionFor(folder_));
     if (findInFiles_) {
-        findInFiles_->setSource(folder_, [this] { return indexer_->files(); });
-        findInFiles_->setListing(true);
+        // Find in Files on a server comes with phase 7, block 5.
+        const bool remote = plumacode::paths::isRemote(folder_);
+        findInFiles_->setSource(remote ? QString() : folder_, [this] { return indexer_->files(); });
+        findInFiles_->setListing(!remote);
     }
     addRecentFile(folder_);
     updateTitle();
     return true;
 }
 
+plumacode::remote::Connection* MainWindow::connectionFor(const QString& path) {
+    const std::optional<plumacode::remote::RemotePath> remote = plumacode::remote::parse(path);
+    if (!remote) return nullptr;
+    plumacode::remote::Connection* connection = plumacode::remote::Connection::to(remote->destination);
+    connection->open();  // nothing if connected or connecting already
+    return connection;
+}
+
+void MainWindow::connectToServer() {
+    if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolder(folder);
+}
+
+QString MainWindow::askRemoteFolder() {
+    // The servers of recent folders and files come first.
+    QStringList recent;
+    for (const QString& path : std::as_const(recentFiles_))
+        if (const auto r = plumacode::remote::parse(path); r && !recent.contains(r->destination)) recent.append(r->destination);
+    ConnectDialog connect(recent, this);
+    if (connect.exec() != QDialog::Accepted) return {};
+    RemoteFolderDialog folder(connect.destination(), this);
+    return folder.exec() == QDialog::Accepted ? folder.folder() : QString();
+}
+
 void MainWindow::closeFolder() {
+    statusBar_->setConnection(nullptr);
     folder_.clear();
     indexer_->setRoot(QString());
     if (findInFiles_) findInFiles_->setSource(QString(), {});
@@ -567,6 +615,7 @@ void MainWindow::createMenus() {
     command(file, "prompt_open_folder", tr("Open &Folder…"), [this] {
         if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
     });
+    command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
     // F-07: filled when shown.
     recentMenu_ = file->addMenu(tr("Open &Recent"));
     connect(recentMenu_, &QMenu::aboutToShow, this, &MainWindow::fillRecentMenu);
@@ -1028,8 +1077,17 @@ DocumentTab* MainWindow::addTab(QTabWidget* group) {
         if (tab == currentDocument() && outline_ && !outline_->isHidden()) outlineTimer_->start();
     });
     connect(tab, &DocumentTab::linkActivated, this, [this, tab](const QString& url) { openLink(tab, url); });
+    connect(tab, &DocumentTab::binaryRefused, this, [this, tab](const QString& path) {
+        if (askOpenBinary(path)) tab->load(path, nullptr, true);
+        else if (tab->isPristine()) closeTab(tab);
+    });
+    connect(tab, &DocumentTab::saveFinished, this,
+            [this, tab](const QString& path, const plumacode::FileResult& result) { remoteSaveFinished(tab, path, result); });
     connect(tab, &DocumentTab::loadFinished, this, [this, tab](bool ok, const QString& error) {
-        if (ok) return;
+        if (ok) {
+            syncWatchedFiles();
+            return;
+        }
         showError(tr("Open File"), tr("Cannot open %1:\n%2").arg(tab->fileName(), error));
         // A tab opened for this file goes away; one that had a document keeps it.
         if (tab->isPristine()) closeTab(tab);
@@ -1057,6 +1115,7 @@ DocumentTab* MainWindow::findTab(const QString& absolutePath) const {
 }
 
 bool MainWindow::openFile(const QString& path) {
+    if (plumacode::paths::isRemote(path)) return openRemoteFile(plumacode::paths::absolute(path));
     const QFileInfo info(path);
     const QString absolute = info.absoluteFilePath();
     if (DocumentTab* open = findTab(absolute)) {
@@ -1109,6 +1168,28 @@ bool MainWindow::openFile(const QString& path) {
     return true;
 }
 
+// Phase 7: a file on a server loads in the background; problems come with loadFinished() and
+// binaryRefused(), as addTab() handles them. A file that is not there starts a new document.
+bool MainWindow::openRemoteFile(const QString& absolute) {
+    connectionFor(absolute);
+    if (DocumentTab* open = findTab(absolute)) {
+        showTab(open);
+        open->setFocus();
+        addRecentFile(absolute);
+        return true;
+    }
+    DocumentTab* current = currentDocument();
+    DocumentTab* tab = current && current->isPristine() ? current : addTab();
+    tab->load(absolute);
+    applyRememberedMarkdownMode(tab);
+    showTab(tab);
+    tab->setFocus();
+    updateTabTitles();
+    updateTitle();
+    addRecentFile(absolute);
+    return true;
+}
+
 void MainWindow::openFiles(const QStringList& paths) {
     for (const QString& path : paths) {
         if (QFileInfo(path).isDir()) openFolder(path);  // `plumacode .`, a folder dropped on the window
@@ -1138,8 +1219,8 @@ bool MainWindow::save(DocumentTab* tab) {
 bool MainWindow::saveAs(DocumentTab* tab) {
     const QString path = askSavePath(tab);
     if (path.isEmpty()) return false;
-    if (DocumentTab* other = findTab(QFileInfo(path).absoluteFilePath()); other && other != tab) {
-        showError(tr("Save As"), tr("%1 is open in another tab.").arg(QDir::toNativeSeparators(path)));
+    if (DocumentTab* other = findTab(plumacode::paths::absolute(path)); other && other != tab) {
+        showError(tr("Save As"), tr("%1 is open in another tab.").arg(plumacode::paths::display(path)));
         return false;
     }
     return writeTo(tab, path);
@@ -1162,6 +1243,7 @@ bool MainWindow::writeTo(DocumentTab* tab, const QString& path) {
         tab->setEncoding(plumacode::Encoding::Utf8);
         result = tab->save(path, &error);
     }
+    if (result == DocumentTab::SaveResult::Saving) return true;  // remoteSaveFinished() follows
     if (result != DocumentTab::SaveResult::Ok) {
         showError(tr("Save"), tr("Cannot save %1:\n%2").arg(QDir::toNativeSeparators(path), error));
         return false;
@@ -1192,6 +1274,34 @@ bool MainWindow::reopen(DocumentTab* tab, plumacode::Encoding encoding) {
     return true;
 }
 
+void MainWindow::remoteSaveFinished(DocumentTab* tab, const QString& path, const plumacode::FileResult& result) {
+    using plumacode::FileResult;
+    if (result.ok()) {
+        tab->infoBar()->hide();
+        addRecentFile(path);
+        refreshIndexFor(path);
+        return;
+    }
+    const QString name = plumacode::paths::fileName(path);
+    // Save As onto a file that is there already.
+    if (result.code == FileResult::Conflict && tab->path() != path) {
+        tab->infoBar()->showMessage(tr("%1 already exists on the server.").arg(plumacode::paths::display(path)),
+                                    {{tr("Replace It"), [tab, path] { tab->save(path, nullptr, true); }},
+                                     {tr("Cancel"), nullptr}});
+        return;
+    }
+    // R-14: never overwrite what someone else saved there without asking.
+    if (result.code == FileResult::Conflict) {
+        tab->infoBar()->showMessage(tr("%1 changed on the server since you opened it. Your changes are not saved yet.").arg(name),
+                                    {{tr("Overwrite"), [tab, path] { tab->save(path, nullptr, true); }},
+                                     {tr("Reload"), [tab] { tab->reload(); }},
+                                     {tr("Keep Editing"), nullptr}});
+        return;
+    }
+    tab->infoBar()->showMessage(tr("Cannot save %1: %2 Your changes are kept here.").arg(name, result.message),
+                                {{tr("Try Again"), [this, tab] { save(tab); }}, {tr("OK"), nullptr}});
+}
+
 void MainWindow::restoreDocuments(const QList<RecoveredDocument>& recovered) {
     for (const RecoveredDocument& doc : recovered) {
         DocumentTab* current = currentDocument();
@@ -1208,11 +1318,28 @@ void MainWindow::restoreDocuments(const QList<RecoveredDocument>& recovered) {
     updateTitle();
 }
 
+plumacode::FileWatcher* MainWindow::watcherFor(plumacode::FileSystem* fileSystem) {
+    plumacode::FileWatcher*& watcher = watchers_[fileSystem];
+    if (!watcher) {
+        watcher = fileSystem->createWatcher(this);
+        connect(watcher, &plumacode::FileWatcher::fileChanged, this, [this](const QString& path) {
+            pendingDiskChecks_.insert(path);
+            diskCheckTimer_->start();
+        });
+    }
+    return watcher;
+}
+
 void MainWindow::syncWatchedFiles() {
-    QStringList wanted;
-    for (DocumentTab* tab : documents())
-        if (!tab->isUntitled() && QFileInfo::exists(tab->path())) wanted.append(tab->path());
-    watcher_->setFiles(wanted);
+    QHash<plumacode::FileSystem*, QStringList> wanted;
+    for (plumacode::FileSystem* fs : watchers_.keys()) wanted[fs];  // the ones with nothing left
+    for (DocumentTab* tab : documents()) {
+        if (tab->isUntitled()) continue;
+        const bool remote = plumacode::paths::isRemote(tab->path());
+        // A server's file is watched even before it exists: the agent tells when it appears.
+        if (remote || QFileInfo::exists(tab->path())) wanted[plumacode::FileSystem::forPath(tab->path())].append(tab->path());
+    }
+    for (auto it = wanted.cbegin(); it != wanted.cend(); ++it) watcherFor(it.key())->setFiles(it.value());
 }
 
 void MainWindow::checkAllDisks() {
@@ -1222,8 +1349,18 @@ void MainWindow::checkAllDisks() {
 
 // F-05: an unmodified document follows its file; a modified one asks, without blocking.
 void MainWindow::checkDisk(DocumentTab* tab) {
-    if (tab->isLoading()) return;
-    switch (tab->checkDisk()) {
+    if (tab->isLoading() || tab->isSaving()) return;
+    if (!plumacode::paths::isRemote(tab->path())) {
+        reactToDisk(tab, tab->checkDisk());
+        return;
+    }
+    tab->checkDisk([this, tab = QPointer<DocumentTab>(tab)](DocumentTab::DiskState state) {
+        if (tab) reactToDisk(tab, state);
+    });
+}
+
+void MainWindow::reactToDisk(DocumentTab* tab, DocumentTab::DiskState state) {
+    switch (state) {
     case DocumentTab::DiskState::Unchanged:
         if (tab->isMissingOnDisk()) {  // it came back (another editor's save, or an undo)
             tab->setMissingOnDisk(false);
@@ -1359,9 +1496,13 @@ void MainWindow::updateTitle() {
         setWindowTitle(QStringLiteral("PlumaCode"));
         return;
     }
-    setWindowFilePath(tab->path());
+    // macOS shows the file's icon in the title bar; a server's file has none here.
+    setWindowFilePath(plumacode::paths::isRemote(tab->path()) ? QString() : tab->path());
     setWindowModified(tab->isModified());
-    const QString folder = folder_.isEmpty() ? QString() : QStringLiteral(" — ") + QFileInfo(folder_).fileName();
+    QString folder = folder_.isEmpty() ? QString() : QStringLiteral(" — ") + plumacode::paths::fileName(folder_);
+    // R-23: a window on a server says which.
+    if (const auto remote = plumacode::remote::parse(folder_.isEmpty() ? tab->path() : folder_))
+        folder += QStringLiteral(" [%1]").arg(remote->destination);
     setWindowTitle(tab->fileName() + QStringLiteral("[*]") + folder + QStringLiteral(" — PlumaCode"));
 }
 
@@ -1621,6 +1762,22 @@ bool MainWindow::askSaveAsUtf8(DocumentTab* tab, const QString& reason) {
 }
 
 QString MainWindow::askSavePath(DocumentTab* tab) {
+    // R-19: a document of a server, or a new one in a window on a server, is saved there. The
+    // system's dialog only knows this machine: the path on the server is typed.
+    const QString remotePlace = !tab->isUntitled() ? tab->path() : folder_;
+    if (const auto remote = plumacode::remote::parse(remotePlace)) {
+        const QString start = tab->isUntitled() ? remote->path + u'/' + tab->fileName() : remote->path;
+        bool ok = false;
+        const QString path = QInputDialog::getText(this, tr("Save As"), tr("Path on %1:").arg(remote->destination),
+                                                   QLineEdit::Normal, start, &ok)
+                                 .trimmed();
+        if (!ok || path.isEmpty()) return {};
+        if (!path.startsWith(u'/')) {
+            showError(tr("Save As"), tr("Type an absolute path on the server (starting with /)."));
+            return {};
+        }
+        return plumacode::remote::join(remote->destination, path);
+    }
     const QString start = tab->isUntitled() ? QDir::homePath() + QLatin1Char('/') + tab->fileName() : tab->path();
     return QFileDialog::getSaveFileName(this, tr("Save As"), start);
 }

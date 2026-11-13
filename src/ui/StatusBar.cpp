@@ -9,6 +9,7 @@
 #include <QToolButton>
 
 #include "editor/EditorView.h"
+#include "remote/Connection.h"
 #include "ui/DocumentTab.h"
 
 using plumacode::Encoding;
@@ -40,6 +41,25 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
         "QToolButton::menu-indicator { image: none; width: 0px; }"
         "QLabel { padding: 0px 6px; }"));
     buildMenus();
+    // The server goes first, at the left (as in VS Code).
+    connectionMenu_ = new QMenu(this);
+    connection_ = new QToolButton(this);
+    connection_->setAutoRaise(true);
+    connection_->setPopupMode(QToolButton::InstantPopup);
+    connection_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    connection_->setMenu(connectionMenu_);
+    connection_->setFocusPolicy(Qt::NoFocus);
+    connection_->hide();
+    addWidget(connection_);
+    connect(connectionMenu_, &QMenu::aboutToShow, this, [this] {
+        connectionMenu_->clear();
+        if (!server_) return;
+        using State = plumacode::remote::Connection::State;
+        QAction* reconnect = connectionMenu_->addAction(tr("Reconnect"), server_.data(), &plumacode::remote::Connection::open);
+        reconnect->setEnabled(server_->state() != State::Connected);
+        QAction* disconnect = connectionMenu_->addAction(tr("Disconnect"), server_.data(), &plumacode::remote::Connection::close);
+        disconnect->setEnabled(server_->state() != State::Disconnected);
+    });
     position_ = new QLabel(this);
     addWidget(position_);
     indentation_ = addField(indentationMenu_);
@@ -69,6 +89,32 @@ void StatusBar::setDocument(DocumentTab* tab) {
     }
     updatePosition();
     updateFormat();
+}
+
+void StatusBar::setConnection(plumacode::remote::Connection* connection) {
+    if (connection == server_) return;
+    disconnect(serverConnection_);
+    server_ = connection;
+    if (connection) serverConnection_ = connect(connection, &plumacode::remote::Connection::stateChanged, this, &StatusBar::updateConnection);
+    updateConnection();
+}
+
+QString StatusBar::connectionText() const {
+    if (!server_) return {};
+    using State = plumacode::remote::Connection::State;
+    const QString host = server_->destination();
+    switch (server_->state()) {
+    case State::Connected: return host;
+    case State::Connecting: return server_->reconnecting() ? tr("%1: reconnecting…").arg(host) : tr("%1: connecting…").arg(host);
+    case State::Disconnected: break;
+    }
+    return tr("%1: disconnected").arg(host);
+}
+
+void StatusBar::updateConnection() {
+    connection_->setVisible(server_ != nullptr);
+    connection_->setText(connectionText());
+    connection_->setToolTip(server_ && !server_->error().isEmpty() ? server_->error() : QString());
 }
 
 void StatusBar::updatePosition() {

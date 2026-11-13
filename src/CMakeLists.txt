@@ -22,12 +22,16 @@ qt_add_library(plumacore STATIC
     core/Theme.h
     fs/FileSystem.cpp
     fs/FileSystem.h
+    fs/Paths.cpp
+    fs/Paths.h
     remote/Connection.cpp
     remote/Connection.h
     remote/RemoteFileSystem.cpp
     remote/RemoteFileSystem.h
     remote/RemotePath.cpp
     remote/RemotePath.h
+    remote/SshConfig.cpp
+    remote/SshConfig.h
     search/FileIndexer.cpp
     search/FindInFiles.cpp
     search/FindInFiles.h
@@ -138,6 +142,8 @@ qt_add_library(plumaapp STATIC
     ui/NewFileDialog.cpp
     ui/NewFileDialog.h
     ui/QuickPanel.cpp
+    ui/RemoteDialogs.cpp
+    ui/RemoteDialogs.h
     ui/FileTreeModel.cpp
     ui/FileTreeModel.h
     ui/SideBar.cpp

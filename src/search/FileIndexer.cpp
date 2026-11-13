@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "fs/FileSystem.h"
+#include "fs/Paths.h"
+#include "remote/RemoteFileSystem.h"
 #include "shared/ListFiles.h"
 
 namespace plumacode {
@@ -56,9 +58,13 @@ FileIndexer::~FileIndexer() {
 }
 
 void FileIndexer::setRoot(const QString& root) {
-    const QString absolute = root.isEmpty() ? QString() : QFileInfo(root).absoluteFilePath();
+    const QString absolute = paths::absolute(root);
     if (absolute == root_ && (scanning_ || finished_ > 0)) return;
     root_ = absolute;
+    // A folder on a server is listed by its agent (phase 7, R-17); back to a local folder, by
+    // this machine again (a file system set by setFileSystem() otherwise stays).
+    if (paths::isRemote(root_)) fileSystem_ = FileSystem::forPath(root_);
+    else if (!root_.isEmpty() && qobject_cast<remote::RemoteFileSystem*>(fileSystem_)) fileSystem_ = FileSystem::local();
     if (!files_.isEmpty()) {
         files_.clear();
         emit filesChanged();

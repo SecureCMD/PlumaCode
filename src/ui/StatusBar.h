@@ -11,6 +11,9 @@
 #include "core/TextFile.h"
 
 class DocumentTab;
+namespace plumacode::remote {
+class Connection;
+}
 class QLabel;
 class QMenu;
 class QToolButton;
@@ -24,6 +27,9 @@ public:
     explicit StatusBar(QWidget* parent = nullptr);
 
     void setDocument(DocumentTab* tab);
+    // R-05, R-23: the server of the window's folder, if it is on one: its name and the state of
+    // the connection, with "Reconnect" and "Disconnect". nullptr hides it.
+    void setConnection(plumacode::remote::Connection* connection);
 
     // The menus, shared with the main window's menu bar.
     QMenu* indentationMenu() const { return indentationMenu_; }
@@ -37,6 +43,7 @@ public:
     QString encodingText() const;
     QString lineEndingText() const;
     QString languageText() const;
+    QString connectionText() const;
 
 signals:
     // "Reopen with Encoding": the main window handles it, since it may need to ask the user.
@@ -45,6 +52,7 @@ signals:
 private:
     void updatePosition();
     void updateFormat();
+    void updateConnection();
     void buildMenus();
     QToolButton* addField(QMenu* menu);
 
@@ -55,6 +63,10 @@ private:
     QToolButton* encoding_ = nullptr;
     QToolButton* lineEnding_ = nullptr;
     QToolButton* language_ = nullptr;
+    QToolButton* connection_ = nullptr;
+    QMenu* connectionMenu_ = nullptr;
+    QPointer<plumacode::remote::Connection> server_;
+    QMetaObject::Connection serverConnection_;
     QMenu* indentationMenu_ = nullptr;
     QMenu* encodingMenu_ = nullptr;
     QMenu* lineEndingMenu_ = nullptr;
