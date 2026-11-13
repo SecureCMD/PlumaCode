@@ -26,6 +26,7 @@
 #include "remote/Connection.h"
 #include "ui/FinderIntegrationDialog.h"
 #include "ui/MainWindow.h"
+#include "ui/RemoteDialogs.h"
 
 namespace {
 
@@ -79,6 +80,9 @@ int main(int argc, char* argv[]) {
             if (thread.joinable()) thread.join();
         }
     } joinFontWarmup{fontWarmup};
+
+    // R-03: ssh's questions (passwords, new host keys) in PlumaCode's dialogs.
+    plumacode::remote::Connection::setAskHandler(askSshQuestion);
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("PlumaCode code editor"));

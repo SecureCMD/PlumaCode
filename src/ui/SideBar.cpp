@@ -10,6 +10,8 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 
+#include "fs/FileSystem.h"
+#include "fs/Paths.h"
 #include "ui/FileTreeModel.h"
 
 SideBar::SideBar(QWidget* parent) : QWidget(parent) {
@@ -47,8 +49,13 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
 void SideBar::setRoot(const QString& folder) {
     root_ = folder;
     revealing_.clear();
-    title_->setText(folder.isEmpty() ? QString() : QFileInfo(folder).fileName());
-    title_->setToolTip(QDir::toNativeSeparators(folder));
+    title_->setText(folder.isEmpty() ? QString() : plumacode::paths::fileName(folder));
+    title_->setToolTip(plumacode::paths::display(folder));
+    // A folder on a server is listed through its connection (phase 7).
+    if (plumacode::FileSystem* fs = plumacode::FileSystem::forPath(folder); !folder.isEmpty() && fs != model_->fileSystem()) {
+        model_->setRoot(QString());
+        model_->setFileSystem(fs);
+    }
     model_->setRoot(folder);
 }
 

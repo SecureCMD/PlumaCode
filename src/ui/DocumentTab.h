@@ -7,12 +7,14 @@
 #include <QString>
 #include <QWidget>
 
+#include <functional>
 #include <memory>
 #include <optional>
 
 #include "core/LanguageRegistry.h"
 #include "core/Settings.h"
 #include "core/TextFile.h"
+#include "fs/FileSystem.h"
 
 class EditorView;
 class InfoBar;
@@ -22,6 +24,9 @@ namespace plumamd {
 class MarkdownView;
 }
 class QProgressBar;
+namespace Scintilla {
+class ILoader;
+}
 class QTimer;
 
 // One open document: the editor widget plus what the editor does not know about the file
@@ -33,17 +38,12 @@ class DocumentTab : public QWidget {
 
 public:
     enum class LoadResult { Ok, Loading, Binary, InvalidEncoding, Error };
-    enum class SaveResult { Ok, Unencodable, Error, Busy };
+    // Saving: a file on a server is being written; saveFinished() follows.
+    enum class SaveResult { Ok, Unencodable, Error, Busy, Saving };
     enum class DiskState { Unchanged, Changed, Deleted };
 
     // What the file looked like on disk when it was last loaded or saved (F-05).
-    struct DiskStamp {
-        bool exists = false;
-        qint64 size = -1;
-        QDateTime modified;
-        static DiskStamp of(const QString& path);
-        bool operator==(const DiskStamp&) const = default;
-    };
+    using DiskStamp = plumacode::FileInfo;
 
     explicit DocumentTab(QWidget* parent = nullptr);
     ~DocumentTab() override;
@@ -69,8 +69,11 @@ public:
     // Shows recovered unsaved text (NF-05). The document stays modified until it is saved.
     void restore(const QString& path, const plumacode::TextFormat& format, const QString& language,
                  const QByteArray& utf8, const DiskStamp& stamp);
-    // Writes the document atomically and makes `path` its file.
-    SaveResult save(const QString& path, QString* error = nullptr);
+    // Writes the document atomically and makes `path` its file. A file on a server is written
+    // in the background (Saving), and only if it has not changed there since it was opened,
+    // unless `overwrite`: saveFinished() says how it went (Conflict if it had changed).
+    SaveResult save(const QString& path, QString* error = nullptr, bool overwrite = false);
+    bool isSaving() const { return saving_; }
 
     QString path() const { return path_; }
     // The file being loaded in the background, if any (it becomes path() when it finishes).
@@ -81,8 +84,11 @@ public:
     bool isPristine() const;
     bool isModified() const;
 
-    // F-05: compares the file on disk with the stamp of the last load or save.
+    // F-05: compares the file on disk with the stamp of the last load or save. Files on a
+    // server are compared by the other one, which answers when the server does (and not at all
+    // while it cannot).
     DiskState checkDisk() const;
+    void checkDisk(std::function<void(DiskState state)> done);
     // Takes the current file on disk as the reference ("Keep Mine").
     void acknowledgeDisk();
     // A document whose file was deleted counts as modified: closing it asks to save it.
@@ -139,6 +145,10 @@ signals:
     void contentChanged();
     // After a background load (LoadResult::Loading).
     void loadFinished(bool ok, const QString& error);
+    // A file on a server turned out to be binary, and load() was not told to allow it (F-10).
+    void binaryRefused(const QString& path);
+    // After SaveResult::Saving.
+    void saveFinished(const QString& path, const plumacode::FileResult& result);
     // Cmd/Ctrl+click on a link in the Markdown view (MD-08).
     void linkActivated(const QString& url);
 
@@ -149,9 +159,24 @@ private:
         qint64 firstVisibleLine = 0;
     };
 
+    using Decode = std::function<std::optional<plumacode::TextFormat>(
+        Scintilla::ILoader* loader, const std::function<bool(qsizetype consumed)>& keepGoing, QString& error)>;
+
+    LoadResult loadRemote(const QString& absolute, bool allowBinary, std::optional<plumacode::Encoding> encoding);
+    LoadResult loadMarkdown(const QString& absolute, const QByteArray& bytes, std::optional<plumacode::Encoding> encoding,
+                            const DiskStamp& stamp, std::optional<ViewState> view, QString& message);
+    std::optional<ViewState> viewFor(const QString& absolute) const;
+    std::shared_ptr<LoadJob> beginLoading(const QString& absolute, qint64 total);
+    void endLoading();
+    void decodeInBackground(const std::shared_ptr<LoadJob>& job, Scintilla::ILoader* loader, const QString& absolute,
+                            const DiskStamp& stamp, std::optional<ViewState> view, Decode decode);
     void finishLoad(const QString& path, const plumacode::TextFormat& format, void* document,
                     const DiskStamp& stamp, std::optional<ViewState> view);
     void cancelLoad();
+    void saveRemote(const QString& absolute, const QByteArray& bytes, const std::optional<DiskStamp>& expected);
+    void written(const QString& absolute, const DiskStamp& stamp);
+    QString markdownBase() const;
+    DiskState compare(const DiskStamp& now) const;
     void setFormatDirty(bool dirty);
     void setReadOnly(bool readOnly);
     QByteArrayView firstLine() const;
@@ -177,6 +202,8 @@ private:
     bool formatDirty_ = false;  // encoding or line endings changed since the last save
     bool recovered_ = false;    // shows recovered text that is not in the file
     bool missing_ = false;      // the file was deleted from disk
+    bool saving_ = false;       // being written to a server
+    bool saveFailed_ = false;   // the last write to a server failed: the text is not there
     DiskStamp stamp_;
     std::shared_ptr<LoadJob> job_;
     plumamd::MarkdownView* markdown_ = nullptr;  // created for the first Markdown document
