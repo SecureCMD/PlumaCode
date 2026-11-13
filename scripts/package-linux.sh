@@ -54,7 +54,16 @@ echo "==> Building PlumaCode $version ($kind)"
 cmake --build "$build"
 
 if [ "$kind" = deb ]; then
-    (cd "$build" && cpack -G DEB -B "$dist" >/dev/null)
+    # dpkg-shlibdeps over the application only: CPack would also hand it the FreeBSD agents,
+    # whose libraries no Debian has.
+    shlibs="$build/shlibdeps"
+    rm -rf "$shlibs" && mkdir -p "$shlibs/debian" && touch "$shlibs/debian/control"
+    depends="$(cd "$shlibs" && dpkg-shlibdeps -O --ignore-missing-info "$build/src/plumacode" \
+               | sed -n 's/^shlibs:Depends=//p')"
+    rm -rf "$shlibs"
+    [ -n "$depends" ] || { echo "dpkg-shlibdeps found no dependencies" >&2; exit 1; }
+    (cd "$build" && cpack -G DEB -B "$dist" -D CPACK_DEBIAN_PACKAGE_SHLIBDEPS=OFF \
+        -D "CPACK_DEBIAN_PACKAGE_DEPENDS=qt6-qpa-plugins, $depends" >/dev/null)
     rm -rf "$dist/_CPack_Packages"
     deb="$dist/PlumaCode-$version-Linux-amd64.deb"
     dpkg-deb --info "$deb" | sed -n '/Package:/,$p'
@@ -92,6 +101,7 @@ export QMAKE="$qt/bin/qmake"
 export LD_LIBRARY_PATH="$qt/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so"
 export APPIMAGE_EXTRACT_AND_RUN=1   # no FUSE in containers
+export ARCH=x86_64   # appimagetool sees the agents of other architectures too
 export LDAI_OUTPUT="$appimage" OUTPUT="$appimage"
 (cd "$dist" && linuxdeploy-x86_64.AppImage --appdir "$appdir" \
     --desktop-file "$appdir/usr/share/applications/plumacode.desktop" \
