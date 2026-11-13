@@ -228,6 +228,15 @@ if(UNIX AND NOT APPLE)
     install(FILES "${icons}/plumacode.svg" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/plumacode")
+    # In share/, not lib/: they are uploaded to servers, whatever this machine is (and
+    # linuxdeploy leaves share/ alone). The application looks for them there.
+    if(PLUMACODE_AGENTS_DIR)
+        file(GLOB agents "${PLUMACODE_AGENTS_DIR}/plumacode-agent-*")
+        if(NOT agents)
+            message(FATAL_ERROR "No plumacode-agent-* in PLUMACODE_AGENTS_DIR (${PLUMACODE_AGENTS_DIR})")
+        endif()
+        install(PROGRAMS ${agents} DESTINATION "${CMAKE_INSTALL_DATADIR}/plumacode/agents")
+    endif()
 endif()
 if(APPLE)
     # The oldest macOS the build runs on, as the binary says (LSMinimumSystemVersion).
