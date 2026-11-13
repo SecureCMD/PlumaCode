@@ -62,7 +62,7 @@ public:
             else done({}, QStringLiteral("No such folder"));
         });
     }
-    void listFiles(const QString&, const plumacode::FolderFilter&, const Cancel&, QObject*, FilesCallback) override {}
+    void listFiles(const QString&, const plumacode::FolderFilter&, const Cancel&, QObject*, FilesCallback, FilesCallback) override {}
     void stat(const QString&, QObject*, StatCallback) override {}
     void readFile(const QString&, QObject*, ProgressCallback, ReadCallback) override {}
     void writeFile(const QString&, const QByteArray&, const std::optional<plumacode::FileInfo>&, QObject*,

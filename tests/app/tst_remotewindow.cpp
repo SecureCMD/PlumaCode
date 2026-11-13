@@ -11,12 +11,14 @@
 #include <QImage>
 #include <QFile>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeView>
+#include <QTreeWidget>
 
 #include <Scintilla.h>
 
@@ -29,6 +31,7 @@
 #include "remote/RemotePath.h"
 #include "search/FileIndexer.h"
 #include "ui/DocumentTab.h"
+#include "ui/FindInFilesPanel.h"
 #include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
 #include "ui/RemoteDialogs.h"
@@ -134,6 +137,36 @@ private slots:
         QVERIFY(w.windowTitle().contains(QStringLiteral("[%1]").arg(kHost)));
         w.closeFolder();
         QCOMPARE(w.statusBarWidget()->connectionText(), QString());
+    }
+
+    // R-18: Find in Files on a server's folder searches there; a result opens its file there.
+    void findInFilesOnTheServer() {
+        Window w;
+        QVERIFY(w.openFolder(remote()));
+        FindInFilesPanel* panel = w.findInFilesPanel();
+        panel->open(QStringLiteral("main"));
+        QVERIFY(panel->search());
+        QTRY_VERIFY_WITH_TIMEOUT(!panel->isSearching(), kTimeout);
+        QCOMPARE(panel->results()->topLevelItemCount(), 1);
+        QCOMPARE(panel->matchCount(), 1);
+        QVERIFY2(panel->status().startsWith(QLatin1String("1 match")), qPrintable(panel->status()));
+        QCOMPARE(panel->results()->topLevelItem(0)->toolTip(0), kHost + u':' + root_ + QStringLiteral("/src/main.cpp"));
+        QVERIFY(panel->showResult(1));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(loaded(tab));
+        QCOMPARE(tab->path(), remote(QStringLiteral("src/main.cpp")));
+        auto selected = [tab] {
+            const plumacode::TextRange r = tab->textTarget()->selection();
+            return QByteArray(tab->textTarget()->text().sliced(r.start, r.end - r.start));
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(selected(), QByteArray("main"), kTimeout);
+
+        // Nothing in the excluded .git, as here.
+        panel->findField()->setText(QStringLiteral("x"));
+        panel->setOptions({false, true, true});
+        QVERIFY(panel->search());
+        QTRY_VERIFY_WITH_TIMEOUT(!panel->isSearching(), kTimeout);
+        QCOMPARE(panel->results()->topLevelItemCount(), 0);
     }
 
     // R-14: open, edit and save; the file on the server changes, and the tab is saved.
