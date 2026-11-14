@@ -72,6 +72,7 @@ private:
     };
 
     void startLocal(const QString& url, const QString& path);
+    void startServer(const QString& url, const QString& path);
     void startRemote(const QString& url, const QUrl& remote);
     void decode(const QString& url, QByteArray data, bool svg);
     void finish(const QString& url, QImage image, const QString& error);

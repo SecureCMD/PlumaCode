@@ -33,7 +33,9 @@ QJsonObject describe(const DocumentTab* tab) {
         {QStringLiteral("language"), tab->language().name},
         {QStringLiteral("diskExists"), stamp.exists},
         {QStringLiteral("diskSize"), stamp.size},
-        {QStringLiteral("diskModified"), stamp.modified.isValid() ? stamp.modified.toMSecsSinceEpoch() : qint64(-1)},
+        // Milliseconds for versions before 0.4; nanoseconds, as servers give them, since.
+        {QStringLiteral("diskModified"), stamp.exists ? stamp.modified / 1000000 : qint64(-1)},
+        {QStringLiteral("diskModifiedNs"), stamp.exists ? stamp.modified : qint64(-1)},
     };
 }
 
@@ -51,8 +53,9 @@ std::optional<MainWindow::RecoveredDocument> readEntry(const QDir& session, cons
     doc.language = o.value(QStringLiteral("language")).toString();
     doc.stamp.exists = o.value(QStringLiteral("diskExists")).toBool();
     doc.stamp.size = o.value(QStringLiteral("diskSize")).toInteger(-1);
+    const qint64 ns = o.value(QStringLiteral("diskModifiedNs")).toInteger(-1);
     const qint64 ms = o.value(QStringLiteral("diskModified")).toInteger(-1);
-    if (ms >= 0) doc.stamp.modified = QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::UTC);
+    doc.stamp.modified = ns >= 0 ? ns : ms >= 0 ? ms * 1000000 : 0;
     doc.text = text.readAll();
     return doc;
 }

@@ -44,6 +44,13 @@ struct Settings {
         bool operator==(const Markdown&) const = default;
     } markdown;
 
+    // Phase 7: remote folders over SSH.
+    struct Remote {
+        QString ssh;       // the ssh program; empty: "ssh" from the PATH
+        QString agentDir;  // R-12: where the agent goes on servers; empty: ~/.cache/plumacode/agent
+        bool operator==(const Remote&) const = default;
+    } remote;
+
     bool operator==(const Settings&) const = default;
 
     // The built-in defaults.

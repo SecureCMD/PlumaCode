@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(PlumaCode
-    VERSION 0.3.0
+    VERSION 0.4.0
     DESCRIPTION "A fast, minimal, open source code editor"
     HOMEPAGE_URL "https://github.com/SecureCMD/PlumaCode"
     LANGUAGES CXX)
@@ -34,12 +34,20 @@ include(cmake/ThirdParty.cmake)
 
 option(PLUMACODE_BUILD_TOOLS "Build development tools and prototypes" ON)
 option(PLUMACODE_BUILD_TESTS "Build the tests (downloads the CommonMark/GFM spec files)" ON)
+# R-NF-9: a folder with the agents for every server system (scripts/build-agent.sh), installed
+# with the application on Linux. The macOS and Windows packaging scripts copy them themselves.
+set(PLUMACODE_AGENTS_DIR "" CACHE PATH "Folder with plumacode-agent-<os>-<arch> to install")
 
 enable_testing()
 add_subdirectory(src)
 if(PLUMACODE_BUILD_TOOLS)
     add_subdirectory(tools/plumamd-demo)
     add_subdirectory(tools/make-icons)
+    add_subdirectory(tools/remote-probe)
+    if(NOT WIN32)  # the agent runs on Linux, macOS and FreeBSD servers
+        set(PLUMACODE_AGENT_VERSION ${PROJECT_VERSION})
+        add_subdirectory(agent)
+    endif()
 endif()
 if(PLUMACODE_BUILD_TESTS)
     add_subdirectory(tests)

@@ -18,6 +18,8 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include "fs/Paths.h"
+
 namespace {
 
 constexpr int kOrderRole = Qt::UserRole + 1;  // files: their place in the search
@@ -98,6 +100,7 @@ FindInFilesPanel::FindInFilesPanel(QWidget* parent) : QWidget(parent) {
     finder_ = new plumacode::FindInFiles(this);
     connect(finder_, &plumacode::FindInFiles::found, this, &FindInFilesPanel::addResults);
     connect(finder_, &plumacode::FindInFiles::finished, this, &FindInFilesPanel::finished);
+    connect(finder_, &plumacode::FindInFiles::failed, this, &FindInFilesPanel::setStatus);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(6, 4, 6, 0);
@@ -194,8 +197,11 @@ bool FindInFilesPanel::search() {
     }
     plumacode::FindInFilesRequest request;
     request.root = root_;
-    request.files = files_ ? files_() : QStringList();
-    waiting_ = request.files.isEmpty() && listing_;
+    // A server's agent lists the files itself (R-18): no need to wait for the index.
+    const bool remote = plumacode::paths::isRemote(root_);
+    request.files = files_ && !remote ? files_() : QStringList();
+    request.filter = filter_;
+    waiting_ = !remote && request.files.isEmpty() && listing_;
     if (waiting_) {
         results_->clear();
         setStatus(tr("Listing the folder's files…"));
@@ -227,7 +233,7 @@ void FindInFilesPanel::addResults(const QList<plumacode::FileMatches>& files) {
         item->setFont(0, bold);
         item->setData(0, kOrderRole, file.order);
         item->setData(0, kPathRole, file.path);
-        item->setToolTip(0, QDir::toNativeSeparators(searchedRoot_ + u'/' + file.path));
+        item->setToolTip(0, plumacode::paths::display(searchedRoot_ + u'/' + file.path));
         for (const plumacode::LineMatch& m : file.matches) {
             auto* child = new QTreeWidgetItem(item);
             child->setText(0, m.text);

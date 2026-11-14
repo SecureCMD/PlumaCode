@@ -20,7 +20,6 @@
 #include "ui/QuickPanel.h"
 #include "editor/TextTarget.h"
 
-class QFileSystemWatcher;
 class QTimer;
 class QAction;
 class QMenu;
@@ -39,8 +38,14 @@ class InfoBar;
 class QSplitter;
 class SideBar;
 class FindInFilesPanel;
+namespace plumacode::remote {
+class Connection;
+}
 namespace plumacode {
 class FileIndexer;
+class FileSystem;
+struct FileResult;
+class FileWatcher;
 struct FolderFilter;
 }
 
@@ -113,6 +118,8 @@ public:
     // Opening another folder replaces it (each window has one).
     bool openFolder(const QString& path);
     void closeFolder();
+    // R-01: File > Connect to Server…: asks for a server and a folder on it, and opens it.
+    void connectToServer();
     QString folder() const { return folder_; }
     SideBar* sideBar() const { return sideBar_; }
     bool isSideBarVisible() const;
@@ -219,6 +226,8 @@ protected:
     virtual QString askSavePath(DocumentTab* tab);
     virtual QStringList askOpenPaths();
     virtual QString askOpenFolder();
+    // R-01: a folder on a server ("ssh://…"), or "" if cancelled.
+    virtual QString askRemoteFolder();
     // The file created in `dir` by the New File dialog, or "" if cancelled.
     virtual QString askNewFile(const QString& dir);
     virtual void showError(const QString& title, const QString& text);
@@ -237,13 +246,22 @@ private:
     void setActiveGroup(QTabWidget* group);
     void showTab(DocumentTab* tab);  // makes it current in its group, and that group current
     DocumentTab* findTab(const QString& absolutePath) const;
+    bool openRemoteFile(const QString& absolute);
+    void openRemote(const QString& path);
+    // The connection to the server of `path` (opened if it was not), or nullptr if it is local.
+    plumacode::remote::Connection* connectionFor(const QString& path);
     bool writeTo(DocumentTab* tab, const QString& path);
     bool confirmClose(DocumentTab* tab);
     void currentChanged();
     void updateTabTitles();
     void updateTitle();
+    void applyRemoteSettings();
     void checkDisk(DocumentTab* tab);
+    void reactToDisk(DocumentTab* tab, DocumentTab::DiskState state);
     void syncWatchedFiles();
+    plumacode::FileWatcher* watcherFor(plumacode::FileSystem* fileSystem);
+    // Phase 7: a remote save that came back.
+    void remoteSaveFinished(DocumentTab* tab, const QString& path, const plumacode::FileResult& result);
     void discardTab(DocumentTab* tab);
     void applySettings();
     void resolveTheme();
@@ -300,7 +318,8 @@ private:
     void applyRememberedMarkdownMode(DocumentTab* tab);
     void showOutline(const QList<plumamd::OutlineHeading>& headings, bool markdown);
     StatusBar* statusBar_ = nullptr;
-    QFileSystemWatcher* watcher_ = nullptr;
+    // F-05: one watcher for each file system with open documents (this machine, servers).
+    QHash<plumacode::FileSystem*, plumacode::FileWatcher*> watchers_;
     QTimer* diskCheckTimer_ = nullptr;
     QSet<QString> pendingDiskChecks_;
     QMenu* viewMenu_ = nullptr;

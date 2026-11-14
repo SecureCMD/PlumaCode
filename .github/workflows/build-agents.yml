@@ -1,0 +1,56 @@
+name: Build the agents
+
+# Phase 7 (folders over SSH): plumacode-agent, with the shared core and PCRE2, for every server
+# system, built with zig (scripts/build-agent.sh) and uploaded as the `agents` artifact. Used by
+# the agent's tests (agent.yml) and by the packages (release.yml, R-NF-9).
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  ZIG_VERSION: "0.17.1"
+  ZIG_SHA256: "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"
+
+jobs:
+  build:
+    name: Build the agents (zig)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install zig
+        run: |
+          curl -fsSL -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
+          echo "$ZIG_SHA256  zig.tar.xz" | sha256sum -c
+          mkdir zig && tar xf zig.tar.xz -C zig --strip-components=1
+          echo "$PWD/zig" >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          for t in x86_64-linux-musl:linux-x86_64 aarch64-linux-musl:linux-arm64 x86_64-macos:macos-x86_64 \
+                   aarch64-macos:macos-arm64 x86_64-freebsd:freebsd-x86_64 aarch64-freebsd:freebsd-arm64; do
+            scripts/build-agent.sh "${t%%:*}" "build/agents/plumacode-agent-${t#*:}"
+          done
+          {
+            echo "| Agent | Size | Type |"; echo "|---|---|---|"
+            for f in build/agents/*; do
+              echo "| $(basename "$f") | $(stat -c %s "$f") | $(file -b "$f" | cut -c1-90) |"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Size (R-NF-9)
+        # All of them together add less than 6 MB to each package.
+        run: |
+          total="$(cat build/agents/* | wc -c)"
+          echo "Agents: $total bytes in all" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$total" -ge $((6 * 1024 * 1024)) ]; then
+            echo "::error::The agents add $total bytes to each package (R-NF-9: less than 6 MB)"
+            exit 1
+          fi
+      - name: Protocol test (Linux x86_64)
+        run: python3 agent/test_agent.py build/agents/plumacode-agent-linux-x86_64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agents
+          path: build/agents/
+          if-no-files-found: error

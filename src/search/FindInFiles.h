@@ -11,25 +11,22 @@
 #include <memory>
 
 #include "core/TextSearch.h"
+#include "search/FileIndexer.h"
+#include "shared/PathFilter.h"
 
 namespace plumacode {
 
 // Sublime's "Where" field (B-05): comma-separated globs. "*.cpp" keeps only matching files,
 // "-*.min.js" leaves files out, "-build/" (a trailing "/") leaves out every folder of that name.
 // A glob without "/" matches a file or folder name; with "/" a path from the folder's root.
+// (The Qt front end of shared::PathFilter, which the remote agent uses too.)
 class PathFilter {
 public:
-    explicit PathFilter(const QString& where = {});
-    bool accepts(QStringView path) const;  // relative to the folder, with "/" separators
+    explicit PathFilter(const QString& where = {}) : filter_(where.toUtf8().toStdString()) {}
+    bool accepts(QStringView path) const { return filter_.accepts(path.toUtf8().toStdString()); }
 
 private:
-    struct Glob {
-        QString pattern;
-        bool folder = false;  // matches a folder somewhere in the path
-    };
-    static bool matches(const Glob& glob, QStringView path);
-    QList<Glob> includes_;
-    QList<Glob> excludes_;
+    shared::PathFilter filter_;
 };
 
 // One match, in a line of a file.
@@ -50,7 +47,10 @@ struct FileMatches {
 
 struct FindInFilesRequest {
     QString root;
-    QStringList files;  // relative to root, in the order to show them
+    // Relative to root, in the order to show them. A folder on a server ("ssh://…") is
+    // searched there by the agent (R-18), which lists its files itself with `filter`.
+    QStringList files;
+    FolderFilter filter;
     QString pattern;
     SearchOptions options;
     QString where;  // a PathFilter
@@ -60,6 +60,7 @@ struct FindInFilesRequest {
 
 // Searches files on the thread pool (B-05): binary files and those over the size limit are
 // skipped, and results come in batches as files are searched, so the first ones show at once.
+// A folder on a server is searched there, with the same results (R-18).
 class FindInFiles : public QObject {
     Q_OBJECT
 
@@ -77,9 +78,14 @@ signals:
     void found(const QList<plumacode::FileMatches>& files);
     // `searched`: files read; `complete` is false when cancelled or stopped at the limit.
     void finished(int searched, int matches, bool complete);
+    // The search could not run (on a server: not connected, or the agent refused it); no
+    // finished() follows.
+    void failed(const QString& message);
 
 private:
     struct State;
+    void startRemote(const FindInFilesRequest& request, int search);
+    void stop();
     void deliver(int search, QList<FileMatches> files);
     void done(int search);
 

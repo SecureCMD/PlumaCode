@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SecureCMD
+#
+# Tests for plumacode-agent (phase 7), with nothing but Python 3, so they run as they are on
+# every server system the agent supports (Linux, macOS, FreeBSD). The protocol is described in
+# src/shared/Protocol.h.
+#
+#   test_agent.py PATH-TO-AGENT
+
+import os
+import queue
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HELLO, STAT, LIST_DIRECTORY, LIST_FILES, READ_FILE, WRITE_FILE, CREATE_FILE = 1, 2, 3, 4, 5, 6, 7
+WATCH, UNWATCH, FIND_IN_FILES, CANCEL, QUIT = 8, 9, 10, 11, 12
+HELLO_REPLY, STAT_REPLY, ENTRIES, PATHS, DATA, DONE, HITS, SEARCH_DONE, ERROR, EVENT = range(0x81, 0x8B)
+NOT_FOUND, EXISTS, CONFLICT, INVALID = 1, 2, 7, 8
+FILE_CHANGED, FOLDER_CHANGED = 0, 1
+
+
+def s(b):
+    if isinstance(b, str):
+        b = b.encode()
+    return struct.pack("<I", len(b)) + b
+
+
+def stat_bytes(kind, size, modified):
+    return struct.pack("<BQq", kind, size, modified)
+
+
+def filter_bytes(folders=(), files=(), gitignore=True):
+    out = struct.pack("<I", len(folders)) + b"".join(s(p) for p in folders)
+    out += struct.pack("<I", len(files)) + b"".join(s(p) for p in files)
+    return out + bytes([gitignore])
+
+
+class Payload:
+    def __init__(self, data):
+        self.data = data
+        self.at = 0
+
+    def take(self, fmt):
+        v = struct.unpack_from(fmt, self.data, self.at)
+        self.at += struct.calcsize(fmt)
+        return v[0] if len(v) == 1 else v
+
+    def str(self):
+        n = self.take("<I")
+        v = self.data[self.at:self.at + n]
+        self.at += n
+        return v
+
+
+class Agent:
+    def __init__(self, path, *args):
+        self.p = subprocess.Popen([path, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.id = 0
+        self.replies = {}
+        self.events = queue.Queue()
+        self.lock = threading.Lock()
+        self.reader = threading.Thread(target=self.read_loop, daemon=True)
+        self.reader.start()
+
+    def read_loop(self):
+        while True:
+            header = self.p.stdout.read(4)
+            if len(header) < 4:
+                return
+            body = self.p.stdout.read(struct.unpack("<I", header)[0])
+            fid, t, payload = struct.unpack("<I", body[:4])[0], body[4], body[5:]
+            if t == EVENT:
+                kind, path = payload[0], Payload(payload[1:]).str().decode()
+                self.events.put((kind, path))
+            else:
+                self.queue(fid).put((t, payload))
+
+    def queue(self, fid):
+        with self.lock:
+            return self.replies.setdefault(fid, queue.Queue())
+
+    def send(self, type_, payload=b""):
+        self.id += 1
+        self.p.stdin.write(struct.pack("<IIB", 5 + len(payload), self.id, type_) + payload)
+        self.p.stdin.flush()
+        return self.id
+
+    # A request's replies up to its last one: StatReply for Stat, HelloReply for Hello, else
+    # Done, SearchDone or Error (ReadFile and WriteFile send a StatReply before it).
+    def collect(self, rid, type_, timeout=30):
+        last = {STAT: STAT_REPLY, HELLO: HELLO_REPLY}.get(type_, DONE)
+        frames = []
+        while True:
+            t, p = self.queue(rid).get(timeout=timeout)
+            frames.append((t, p))
+            if t in (last, SEARCH_DONE, ERROR):
+                return frames
+
+    def request(self, type_, payload=b"", timeout=30):
+        return self.collect(self.send(type_, payload), type_, timeout)
+
+    def wait_event(self, kind, path, timeout=5):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                k, p = self.events.get(timeout=deadline - time.time())
+            except queue.Empty:
+                break
+            if (k, p) == (kind, path):
+                return True
+        return False
+
+    def drain_events(self, settle=0.4):
+        time.sleep(settle)
+        seen = []
+        while not self.events.empty():
+            seen.append(self.events.get())
+        return seen
+
+
+def check(cond, what):
+    if not cond:
+        raise SystemExit(f"FAIL: {what}")
+    print(f"ok    {what}")
+
+
+def error_code(frames):
+    t, p = frames[-1]
+    return struct.unpack_from("<I", p)[0] if t == ERROR else None
+
+
+def write(path, data, mode=None):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb" if isinstance(data, bytes) else "w") as fh:
+        fh.write(data)
+    if mode is not None:
+        os.chmod(path, mode)
+
+
+def main():
+    exe = os.path.abspath(sys.argv[1])
+    agent = Agent(exe)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.realpath(tmp)
+        test_hello(agent)
+        test_stat_and_list(agent, root)
+        test_list_files(agent, root)
+        test_read_write(agent, root)
+        test_watch(agent, root)
+        test_find(agent, root)
+        test_errors(agent)
+        agent.send(QUIT)
+        check(agent.p.wait(timeout=5) == 0, "quit")
+    test_install(exe)
+    print("PASSED")
+
+
+def test_hello(agent):
+    t, p = agent.queue(0).get(timeout=10)  # said at once, without being asked
+    r = Payload(p)
+    protocol, version, system, machine, home = r.take("<I"), r.str(), r.str(), r.str(), r.str()
+    check(t == HELLO_REPLY and protocol == 2 and home, f"hello: {version.decode()} on {system.decode()} {machine.decode()}")
+    [(t, _)] = agent.request(HELLO)
+    check(t == HELLO_REPLY, "hello on request too")
+
+
+def test_stat_and_list(agent, root):
+    write(f"{root}/a/f.txt", "1234567")
+    os.makedirs(f"{root}/a/sub")
+    os.symlink("sub", f"{root}/a/link-to-sub")
+    os.symlink("missing", f"{root}/a/dangling")
+    [(t, p)] = agent.request(STAT, s(f"{root}/a/f.txt"))
+    kind, size, modified = struct.unpack("<BQq", p)
+    check(t == STAT_REPLY and kind == 0 and size == 7 and modified > 0, "stat a file")
+    [(t, p)] = agent.request(STAT, s(f"{root}/a"))
+    check(p[0] == 1, "stat a folder")
+    frames = agent.request(STAT, s(f"{root}/nope"))
+    check(error_code(frames) == NOT_FOUND, "stat a missing path: NotFound")
+
+    frames = agent.request(LIST_DIRECTORY, s(f"{root}/a"))
+    entries = {}
+    for t, p in frames:
+        if t == ENTRIES:
+            r = Payload(p)
+            for _ in range(r.take("<I")):
+                name = r.str().decode()
+                entries[name] = r.take("<B")
+    check(frames[-1][0] == DONE, "list a folder")
+    check(entries == {"f.txt": 0, "sub": 1, "link-to-sub": 1, "dangling": 0},
+          "a link counts as its target, a dangling one as a file")
+    check(error_code(agent.request(LIST_DIRECTORY, s(f"{root}/a/f.txt"))) is not None, "listing a file is an error")
+
+
+def list_files(agent, root, **kw):
+    frames = agent.request(LIST_FILES, s(root) + filter_bytes(**kw))
+    out = []
+    for t, p in frames:
+        if t == PATHS:
+            r = Payload(p)
+            out += [r.str().decode() for _ in range(r.take("<I"))]
+    return frames[-1][0], out
+
+
+def test_list_files(agent, root):
+    base = f"{root}/project"
+    for path in ["README.md", "b.txt", "A.txt", "debug.log", "src/main.cpp", "src/main.o", "src/util/str.h",
+                 "docs/guide.md", ".git/HEAD", "node_modules/x/index.js", "build/out.bin"]:
+        write(f"{base}/{path}", "x\n")
+    write(f"{base}/.gitignore", "*.log\nbuild/\n")
+    t, files = list_files(agent, base, folders=[".git", "node_modules"], files=["*.o"])
+    check(t == DONE and files == [".gitignore", "A.txt", "b.txt", "README.md", "docs/guide.md", "src/main.cpp",
+                                  "src/util/str.h"], "list the files of a folder, as the index does")
+    t, files = list_files(agent, base, gitignore=False)
+    check("debug.log" in files and "build/out.bin" in files and ".git/HEAD" in files, "without .gitignore and excludes")
+    check(error_code(agent.request(LIST_FILES, s(f"{root}/nope") + filter_bytes())) == NOT_FOUND,
+          "listing a missing folder: NotFound")
+
+
+def test_read_write(agent, root):
+    path = f"{root}/rw/script.sh"
+    write(path, "old", mode=0o751)
+    data = bytes(range(256)) * 4096  # 1 MiB, every byte value
+    frames = agent.request(READ_FILE, s(path))
+    before = struct.unpack("<BQq", frames[0][1])
+    check(frames[0][0] == STAT_REPLY and before[1] == 3, "read: the stat comes first")
+
+    # A stale stat: the server's file changed since it was read.
+    frames = agent.request(WRITE_FILE, s(path) + b"\x01" + stat_bytes(0, 3, before[2] - 1) + data)
+    check(error_code(frames) == CONFLICT, "write over a file that changed: Conflict")
+    check(open(path, "rb").read() == b"old", "and the file is untouched")
+    frames = agent.request(WRITE_FILE, s(path) + b"\x01" + stat_bytes(*before) + data)
+    after = struct.unpack("<BQq", frames[0][1])
+    check(frames[-1][0] == DONE and after[1] == len(data), "write 1 MiB with the right stat")
+    check(open(path, "rb").read() == data, "written bytes are exact")
+    check(os.stat(path).st_mode & 0o7777 == 0o751, "write keeps the permissions")
+    check(not [n for n in os.listdir(os.path.dirname(path)) if "plumacode" in n], "no temporary file left")
+
+    frames = agent.request(READ_FILE, s(path))
+    body = b"".join(p for t, p in frames if t == DATA)
+    check(frames[-1][0] == DONE and body == data, f"read 1 MiB back in {len(frames) - 2} chunks")
+
+    # A new file gets the default permissions; a link is written through.
+    new = f"{root}/rw/new.txt"
+    frames = agent.request(WRITE_FILE, s(new) + b"\x00" + stat_bytes(0, 0, 0) + b"hello")
+    umask = os.umask(0)
+    os.umask(umask)
+    check(frames[-1][0] == DONE and os.stat(new).st_mode & 0o777 == 0o666 & ~umask, "a new file: 0666 less the umask")
+    os.symlink("new.txt", f"{root}/rw/link.txt")
+    agent.request(WRITE_FILE, s(f"{root}/rw/link.txt") + b"\x00" + stat_bytes(0, 0, 0) + b"through")
+    check(os.path.islink(f"{root}/rw/link.txt") and open(new).read() == "through", "a link is kept, its target written")
+    check(error_code(agent.request(WRITE_FILE, s(f"{root}/no/dir/f") + b"\x00" + stat_bytes(0, 0, 0)))
+          == NOT_FOUND, "writing into a missing folder: NotFound")
+
+    check(agent.request(CREATE_FILE, s(f"{root}/rw/created.txt"))[-1][0] == DONE, "create a file")
+    check(error_code(agent.request(CREATE_FILE, s(f"{root}/rw/created.txt"))) == EXISTS, "create it again: Exists")
+
+
+def test_watch(agent, root):
+    d = f"{root}/w"
+    f = f"{d}/doc.txt"
+    write(f, "1")
+    agent.drain_events()
+    check(agent.request(WATCH, bytes([FOLDER_CHANGED]) + s(d))[-1][0] == DONE, "watch a folder")
+    check(agent.request(WATCH, bytes([FILE_CHANGED]) + s(f))[-1][0] == DONE, "watch a file")
+    write(f"{d}/new.txt", "x")
+    check(agent.wait_event(FOLDER_CHANGED, d), "a new entry: the folder changed")
+    with open(f, "a") as fh:
+        fh.write("2")
+    check(agent.wait_event(FILE_CHANGED, f), "an append: the file changed")
+    # An atomic save, as editors do it: a new file renamed over the old one.
+    write(f"{d}/.doc.tmp", "3")
+    os.rename(f"{d}/.doc.tmp", f)
+    check(agent.wait_event(FILE_CHANGED, f), "an atomic save: the file changed")
+    time.sleep(0.2)
+    with open(f, "a") as fh:  # still watched after the replacement
+        fh.write("4")
+    check(agent.wait_event(FILE_CHANGED, f, timeout=5), "a later write to the new file: changed again")
+    os.remove(f)
+    check(agent.wait_event(FILE_CHANGED, f), "deleted: the file changed")
+    write(f, "back")
+    check(agent.wait_event(FILE_CHANGED, f, timeout=5), "created again: the file changed")
+    # Many changes at once: one event per path once they settle.
+    agent.drain_events()
+    for i in range(50):
+        with open(f, "a") as fh:
+            fh.write(str(i))
+    seen = agent.drain_events(settle=1.2)
+    check(seen.count((FILE_CHANGED, f)) <= 3, f"50 writes: {seen.count((FILE_CHANGED, f))} event(s)")
+    # What the system cannot watch yet (its folder does not exist) is polled until it can.
+    later = f"{root}/w-later/doc.txt"
+    agent.request(WATCH, bytes([FILE_CHANGED]) + s(later))
+    write(later, "made")
+    check(agent.wait_event(FILE_CHANGED, later, timeout=5), "a file in a folder made later: changed")
+    time.sleep(1.5)  # watched by the system now
+    with open(later, "a") as fh:
+        fh.write("more")
+    check(agent.wait_event(FILE_CHANGED, later, timeout=5), "and then written: changed again")
+    agent.request(UNWATCH, bytes([FILE_CHANGED]) + s(later))
+    agent.request(UNWATCH, bytes([FOLDER_CHANGED]) + s(d))
+    agent.request(UNWATCH, bytes([FILE_CHANGED]) + s(f))
+    agent.drain_events()
+    write(f"{d}/other.txt", "x")
+    with open(f, "a") as fh:
+        fh.write("5")
+    check(agent.drain_events(settle=1.5) == [], "unwatched: no more events")
+
+
+def find(agent, root, pattern, regex=False, case=False, word=False, where="", max_size=50 << 20, max_matches=10000,
+         **kw):
+    payload = s(root) + filter_bytes(**kw) + s(pattern) + bytes([regex, case, word]) + s(where)
+    payload += struct.pack("<QI", max_size, max_matches)
+    frames = agent.request(FIND_IN_FILES, payload)
+    hits = []
+    for t, p in frames:
+        if t == HITS:
+            r = Payload(p)
+            order, path, n = r.take("<I"), r.str().decode(), r.take("<I")
+            for _ in range(n):
+                line, column, length, cut = r.take("<I"), r.take("<I"), r.take("<I"), r.take("<I")
+                text, more = r.str(), r.take("<B")
+                hits.append((order, path, line, column, length, cut, text, more))
+    hits.sort()
+    t, p = frames[-1]
+    searched, matches, complete = struct.unpack("<IIB", p) if t == SEARCH_DONE else (0, 0, 0)
+    return t, hits, searched, matches, complete
+
+
+def test_find(agent, root):
+    base = f"{root}/find"
+    write(f"{base}/a.cpp", "int main() {\n    return value_1 + Value_2;\n}\n")
+    write(f"{base}/b.txt", "no match here\nvalue_3\r\n")
+    write(f"{base}/sub/c.cpp", "café value_4\n" + "x" * 500 + "value_5" + "y" * 500 + "\n")
+    write(f"{base}/bin.dat", b"value_6\x00\x00binary")
+    write(f"{base}/ignored.log", "value_7\n")
+    write(f"{base}/.gitignore", "*.log\n")
+    t, hits, searched, matches, complete = find(agent, base, "value_\\d", regex=True, case=True)
+    found = [(h[1], h[2], h[3]) for h in hits]
+    check(t == SEARCH_DONE and complete == 1, "find in files")
+    check(found == [("a.cpp", 2, 11), ("b.txt", 2, 0), ("sub/c.cpp", 1, 6), ("sub/c.cpp", 2, 500)],
+          "matches: file, line and byte column (binary and ignored files skipped)")
+    check(matches == 4 and searched == 4, f"counted: {matches} matches in {searched} files")
+    long_hit = hits[-1]
+    check(long_hit[5] == 440 and long_hit[6].startswith(b"x") and long_hit[6].endswith(b"y") and len(long_hit[6]) < 300
+          and long_hit[7] == 1, "a long line is cut around the match")
+    check(hits[0][6] == b"    return value_1 + Value_2;" and hits[0][7] == 0, "the line comes as it is")
+    _, hits, *_ = find(agent, base, "value_", case=False)
+    check(len(hits) == 5, "any case: Value_2 too")
+    _, hits, *_ = find(agent, base, "value", word=True)
+    check(hits == [], "whole word: value_ is not the word value")
+    _, hits, *_ = find(agent, base, "value", where="*.cpp,-sub/")
+    check({h[1] for h in hits} == {"a.cpp"}, "where: *.cpp without sub/")
+    _, hits, _, matches, complete = find(agent, base, "value", max_matches=2)
+    check(len(hits) == 2 and matches == 2 and complete == 0, f"stops at the limit, incomplete: {len(hits)} hits")
+    t, *_ = find(agent, base, "(unclosed", regex=True)
+    check(t == ERROR, "an invalid regular expression is an error")
+
+    # A long search can be cancelled, even inside a file, and quick requests are answered
+    # meanwhile. (The pattern backtracks a lot on every line: seconds per file.)
+    big = f"{root}/big"
+    for i in range(40):
+        write(f"{big}/f{i}.txt", "line of text without the word\n" * 200)
+    payload = s(big) + filter_bytes() + s("(?:\\w+\\s*)+\\d$") + bytes([1, 0, 0]) + s("")
+    rid = agent.send(FIND_IN_FILES, payload + struct.pack("<QI", 50 << 20, 10000))
+    time.sleep(0.3)
+    start = time.time()
+    [(t, _)] = agent.request(STAT, s(big))
+    check(t == STAT_REPLY and time.time() - start < 1, f"a stat during a search: {1000 * (time.time() - start):.0f} ms")
+    start = time.time()
+    agent.send(CANCEL, struct.pack("<I", rid))
+    frames = agent.collect(rid, FIND_IN_FILES)
+    t, p = frames[-1]
+    check(t == SEARCH_DONE and struct.unpack("<IIB", p)[2] == 0 and time.time() - start < 2,
+          f"a cancelled search ends at once, incomplete: {1000 * (time.time() - start):.0f} ms")
+
+
+def test_errors(agent):
+    check(error_code(agent.request(99)) == INVALID, "an unknown request: Invalid")
+    check(error_code(agent.request(STAT, b"\x05\x00")) == INVALID, "a malformed one: Invalid")
+    check(agent.request(HELLO)[-1][0] == HELLO_REPLY, "and the agent keeps going")
+
+
+# R-06: an agent cleans up the other versions that no agent runs from.
+def test_install(exe):
+    with tempfile.TemporaryDirectory() as tmp:
+        base = os.path.realpath(tmp)
+        mine = f"{base}/9.9.9-aaaaaaaaaaaa"
+        os.makedirs(mine)
+        shutil.copy(exe, f"{mine}/plumacode-agent")
+        old = f"{base}/0.1.0-bbbbbbbbbbbb"
+        busy = f"{base}/0.2.0-cccccccccccc"
+        fresh = f"{base}/0.3.0-dddddddddddd"
+        other = f"{base}/not-an-agent"
+        for d in (old, busy, fresh, other):
+            os.makedirs(d)
+            write(f"{d}/plumacode-agent", "x")
+        long_ago = time.time() - 3600
+        for d in (old, busy, other):
+            os.utime(d, (long_ago, long_ago))
+        # `busy` is held by a running agent (started with a folder to clean that does not exist).
+        shutil.copy(exe, f"{busy}/plumacode-agent")
+        holder = subprocess.Popen([f"{busy}/plumacode-agent", f"{base}/elsewhere"], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE)
+        holder.stdout.read(4)
+        os.utime(busy, (long_ago, long_ago))
+        a = Agent(f"{mine}/plumacode-agent", base)
+        a.queue(0).get(timeout=10)
+        check(not os.path.exists(old), "install: an old version nobody runs is removed")
+        check(os.path.exists(busy), "install: a version an agent runs from stays")
+        check(os.path.exists(fresh), "install: one installed minutes ago stays")
+        check(os.path.exists(other), "install: other folders are not touched")
+        for p in (a.p, holder):
+            p.stdin.close()
+            p.wait(timeout=5)
+
+
+main()

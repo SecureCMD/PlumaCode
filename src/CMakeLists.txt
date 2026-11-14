@@ -1,3 +1,5 @@
+add_subdirectory(shared)
+
 # plumacore: platform-independent building blocks shared by the editors.
 qt_add_library(plumacore STATIC
     core/Indentation.cpp
@@ -18,6 +20,18 @@ qt_add_library(plumacore STATIC
     core/TextSearch.h
     core/Theme.cpp
     core/Theme.h
+    fs/FileSystem.cpp
+    fs/FileSystem.h
+    fs/Paths.cpp
+    fs/Paths.h
+    remote/Connection.cpp
+    remote/Connection.h
+    remote/RemoteFileSystem.cpp
+    remote/RemoteFileSystem.h
+    remote/RemotePath.cpp
+    remote/RemotePath.h
+    remote/SshConfig.cpp
+    remote/SshConfig.h
     search/FileIndexer.cpp
     search/FindInFiles.cpp
     search/FindInFiles.h
@@ -38,7 +52,9 @@ qt_add_resources(plumacore "settings"
         "${PROJECT_SOURCE_DIR}/resources/settings/default-settings.jsonc")
 target_include_directories(plumacore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(plumacore PRIVATE "${scintilla_SOURCE_DIR}/include")
-target_link_libraries(plumacore PUBLIC Qt6::Core lexilla)
+target_link_libraries(plumacore PUBLIC Qt6::Core lexilla plumashared PRIVATE Qt6::Network)
+# The agent's install folder on servers is named after this version (R-06, R-11).
+target_compile_definitions(plumacore PRIVATE PLUMACODE_AGENT_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     target_compile_options(plumacore PRIVATE /W4 /permissive- /utf-8)
 else()
@@ -126,6 +142,10 @@ qt_add_library(plumaapp STATIC
     ui/NewFileDialog.cpp
     ui/NewFileDialog.h
     ui/QuickPanel.cpp
+    ui/RemoteDialogs.cpp
+    ui/RemoteDialogs.h
+    ui/FileTreeModel.cpp
+    ui/FileTreeModel.h
     ui/SideBar.cpp
     ui/SideBar.h
     ui/QuickPanel.h
@@ -208,6 +228,15 @@ if(UNIX AND NOT APPLE)
     install(FILES "${icons}/plumacode.svg" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/plumacode")
+    # In share/, not lib/: they are uploaded to servers, whatever this machine is (and
+    # linuxdeploy leaves share/ alone). The application looks for them there.
+    if(PLUMACODE_AGENTS_DIR)
+        file(GLOB agents "${PLUMACODE_AGENTS_DIR}/plumacode-agent-*")
+        if(NOT agents)
+            message(FATAL_ERROR "No plumacode-agent-* in PLUMACODE_AGENTS_DIR (${PLUMACODE_AGENTS_DIR})")
+        endif()
+        install(PROGRAMS ${agents} DESTINATION "${CMAKE_INSTALL_DATADIR}/plumacode/agents")
+    endif()
 endif()
 if(APPLE)
     # The oldest macOS the build runs on, as the binary says (LSMinimumSystemVersion).
