@@ -14,6 +14,8 @@ with an Obsidian-style live-preview Markdown editor, written natively in C++.
   source with one keystroke. The file is never reformatted.
 - **OS integration:** "Open with", Finder toolbar button and context menu on macOS, Explorer
   context menu on Windows, `.desktop` integration on Linux.
+- **Accessible:** everything works from the keyboard, and screen readers (VoiceOver, NVDA,
+  Orca) read the editor, its caret and selections, the panels and the dialogs.
 
 ## Settings
 
@@ -205,6 +207,7 @@ for macOS next to it; commit the results.
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
 | `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |
+| `tst_accessibility` | Screen readers get the editor's text in UTF-16 offsets (lines, words, characters), its caret and selections, can edit it, and hear changes; documents are named by their tab, and every button, field and list has a name in words |
 | `tst_language` | The language follows the system or the `language` setting; in Spanish no menu item is left in English, and Qt's own texts are translated too |
 | `tst_keymap` | Sublime's default keys on each system, the user's `keybindings.jsonc` (validated binding by binding and applied on save), and the command registry behind the menus |
 | `tst_fuzzy` | Fuzzy matching for the command palette: characters in order, word starts and consecutive runs ranked first, speed |

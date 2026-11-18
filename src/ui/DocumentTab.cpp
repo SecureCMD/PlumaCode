@@ -190,6 +190,7 @@ void DocumentTab::ensureMarkdownView() {
     if (plumamd::MarkdownView::instancesCreated() == 0) plumamd::MarkdownView::prepareFontsInBackground();
     markdown_ = new plumamd::MarkdownView(this);
     markdown_->hide();
+    markdown_->setAccessibleName(accessibleTitle_);
     layout()->addWidget(markdown_);
     markdownTarget_ = std::make_unique<MarkdownTarget>(markdown_);
     applyMarkdownAppearance();
@@ -868,4 +869,10 @@ void DocumentTab::setFormatDirty(bool dirty) {
 void DocumentTab::setReadOnly(bool readOnly) {
     editor_->send(SCI_SETREADONLY, readOnly ? 1 : 0);
     if (markdown_) markdown_->setReadOnly(readOnly);
+}
+
+void DocumentTab::setAccessibleTitle(const QString& title) {
+    accessibleTitle_ = title;
+    editor_->setAccessibleName(title);
+    if (markdown_) markdown_->setAccessibleName(title);
 }

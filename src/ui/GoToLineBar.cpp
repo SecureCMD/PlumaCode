@@ -16,6 +16,7 @@ GoToLineBar::GoToLineBar(QWidget* parent) : QWidget(parent) {
     label_ = new QLabel(tr("Go to Line:"), this);
     layout->addWidget(label_);
     field_ = new QLineEdit(this);
+    label_->setBuddy(field_);  // NF-07: the field is named by its label
     field_->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral(":?\\d{0,10}(:\\d{0,10})?")), field_));
     field_->installEventFilter(this);
     field_->setMaximumWidth(field_->fontMetrics().horizontalAdvance(QStringLiteral("0")) * 24);

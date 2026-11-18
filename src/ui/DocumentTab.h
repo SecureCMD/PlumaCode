@@ -112,6 +112,9 @@ public:
     // documents created or opened from now on.
     void applySettings(const plumacode::Settings& settings, const plumacode::Theme& theme, int zoom);
 
+    // NF-07: the name screen readers give the text views (the tab's title).
+    void setAccessibleTitle(const QString& title);
+
     // The code editor. A Markdown document shown in the Markdown view keeps it empty: read
     // the text with content(), and edit through textTarget().
     EditorView* editor() const { return editor_; }
@@ -213,6 +216,7 @@ private:
     DiskStamp stamp_;
     std::shared_ptr<LoadJob> job_;
     plumamd::MarkdownView* markdown_ = nullptr;  // created for the first Markdown document
+    QString accessibleTitle_;
     std::unique_ptr<MarkdownTarget> markdownTarget_;
     bool markdownActive_ = false;
     bool viewDirty_ = false;  // the text moved between views with unsaved changes
