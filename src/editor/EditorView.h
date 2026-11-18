@@ -51,6 +51,9 @@ public:
     void setZoom(int points);
     int zoom() const;
     QString fontFamily() const { return fontFamily_; }
+    // E-08: long lines wrap at the edge of the view, at a word if it can; the text does not change.
+    void setWordWrap(bool on);
+    bool wordWrap() const;
 
     void setLanguage(const Language& language);
     const Language& language() const { return language_; }
