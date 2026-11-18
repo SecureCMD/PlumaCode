@@ -3,6 +3,7 @@
 
 #include "core/Theme.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -98,7 +99,7 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
     QString parseError;
     const QJsonDocument doc = parseJsonc(jsonc, &parseError);
     if (!doc.isObject()) {
-        if (error) *error = parseError.isEmpty() ? QStringLiteral("a theme must be a JSON object") : parseError;
+        if (error) *error = parseError.isEmpty() ? QCoreApplication::translate("Theme", "a theme must be a JSON object") : parseError;
         return std::nullopt;
     }
     const QJsonObject root = doc.object();

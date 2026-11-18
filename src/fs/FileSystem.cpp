@@ -231,7 +231,7 @@ public:
                      [path, bytes, expected] {
                          Written out;
                          if (expected && localInfo(path) != *expected) {
-                             out.result = FileResult::failed(FileResult::Conflict, QStringLiteral("The file changed since it was read."));
+                             out.result = FileResult::failed(FileResult::Conflict, QCoreApplication::translate("FileSystem", "The file changed since it was read."));
                              return out;
                          }
                          QString error;
