@@ -49,7 +49,7 @@ function(plumacode_add_test name)
         target_link_libraries(${name} PRIVATE plumamd)
     endif()
     target_link_libraries(${name} PRIVATE Qt6::Test)
-    target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/markdown")
+    target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/markdown")
     target_compile_definitions(${name} PRIVATE
         PLUMAMD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/markdown/data"
         PLUMAMD_COMMONMARK_SPEC="${COMMONMARK_SPEC}")

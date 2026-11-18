@@ -10,6 +10,7 @@
 
 #include <Scintilla.h>
 
+#include "BenchFactor.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
@@ -144,7 +145,7 @@ private slots:
         }
         QCOMPARE(texts(p).first(), QStringLiteral("Selection: Select All Occurrences"));
         qInfo("worst key press: %.2f ms for %lld items", double(worst) / 1e6, qint64(w.commands().commands().size()));
-        QVERIFY(worst < 5'000'000);
+        QVERIFY(worst < 5'000'000 * benchFactor());
     }
 };
 

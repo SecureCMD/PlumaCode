@@ -17,6 +17,7 @@
 
 #include <Scintilla.h>
 
+#include "BenchFactor.h"
 #include "app/SettingsStore.h"
 #include "editor/EditorView.h"
 #include "search/FileIndexer.h"
@@ -36,18 +37,6 @@ QStringList texts(const QuickPanel* panel) {
     QStringList out;
     for (const QuickPanel::Item& item : panel->shown()) out << item.text;
     return out;
-}
-
-double benchFactor() {
-#if defined(__SANITIZE_ADDRESS__)
-    return 20;
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
-    return 20;
-#endif
-#endif
-    const double f = qEnvironmentVariable("PLUMAMD_BENCH_FACTOR").toDouble();
-    return f > 0 ? f : 1;
 }
 
 }  // namespace

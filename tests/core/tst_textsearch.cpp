@@ -7,6 +7,7 @@
 #include <QElapsedTimer>
 #include <QTest>
 
+#include "BenchFactor.h"
 #include "core/Indentation.h"
 #include "core/LanguageRegistry.h"
 #include "core/TextSearch.h"
@@ -180,7 +181,7 @@ private slots:
             const qint64 ms = timer.elapsed();
             qInfo("%-18s %5lld ms (%lld matches)", c.name, ms, qint64(found));
             QVERIFY(found > 0);
-            QVERIFY2(ms < 5000, c.name);
+            QVERIFY2(ms < 5000 * benchFactor(), c.name);
         }
     }
 
@@ -197,7 +198,7 @@ private slots:
             return true;
         }, QDeadlineTimer(5));
         QVERIFY(!complete);
-        QVERIFY2(timer.elapsed() < 100, qPrintable(QString::number(timer.elapsed())));
+        QVERIFY2(timer.elapsed() < 100 * benchFactor(), qPrintable(QString::number(timer.elapsed())));
     }
 
     void catastrophicPatternDoesNotHang() {
@@ -207,7 +208,7 @@ private slots:
         QElapsedTimer timer;
         timer.start();
         QVERIFY(!s.findForward(text, 0));
-        QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
+        QVERIFY2(timer.elapsed() < 5000 * benchFactor(), qPrintable(QString::number(timer.elapsed())));
     }
 
     void detectIndentation_data() {

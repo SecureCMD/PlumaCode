@@ -21,6 +21,7 @@
 #include <memory>
 #include <optional>
 
+#include "BenchFactor.h"
 #include "fs/FileSystem.h"
 #include "remote/Connection.h"
 #include "remote/RemoteFileSystem.h"
@@ -678,7 +679,7 @@ private slots:
             QVERIFY(listed.wait(3 * kTimeout));
             qInfo() << "index:" << indexer.files().size() << "files, first" << firstMs << "ms, all" << timer.elapsed() << "ms";
             QVERIFY(!indexer.files().isEmpty());
-            QVERIFY2(firstMs >= 0 && firstMs < 1000, "R-NF-6: the first files in less than a second");
+            QVERIFY2(firstMs >= 0 && firstMs < 1000 * benchFactor(), "R-NF-6: the first files in less than a second");
         }
 
         // Watching, then a drop and the reconnection.
