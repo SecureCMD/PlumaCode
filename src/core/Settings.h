@@ -21,6 +21,10 @@ struct Settings {
     ThemeChoice theme = ThemeChoice::System;
     QString themeFile;  // with ThemeChoice::File, as written (relative to the settings folder)
 
+    // NF-09: the language of the interface. Applies when PlumaCode starts.
+    enum class Language { System, English, Spanish };
+    Language language = Language::System;
+
     QString fontFamily;  // empty: the system's fixed-width font
     double fontSize = 13;
 

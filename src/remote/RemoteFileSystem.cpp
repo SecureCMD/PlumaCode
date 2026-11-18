@@ -142,7 +142,7 @@ std::optional<std::string> serverPath(const QString& destination, const QString&
     const std::optional<RemotePath> remote = parse(path);
     if (remote && remote->destination == destination) return remote->path.toStdString();
     QTimer::singleShot(0, context ? context : QCoreApplication::instance(),
-                       [fail, path] { fail(FileResult::failed(FileResult::Other, QStringLiteral("Not a path on this server: ") + path)); });
+                       [fail, path] { fail(FileResult::failed(FileResult::Other, QCoreApplication::translate("RemoteFileSystem", "Not a path on this server: ") + path)); });
     return std::nullopt;
 }
 

@@ -101,6 +101,8 @@ qt_add_library(plumaapp STATIC
     app/FinderIntegration.cpp
     app/FinderIntegration.h
     app/Keymap.cpp
+    app/Language.cpp
+    app/Language.h
     app/NewFile.cpp
     app/NewFile.h
     app/Keymap.h
@@ -313,4 +315,22 @@ set_tests_properties(startup_smoke PROPERTIES
     PASS_REGULAR_EXPRESSION "first_paint_ms=")
 if(UNIX AND NOT APPLE)
     set_tests_properties(startup_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+# NF-09: the interface in Spanish (English is in the sources). The translations go into
+# plumaapp, so the tests have them too; Qt's own (qtbase_es) come from the Qt in use.
+find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
+qt_add_translations(TARGETS plumaapp
+    SOURCE_TARGETS plumacore plumamd plumaapp plumacode
+    TS_FILES "${PROJECT_SOURCE_DIR}/translations/plumacode_es.ts"
+    RESOURCE_PREFIX "/i18n"
+    LUPDATE_OPTIONS -no-obsolete -locations none)
+set(qt_translations "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}")
+if(EXISTS "${qt_translations}/qtbase_es.qm")
+    qt_add_resources(plumaapp "qt_translations"
+        PREFIX "/i18n"
+        BASE "${qt_translations}"
+        FILES "${qt_translations}/qtbase_es.qm")
+else()
+    message(WARNING "No qtbase_es.qm in ${qt_translations}: Qt's own texts stay in English")
 endif()
