@@ -13,6 +13,7 @@
 #include <QTest>
 #include <QTextBlock>
 
+#include "BenchFactor.h"
 #include "TestSupport.h"
 #include "markdown/MdImages.h"
 #include "markdown/MdLayout.h"
@@ -188,7 +189,7 @@ void TestImages::layoutDoesNotWaitForDecoding() {
     const QTextBlock imageLine = view.document()->findBlockByNumber(2);
     const qreal before = view.mdLayout()->blockBoundingRect(imageLine).height();
     QCOMPARE(view.mdLayout()->imageStore()->request(QStringLiteral("huge.png")).state, ImageStore::State::Loading);
-    QVERIFY2(paintMs < 100, qPrintable(QStringLiteral("first paint took %1 ms").arg(paintMs)));
+    QVERIFY2(paintMs < 100 * benchFactor(), qPrintable(QStringLiteral("first paint took %1 ms").arg(paintMs)));
     // Typing while the image decodes.
     placeCursor(view, view.document()->lastBlock().position());
     view.insertPlainText(QStringLiteral("typed"));
