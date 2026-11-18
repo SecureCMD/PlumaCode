@@ -30,6 +30,7 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
     tree_ = new QTreeView(this);
     tree_->setModel(model_);
     tree_->setHeaderHidden(true);
+    tree_->setAccessibleName(tr("Folders"));
     tree_->setUniformRowHeights(true);
     tree_->setFrameShape(QFrame::NoFrame);
     tree_->setAnimated(false);

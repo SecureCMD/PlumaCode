@@ -180,6 +180,22 @@
             <numerusform>%n coincidencias</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Find Previous</source>
+        <translation>Buscar anterior</translation>
+    </message>
+    <message>
+        <source>Find Next</source>
+        <translation>Buscar siguiente</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Replace With</source>
+        <translation>Sustituir por</translation>
+    </message>
 </context>
 <context>
     <name>FindInFilesPanel</name>
@@ -250,6 +266,18 @@
     <message>
         <source> (stopped)</source>
         <translation> (detenida)</translation>
+    </message>
+    <message>
+        <source>Where</source>
+        <translation>Dónde</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>Resultados</translation>
     </message>
 </context>
 <context>
@@ -971,6 +999,14 @@ Type “plumacode file” in a terminal to open a file, “plumacode .” for th
 
 Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumacode .” para la carpeta actual, y usa “plumacode -w” como EDITOR.</translation>
     </message>
+    <message>
+        <source>%1, edited</source>
+        <translation>%1, modificado</translation>
+    </message>
+    <message>
+        <source>Close %1</source>
+        <translation>Cerrar %1</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
@@ -994,6 +1030,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>“%1” already exists. Create “%2”?</source>
         <translation>“%1” ya existe. ¿Crear “%2”?</translation>
     </message>
+    <message>
+        <source>File name</source>
+        <translation>Nombre del archivo</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -1012,6 +1052,13 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>CR (classic Mac OS)</source>
         <translation>CR (Mac OS clásico)</translation>
+    </message>
+</context>
+<context>
+    <name>QuickPanel</name>
+    <message>
+        <source>Results</source>
+        <translation>Resultados</translation>
     </message>
 </context>
 <context>
@@ -1058,6 +1105,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Cannot open %1: %2</source>
         <translation>No se puede abrir %1: %2</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Carpeta</translation>
+    </message>
+    <message>
+        <source>Folders</source>
+        <translation>Carpetas</translation>
     </message>
 </context>
 <context>
@@ -1120,6 +1175,13 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Cannot read %1: %2</source>
         <translation>No se puede leer %1: %2</translation>
+    </message>
+</context>
+<context>
+    <name>SideBar</name>
+    <message>
+        <source>Folders</source>
+        <translation>Carpetas</translation>
     </message>
 </context>
 <context>
@@ -1210,6 +1272,30 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Lan&amp;guage</source>
         <translation>Len&amp;guaje</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Servidor</translation>
+    </message>
+    <message>
+        <source>Caret position</source>
+        <translation>Posición del cursor</translation>
+    </message>
+    <message>
+        <source>Indentation</source>
+        <translation>Sangría</translation>
+    </message>
+    <message>
+        <source>Encoding</source>
+        <translation>Codificación</translation>
+    </message>
+    <message>
+        <source>Line Endings</source>
+        <translation>Finales de línea</translation>
+    </message>
+    <message>
+        <source>Syntax</source>
+        <translation>Sintaxis</translation>
     </message>
 </context>
 <context>
