@@ -144,15 +144,15 @@ Install install(const QString& script, const QString& link, QString* error) {
     if (existing.isSymLink()) {
         if (existing.symLinkTarget() == QFileInfo(script).absoluteFilePath()) return Install::Installed;
         if (!QFile::remove(link))
-            return fail(QStringLiteral("Cannot replace %1.").arg(link), Install::NeedsAdmin);
+            return fail(QCoreApplication::translate("CommandLine", "Cannot replace %1.").arg(link), Install::NeedsAdmin);
     } else if (existing.exists()) {
-        return fail(QStringLiteral("%1 exists and is not a link to PlumaCode. Remove it first.").arg(link));
+        return fail(QCoreApplication::translate("CommandLine", "%1 exists and is not a link to PlumaCode. Remove it first.").arg(link));
     }
     const QString folder = existing.absolutePath();
     if (!QDir().mkpath(folder) || !QFileInfo(folder).isWritable())
-        return fail(QStringLiteral("Cannot write in %1.").arg(folder), Install::NeedsAdmin);
+        return fail(QCoreApplication::translate("CommandLine", "Cannot write in %1.").arg(folder), Install::NeedsAdmin);
     if (!QFile::link(script, link))
-        return fail(QStringLiteral("Cannot create %1.").arg(link), Install::NeedsAdmin);
+        return fail(QCoreApplication::translate("CommandLine", "Cannot create %1.").arg(link), Install::NeedsAdmin);
     return Install::Installed;
 }
 

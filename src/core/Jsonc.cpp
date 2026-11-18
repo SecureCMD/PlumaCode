@@ -3,6 +3,7 @@
 
 #include "core/Jsonc.h"
 
+#include <QCoreApplication>
 #include <QJsonParseError>
 
 namespace plumacode {
@@ -54,7 +55,7 @@ QJsonDocument parseJsonc(const QByteArray& jsonc, QString* error) {
     QJsonDocument doc = QJsonDocument::fromJson(json, &parseError);
     if (parseError.error != QJsonParseError::NoError && error) {
         const int line = int(json.left(parseError.offset).count('\n')) + 1;
-        *error = QStringLiteral("line %1: %2").arg(line).arg(parseError.errorString());
+        *error = QCoreApplication::translate("Jsonc", "line %1: %2").arg(line).arg(parseError.errorString());
     }
     return doc;
 }

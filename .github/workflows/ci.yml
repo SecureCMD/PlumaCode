@@ -32,12 +32,20 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates git cmake ninja-build g++ \
-            qt6-base-dev qt6-5compat-dev qt6-svg-dev libgl-dev
+            qt6-base-dev qt6-5compat-dev qt6-svg-dev libgl-dev \
+            qt6-tools-dev qt6-l10n-tools qt6-translations-l10n
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
         run: cmake --preset release
       - name: Build
         run: cmake --build --preset release
+      - name: Every text translated (NF-09)
+        # lupdate over the sources: a new or changed text without its Spanish fails here.
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cmake --build --preset release --target update_translations
+          git diff --exit-code -- translations/
+          if grep -n 'type="unfinished"' translations/*.ts; then exit 1; fi
       - name: Test
         # On this runner Qt alone needs ~145 ms to build a 1 MB QTextDocument (the Mac
         # reference: 78 ms), and other jobs share the machine: stalls of 200-300 ms come and
@@ -64,7 +72,8 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates git cmake ninja-build g++ \
-            qt6-base-dev qt6-5compat-dev qt6-svg-dev libgl-dev
+            qt6-base-dev qt6-5compat-dev qt6-svg-dev libgl-dev \
+            qt6-tools-dev qt6-l10n-tools qt6-translations-l10n
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
         run: cmake --preset asan

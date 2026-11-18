@@ -27,6 +27,9 @@ on Windows and `~/.config/PlumaCode/` on Linux. Set `PLUMACODE_SETTINGS=/path/to
 to use another one. The defaults are in
 [`resources/settings/default-settings.jsonc`](resources/settings/default-settings.jsonc).
 
+The interface is in English and Spanish: it follows the language of the system, or
+`"language": "en"` / `"es"` in the settings (when PlumaCode starts again).
+
 ## Key bindings
 
 The keys are Sublime Text's defaults on each system. **File → Key Bindings…** opens your
@@ -107,7 +110,8 @@ Requirements:
 - CMake 3.24 or later
 - Ninja
 - A C++20 compiler (Clang 15+, GCC 12+ or MSVC 2022)
-- Qt 6.8 or later, with the `Core5Compat` module
+- Qt 6.8 or later, with the `Core5Compat` module and the Linguist tools (on Debian and
+  Ubuntu: `qt6-tools-dev qt6-l10n-tools qt6-translations-l10n`)
 
 ```bash
 cmake --preset release
@@ -116,6 +120,12 @@ ctest --preset release
 ```
 
 If CMake cannot find Qt, pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/<platform>`.
+
+**Translations:** texts in the code are in English, inside `tr()` (or
+`QCoreApplication::translate()` outside widgets). After adding or changing one, run
+`cmake --build --preset release --target update_translations` and translate it in
+[`translations/plumacode_es.ts`](translations/plumacode_es.ts) (with Qt Linguist, or by hand).
+CI fails while a text has no Spanish.
 
 Scintilla and Lexilla are downloaded automatically at configure time from their official
 release tarballs, and verified by SHA-256. The tests also download the CommonMark and GFM spec
@@ -195,6 +205,7 @@ for macOS next to it; commit the results.
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
 | `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |
+| `tst_language` | The language follows the system or the `language` setting; in Spanish no menu item is left in English, and Qt's own texts are translated too |
 | `tst_keymap` | Sublime's default keys on each system, the user's `keybindings.jsonc` (validated binding by binding and applied on save), and the command registry behind the menus |
 | `tst_fuzzy` | Fuzzy matching for the command palette: characters in order, word starts and consecutive runs ranked first, speed |
 | `tst_palette` | The command palette lists every menu item with its key, filters as you type, runs the chosen one, remembers recent commands and gives the focus back |
