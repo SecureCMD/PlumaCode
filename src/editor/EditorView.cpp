@@ -139,6 +139,10 @@ void EditorView::applyDefaults() {
     send(SCI_SETSCROLLWIDTH, 1);
     send(SCI_SETENDATLASTLINE, 0);
     send(SCI_SETCARETLINEVISIBLEALWAYS, 1);
+    // E-08: the rest of a wrapped line keeps its indentation, and an arrow at the end of each
+    // piece shows that the line goes on (there is no line break in the file).
+    send(SCI_SETWRAPINDENTMODE, SC_WRAPINDENT_SAME);
+    send(SCI_SETWRAPVISUALFLAGS, SC_WRAPVISUALFLAG_END);
 
     // Margins: 0 = line numbers, 1 = unused (symbols), 2 = folding (E-07).
     send(SCI_SETMARGINTYPEN, 0, SC_MARGIN_NUMBER);
@@ -235,6 +239,15 @@ void EditorView::setZoom(int points) {
 
 int EditorView::zoom() const {
     return int(send(SCI_GETZOOM));
+}
+
+void EditorView::setWordWrap(bool on) {
+    if (on == wordWrap()) return;
+    send(SCI_SETWRAPMODE, on ? SC_WRAP_WORD : SC_WRAP_NONE);
+}
+
+bool EditorView::wordWrap() const {
+    return send(SCI_GETWRAPMODE) != SC_WRAP_NONE;
 }
 
 void EditorView::setLanguage(const Language& language) {

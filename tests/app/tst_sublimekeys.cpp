@@ -194,6 +194,9 @@ private:
                  QTRY_VERIFY(w.commandPalette()->field()->hasFocus());
              }},
             {"zoom in", "Ctrl+=", "Ctrl+=", nullptr, nullptr, "a.txt", nullptr, [](Window& w) { QCOMPARE(w.zoom(), 1); }},
+            // Not Sublime's (it has no key for it): VS Code's. On macOS Option+Z would type "Ω".
+            {"word wrap", "Alt+Z", "Alt+Z", "long |line", "long |line", "a.txt", nullptr,
+             [](Window& w) { QVERIFY(w.currentDocument()->wordWrap()); }},
 
             // Folders and groups
             {"goto anything", "Ctrl+P", "Ctrl+P", nullptr, nullptr, "a.txt", nullptr,

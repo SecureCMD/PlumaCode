@@ -83,6 +83,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     settings_ = new SettingsStore(SettingsStore::userPath(), this);
     resolveTheme();
     applyRemoteSettings();
+    wordWrapAction_->setChecked(wordWrap());
     connect(settings_, &SettingsStore::changed, this, [this] {
         applySettings();
         showSettingsProblems();
@@ -205,6 +206,7 @@ void MainWindow::resolveTheme() {
 void MainWindow::applySettings() {
     resolveTheme();
     for (DocumentTab* tab : documents()) tab->applySettings(settings_->settings(), theme_, zoom_);
+    applyWordWrap();
     indexer_->setFilter(folderFilter());
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
@@ -368,6 +370,7 @@ MainWindow::Workspace MainWindow::workspace() const {
     Workspace w;
     w.folder = folder_;
     w.layout = layout_;
+    w.wordWrap = wordWrap_;
     if (sideBar_) {
         w.sideBar = !sideBar_->isHidden();
         w.sideBarWidth = w.sideBar ? body_->sizes().value(0) : sideBarWidth_;
@@ -377,6 +380,7 @@ MainWindow::Workspace MainWindow::workspace() const {
 
 void MainWindow::restoreWorkspace(const Workspace& w) {
     setGroupLayout(w.layout);
+    if (w.wordWrap) setWordWrap(*w.wordWrap);
     // A folder given on the command line stays.
     if (folder_.isEmpty() && !w.folder.isEmpty() && (plumacode::paths::isRemote(w.folder) || QFileInfo(w.folder).isDir()))
         openFolder(w.folder);  // R-21: a server's folder reconnects
@@ -394,6 +398,21 @@ void MainWindow::refreshIndexFor(const QString& savedPath) {
 void MainWindow::setZoom(int points) {
     zoom_ = std::clamp(points, -8, 30);
     for (DocumentTab* tab : documents()) tab->setZoom(zoom_);
+}
+
+void MainWindow::setWordWrap(bool on) {
+    wordWrap_ = on;
+    applyWordWrap();
+}
+
+bool MainWindow::wordWrap() const {
+    return wordWrap_.value_or(settings_->settings().wordWrap);
+}
+
+void MainWindow::applyWordWrap() {
+    const bool on = wordWrap();
+    for (DocumentTab* tab : documents()) tab->setWordWrap(on);
+    if (wordWrapAction_) wordWrapAction_->setChecked(on);
 }
 
 void MainWindow::rememberMarkdownMode(DocumentTab* tab) {
@@ -791,6 +810,9 @@ void MainWindow::createMenus() {
         panel->setVisible(panel->isHidden());
         if (!panel->isHidden()) refreshOutline();
     });
+    // E-08: long lines wrap at the edge of the window.
+    wordWrapAction_ = command(view, "toggle_word_wrap", tr("&Word Wrap"), [this] { setWordWrap(!wordWrap()); });
+    wordWrapAction_->setCheckable(true);  // checked once the settings are read
     view->addSeparator();
     // U-04: zoom, for every document, until the window closes (the size itself is a setting).
     command(view, "zoom_in", tr("Zoom &In"), [this] { setZoom(zoom_ + 1); });
@@ -1056,6 +1078,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group) {
     if (!group) group = tabs_;
     auto* tab = new DocumentTab(group);
     tab->applySettings(settings_->settings(), theme_, zoom_);
+    tab->setWordWrap(wordWrap());
     tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
     tab->viewport()->setProperty("plumaFiltered", true);
     // Zooming one editor with the mouse wheel zooms them all.

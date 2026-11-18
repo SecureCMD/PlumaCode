@@ -130,6 +130,34 @@ private slots:
         QCOMPARE(readFile(b), QByteArray("x = 1\ny = 2\n"));
     }
 
+    void wordWrapIsKeptForTheWindow() {
+        // E-08: a window that turned word wrap on or off keeps it in the session; one that did
+        // not choose follows the setting.
+        SessionStore store(root_);
+        {
+            Window w;
+            w.setSession(&store);
+            QVERIFY(!w.wordWrap());
+            QVERIFY(w.close());
+        }
+        auto saved = store.load();
+        QVERIFY(saved);
+        QVERIFY(!saved->workspace.wordWrap);
+        {
+            Window w;
+            w.setSession(&store);
+            w.setWordWrap(true);
+            QVERIFY(w.close());
+        }
+        saved = store.load();
+        QVERIFY(saved);
+        QCOMPARE(saved->workspace.wordWrap, std::optional<bool>(true));
+        Window w2;
+        w2.restoreWorkspace(saved->workspace);
+        QVERIFY(w2.wordWrap());
+        QVERIFY(w2.currentDocument()->wordWrap());
+    }
+
     void withoutHotExitItAsks() {
         QVERIFY(writeFile(dir_.filePath(QStringLiteral("config-%1/settings.jsonc").arg(count_)), R"({"hotExit": false})"));
         const QString a = files_ + QStringLiteral("/a.txt");

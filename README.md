@@ -72,6 +72,11 @@ they come. **Where** narrows it: `*.cpp, *.h` searches only those files, `-*.min
 files out and `-build/` leaves folders out. A click on a result opens the file there; F4 and
 Shift+F4 go to the next and previous result.
 
+**View → Word Wrap** (Alt+Z, Option+Z on macOS) wraps long lines at the edge of the window
+instead of letting them go on to the right; the file does not change. It applies to every
+document of the window, and the session remembers it. `"wordWrap": true` in the settings
+turns it on by default.
+
 **View → Layout** splits the window into two groups of tabs, side by side (Cmd+Option+2 on
 macOS, Alt+Shift+2 elsewhere) or one above the other (Cmd+Option+Shift+2, Alt+Shift+8).
 Ctrl+1 and Ctrl+2 move the focus between them, Ctrl+Shift+1 and Ctrl+Shift+2 move the current
@@ -201,8 +206,8 @@ for macOS next to it; commit the results.
 | `tst_splitview` | Two groups of tabs (columns or rows): moving files between them, the group with the focus is current, closing the layout merges the tabs, the session keeps the groups |
 | `tst_windows` | Several windows: new windows, files from the system to the active one, shared recent files, quitting keeps every window with its unsaved changes, closing one of several asks, the session brings them all back, macOS window tabs |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
-| `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime |
-| `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom and indentation |
+| `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
+| `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |
 | `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
 | `tst_urlscheme` | `plumacode://` URLs from the Finder extension are checked (paths, limits, actions); New File numbers taken names and never writes over a file; folders open with the side bar |
