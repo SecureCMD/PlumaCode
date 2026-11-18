@@ -96,6 +96,7 @@ SessionStore::Session readWindow(const QJsonObject& o, const QDir& dir) {
     session.workspace.sideBar = workspace.value(QStringLiteral("sideBar")).toBool(true);
     session.workspace.sideBarWidth = workspace.value(QStringLiteral("sideBarWidth")).toInt();
     session.workspace.layout = MainWindow::GroupLayout(std::clamp(workspace.value(QStringLiteral("layout")).toInt(), 0, 2));
+    if (const QJsonValue wrap = workspace.value(QStringLiteral("wordWrap")); wrap.isBool()) session.workspace.wordWrap = wrap.toBool();
     const QJsonArray tabs = o.value(QStringLiteral("tabs")).toArray();
     for (const QJsonValue& value : tabs) {
         const QJsonObject t = value.toObject();
@@ -169,12 +170,13 @@ bool SessionStore::save(const QList<MainWindow*>& windows, bool withUnsaved) {
             list.append(o);
         }
         const MainWindow::Workspace w = window->workspace();
-        const QJsonObject workspace{
+        QJsonObject workspace{
             {QStringLiteral("folder"), w.folder},
             {QStringLiteral("sideBar"), w.sideBar},
             {QStringLiteral("sideBarWidth"), w.sideBarWidth},
             {QStringLiteral("layout"), int(w.layout)},
         };
+        if (w.wordWrap) workspace.insert(QStringLiteral("wordWrap"), *w.wordWrap);
         windowList.append(QJsonObject{
             {QStringLiteral("geometry"), QString::fromLatin1(window->saveGeometry().toBase64())},
             {QStringLiteral("current"), current},

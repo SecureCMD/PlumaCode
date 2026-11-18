@@ -408,6 +408,66 @@ private slots:
         QCOMPARE(first->editor()->zoom(), 1);
     }
 
+    void wordWrapForTheWindow() {
+        // E-08: off by default; View > Word Wrap (Alt+Z) turns it on for every document of the
+        // window, new ones too, without changing the text.
+        Window w;
+        DocumentTab* first = w.currentDocument();
+        DocumentTab* second = w.newDocument();
+        QAction* wrap = menuAction(&w, QStringLiteral("Word Wrap"));
+        QVERIFY(wrap);
+        QVERIFY(wrap->isCheckable());
+        QVERIFY(!wrap->isChecked());
+        QCOMPARE(wrap->shortcut(), QKeySequence(Qt::ALT | Qt::Key_Z));
+        QVERIFY(!first->wordWrap());
+
+        w.resize(500, 400);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        const QByteArray line = QByteArray("word ").repeated(200);
+        second->editor()->send(SCI_SETTEXT, 0, reinterpret_cast<sptr_t>(line.constData()));
+        EditorView* e = second->editor();
+        QCOMPARE(e->send(SCI_WRAPCOUNT, 0), 1);
+
+        wrap->trigger();
+        QVERIFY(wrap->isChecked());
+        QVERIFY(first->wordWrap());
+        QVERIFY(second->wordWrap());
+        // The one line now takes several on screen, and is still one line in the file.
+        QTRY_VERIFY(e->send(SCI_WRAPCOUNT, 0) > 5);
+        QCOMPARE(e->send(SCI_GETLINECOUNT), 1);
+        QCOMPARE(second->content(), line);
+
+        // The window's choice stays when the settings change.
+        QVERIFY(writeFile(path_, R"({"fontSize": 15})"));
+        w.settings()->reload();
+        QVERIFY(first->wordWrap());
+        wrap->trigger();
+        QVERIFY(!wrap->isChecked());
+        QVERIFY(!second->wordWrap());
+        QTRY_COMPARE(e->send(SCI_WRAPCOUNT, 0), 1);
+        QVERIFY(!w.newDocument()->wordWrap());  // new tabs follow the window
+        wrap->trigger();
+        QVERIFY(w.newDocument()->wordWrap());
+    }
+
+    void wordWrapSetting() {
+        // "wordWrap": true makes it the default; a window that has not chosen follows it.
+        QVERIFY(writeFile(path_, R"({"wordWrap": true})"));
+        Window w;
+        QVERIFY(w.currentDocument()->wordWrap());
+        QVERIFY(menuAction(&w, QStringLiteral("Word Wrap"))->isChecked());
+        QVERIFY(writeFile(path_, R"({"wordWrap": false})"));
+        w.settings()->reload();
+        QVERIFY(!w.currentDocument()->wordWrap());
+        QVERIFY(!menuAction(&w, QStringLiteral("Word Wrap"))->isChecked());
+        // A wrong value is reported and keeps the default.
+        QVERIFY(writeFile(path_, R"({"wordWrap": "yes"})"));
+        w.settings()->reload();
+        QVERIFY(w.settings()->problems().join(u'\n').contains(QStringLiteral("\"wordWrap\" must be true or false")));
+        QVERIFY(!w.currentDocument()->wordWrap());
+    }
+
     void indentationSettings() {
         QVERIFY(writeFile(path_, R"({"tabSize": 2, "indentUsingSpaces": false})"));
         Window w;

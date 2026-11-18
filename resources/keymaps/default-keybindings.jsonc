@@ -80,6 +80,7 @@
     { "keys": "Ctrl+Shift+P", "command": "show_command_palette" },
     { "keys": "Ctrl+E", "command": "toggle_markdown_preview" },
     { "keys": "Ctrl+Shift+O", "command": "toggle_outline" },
+    { "keys": "Alt+Z", "command": "toggle_word_wrap" },
     { "keys": "Ctrl++", "command": "zoom_in" },
     { "keys": "Ctrl+=", "command": "zoom_in" },
     { "keys": "Ctrl+-", "command": "zoom_out" },

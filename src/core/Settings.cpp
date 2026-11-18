@@ -156,6 +156,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.boolean("indentUsingSpaces", s.indentUsingSpaces);
     r.boolean("detectIndentation", s.detectIndentation);
     r.boolean("autoCloseBrackets", s.autoCloseBrackets);
+    r.boolean("wordWrap", s.wordWrap);
     r.boolean("hotExit", s.hotExit);
     r.strings("folderExcludePatterns", s.folderExcludePatterns);
     r.strings("fileExcludePatterns", s.fileExcludePatterns);

@@ -124,6 +124,8 @@ public:
     int caretColumn() const;
     qsizetype selectedCharacters() const;
     void setZoom(int zoom);
+    void setWordWrap(bool on);
+    bool wordWrap() const;
 
     // Markdown (MD-06). Markdown files of up to markdownSizeLimit() bytes open in the live
     // preview; larger ones in the code editor, with a notice (MD-NF-6).
