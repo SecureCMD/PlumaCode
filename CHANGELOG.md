@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 0.4.1
+
+- **Word wrap:** View > Word Wrap (Alt+Z, Option+Z on macOS) wraps long lines at the edge of the window instead of letting them go on to the right; the file does not change. It applies to every document of the window and the session remembers it. `"wordWrap": true` in the settings turns it on by default.
+
 ## 0.4.0
 
 Folders on servers, over SSH.
