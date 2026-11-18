@@ -20,16 +20,12 @@
 #include <algorithm>
 #include <vector>
 
+#include "BenchFactor.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
 
 namespace {
-
-double benchFactor() {
-    const double f = qEnvironmentVariable("PLUMAMD_BENCH_FACTOR").toDouble();
-    return f > 0 ? f : 1.0;
-}
 
 qint64 sizeMb() {
     const qint64 mb = qEnvironmentVariable("PLUMACODE_LARGE_MB").toLongLong();

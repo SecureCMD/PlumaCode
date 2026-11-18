@@ -19,6 +19,7 @@
 
 #include <cstdio>
 
+#include "BenchFactor.h"
 #include "app/RecoveryStore.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
@@ -244,7 +245,7 @@ void TestRecovery::largeBackupIsWrittenOffTheGuiThread() {
     QVERIFY(written.wait(20000));
     probe.stop();
     qInfo("50 MB backup: longest event loop stall %lld ms", worst);
-    QVERIFY(worst < 150);
+    QVERIFY(worst < 150 * benchFactor());
     QCOMPARE(QFileInfo(QDir(store.sessionPath()).filePath(QStringLiteral("1.txt"))).size(),
              qint64(50 * 1024 * 1024 / 80 * 80 + 1));
 }

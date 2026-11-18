@@ -8,6 +8,7 @@
 
 #include <algorithm>
 
+#include "BenchFactor.h"
 #include "core/FuzzyMatcher.h"
 
 using plumacode::fuzzyMatch;
@@ -88,7 +89,7 @@ private slots:
         const qint64 us = timer.nsecsElapsed() / 1000;
         QCOMPARE(matched, 2000);
         qInfo("2000 texts: %lld us", us);
-        QVERIFY(us < 20000);
+        QVERIFY(us < 20000 * benchFactor());
     }
 };
 
