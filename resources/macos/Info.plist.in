@@ -7,6 +7,12 @@
     <string>en</string>
     <key>CFBundleAllowMixedLocalizations</key>
     <true/>
+    <!-- NF-09: the languages of the interface; system panels (open, save) use them too. -->
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>es</string>
+    </array>
     <key>CFBundleExecutable</key>
     <string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
     <key>CFBundleIdentifier</key>

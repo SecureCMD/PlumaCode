@@ -5,6 +5,10 @@
     // path to a theme file (.jsonc, relative to this folder). See the built-in themes for keys.
     "theme": "system",
 
+    // Language of the interface: "system" (Spanish if the system's is, otherwise English),
+    // "en" or "es". Takes effect when PlumaCode starts again.
+    "language": "system",
+
     // Code editor font: a family name, or "" for the system's fixed-width font. Size in points.
     // Cmd/Ctrl + and Cmd/Ctrl − zoom all documents; Cmd/Ctrl 0 goes back to this size.
     "fontFamily": "",

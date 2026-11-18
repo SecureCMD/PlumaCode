@@ -37,10 +37,15 @@ final class FinderSync: FIFinderSync {
     // MARK: - Toolbar button
 
     override var toolbarItemName: String { "PlumaCode" }
-    override var toolbarItemToolTip: String { "New file, or open this folder in PlumaCode" }
+    override var toolbarItemToolTip: String { text("New file, or open this folder in PlumaCode", "Nuevo archivo, o abrir esta carpeta en PlumaCode") }
     override var toolbarItemImage: NSImage {
         NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "PlumaCode")
             ?? NSImage(named: NSImage.multipleDocumentsName)!
+    }
+
+    // NF-09: English or Spanish, as the system (the extension cannot read PlumaCode's settings).
+    private func text(_ english: String, _ spanish: String) -> String {
+        Locale.preferredLanguages.first?.hasPrefix("es") == true ? spanish : english
     }
 
     // MARK: - Menus
@@ -49,12 +54,12 @@ final class FinderSync: FIFinderSync {
         let menu = NSMenu(title: "")
         switch kind {
         case .contextualMenuForItems:  // right click on files or folders
-            menu.addItem(item("Open in PlumaCode", #selector(openSelected(_:))))
+            menu.addItem(item(text("Open in PlumaCode", "Abrir en PlumaCode"), #selector(openSelected(_:))))
         case .contextualMenuForContainer:  // right click on the background of a folder
-            menu.addItem(item("New File…", #selector(newFile(_:))))
+            menu.addItem(item(text("New File…", "Nuevo archivo…"), #selector(newFile(_:))))
         case .toolbarItemMenu:
-            menu.addItem(item("New File…", #selector(newFile(_:))))
-            menu.addItem(item("Open Folder in PlumaCode", #selector(openFolder(_:))))
+            menu.addItem(item(text("New File…", "Nuevo archivo…"), #selector(newFile(_:))))
+            menu.addItem(item(text("Open Folder in PlumaCode", "Abrir la carpeta en PlumaCode"), #selector(openFolder(_:))))
         default:
             return nil
         }
