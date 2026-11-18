@@ -146,6 +146,7 @@ public:
         bool sideBar = true;
         int sideBarWidth = 0;
         GroupLayout layout = GroupLayout::Single;
+        std::optional<bool> wordWrap = std::nullopt;  // turned on or off in the window; none: the setting
     };
     Workspace workspace() const;
     void restoreWorkspace(const Workspace& workspace);
@@ -192,6 +193,10 @@ public:
     const plumacode::Theme& theme() const { return theme_; }
     void setZoom(int points);
     int zoom() const { return zoom_; }
+    // E-08: View > Word Wrap, for every document of the window. Until the window turns it on or
+    // off, the "wordWrap" setting decides; after that the window's choice, kept in the session.
+    void setWordWrap(bool on);
+    bool wordWrap() const;
 
     // Markdown (MD-06): Cmd/Ctrl+E, remembered for each file while PlumaCode runs.
     bool toggleMarkdownMode();
@@ -307,6 +312,9 @@ private:
     SettingsStore* settings_ = nullptr;
     plumacode::Theme theme_;
     int zoom_ = 0;
+    std::optional<bool> wordWrap_;
+    QAction* wordWrapAction_ = nullptr;
+    void applyWordWrap();
     bool forcedColorScheme_ = false;  // the theme set the light/dark appearance, not the system
     QPointer<InfoBar> settingsMessage_;  // where the settings problems are shown
     QHash<QString, bool> markdownSource_;  // file -> shown as source (MD-06)

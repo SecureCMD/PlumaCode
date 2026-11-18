@@ -99,16 +99,21 @@ void TestLargeFile::initTestCase() {
 
 void TestLargeFile::opensWithoutBlocking_data() {
     QTest::addColumn<QString>("kind");
-    QTest::newRow("C++, UTF-8, LF") << QStringLiteral("code.cpp");
-    QTest::newRow("log, CRLF (converted)") << QStringLiteral("crlf.log");
+    QTest::addColumn<bool>("wrap");
+    QTest::newRow("C++, UTF-8, LF") << QStringLiteral("code.cpp") << false;
+    QTest::newRow("log, CRLF (converted)") << QStringLiteral("crlf.log") << false;
+    // E-08: Scintilla wraps the lines on screen first and the rest while idle.
+    QTest::newRow("C++, word wrap") << QStringLiteral("wrapped.cpp") << true;
     // Known limit: Scintilla lays out a whole line on every edit, so a single very long line
     // costs time in proportion to its length (~0.15 s per MB per keystroke). Measured at 1 MB
     // and reported only.
-    QTest::newRow("minified JSON, one line (1 MB, reported)") << QStringLiteral("minified.json");
+    QTest::newRow("minified JSON, one line (1 MB, reported)") << QStringLiteral("minified.json") << false;
+    QTest::newRow("minified JSON, word wrap (1 MB, reported)") << QStringLiteral("wrapped.json") << true;
 }
 
 void TestLargeFile::opensWithoutBlocking() {
     QFETCH(QString, kind);
+    QFETCH(bool, wrap);
     const bool oneLine = kind.endsWith(u".json");
     const qint64 bytes = oneLine ? 1024 * 1024 : sizeMb() * 1024 * 1024;
     const QString path = dir_.filePath(kind);
@@ -132,12 +137,14 @@ void TestLargeFile::opensWithoutBlocking() {
     }
 
     Window window;
+    window.setWordWrap(wrap);
     window.resize(1000, 700);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     const OpenResult r = openAndWait(window, path);
     DocumentTab* tab = window.currentDocument();
     QVERIFY(!tab->isLoading());
+    QCOMPARE(tab->wordWrap(), wrap);
     QCOMPARE(tab->path(), QFileInfo(path).absoluteFilePath());
     const qint64 length = tab->editor()->send(SCI_GETLENGTH);
     QVERIFY(length > bytes * 9 / 10);

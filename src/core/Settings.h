@@ -28,6 +28,7 @@ struct Settings {
     bool indentUsingSpaces = true;
     bool detectIndentation = true;
     bool autoCloseBrackets = true;
+    bool wordWrap = false;  // E-08: long lines wrap at the window's edge
     bool hotExit = true;
 
     // F-08, B-03, B-05: left out of the side bar, Goto Anything and Find in Files. Globs: one

@@ -279,6 +279,14 @@ void DocumentTab::applyMarkdownAppearance() {
     if (settings_.markdown.remoteImagesAlways) markdown_->mdLayout()->setRemoteImagesAllowed(true);
 }
 
+void DocumentTab::setWordWrap(bool on) {
+    editor_->setWordWrap(on);
+}
+
+bool DocumentTab::wordWrap() const {
+    return editor_->wordWrap();
+}
+
 void DocumentTab::setZoom(int zoom) {
     zoom_ = zoom;
     editor_->setZoom(zoom);
