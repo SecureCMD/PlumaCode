@@ -66,9 +66,9 @@ if(UNIX AND NOT APPLE)
     set(CPACK_DEBIAN_PACKAGE_SECTION "editors")
     set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "${PROJECT_HOMEPAGE_URL}")
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-    # Qt's platform plugins are not linked, so dpkg-shlibdeps cannot see them.
-    set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins")
-    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "qt6-wayland")
+    # Qt's platform plugins are not linked, so dpkg-shlibdeps cannot see them: X11 and, for
+    # LIN-03, Wayland (without it Qt falls back to XWayland).
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins, qt6-wayland")
     set(CPACK_PACKAGE_DESCRIPTION
         "Fast to start and light on memory, with a native Markdown live preview.")
     include(CPack)
