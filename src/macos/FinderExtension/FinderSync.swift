@@ -12,26 +12,10 @@ import FinderSync
 final class FinderSync: FIFinderSync {
     override init() {
         super.init()
-        watchVolumes()
-        let center = NSWorkspace.shared.notificationCenter
-        center.addObserver(self, selector: #selector(volumesChanged(_:)),
-                           name: NSWorkspace.didMountNotification, object: nil)
-        center.addObserver(self, selector: #selector(volumesChanged(_:)),
-                           name: NSWorkspace.didUnmountNotification, object: nil)
-    }
-
-    // Every folder: the startup disk (iCloud Drive and the Desktop are on it) and the
-    // volumes that are mounted.
-    private func watchVolumes() {
-        var urls: Set<URL> = [URL(fileURLWithPath: "/")]
-        let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil,
-                                                            options: [.skipHiddenVolumes]) ?? []
-        urls.formUnion(volumes)
-        FIFinderSyncController.default().directoryURLs = urls
-    }
-
-    @objc private func volumesChanged(_ notification: Notification) {
-        watchVolumes()
+        // Only the startup disk (iCloud Drive and the Desktop are on it). Finder gives every
+        // folder an extension watches as a root the extension's icon in the sidebar: watching
+        // the other volumes put PlumaCode's icon on the external disks there.
+        FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
     }
 
     // MARK: - Toolbar button

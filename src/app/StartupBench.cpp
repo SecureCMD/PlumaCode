@@ -21,6 +21,10 @@
 #elif defined(Q_OS_LINUX)
 #include <sys/resource.h>
 #include <unistd.h>
+#elif defined(Q_OS_WIN)
+#define NOMINMAX
+#include <windows.h>
+#include <psapi.h>
 #endif
 
 namespace {
@@ -48,6 +52,14 @@ qint64 msSinceProcessStart() {
     const double startSec = fields.at(19).toDouble() / static_cast<double>(sysconf(_SC_CLK_TCK));
     const double upSec = uptime.readAll().split(' ').value(0).toDouble();
     return static_cast<qint64>((upSec - startSec) * 1000.0);
+#elif defined(Q_OS_WIN)
+    FILETIME created, exited, kernel, user, now;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return -1;
+    GetSystemTimePreciseAsFileTime(&now);
+    const auto ticks = [](const FILETIME& t) {  // 100 ns
+        return (static_cast<qint64>(t.dwHighDateTime) << 32) | t.dwLowDateTime;
+    };
+    return (ticks(now) - ticks(created)) / 10000;
 #else
     return -1;
 #endif
@@ -71,6 +83,13 @@ double footprintMiB() {
             return line.mid(6).trimmed().split(' ').value(0).toDouble() / 1024.0;  // kB
     }
     return -1.0;
+#elif defined(Q_OS_WIN)
+    // The memory only this process uses (like phys_footprint on macOS), not the shared DLLs.
+    PROCESS_MEMORY_COUNTERS_EX counters{};
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+                              sizeof(counters)))
+        return -1.0;
+    return static_cast<double>(counters.PrivateUsage) / (1024.0 * 1024.0);
 #else
     return -1.0;
 #endif
@@ -85,6 +104,10 @@ double peakRssMiB() {
     rusage usage{};
     getrusage(RUSAGE_SELF, &usage);
     return static_cast<double>(usage.ru_maxrss) / 1024.0;  // KiB on Linux
+#elif defined(Q_OS_WIN)
+    PROCESS_MEMORY_COUNTERS counters{};
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return -1.0;
+    return static_cast<double>(counters.PeakWorkingSetSize) / (1024.0 * 1024.0);
 #else
     return -1.0;
 #endif
@@ -120,7 +143,10 @@ void StartupBench::report() {
         std::printf("%s_ms=%lld ", name, static_cast<long long>(ms));
     }
     // The platform too (LIN-03: CI checks that Wayland is really used).
-    std::printf("footprint_mib=%.1f peak_rss_mib=%.1f platform=%s\n", footprintMiB(), peakRssMiB(),
+    // QByteArray::number, not %f: Qt sets the user's locale, which may write "28,7".
+    std::printf("footprint_mib=%s peak_rss_mib=%s platform=%s\n",
+                QByteArray::number(footprintMiB(), 'f', 1).constData(),
+                QByteArray::number(peakRssMiB(), 'f', 1).constData(),
                 qPrintable(QGuiApplication::platformName()));
     std::fflush(stdout);
     QApplication::quit();
