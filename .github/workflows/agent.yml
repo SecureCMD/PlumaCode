@@ -79,6 +79,60 @@ jobs:
           docker run --rm --platform linux/arm64 -v "$PWD:/w:ro" -w /w alpine:3.22 \
             sh -c 'uname -m && apk add -q --no-cache python3 && python3 agent/test_agent.py build/agents/plumacode-agent-linux-arm64'
 
+  old-linux:
+    # R-07: the Linux agent is static, so only the kernel differs from Alpine; containers share
+    # the runner's kernel, so these boot the real systems in a virtual machine.
+    name: Protocol test (${{ matrix.name }})
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian 10
+            image: https://cloud.debian.org/images/cloud/buster/latest/debian-10-genericcloud-amd64.qcow2
+            sums: https://cloud.debian.org/images/cloud/buster/latest/SHA512SUMS
+          - name: Rocky Linux 8 (RHEL 8)
+            image: https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2
+            sums: https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2.CHECKSUM
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agents
+          path: build/agents
+      - name: Start the virtual machine
+        run: |
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils >/dev/null
+          sudo chmod 666 /dev/kvm
+          curl -fsSL -o vm.qcow2 "${{ matrix.image }}"
+          curl -fsSL -o sums "${{ matrix.sums }}"
+          grep -qiE "$(sha256sum vm.qcow2 | cut -d' ' -f1)|$(sha512sum vm.qcow2 | cut -d' ' -f1)" sums \
+            || { echo "::error::The image does not match its checksum"; exit 1; }
+          ssh-keygen -q -t ed25519 -N "" -f vmkey
+          printf '#cloud-config\nusers:\n  - name: dev\n    shell: /bin/sh\n    ssh_authorized_keys: ["%s"]\n' \
+            "$(cat vmkey.pub)" > user-data
+          cloud-localds seed.img user-data
+          qemu-system-x86_64 -enable-kvm -cpu host -m 2048 -smp 2 -display none -daemonize \
+            -serial file:serial.log -drive file=vm.qcow2,if=virtio -drive file=seed.img,if=virtio,format=raw \
+            -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2223-:22
+          for i in $(seq 60); do
+            if ssh -i vmkey -p 2223 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+                   -o ConnectTimeout=5 -o BatchMode=yes dev@127.0.0.1 true 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          tail -40 serial.log
+          echo "::error::The virtual machine did not answer over ssh"
+          exit 1
+      - name: Test
+        run: |
+          opts=(-i vmkey -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes)
+          scp -q -P 2223 "${opts[@]}" build/agents/plumacode-agent-linux-x86_64 agent/test_agent.py dev@127.0.0.1:
+          # RHEL 8 has no python3 until it is installed; its own Python 3.6 is always there.
+          ssh -p 2223 "${opts[@]}" dev@127.0.0.1 'uname -sr; chmod +x plumacode-agent-linux-x86_64
+            py=$(command -v python3 || echo /usr/libexec/platform-python); $py --version
+            $py test_agent.py ./plumacode-agent-linux-x86_64'
+
   freebsd:
     name: Protocol test (FreeBSD ${{ matrix.release }} ${{ matrix.arch }})
     needs: build
