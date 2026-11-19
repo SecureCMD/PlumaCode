@@ -11,9 +11,14 @@
 #include <QFileSystemWatcher>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QThread>
 #include <QTimer>
 
 namespace {
+
+// A save that fails is tried this many times, this far apart (see setValue).
+constexpr int kSaveAttempts = 5;
+constexpr unsigned long kSaveRetryMs = 100;
 
 QString& testPath() {
     static QString path;
@@ -176,9 +181,18 @@ bool SettingsStore::setValue(const QStringList& path, const QJsonValue& value, Q
         if (error) *error = tr("%1 has a mistake; fix it first.").arg(QDir::toNativeSeparators(path_));
         return false;
     }
-    QSaveFile out(path_);
-    if (!out.open(QIODevice::WriteOnly) || out.write(*changed) != changed->size() || !out.commit()) {
-        if (error) *error = out.errorString();
+    // On Windows the replace fails while another process (an antivirus, the indexer) briefly has
+    // the file open, so a failed save is tried again a few times before it is reported.
+    QString lastError;
+    bool saved = false;
+    for (int attempt = 0; attempt < kSaveAttempts && !saved; ++attempt) {
+        if (attempt > 0) QThread::msleep(kSaveRetryMs);
+        QSaveFile out(path_);
+        saved = out.open(QIODevice::WriteOnly) && out.write(*changed) == changed->size() && out.commit();
+        if (!saved) lastError = out.errorString();
+    }
+    if (!saved) {
+        if (error) *error = lastError;
         return false;
     }
     watch();  // the file was replaced
