@@ -315,11 +315,35 @@ jobs:
             build/dist/*.zip
           if-no-files-found: error
 
+  package-sizes:
+    # NF-04: every download stays under 40 MiB.
+    name: Package sizes
+    needs: [deb, appimage, windows, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Check
+        run: |
+          limit=$((40 * 1024 * 1024))
+          status=0
+          for f in dist/PlumaCode-*; do
+            size=$(stat -c %s "$f")
+            awk -v s="$size" -v f="${f#dist/}" 'BEGIN { printf "%6.1f MiB  %s\n", s / 1048576, f }'
+            if [ "$size" -gt "$limit" ]; then
+              echo "::error::NF-04: ${f#dist/} is over 40 MiB"
+              status=1
+            fi
+          done
+          exit $status
+
   publish:
     # Only on tags: the GitHub release with every package, its notes from CHANGELOG.md and the
     # SHA-256 sums. A tag with a suffix (v0.9.0-beta) makes a prerelease.
     name: Publish the release
-    needs: [deb, deb-test, appimage, appimage-test, windows, macos]
+    needs: [deb, deb-test, appimage, appimage-test, windows, macos, package-sizes]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
