@@ -3,6 +3,7 @@
 
 #include "markdown/MarkdownView.h"
 
+#include <algorithm>
 #include <atomic>
 
 #include "markdown/MdOutline.h"
@@ -13,6 +14,7 @@
 #include <QDir>
 #include <QImageReader>
 #include <QUrl>
+#include <QtMath>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -221,9 +223,21 @@ QString MarkdownView::text() const {
     return raw;
 }
 
+// MD-02: the text at the top of the view stays at the top (the two modes have different
+// heights, so the scroll value itself cannot stay), and a caret on screen stays on screen.
 void MarkdownView::setSourceMode(bool on) {
+    if (on == layout_->sourceMode()) return;
+    const QPointF scroll(horizontalScrollBar()->value(), verticalScrollBar()->value());
+    const QTextBlock top = cursorForPosition(QPoint(0, 0)).block();
+    // The part of the top block above the view, as a fraction: its height changes too.
+    const QRectF before = layout_->blockBoundingRect(top);
+    const qreal hidden = before.height() > 0 ? (scroll.y() - before.top()) / before.height() : 0;
+    const QRect caret = cursorRect();
+    const bool caretShown = viewport()->rect().intersects(caret);
     layout_->setSourceMode(on);
-    ensureCursorVisible();
+    const QRectF after = layout_->blockBoundingRect(top);
+    verticalScrollBar()->setValue(qFloor(after.top() + std::clamp<qreal>(hidden, 0, 0.99) * after.height()));
+    if (caretShown) ensureCursorVisible();
 }
 
 bool MarkdownView::sourceMode() const {

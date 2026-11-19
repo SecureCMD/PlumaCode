@@ -133,12 +133,15 @@ public:
     // Markdown (MD-06). Markdown files of up to markdownSizeLimit() bytes open in the live
     // preview; larger ones in the code editor, with a notice (MD-NF-6).
     bool isMarkdownView() const { return markdownActive_; }
+    // The document is Markdown, in whichever view.
+    bool isMarkdown() const;
     plumamd::MarkdownView* markdownView() const { return markdownActive_ ? markdown_ : nullptr; }
     bool markdownSourceMode() const;
     void setMarkdownSourceMode(bool source);
     // Cmd/Ctrl+E: in the Markdown view, live preview <-> source; in the code editor, a
-    // Markdown document moves to the Markdown view. False if neither applies.
-    bool toggleMarkdownMode();
+    // Markdown document moves to the Markdown view. False if neither applies. A document over
+    // markdownSizeLimit() moves only `evenIfLarge` (MD-NF-6: the user asked for it).
+    bool toggleMarkdownMode(bool evenIfLarge = false);
     static qint64 markdownSizeLimit();
     static void setMarkdownSizeLimit(qint64 bytes);  // tests
     InfoBar* infoBar() const { return infoBar_; }

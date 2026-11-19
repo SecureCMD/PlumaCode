@@ -146,6 +146,8 @@ private slots:
         QTest::addColumn<QString>("problem");
         QTest::newRow("size type") << QByteArray(R"({"fontSize": "big"})") << "\"fontSize\" must be a number from 6 to 72";
         QTest::newRow("size range") << QByteArray(R"({"fontSize": 200})") << "\"fontSize\" must be a number from 6 to 72";
+        QTest::newRow("attachments") << QByteArray(R"({"markdown": {"attachmentsFolder": " "}})")
+                                     << "\"markdown.attachmentsFolder\" must name a folder";
         QTest::newRow("tab size") << QByteArray(R"({"tabSize": 2.5})") << "\"tabSize\" must be a whole number from 1 to 16";
         QTest::newRow("bool") << QByteArray(R"({"indentUsingSpaces": "yes"})") << "\"indentUsingSpaces\" must be true or false";
         QTest::newRow("theme") << QByteArray(R"({"theme": 3})") << "\"theme\" must be \"system\", \"light\", \"dark\" or the path to a theme file";
