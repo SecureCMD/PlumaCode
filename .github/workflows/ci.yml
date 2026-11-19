@@ -151,11 +151,6 @@ jobs:
           PLUMAMD_BENCH_FACTOR: "3"
         run: |
           app="$(find build/windows-msvc -name PlumaCode.exe -path '*Release*' | head -1)"
-          echo "app: $app"
-          # TEMPORARY diagnostics
-          timeout 30 "$app" --bench-startup CMakeLists.txt; echo "windows platform: exit $?"
-          QT_QPA_PLATFORM=offscreen timeout 30 "$app" --bench-startup CMakeLists.txt; echo "offscreen: exit $?"
-          tasklist | grep -i plumacode || true
           cmake -DAPP="$app" -DFILE=CMakeLists.txt -DMAX_STARTUP_MS=200 -DMAX_MEMORY_MIB=60 \
                 -P scripts/check-startup.cmake
       - name: Details of failed tests
