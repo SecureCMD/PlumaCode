@@ -329,16 +329,16 @@ void MdLayout::invalidateWithTable(int blockNumber) {
     auto group = [](LineKind kind) {
         return isTableKind(kind) ? 1 : kind == LineKind::FrontMatter ? 2 : 0;
     };
-    const int g = group(blocks_[blockNumber].info.kind);
+    const int g = group(blocks_[blockNumber].info().kind);
     if (g == 0) return;
     for (int k = blockNumber - 1; k >= 0; --k) {
         ensureParsed(k);
-        if (group(blocks_[k].info.kind) != g) break;
+        if (group(blocks_[k].info().kind) != g) break;
         invalidate(k);
     }
     for (int k = blockNumber + 1; k < n; ++k) {
         ensureParsed(k);
-        if (group(blocks_[k].info.kind) != g) break;
+        if (group(blocks_[k].info().kind) != g) break;
         invalidate(k);
     }
 }
@@ -369,9 +369,10 @@ void MdLayout::ensureParsed(int blockNumber) const {
     // Qt may query the layout in the middle of an edit, before documentChanged() reports it
     // (e.g. during setPlainText). The parse is stale then: answer with plain text, uncached.
     if (!inSync() || !blk.chunk || qHash(text) != blk.hash) {
-        blk.info = LineInfo{};
-        blk.info.kind = LineKind::Paragraph;
-        blk.info.roles.fill(RoleText, text.size());
+        auto plain = std::make_shared<LineInfo>();
+        plain->kind = LineKind::Paragraph;
+        plain->roles.fill(RoleText, text.size());
+        blk.infoData = std::move(plain);
         ++stats_.blocksParsed;
         return;
     }
@@ -380,7 +381,7 @@ void MdLayout::ensureParsed(int blockNumber) const {
     describeLines(*blk.chunk, blk.localLine, references(), options_, [this, base](int local, LineInfo&& info) {
         Block& b = blocks_[base + local];
         if (b.parsed) return;
-        b.info = std::move(info);
+        b.infoData = std::make_shared<const LineInfo>(std::move(info));
         b.parsed = true;
         ++stats_.blocksParsed;
     });
@@ -393,7 +394,7 @@ bool MdLayout::inSync() const {
 const LineInfo* MdLayout::lineInfo(int blockNumber) const {
     if (blockNumber < 0 || blockNumber >= static_cast<int>(blocks_.size())) return nullptr;
     ensureParsed(blockNumber);
-    return &blocks_[blockNumber].info;
+    return &blocks_[blockNumber].info();
 }
 
 qreal MdLayout::estimateHeight(int chars, bool monoLine) const {
@@ -407,23 +408,23 @@ qreal MdLayout::estimateHeight(int chars, bool monoLine) const {
 
 MdLayout::TableRange MdLayout::tableRange(int blockNumber) const {
     ensureParsed(blockNumber);
-    if (!isTableKind(blocks_[blockNumber].info.kind)) return {};
+    if (!isTableKind(blocks_[blockNumber].info().kind)) return {};
     const int n = static_cast<int>(blocks_.size());
     int first = blockNumber;
     while (first > 0) {
         ensureParsed(first - 1);
-        if (!isTableKind(blocks_[first - 1].info.kind)) break;
+        if (!isTableKind(blocks_[first - 1].info().kind)) break;
         --first;
     }
     int last = blockNumber;
     while (last + 1 < n) {
         ensureParsed(last + 1);
-        if (!isTableKind(blocks_[last + 1].info.kind)) break;
+        if (!isTableKind(blocks_[last + 1].info().kind)) break;
         ++last;
     }
     // A table is a header row followed by a separator row.
-    if (last <= first || blocks_[first].info.kind != LineKind::TableRow ||
-        blocks_[first + 1].info.kind != LineKind::TableSeparator) {
+    if (last <= first || blocks_[first].info().kind != LineKind::TableRow ||
+        blocks_[first + 1].info().kind != LineKind::TableSeparator) {
         return {};
     }
     return {first, last};
@@ -431,15 +432,15 @@ MdLayout::TableRange MdLayout::tableRange(int blockNumber) const {
 
 MdLayout::TableRange MdLayout::frontMatterRange(int blockNumber) const {
     ensureParsed(blockNumber);
-    if (blocks_[blockNumber].info.kind != LineKind::FrontMatter) return {};
+    if (blocks_[blockNumber].info().kind != LineKind::FrontMatter) return {};
     int first = blockNumber;
-    while (first > 0 && !blocks_[first].info.blockStart) {
+    while (first > 0 && !blocks_[first].info().blockStart) {
         ensureParsed(first - 1);
         --first;
     }
     int last = blockNumber;
     const int n = static_cast<int>(blocks_.size());
-    while (last + 1 < n && !blocks_[last].info.blockEnd) {
+    while (last + 1 < n && !blocks_[last].info().blockEnd) {
         ensureParsed(last + 1);
         ++last;
     }
@@ -490,7 +491,7 @@ void MdLayout::layoutBlock(int blockNumber) {
     const bool foldedAway = propertiesBox && !foldHeader &&
                             (frontMatterFolded_ || blockNumber == frontMatter.last);
     const qreal width = contentWidth();
-    const LineInfo& info = blk.info;
+    const LineInfo& info = blk.info();
 
     QTextLayout* tl = b.layout();
     QTextOption option;
@@ -765,7 +766,7 @@ QList<QTextLayout::FormatRange> MdLayout::formatsFor(const LineInfo& info, bool 
 void MdLayout::imageChanged(const QString& url) {
     bool any = false;
     for (Block& blk : blocks_) {
-        if (blk.parsed && blk.info.imagePath == url) {
+        if (blk.parsed && blk.info().imagePath == url) {
             blk.exact = false;
             any = true;
         }
@@ -807,7 +808,7 @@ void MdLayout::measureTable(Block& header, const TableRange& range) {
     for (int r = range.first; r <= range.last && b.isValid(); ++r, b = b.next()) {
         if (r == range.first + 1) continue;  // delimiter row
         ensureParsed(r);
-        const LineInfo& info = blocks_[r].info;
+        const LineInfo& info = blocks_[r].info();
         const QString text = b.text();
         QList<TableCell> row;
         for (const LineInfo::Cell& c : info.cells) {
@@ -964,10 +965,10 @@ void MdLayout::draw(QPainter* painter, const PaintContext& context) {
         const Block& blk = blocks_[i];
         if (blk.hidden) continue;
 
-        const LineKind kind = blk.info.kind;
+        const LineKind kind = blk.info().kind;
         if (!source_) {
-            const qreal quoteIndent = blk.info.quoteDepth * kQuoteIndent;
-            for (int q = 0; q < blk.info.quoteDepth; ++q)
+            const qreal quoteIndent = blk.info().quoteDepth * kQuoteIndent;
+            for (int q = 0; q < blk.info().quoteDepth; ++q)
                 painter->fillRect(QRectF(left + q * kQuoteIndent, top, 3, blk.height()), quoteBar_);
             if (kind == LineKind::FrontMatter) {
                 painter->fillRect(QRectF(left - 4, top, width + 8, blk.height()), codeBg_);
@@ -1010,19 +1011,19 @@ void MdLayout::draw(QPainter* painter, const PaintContext& context) {
         b.layout()->draw(painter, origin, selections, clip);
 
         if (!blk.checkbox.isNull()) {
-            drawCheckbox(painter, blk.checkbox.translated(origin), blk.info.taskChecked);
+            drawCheckbox(painter, blk.checkbox.translated(origin), blk.info().taskChecked);
         }
-        if (!blk.listMarker.isNull()) drawListMarker(painter, blk.listMarker.translated(origin), blk.info, b);
+        if (!blk.listMarker.isNull()) drawListMarker(painter, blk.listMarker.translated(origin), blk.info(), b);
         if (blk.imageHeight > 0) {
             const QRectF target(left, top + blk.textHeight + 6, blk.imageWidth, blk.imageHeight - 12);
-            const ImageStore::Entry& entry = images_->request(blk.info.imagePath);
+            const ImageStore::Entry& entry = images_->request(blk.info().imagePath);
             if (entry.state == ImageStore::State::Ready) {
                 painter->setRenderHint(QPainter::SmoothPixmapTransform);
                 painter->drawImage(target, entry.image);
             } else if (entry.state == ImageStore::State::Blocked) {
                 drawImagePlaceholder(painter, target,
                                      tr("Remote image not loaded: %1 \u2014 click to load remote images")
-                                         .arg(blk.info.imagePath));
+                                         .arg(blk.info().imagePath));
             } else if (entry.state == ImageStore::State::Failed) {
                 drawImagePlaceholder(painter, target, entry.error);
             }
@@ -1111,16 +1112,16 @@ int MdLayout::verifyConsistency(QString* report) const {
             problem = "chunk lines out of sequence";
         } else if (!(cached[static_cast<size_t>(i)] == want)) {
             problem = "cached chunk describes the line differently than a fresh parse";
-        } else if (blk.parsed && !(blk.info == want)) {
+        } else if (blk.parsed && !(blk.info() == want)) {
             problem = "stored description differs from a fresh parse";
         } else if (blk.exact && !blk.hidden && !blk.foldHeader && blk.tableRows.isEmpty()) {
             // A block marked as laid out must own a laid-out QTextLayout (catches cache entries
             // that ended up attached to a different QTextBlock).
-            const auto formats = formatsFor(blk.info, lineActive(i, b) || source_, tableRange(i).valid());
+            const auto formats = formatsFor(blk.info(), lineActive(i, b) || source_, tableRange(i).valid());
             if (b.layout()->lineCount() == 0 || b.layout()->formats() != formats) problem = "layout formats are stale";
         }
         if (problem && mismatches++ == 0 && report) {
-            const LineInfo& have = blk.parsed ? blk.info : cached[static_cast<size_t>(i)];
+            const LineInfo& have = blk.parsed ? blk.info() : cached[static_cast<size_t>(i)];
             *report = QStringLiteral("line %1 \"%2\": %3 (kind %4 vs %5, quote %6 vs %7, list %8 vs %9, parsed=%10)")
                           .arg(i).arg(text.left(40)).arg(QLatin1StringView(problem))
                           .arg(int(have.kind)).arg(int(want.kind)).arg(have.quoteDepth).arg(want.quoteDepth)
