@@ -125,6 +125,8 @@ qt_add_library(plumaapp STATIC
     editor/EditorCommands.cpp
     editor/EditorView.cpp
     editor/EditorView.h
+    editor/IndentFolder.cpp
+    editor/IndentFolder.h
     ui/CommandRegistry.cpp
     ui/CommandRegistry.h
     ui/DocumentTab.cpp
