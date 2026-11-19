@@ -19,6 +19,7 @@
 
 #include "core/Indentation.h"
 #include "editor/EditorAccessible.h"
+#include "editor/IndentFolder.h"
 
 #include "core/SyntaxHighlighter.h"
 #include "core/Theme.h"
@@ -265,7 +266,8 @@ void EditorView::setLanguage(const Language& language) {
             send(SCI_SETPROPERTY, reinterpret_cast<uptr_t>(property), reinterpret_cast<sptr_t>("1"));
         send(SCI_SETPROPERTY, reinterpret_cast<uptr_t>("fold.compact"), reinterpret_cast<sptr_t>("0"));
     } else {
-        send(SCI_SETILEXER, 0, 0);
+        // E-07: no lexer, so no structure; the indentation folds.
+        send(SCI_SETILEXER, 0, reinterpret_cast<sptr_t>(createIndentFolder()));
     }
     applyStyles();
     // Restyle lazily, only what is shown: SCI_COLOURISE(0, -1) would lex the whole document
@@ -377,9 +379,8 @@ void EditorView::updateLineNumberMargin() {
     const auto width = send(SCI_TEXTWIDTH, STYLE_LINENUMBER,
                             reinterpret_cast<sptr_t>(sample.constData()));
     send(SCI_SETMARGINWIDTHN, 0, width + 8);
-    // The folding margin: as wide as a line is high, for languages whose lexer folds.
-    const bool folds = language_.lexer != nullptr;
-    send(SCI_SETMARGINWIDTHN, kFoldMargin, folds ? send(SCI_TEXTHEIGHT, 0) : 0);
+    // The folding margin: as wide as a line is high (every document folds, E-07).
+    send(SCI_SETMARGINWIDTHN, kFoldMargin, send(SCI_TEXTHEIGHT, 0));
 }
 
 bool EditorView::detectIndentation() {
