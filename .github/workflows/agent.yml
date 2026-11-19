@@ -124,13 +124,31 @@ jobs:
       - name: Measure
         run: |
           probe() { build/probe/tools/remote-probe/remote-probe -F "$RUNNER_TEMP/ssh_config" --agents build/agents "$@"; }
-          run() { echo "### $1" >> "$GITHUB_STEP_SUMMARY"; shift; { echo '```'; probe "$@"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"; }
+          run() { echo "### $1" >> "$GITHUB_STEP_SUMMARY"; shift; probe "$@" > out.txt; { echo '```'; cat out.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"; }
+          # A number of ms from out.txt: the first one after the pattern $1, at a line's start.
+          value() { sed -n "s/^$1[^0-9]*\([0-9.]*\) ms.*/\1/p" out.txt | cut -d. -f1; }
+          failed=0
+          check() {  # requirement, what, measured ms, limit ms
+            if [ -z "$3" ] || [ "$3" -ge "$4" ]; then
+              echo "::error::$1: $2 took ${3:-?} ms, the limit is $4 ms"; failed=1
+            else
+              echo "$1: $2 $3 ms (< $4 ms)"
+            fi
+          }
           run "Local network, first connection (uploads the agent)" --write /home/dev/probe.txt server /home/dev/tree50k
+          check R-NF-3 "first connection, tree visible" "$(value 'first level.*visible at')" 3000
           run "Local network, agent installed" --write /home/dev/probe.txt server /home/dev/tree50k
+          check R-NF-2 "tree visible" "$(value 'first level.*visible at')" 1000
+          check R-NF-4 "open 1 MiB" "$(value 'open 1 MiB.*KiB in')" $(( $(value 'round trip') + 100 ))
+          check R-NF-7 "first search results" "$(value 'find.*first at')" 500
           docker exec sshd tc qdisc add dev eth0 root netem delay 150ms
           run "150 ms round trip" --write /home/dev/probe.txt server /home/dev/tree50k
+          connected="$(value 'connected')"
+          check R-NF-5 "tree visible after connecting" $(( $(value 'first level.*visible at') - connected )) 1000
+          check R-NF-4 "open 1 MiB" "$(value 'open 1 MiB.*KiB in')" $(( $(value 'round trip') + 100 ))
           run "150 ms round trip, ssh compression" -o Compression=yes --write /home/dev/probe.txt server /home/dev/tree50k
           docker exec sshd tc qdisc del dev eth0 root
+          exit $failed
       - name: The application against the server (R-NF-10)
         # tst_remote's realServer: installs the agents built above, reads, writes, lists,
         # watches, searches and indexes 50 000 files, then reconnects after a drop; once with
