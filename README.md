@@ -33,7 +33,8 @@ From the [releases](https://github.com/SecureCMD/PlumaCode/releases):
 ## Looks
 
 PlumaCode starts with the look of a DOS text screen: a blue editor in the colours of the old
-blue IDEs, and the IBM VGA font. The fonts are a selection of VileR's
+blue IDEs, a cyan status bar, grey dialogs with blue fields and green buttons, double frames,
+and the IBM VGA font everywhere. The fonts are a selection of VileR's
 [Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/), which come with
 PlumaCode: `"fontFamily"` in the settings chooses another one (`"Px437 IBM EGA 8x14"`,
 `"Px437 IBM BIOS"`…; the list is in the settings file). They are drawn at whole multiples of their

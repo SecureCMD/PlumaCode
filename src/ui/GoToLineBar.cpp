@@ -11,6 +11,7 @@
 
 
 GoToLineBar::GoToLineBar(QWidget* parent) : QWidget(parent) {
+    setAttribute(Qt::WA_StyledBackground);  // a theme's "ui" colours (ui/Chrome.h)
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(6, 4, 6, 4);
     label_ = new QLabel(tr("Go to Line:"), this);

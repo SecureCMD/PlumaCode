@@ -15,6 +15,7 @@
 #include "ui/FileTreeModel.h"
 
 SideBar::SideBar(QWidget* parent) : QWidget(parent) {
+    setAttribute(Qt::WA_StyledBackground);  // a theme's "ui" colours (ui/Chrome.h)
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);

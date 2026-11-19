@@ -61,6 +61,7 @@ QToolButton* button(QWidget* parent, const QString& text, const QString& tip = {
 }  // namespace
 
 FindBar::FindBar(QWidget* parent) : QWidget(parent) {
+    setAttribute(Qt::WA_StyledBackground);  // a theme's "ui" colours (ui/Chrome.h)
     setStyleSheet(QStringLiteral("QLineEdit[state=\"none\"], QLineEdit[state=\"error\"] { color: #d1242f; }"));
 
     auto* grid = new QGridLayout(this);

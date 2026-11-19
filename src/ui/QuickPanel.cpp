@@ -37,7 +37,13 @@ public:
         // The selected row: the selection colour, see-through, under the ordinary text colour,
         // which reads well on every system and theme (styles differ in what they draw).
         painter->save();
-        if (opt.state & QStyle::State_Selected) {
+        // A theme that styles the window (ui/Chrome.h) gets its own selection colours, solid,
+        // as a text screen draws a selected line.
+        const bool themed = opt.widget && opt.widget->style()->inherits("QStyleSheetStyle");
+        const bool selected = opt.state & QStyle::State_Selected;
+        if (selected && themed) {
+            painter->fillRect(opt.rect, opt.palette.color(QPalette::Active, QPalette::Highlight));
+        } else if (selected) {
             QColor highlight = opt.palette.color(QPalette::Active, QPalette::Highlight);
             highlight.setAlphaF(0.35f);
             painter->setRenderHint(QPainter::Antialiasing);
@@ -45,7 +51,7 @@ public:
             painter->setBrush(highlight);
             painter->drawRoundedRect(QRectF(opt.rect).adjusted(1, 1, -1, -1), 4, 4);
         }
-        const QPalette::ColorRole role = QPalette::Text;
+        const QPalette::ColorRole role = selected && themed ? QPalette::HighlightedText : QPalette::Text;
         QRect rect = opt.rect.adjusted(10, 0, -10, 0);
 
         // The detail first, so that the text knows how much room is left.
