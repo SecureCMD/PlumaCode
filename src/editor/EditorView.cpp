@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "core/Indentation.h"
+#include "editor/EditorAccessible.h"
 
 #include "core/SyntaxHighlighter.h"
 #include "core/Theme.h"
@@ -43,6 +44,9 @@ bool systemIsDark(const QWidget* w) {
 
 EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
     theme_ = plumacode::Theme::builtin(systemIsDark(this));
+    // NF-07: screen readers see the text, the caret and the changes.
+    EditorAccessible::install();
+    EditorAccessible::watch(this);
     applyDefaults();
     applyStyles();
     connect(this, &ScintillaEditBase::linesAdded, this, [this](Scintilla::Position) {

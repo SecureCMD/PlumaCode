@@ -49,6 +49,7 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
     connection_->setToolButtonStyle(Qt::ToolButtonTextOnly);
     connection_->setMenu(connectionMenu_);
     connection_->setFocusPolicy(Qt::NoFocus);
+    connection_->setAccessibleDescription(tr("Server"));
     connection_->hide();
     addWidget(connection_);
     connect(connectionMenu_, &QMenu::aboutToShow, this, [this] {
@@ -62,14 +63,17 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
     });
     position_ = new QLabel(this);
     addWidget(position_);
-    indentation_ = addField(indentationMenu_);
-    encoding_ = addField(encodingMenu_);
-    lineEnding_ = addField(lineEndingMenu_);
-    language_ = addField(languageMenu_);
+    position_->setAccessibleDescription(tr("Caret position"));
+    // NF-07: screen readers say what each field is, not only "UTF-8" or "LF".
+    indentation_ = addField(indentationMenu_, tr("Indentation"));
+    encoding_ = addField(encodingMenu_, tr("Encoding"));
+    lineEnding_ = addField(lineEndingMenu_, tr("Line Endings"));
+    language_ = addField(languageMenu_, tr("Syntax"));
 }
 
-QToolButton* StatusBar::addField(QMenu* menu) {
+QToolButton* StatusBar::addField(QMenu* menu, const QString& description) {
     auto* button = new QToolButton(this);
+    button->setAccessibleDescription(description);
     button->setAutoRaise(true);
     button->setPopupMode(QToolButton::InstantPopup);
     button->setToolButtonStyle(Qt::ToolButtonTextOnly);

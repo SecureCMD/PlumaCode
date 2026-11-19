@@ -23,6 +23,7 @@ NewFileDialog::NewFileDialog(const QString& dir, QWidget* parent) : QDialog(pare
 
     name_ = new QLineEdit(newfile::uniqueName(dir, tr("new file") + QStringLiteral(".txt")), this);
     name_->setMinimumWidth(320);
+    name_->setAccessibleName(tr("File name"));
     // The name without its extension is selected, so typing replaces it.
     const qsizetype dot = name_->text().lastIndexOf(QLatin1Char('.'));
     name_->setSelection(0, dot > 0 ? dot : name_->text().size());
