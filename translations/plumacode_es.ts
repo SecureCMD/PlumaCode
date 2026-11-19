@@ -1186,10 +1186,6 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>los ajustes deben ser un objeto JSON { … }</translation>
     </message>
     <message>
-        <source>must be &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; or the path to a theme file</source>
-        <translation>debe ser &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; o la ruta de un archivo de tema</translation>
-    </message>
-    <message>
         <source>must be an object { … }</source>
         <translation>debe ser un objeto { … }</translation>
     </message>
@@ -1200,6 +1196,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>must name a folder</source>
         <translation>debe indicar una carpeta</translation>
+    </message>
+    <message>
+        <source>must be &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; or the path to a theme file</source>
+        <translation>debe ser &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; o la ruta de un archivo de tema</translation>
     </message>
 </context>
 <context>

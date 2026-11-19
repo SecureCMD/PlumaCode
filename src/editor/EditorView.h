@@ -152,6 +152,11 @@ private:
 
     Language language_ = LanguageRegistry::plainText();
     plumacode::Theme theme_;
+    // The font size given to Scintilla: the setting, or for a pixel font its sharp size near it
+    // (see PixelFonts.h), less the zoom that Scintilla adds.
+    double baseFontSize() const;
+    static constexpr int kMaxPixelFontMultiple = 8;
+
     QString fontFamily_;
     double fontSize_ = 13;
     bool autoClose_ = true;
