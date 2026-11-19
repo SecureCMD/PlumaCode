@@ -439,6 +439,16 @@ private slots:
         QCOMPARE(background(e), quint32(0x0000AA));
         QCOMPARE(w.theme().markdown.colors.background, plumacode::Theme::builtin(true).markdown.colors.background);
         for (const plumacode::TextStyle& style : w.theme().syntax) QVERIFY(!style.bold && !style.italic);
+        // The window around the editors too: cyan status bar, pixel font. Other themes leave it
+        // to the system.
+        QVERIFY(w.theme().ui.styled);
+        QVERIFY(w.styleSheet().contains(QStringLiteral("QStatusBar { background: #00aaaa;")));
+        QVERIFY(w.styleSheet().contains(QStringLiteral("Px437 IBM VGA 8x16")));
+        QVERIFY(QFontDatabase::hasFamily(QStringLiteral("Px437 IBM VGA 8x16")));
+        QVERIFY(writeFile(path_, R"({"theme": "dark"})"));
+        w.settings()->reload();
+        QVERIFY(!w.theme().ui.styled);
+        QVERIFY(w.styleSheet().isEmpty());
     }
 
     void zoomAppliesToEveryDocument() {

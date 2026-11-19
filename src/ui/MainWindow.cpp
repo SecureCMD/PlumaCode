@@ -48,6 +48,8 @@
 #include "remote/RemotePath.h"
 #include "fs/Paths.h"
 #include "search/FileIndexer.h"
+#include "editor/PixelFonts.h"
+#include "ui/Chrome.h"
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
 #include "ui/FindInFilesPanel.h"
@@ -82,6 +84,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Settings before the first document, so that it starts with them.
     settings_ = new SettingsStore(SettingsStore::userPath(), this);
     resolveTheme();
+    applyChrome();
     applyRemoteSettings();
     wordWrapAction_->setChecked(wordWrap());
     connect(settings_, &SettingsStore::changed, this, [this] {
@@ -198,14 +201,24 @@ void MainWindow::resolveTheme() {
         forcedColorScheme_ = true;
     }
     theme_ = s.resolveTheme(systemIsDark(), settings_->folder());
-    if (s.theme == Choice::File) {
+    if (s.theme == Choice::File || s.theme == Choice::Dos) {
         hints->setColorScheme(theme_.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
         forcedColorScheme_ = true;
     }
 }
 
+// U-03: the window around the editors, from the theme's "ui" section (the DOS theme's blue
+// panes, cyan status bar and grey dialogs); without one, the system's style.
+void MainWindow::applyChrome() {
+    const QString sheet = chrome::styleSheet(theme_.ui);
+    if (sheet == styleSheet()) return;
+    pixelfonts::ensureLoaded(theme_.ui.fontFamily);
+    setStyleSheet(sheet);
+}
+
 void MainWindow::applySettings() {
     resolveTheme();
+    applyChrome();
     for (DocumentTab* tab : documents()) tab->applySettings(settings_->settings(), theme_, zoom_);
     applyWordWrap();
     indexer_->setFilter(folderFilter());

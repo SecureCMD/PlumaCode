@@ -136,6 +136,31 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
                                                      "operator", "preprocessor", "heading", "emphasis", "link"};
     for (int i = 0; i < kTokenKinds; ++i) r.style(syntax, kTokens[i], theme.syntax[size_t(i)]);
 
+    if (root.value(QLatin1StringView("ui")).isObject()) {
+        const QJsonObject ui = root.value(QLatin1StringView("ui")).toObject();
+        Ui& u = theme.ui;
+        u.styled = true;
+        r.string(ui, "fontFamily", u.fontFamily);
+        r.number(ui, "fontSize", u.fontSize, 0, 72);
+        r.color(ui, "background", u.background);
+        r.color(ui, "text", u.text);
+        r.color(ui, "highlight", u.highlight);
+        r.color(ui, "highlightText", u.highlightText);
+        r.color(ui, "panel", u.panel);
+        r.color(ui, "panelText", u.panelText);
+        r.color(ui, "field", u.field);
+        r.color(ui, "fieldText", u.fieldText);
+        r.color(ui, "button", u.button);
+        r.color(ui, "buttonText", u.buttonText);
+        r.color(ui, "activeTab", u.activeTab);
+        r.color(ui, "activeTabText", u.activeTabText);
+        r.color(ui, "statusBar", u.statusBar);
+        r.color(ui, "statusBarText", u.statusBarText);
+        r.color(ui, "menu", u.menu);
+        r.color(ui, "menuText", u.menuText);
+        r.color(ui, "border", u.border);
+    }
+
     const QJsonObject md = root.value(QLatin1StringView("markdown")).toObject();
     Markdown& m = theme.markdown;
     r.string(md, "fontFamily", m.fontFamily);

@@ -158,6 +158,8 @@ qt_add_library(plumaapp STATIC
     ui/SideBar.cpp
     ui/SideBar.h
     ui/QuickPanel.h
+    ui/Chrome.cpp
+    ui/Chrome.h
     ui/StatusBar.cpp
     ui/StatusBar.h
 )
