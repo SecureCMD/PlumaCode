@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QJsonValue>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -40,6 +41,9 @@ public:
     bool ensureFile(QString* error = nullptr);
     // Reads the files again now (changed() or keymapChanged() follow if anything changed).
     void reload();
+    // Sets one setting in the file (creating it if needed), keeping the rest of it and its
+    // comments, and reads it again. `path`: the keys, e.g. {"markdown", "remoteImages"}.
+    bool setValue(const QStringList& path, const QJsonValue& value, QString* error = nullptr);
 
     // keybindings.jsonc, next to settings.jsonc.
     QString keybindingsPath() const;

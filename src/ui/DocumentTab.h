@@ -158,6 +158,8 @@ signals:
     void saveFinished(const QString& path, const plumacode::FileResult& result);
     // Cmd/Ctrl+click on a link in the Markdown view (MD-08).
     void linkActivated(const QString& url);
+    // MD-07: "Always Load Remote Images" on a remote image's placeholder.
+    void remoteImagesAlwaysRequested();
 
 private:
     struct LoadJob;

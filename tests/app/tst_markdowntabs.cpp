@@ -339,6 +339,30 @@ private slots:
         QVERIFY(w.currentDocument()->markdownView()->mdLayout()->imageStore()->remoteAllowed());
     }
 
+    // MD-07 and B-04: from the menu (and so the palette), in this document or always.
+    void remoteImagesFromTheMenu() {
+        const QByteArray md = "![remote](https://example.com/a.png)\n";
+        QVERIFY(writeFile(settings_, "{\n    // mine\n}\n"));
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("m1.md"), md)));
+        DocumentTab* first = w.currentDocument();
+        QVERIFY(w.openFile(file(QStringLiteral("m2.md"), md)));
+        DocumentTab* second = w.currentDocument();
+        auto allowed = [](DocumentTab* tab) { return tab->markdownView()->mdLayout()->imageStore()->remoteAllowed(); };
+        QVERIFY(!allowed(first) && !allowed(second));
+        for (DocumentTab* tab : {first, second})  // nothing goes to the network
+            tab->markdownView()->mdLayout()->imageStore()->setFetcher([](const QUrl&, std::function<void(QByteArray, QString)>) {});
+        w.commands().action(QStringLiteral("load_remote_images"))->trigger();
+        QVERIFY(allowed(second));
+        QVERIFY(!allowed(first));  // only this document
+        w.commands().action(QStringLiteral("always_load_remote_images"))->trigger();
+        QTRY_VERIFY(allowed(first));
+        QFile f(settings_);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray content = f.readAll();
+        QVERIFY2(content.contains("\"remoteImages\": \"always\"") && content.contains("// mine"), content.constData());
+    }
+
     void appearanceFollowsSettingsAndZoom() {
         QVERIFY(writeFile(settings_, R"({"theme": "dark", "markdown": {"maxWidth": 600, "fontSize": 16}})"));
         Window w;
