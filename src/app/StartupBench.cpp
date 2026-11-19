@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QEvent>
 #include <QFile>
+#include <QGuiApplication>
 #include <QTimer>
 #include <QWidget>
 
@@ -118,7 +119,9 @@ void StartupBench::report() {
     for (const auto& [name, ms] : marks_) {
         std::printf("%s_ms=%lld ", name, static_cast<long long>(ms));
     }
-    std::printf("footprint_mib=%.1f peak_rss_mib=%.1f\n", footprintMiB(), peakRssMiB());
+    // The platform too (LIN-03: CI checks that Wayland is really used).
+    std::printf("footprint_mib=%.1f peak_rss_mib=%.1f platform=%s\n", footprintMiB(), peakRssMiB(),
+                qPrintable(QGuiApplication::platformName()));
     std::fflush(stdout);
     QApplication::quit();
 }
