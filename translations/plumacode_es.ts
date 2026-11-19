@@ -85,6 +85,10 @@
         <source>untitled</source>
         <translation>sin título</translation>
     </message>
+    <message>
+        <source>Show Preview Anyway</source>
+        <translation>Mostrar la vista previa igualmente</translation>
+    </message>
 </context>
 <context>
     <name>FileSystem</name>
@@ -1193,6 +1197,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>&quot;theme&quot;: cannot use %1: %2</source>
         <translation>&quot;theme&quot;: no se puede usar %1: %2</translation>
     </message>
+    <message>
+        <source>must name a folder</source>
+        <translation>debe indicar una carpeta</translation>
+    </message>
 </context>
 <context>
     <name>SettingsStore</name>
@@ -1324,6 +1332,22 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Syntax</source>
         <translation>Sintaxis</translation>
+    </message>
+    <message>
+        <source>Switch between the live preview and the source</source>
+        <translation>Cambiar entre la vista previa y el código fuente</translation>
+    </message>
+    <message>
+        <source>Markdown view</source>
+        <translation>Vista de Markdown</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Vista previa</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>Fuente</translation>
     </message>
 </context>
 <context>

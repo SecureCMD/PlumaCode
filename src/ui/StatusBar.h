@@ -45,7 +45,11 @@ public:
     QString languageText() const;
     QString connectionText() const;
 
+    QString markdownModeText() const;
+
 signals:
+    // MD-02: the Markdown field was clicked (live preview <-> source).
+    void markdownModeToggleRequested();
     // "Reopen with Encoding": the main window handles it, since it may need to ask the user.
     void reopenRequested(plumacode::Encoding encoding);
 
@@ -63,6 +67,7 @@ private:
     QToolButton* encoding_ = nullptr;
     QToolButton* lineEnding_ = nullptr;
     QToolButton* language_ = nullptr;
+    QToolButton* markdownMode_ = nullptr;
     QToolButton* connection_ = nullptr;
     QMenu* connectionMenu_ = nullptr;
     QPointer<plumacode::remote::Connection> server_;

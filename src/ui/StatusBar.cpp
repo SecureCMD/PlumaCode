@@ -64,6 +64,16 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
     position_ = new QLabel(this);
     addWidget(position_);
     position_->setAccessibleDescription(tr("Caret position"));
+    // MD-02: the Markdown document's mode; a click switches it, as Cmd/Ctrl+E does.
+    markdownMode_ = new QToolButton(this);
+    markdownMode_->setAutoRaise(true);
+    markdownMode_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    markdownMode_->setFocusPolicy(Qt::NoFocus);
+    markdownMode_->setToolTip(tr("Switch between the live preview and the source"));
+    markdownMode_->setAccessibleDescription(tr("Markdown view"));
+    markdownMode_->hide();
+    addPermanentWidget(markdownMode_);
+    connect(markdownMode_, &QToolButton::clicked, this, &StatusBar::markdownModeToggleRequested);
     // NF-07: screen readers say what each field is, not only "UTF-8" or "LF".
     indentation_ = addField(indentationMenu_, tr("Indentation"));
     encoding_ = addField(encodingMenu_, tr("Encoding"));
@@ -129,7 +139,10 @@ void StatusBar::updateFormat() {
     for (QWidget* w : {static_cast<QWidget*>(indentation_), static_cast<QWidget*>(encoding_),
                        static_cast<QWidget*>(lineEnding_), static_cast<QWidget*>(language_)})
         w->setVisible(tab_ != nullptr);
-    if (!tab_) return;
+    if (!tab_) {
+        markdownMode_->hide();
+        return;
+    }
     indentation_->setVisible(!tab_->isMarkdownView());  // the Markdown view indents lists itself
     indentation_->setText(indentationText());
     encoding_->setText(encodingText());
@@ -139,6 +152,13 @@ void StatusBar::updateFormat() {
                                       QLatin1StringView(plumacode::lineEndingName(tab_->format().lineEnding)))
                                 : QString());
     language_->setText(languageText());
+    markdownMode_->setVisible(tab_->isMarkdown());
+    markdownMode_->setText(markdownModeText());
+}
+
+QString StatusBar::markdownModeText() const {
+    if (!tab_ || !tab_->isMarkdown()) return {};
+    return tab_->isMarkdownView() && !tab_->markdownSourceMode() ? tr("Preview") : tr("Source");
 }
 
 QString StatusBar::positionText() const {

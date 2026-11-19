@@ -239,7 +239,9 @@ void DocumentTab::setMarkdownSourceMode(bool source) {
     if (markdownActive_) markdown_->setSourceMode(source);
 }
 
-bool DocumentTab::toggleMarkdownMode() {
+bool DocumentTab::isMarkdown() const { return markdownActive_ || isMarkdownLanguage(language()); }
+
+bool DocumentTab::toggleMarkdownMode(bool evenIfLarge) {
     if (isLoading()) return false;
     if (markdownActive_) {
         markdown_->setSourceMode(!markdown_->sourceMode());
@@ -248,7 +250,7 @@ bool DocumentTab::toggleMarkdownMode() {
     }
     if (!isMarkdownLanguage(language())) return false;
     const QByteArray text = editor_->content();
-    if (!wantsMarkdownView(text.size())) {
+    if (!evenIfLarge && !wantsMarkdownView(text.size())) {
         noticeLargeMarkdown(text.size());
         return false;
     }
@@ -267,7 +269,7 @@ void DocumentTab::noticeLargeMarkdown(qint64 size) {
                              "source code.")
                               .arg(double(size) / (1024 * 1024), 0, 'f', 1)
                               .arg(markdownLimit / (1024 * 1024)),
-                          {{tr("OK"), nullptr}});
+                          {{tr("Show Preview Anyway"), [this] { toggleMarkdownMode(true); }}, {tr("OK"), nullptr}});
 }
 
 void DocumentTab::applyMarkdownAppearance() {
@@ -277,6 +279,7 @@ void DocumentTab::applyMarkdownAppearance() {
     theme.markdown.fontSize = std::max(6.0, theme.markdown.fontSize + zoom_);
     theme.markdown.monoFontSize = std::max(6.0, theme.markdown.monoFontSize + zoom_);
     markdown_->setTheme(theme);
+    markdown_->setAttachmentsFolder(settings_.markdown.attachmentsFolder);  // MD-10
     // MD-07: remote images load without asking only when the settings say so.
     if (settings_.markdown.remoteImagesAlways) markdown_->mdLayout()->setRemoteImagesAllowed(true);
 }
