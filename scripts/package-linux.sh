@@ -63,7 +63,7 @@ if [ "$kind" = deb ]; then
     rm -rf "$shlibs"
     [ -n "$depends" ] || { echo "dpkg-shlibdeps found no dependencies" >&2; exit 1; }
     (cd "$build" && cpack -G DEB -B "$dist" -D CPACK_DEBIAN_PACKAGE_SHLIBDEPS=OFF \
-        -D "CPACK_DEBIAN_PACKAGE_DEPENDS=qt6-qpa-plugins, $depends" >/dev/null)
+        -D "CPACK_DEBIAN_PACKAGE_DEPENDS=qt6-qpa-plugins, qt6-wayland, $depends" >/dev/null)
     rm -rf "$dist/_CPack_Packages"
     deb="$dist/PlumaCode-$version-Linux-amd64.deb"
     dpkg-deb --info "$deb" | sed -n '/Package:/,$p'
