@@ -6,6 +6,7 @@
 
 #include <QBuffer>
 #include <QElapsedTimer>
+#include <QMenu>
 #include <QMimeData>
 #include <QPainter>
 #include <QScrollBar>
@@ -218,6 +219,12 @@ void TestImages::clickingTheRemotePlaceholderAllowsRemoteImages() {
     QVERIFY(view.mdLayout()->remoteImageAt(point));
     const QPoint viewportPoint = (point - QPointF(view.horizontalScrollBar()->value(), view.verticalScrollBar()->value())).toPoint();
     QTest::mouseClick(view.viewport(), Qt::LeftButton, {}, viewportPoint);
+    // MD-07: in this document, or always.
+    QMenu* menu = view.findChild<QMenu*>(QStringLiteral("remoteImagesMenu"));
+    QVERIFY(menu);
+    QCOMPARE(menu->actions().size(), 2);
+    QCOMPARE(fetches, 0);
+    menu->actions().first()->trigger();
     QTRY_COMPARE(fetches, 1);
     QTRY_VERIFY(view.mdLayout()->blockBoundingRect(line).height() > 200);
 }

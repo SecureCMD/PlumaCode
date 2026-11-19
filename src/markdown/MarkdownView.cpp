@@ -18,6 +18,7 @@
 #include <QFontDatabase>
 #include <QMimeData>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -245,6 +246,8 @@ void MarkdownView::changeEvent(QEvent* event) {
     QTextEdit::changeEvent(event);
 }
 
+void MarkdownView::loadRemoteImages() { layout_->setRemoteImagesAllowed(true); }
+
 void MarkdownView::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && (event->modifiers() & Qt::ControlModifier)) {
         const QString url = linkAt(cursorForPosition(event->position().toPoint()).position());
@@ -258,7 +261,16 @@ void MarkdownView::mousePressEvent(QMouseEvent* event) {
         const QPointF docPos = event->position() + QPointF(horizontalScrollBar()->value(),
                                                            verticalScrollBar()->value());
         if (layout_->remoteImageAt(docPos)) {
-            layout_->setRemoteImagesAllowed(true);  // MD-07: only after the user asks
+            // MD-07: in this document, or always.
+            auto* menu = new QMenu(this);
+            menu->setObjectName(QStringLiteral("remoteImagesMenu"));
+            menu->setAttribute(Qt::WA_DeleteOnClose);
+            menu->addAction(tr("Load Remote Images in This Document"), this, &MarkdownView::loadRemoteImages);
+            menu->addAction(tr("Always Load Remote Images"), this, [this] {
+                loadRemoteImages();
+                emit remoteImagesAlwaysRequested();
+            });
+            menu->popup(event->globalPosition().toPoint());
             event->accept();
             return;
         }

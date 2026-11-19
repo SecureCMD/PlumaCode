@@ -72,9 +72,14 @@ public:
     void newLine(bool continueItem);                         // Enter / Shift+Enter
     void indentLines(bool indent);                           // Tab / Shift+Tab
 
+    // MD-07: loads this document's remote images (the user asked).
+    void loadRemoteImages();
+
 signals:
     // Cmd/Ctrl+click on a link (MD-08). `url` is as written in the document.
     void linkActivated(const QString& url);
+    // MD-07: the user chose to load remote images always, not only in this document.
+    void remoteImagesAlwaysRequested();
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
