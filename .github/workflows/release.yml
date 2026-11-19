@@ -52,7 +52,8 @@ jobs:
           if-no-files-found: error
 
   deb-test:
-    # On a clean Debian 13: apt resolves the dependencies and PlumaCode starts on X11.
+    # On a clean Debian 13: apt resolves the dependencies and PlumaCode starts on X11 and on
+    # Wayland (LIN-03), in a headless Weston.
     name: Linux .deb on a clean Debian 13
     needs: deb
     runs-on: [self-hosted, Linux, X64, plumacode]
@@ -66,12 +67,21 @@ jobs:
       - name: Install
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ./PlumaCode-*.deb xvfb xauth
+          apt-get install -y --no-install-recommends ./PlumaCode-*.deb xvfb xauth weston
       - name: Start
         run: |
           desktop-file-validate /usr/share/applications/plumacode.desktop 2>/dev/null || true
           test -f /usr/share/icons/hicolor/256x256/apps/plumacode.png
-          xvfb-run -a plumacode --bench-startup /usr/share/doc/plumacode/LICENSE
+          xvfb-run -a plumacode --bench-startup /usr/share/doc/plumacode/LICENSE | tee x11.log
+          grep -q "platform=xcb" x11.log
+          # Wayland: the package brings its plugin (--no-install-recommends above).
+          export XDG_RUNTIME_DIR="$(mktemp -d)" && chmod 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --socket=wayland-ci --idle-time=0 >weston.log 2>&1 & weston=$!
+          for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-ci" ] && break; sleep 0.2; done
+          WAYLAND_DISPLAY=wayland-ci QT_QPA_PLATFORM=wayland timeout 60 plumacode --bench-startup /usr/share/doc/plumacode/LICENSE | tee wayland.log \
+            || { cat weston.log; exit 1; }
+          grep -q "platform=wayland" wayland.log
+          kill "$weston" 2>/dev/null || true  # it may already have gone
           # R-NF-9: the agents, where the application looks for them.
           test -x /usr/share/plumacode/agents/plumacode-agent-linux-x86_64
           test "$(ls /usr/share/plumacode/agents | wc -l)" -eq 6
