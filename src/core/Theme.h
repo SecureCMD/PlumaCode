@@ -72,6 +72,8 @@ struct Theme {
 
     // The built-in light or dark theme.
     static const Theme& builtin(bool dark);
+    // The built-in DOS theme (VGA colours; its Markdown preview is the dark theme's).
+    static const Theme& dos();
     // Parses a theme. Keys that are not set come from `base` (by default the built-in theme of
     // the kind the file declares with "dark").
     static std::optional<Theme> fromJsonc(const QByteArray& jsonc, QString* error = nullptr,

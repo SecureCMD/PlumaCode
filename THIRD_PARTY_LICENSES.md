@@ -126,6 +126,18 @@ WITH THE USE OR MISUSE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## The Ultimate Oldschool PC Font Pack 2.2 (selection)
+
+- **Fonts:** Px437 and PxPlus versions of IBM VGA 8x16, IBM VGA 9x16, IBM EGA 8x14, IBM MDA,
+  ToshibaSat 8x16, IBM BIOS and Amstrad PC (`resources/fonts/`), unmodified
+- **Author:** VileR, © 2016-2020
+- **Website:** https://int10h.org/oldschool-pc-fonts/
+- **License:** Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), full
+  text in [`resources/fonts/LICENSE-oldschool-pc-fonts.txt`](resources/fonts/LICENSE-oldschool-pc-fonts.txt)
+
+PlumaCode includes these fonts as they are distributed; the share-alike terms apply to the fonts,
+not to PlumaCode's code.
+
 ## plumacode-agent: musl and the LLVM C++ runtime
 
 plumacode-agent, the helper copied to servers for remote folders, is built with Zig. The Linux

@@ -13,12 +13,14 @@
 #include <QKeyEvent>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <set>
 #include <vector>
 
 #include "core/Indentation.h"
 #include "editor/EditorAccessible.h"
+#include "editor/PixelFonts.h"
 #include "editor/IndentFolder.h"
 
 #include "core/SyntaxHighlighter.h"
@@ -178,9 +180,10 @@ void EditorView::applyStyles() {
     const QByteArray family = fontFamily_.isEmpty()
                                   ? QFontDatabase::systemFont(QFontDatabase::FixedFont).family().toUtf8()
                                   : fontFamily_.toUtf8();
+    pixelfonts::ensureLoaded(fontFamily_);  // the fonts that come with PlumaCode, when chosen
 
     send(SCI_STYLESETFONT, STYLE_DEFAULT, reinterpret_cast<sptr_t>(family.constData()));
-    send(SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, sptr_t(fontSize_ * SC_FONT_SIZE_MULTIPLIER));
+    send(SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, sptr_t(std::lround(baseFontSize() * SC_FONT_SIZE_MULTIPLIER)));
     send(SCI_STYLESETFORE, STYLE_DEFAULT, bgr(e.foreground));
     send(SCI_STYLESETBACK, STYLE_DEFAULT, bgr(e.background));
     // With a monospaced font, ASCII text is measured by arithmetic instead of shaping it with
@@ -239,7 +242,21 @@ void EditorView::setAppearance(const plumacode::Theme& theme, const QString& fon
 
 void EditorView::setZoom(int points) {
     send(SCI_SETZOOM, points);
+    // A pixel font is sized again for the new zoom: each step is a whole multiple of its cell.
+    if (pixelfonts::cellHeight(fontFamily_) > 0) applyStyles();
     updateLineNumberMargin();
+}
+
+double EditorView::baseFontSize() const {
+    const int cell = pixelfonts::cellHeight(fontFamily_);
+    if (cell == 0) return fontSize_;
+    // Scintilla adds the zoom, in points, to every style's size: the base size takes it out
+    // again, so that size + zoom is the sharp size (U-04 zooms in multiples of the cell).
+    const double dpi = logicalDpiY() > 0 ? logicalDpiY() : 96;
+    const int zoom = int(send(SCI_GETZOOM));
+    const int pixels = std::min(pixelfonts::crispPixelSize(fontFamily_, fontSize_, dpi, zoom),
+                                kMaxPixelFontMultiple * cell);
+    return pixels * 72.0 / dpi - zoom;
 }
 
 int EditorView::zoom() const {

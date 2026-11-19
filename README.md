@@ -30,6 +30,17 @@ From the [releases](https://github.com/SecureCMD/PlumaCode/releases):
 - **Accessible:** everything works from the keyboard, and screen readers (VoiceOver, NVDA,
   Orca) read the editor, its caret and selections, the panels and the dialogs.
 
+## Looks
+
+PlumaCode starts with the look of a DOS text screen: a blue editor in the colours of the old
+blue IDEs, and the IBM VGA font. The fonts are a selection of VileR's
+[Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/), which come with
+PlumaCode: `"fontFamily"` in the settings chooses another one (`"Px437 IBM EGA 8x14"`,
+`"Px437 IBM BIOS"`…; the list is in the settings file). They are drawn at whole multiples of their
+pixel size, where they stay sharp, and the zoom goes one multiple at a time. `"theme": "system"`
+(or `"light"`, `"dark"`) and `"fontFamily": ""` go back to a modern look. The Markdown preview
+keeps its proportional fonts.
+
 ## Settings
 
 **PlumaCode → Settings…** (Cmd+, on macOS, Ctrl+, elsewhere) opens your `settings.jsonc`, JSON
