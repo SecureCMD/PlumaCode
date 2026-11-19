@@ -139,8 +139,8 @@ from Server**). `"remote"` in the settings sets another `ssh` or another folder 
 
 ## macOS
 
-- **Finder:** right click on files or folders → **Open in PlumaCode**; right click on the
-  background of a folder → **New File…** (asks for the name, `.txt` by default, and opens it; a
+- **Finder:** on the startup disk, right click on files or folders → **Open in PlumaCode**;
+  right click on the background of a folder → **New File…** (asks for the name, `.txt` by default, and opens it; a
   `.md` file opens in the live preview). macOS keeps the extension off until you turn it on:
   **PlumaCode → Finder Integration…** does it, and explains how to add the toolbar button.
   PlumaCode also appears in **Open With** for text and source files, without becoming their
