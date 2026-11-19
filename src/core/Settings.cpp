@@ -175,6 +175,12 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
         m.number("fontSize", s.markdown.fontSize, 6, 72, true);
         if (const int images = m.choice("remoteImages", {QStringLiteral("ask"), QStringLiteral("always")}); images >= 0)
             s.markdown.remoteImagesAlways = images == 1;
+        QString attachments = s.markdown.attachmentsFolder;
+        m.string("attachmentsFolder", attachments);
+        if (attachments.trimmed().isEmpty())
+            m.problem("attachmentsFolder", QCoreApplication::translate("Settings", "must name a folder"));
+        else
+            s.markdown.attachmentsFolder = attachments;
         m.reportUnknown();
     } else if (!markdown.isUndefined()) {
         r.problem("markdown", QCoreApplication::translate("Settings", "must be an object { … }"));

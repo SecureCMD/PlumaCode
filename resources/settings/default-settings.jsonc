@@ -49,6 +49,9 @@
         // Remote images (https://…): "ask" shows a placeholder until you load them for that
         // document; "always" loads them without asking. Local images always load.
         "remoteImages": "ask",
+        // Where pasted or dropped images are saved: a folder next to the document, or an
+        // absolute path. The link in the text is relative to the document.
+        "attachmentsFolder": "attachments",
     },
 
     // Folders on other machines over SSH (File > Connect to Server…).

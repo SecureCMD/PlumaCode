@@ -46,6 +46,8 @@ struct Settings {
         QString fontFamily;   // empty: the theme's
         double fontSize = 0;  // 0: the theme's
         bool remoteImagesAlways = false;
+        // MD-10: where pasted and dropped images go, relative to the document (or absolute).
+        QString attachmentsFolder = QStringLiteral("attachments");
         bool operator==(const Markdown&) const = default;
     } markdown;
 

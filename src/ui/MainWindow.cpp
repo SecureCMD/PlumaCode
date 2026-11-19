@@ -131,6 +131,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         for (QTabWidget* group : groups_)
             if (group != tabs_ && group->isAncestorOf(now)) setActiveGroup(group);
     });
+    connect(statusBar_, &StatusBar::markdownModeToggleRequested, this, &MainWindow::toggleMarkdownMode);
     connect(statusBar_, &StatusBar::reopenRequested, this, [this](plumacode::Encoding encoding) {
         if (DocumentTab* tab = currentDocument()) reopen(tab, encoding);
     });

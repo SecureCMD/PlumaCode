@@ -221,9 +221,18 @@ QString MarkdownView::text() const {
     return raw;
 }
 
+// MD-02: the text at the top of the view stays at the top (the two modes have different
+// heights, so the scroll value itself cannot stay), and a caret on screen stays on screen.
 void MarkdownView::setSourceMode(bool on) {
+    if (on == layout_->sourceMode()) return;
+    const QPointF scroll(horizontalScrollBar()->value(), verticalScrollBar()->value());
+    const QTextBlock top = cursorForPosition(QPoint(0, 0)).block();
+    const qreal offset = layout_->blockBoundingRect(top).top() - scroll.y();
+    const QRect caret = cursorRect();
+    const bool caretShown = viewport()->rect().intersects(caret);
     layout_->setSourceMode(on);
-    ensureCursorVisible();
+    verticalScrollBar()->setValue(qRound(layout_->blockBoundingRect(top).top() - offset));
+    if (caretShown) ensureCursorVisible();
 }
 
 bool MarkdownView::sourceMode() const {
