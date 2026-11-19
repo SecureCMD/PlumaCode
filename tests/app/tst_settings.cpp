@@ -7,6 +7,7 @@
 #include <QAction>
 #include <QDir>
 #include <QFile>
+#include <QJsonObject>
 #include <QMenuBar>
 #include <QSignalSpy>
 #include <QStyleHints>
@@ -249,6 +250,53 @@ private slots:
         store.reload();
         QVERIFY(store.problems().isEmpty());
         QCOMPARE(store.settings().fontSize, 16.0);
+    }
+
+    // MD-07 "always" and other choices made in the app are written into the file, which keeps
+    // its comments and the rest of its text.
+    void oneValueIsSetKeepingTheText() {
+        using plumacode::setJsoncValue;
+        const QStringList path{QStringLiteral("markdown"), QStringLiteral("remoteImages")};
+        // Already there: only its value changes, the comment beside it stays.
+        const QByteArray there = "{\n  // a comment\n  \"markdown\": {\"remoteImages\": \"ask\", /* why */ \"fontSize\": 14},\n}\n";
+        QCOMPARE(*setJsoncValue(there, path, QStringLiteral("always")),
+                 QByteArray("{\n  // a comment\n  \"markdown\": {\"remoteImages\": \"always\", /* why */ \"fontSize\": 14},\n}\n"));
+        // Commented out does not count: it is added, in the object that is there.
+        const QByteArray commented = "{\n    \"markdown\": {\n        // \"remoteImages\": \"ask\",\n    },\n}\n";
+        QCOMPARE(*setJsoncValue(commented, path, QStringLiteral("always")),
+                 QByteArray("{\n    \"markdown\": {\n        \"remoteImages\": \"always\",\n        // \"remoteImages\": \"ask\",\n    },\n}\n"));
+        // No object for it: made, with the indentation of the file.
+        QCOMPARE(*setJsoncValue("{\n}\n", path, QStringLiteral("always")),
+                 QByteArray("{\n    \"markdown\": {\n        \"remoteImages\": \"always\",\n    },\n}\n"));
+        QCOMPARE(*setJsoncValue("{}", {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")}, 3),
+                 QByteArray("{\n    \"a\": {\n        \"b\": {\n            \"c\": 3,\n        },\n    },}"));
+        // Strings that look like JSON and comments that look like members are not members.
+        const QByteArray tricky = "{\"x\": \"} \\\" {\", /* \"markdown\": {} */ \"y\": [1, {\"markdown\": 2}]}";
+        const QByteArray set = *setJsoncValue(tricky, path, true);
+        QCOMPARE(plumacode::parseJsonc(set).object().value(QStringLiteral("markdown")).toObject().value(QStringLiteral("remoteImages")), QJsonValue(true));
+        QVERIFY(set.contains("\"x\": \"} \\\" {\""));
+        // A broken file, or a path through something that is not an object, is left alone.
+        QVERIFY(!setJsoncValue("{\"markdown\": ", path, 1));
+        QVERIFY(!setJsoncValue("{\"markdown\": 5}", path, 1));
+        QVERIFY(!setJsoncValue("[]", path, 1));
+    }
+
+    void theStoreSetsAValue() {
+        SettingsStore store(path_);
+        QSignalSpy changed(&store, &SettingsStore::changed);
+        QVERIFY(store.setValue({QStringLiteral("markdown"), QStringLiteral("remoteImages")}, QStringLiteral("always")));
+        QVERIFY(store.settings().markdown.remoteImagesAlways);
+        QVERIFY(changed.count() >= 1);
+        QFile f(path_);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray content = f.readAll();
+        QVERIFY(content.contains("// \"fontSize\": 13,"));  // the template, still explained
+        QVERIFY(store.problems().isEmpty());
+        // A broken file is not touched.
+        QVERIFY(writeFile(path_, R"({"fontSize": 21,)"));
+        QString error;
+        QVERIFY(!store.setValue({QStringLiteral("fontSize")}, 12, &error));
+        QVERIFY(!error.isEmpty());
     }
 
     void storeFollowsTheFile() {

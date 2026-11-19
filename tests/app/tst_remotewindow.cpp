@@ -6,6 +6,7 @@
 // opening and saving (R-13, R-14), changes on the server (R-15), the server in the title and
 // status bar (R-05, R-23) and the Connect to Server dialogs (R-01).
 
+#include <QAction>
 #include <QComboBox>
 #include <QDir>
 #include <QImage>
@@ -132,6 +133,11 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(w.fileIndex()->files().contains(QStringLiteral("src/main.cpp")), kTimeout);
         QVERIFY(!w.fileIndex()->files().contains(QStringLiteral(".git/config")));
         // R-23: the server in the status bar and the title.
+        QTRY_COMPARE_WITH_TIMEOUT(w.statusBarWidget()->connectionText(), kHost, kTimeout);
+        // B-04: Disconnect and Reconnect are commands, in the palette too.
+        w.commands().action(QStringLiteral("disconnect"))->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(w.statusBarWidget()->connectionText() != kHost, kTimeout);
+        w.commands().action(QStringLiteral("reconnect"))->trigger();
         QTRY_COMPARE_WITH_TIMEOUT(w.statusBarWidget()->connectionText(), kHost, kTimeout);
         QVERIFY(w.openFile(remote(QStringLiteral("notes.txt"))));
         QVERIFY(w.windowTitle().contains(QStringLiteral("[%1]").arg(kHost)));

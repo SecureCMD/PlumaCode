@@ -642,6 +642,13 @@ void MainWindow::createMenus() {
         if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
     });
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
+    // B-04: also in the status bar's server menu; here they are in the palette too.
+    command(file, "reconnect", tr("&Reconnect to Server"), [this] {
+        if (plumacode::remote::Connection* server = connectionFor(folder_)) server->open();
+    });
+    command(file, "disconnect", tr("&Disconnect from Server"), [this] {
+        if (plumacode::remote::Connection* server = connectionFor(folder_)) server->close();
+    });
     // F-07: filled when shown.
     recentMenu_ = file->addMenu(tr("Open &Recent"));
     connect(recentMenu_, &QMenu::aboutToShow, this, &MainWindow::fillRecentMenu);
@@ -811,6 +818,11 @@ void MainWindow::createMenus() {
         panel->setVisible(panel->isHidden());
         if (!panel->isHidden()) refreshOutline();
     });
+    // MD-07: the remote images of the current Markdown document, or of every document.
+    command(view, "load_remote_images", tr("Load Remote &Images"), [this] {
+        if (DocumentTab* tab = currentDocument(); tab && tab->markdownView()) tab->markdownView()->loadRemoteImages();
+    });
+    command(view, "always_load_remote_images", tr("Always Load Remote Images"), [this] { alwaysLoadRemoteImages(); });
     // E-08: long lines wrap at the edge of the window.
     wordWrapAction_ = command(view, "toggle_word_wrap", tr("&Word Wrap"), [this] { setWordWrap(!wordWrap()); });
     wordWrapAction_->setCheckable(true);  // checked once the settings are read
@@ -1109,6 +1121,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group) {
         if (tab == currentDocument() && outline_ && !outline_->isHidden()) outlineTimer_->start();
     });
     connect(tab, &DocumentTab::linkActivated, this, [this, tab](const QString& url) { openLink(tab, url); });
+    connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
     connect(tab, &DocumentTab::binaryRefused, this, [this, tab](const QString& path) {
         if (askOpenBinary(path)) tab->load(path, nullptr, true);
         else if (tab->isPristine()) closeTab(tab);
@@ -1914,4 +1927,11 @@ QString MainWindow::askNewFile(const QString& dir) {
 
 void MainWindow::showError(const QString& title, const QString& text) {
     QMessageBox::warning(this, title, text);
+}
+
+// MD-07: "always" is a setting, so it lasts and every window follows it.
+void MainWindow::alwaysLoadRemoteImages() {
+    QString error;
+    if (!settings_->setValue({QStringLiteral("markdown"), QStringLiteral("remoteImages")}, QStringLiteral("always"), &error))
+        QMessageBox::warning(this, tr("Remote Images"), tr("The setting could not be saved: %1").arg(error));
 }

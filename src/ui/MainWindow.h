@@ -203,6 +203,7 @@ public:
     // MD-08: a link of `tab` (Cmd/Ctrl+click): web addresses go to the browser, local files
     // open in a tab (or in their application, if they are not text), "#heading" scrolls there.
     void openLink(DocumentTab* tab, const QString& url);
+    void alwaysLoadRemoteImages();
     // MD-11: the headings of the current Markdown document. Created when first shown.
     QDockWidget* outlinePanel();
     QTreeWidget* outlineTree() const { return outlineTree_; }
