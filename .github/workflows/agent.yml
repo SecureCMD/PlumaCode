@@ -139,8 +139,8 @@ jobs:
           run "Local network, first connection (uploads the agent)" --write /home/dev/probe.txt server /home/dev/tree50k
           check R-NF-3 "first connection, tree visible" "$(value 'first level.*visible at')" 3000
           # R-NF-8: the agent's peak memory while it lists, indexes and searches 50 000 files.
-          # From /proc (Alpine's ps has no RSS column); the process name is cut to 15 letters.
-          docker exec -d sshd sh -c 'while :; do for p in $(pgrep -x plumacode-agent); do sed -n "s/^VmHWM: *\([0-9]*\) kB/\1/p" /proc/$p/status; done; sleep 0.2; done > /tmp/hwm.txt'
+          # From /proc (Alpine's ps has no RSS column, and BusyBox's pgrep -x never matches it).
+          docker exec -d sshd sh -c 'while :; do awk "/^Name:/ { a = \$2 == \"plumacode-agent\" } a && /^VmHWM:/ { print \$2 }" /proc/[0-9]*/status 2>/dev/null; sleep 0.2; done > /tmp/hwm.txt'
           run "Local network, agent installed" --write /home/dev/probe.txt server /home/dev/tree50k
           docker exec sshd pkill -f /tmp/hwm.txt || true
           peak_kib="$(docker exec sshd sh -c 'sort -n /tmp/hwm.txt | tail -1')"
