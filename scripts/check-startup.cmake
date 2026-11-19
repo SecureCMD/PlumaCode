@@ -41,8 +41,7 @@ endfunction()
 set(startups)
 set(memories)
 foreach(run RANGE 0 ${RUNS})
-    # To files, not pipes: on Windows execute_process waits until no process holds its pipes,
-    # and the application leaves one that outlives it (the run hangs even though it is over).
+    # To files: they are read even if a process started by the application still holds them.
     set(out_file "${CMAKE_CURRENT_BINARY_DIR}/check-startup.out")
     set(err_file "${CMAKE_CURRENT_BINARY_DIR}/check-startup.err")
     execute_process(COMMAND "${APP}" --bench-startup "${FILE}" RESULT_VARIABLE result
