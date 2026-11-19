@@ -128,16 +128,24 @@ jobs:
           # A number of ms from out.txt: the first one after the pattern $1, at a line's start.
           value() { sed -n "s/^$1[^0-9]*\([0-9.]*\) ms.*/\1/p" out.txt | cut -d. -f1; }
           failed=0
-          check() {  # requirement, what, measured ms, limit ms
+          check() {  # requirement, what, measured, limit[, unit: ms]
+            unit="${5:-ms}"
             if [ -z "$3" ] || [ "$3" -ge "$4" ]; then
-              echo "::error::$1: $2 took ${3:-?} ms, the limit is $4 ms"; failed=1
+              echo "::error::$1: $2 is ${3:-?} $unit, the limit is $4 $unit"; failed=1
             else
-              echo "$1: $2 $3 ms (< $4 ms)"
+              echo "$1: $2 $3 $unit (< $4 $unit)"
             fi
           }
           run "Local network, first connection (uploads the agent)" --write /home/dev/probe.txt server /home/dev/tree50k
           check R-NF-3 "first connection, tree visible" "$(value 'first level.*visible at')" 3000
+          # R-NF-8: the agent's peak memory while it lists, indexes and searches 50 000 files.
+          # From /proc (Alpine's ps has no RSS column, and BusyBox's pgrep -x never matches it).
+          docker exec -d sshd sh -c 'while :; do awk "/^Name:/ { a = \$2 == \"plumacode-agent\" } a && /^VmHWM:/ { print \$2 }" /proc/[0-9]*/status 2>/dev/null; sleep 0.2; done > /tmp/hwm.txt'
           run "Local network, agent installed" --write /home/dev/probe.txt server /home/dev/tree50k
+          docker exec sshd pkill -f /tmp/hwm.txt || true
+          peak_kib="$(docker exec sshd sh -c 'sort -n /tmp/hwm.txt | tail -1')"
+          echo "agent peak memory: ${peak_kib:-?} KiB" | tee -a "$GITHUB_STEP_SUMMARY"
+          check R-NF-8 "the agent's peak memory" "$peak_kib" $((30 * 1024)) KiB
           check R-NF-2 "tree visible" "$(value 'first level.*visible at')" 1000
           check R-NF-4 "open 1 MiB" "$(value 'open 1 MiB.*KiB in')" $(( $(value 'round trip') + 100 ))
           check R-NF-7 "first search results" "$(value 'find.*first at')" 500
