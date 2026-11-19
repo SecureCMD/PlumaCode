@@ -3,7 +3,20 @@
 A fast, minimal, open source code editor for macOS, Windows and Linux, inspired by Sublime Text,
 with an Obsidian-style live-preview Markdown editor, written natively in C++.
 
-> **Status:** early development (phase 2): a usable editor for single files, not released yet.
+> **Status:** before 1.0. Every feature planned for 1.0 is in; the releases on GitHub are for
+> trying it out, and settings or key names may still change.
+
+## Install
+
+From the [releases](https://github.com/SecureCMD/PlumaCode/releases):
+
+- **macOS 12 or later** (Apple silicon and Intel): `PlumaCode-<version>-macOS.dmg`, signed and
+  notarized. Drag PlumaCode to Applications.
+- **Windows 10 (1809) or later**, x64: `PlumaCode-<version>-Windows-x64-Setup.exe` installs for
+  you alone, without administrator rights, in English or Spanish; the `.zip` runs from any folder.
+- **Linux:** the `.deb` for Debian 13 or Ubuntu 25.04 and later (it uses the system's Qt 6.8), or
+  the `.AppImage` for any distribution with glibc 2.35 or later (Ubuntu 22.04, Fedora…), with
+  Qt inside. Both run on X11 and Wayland.
 
 ## Goals
 
@@ -91,6 +104,39 @@ file (on macOS, Control). The session remembers the layout and which group each 
 Quitting keeps every window, with its unsaved changes, for next time; closing one window while
 others stay open asks about its unsaved changes instead.
 
+## Markdown
+
+`.md` files open in the live preview: the text is shown formatted and the Markdown marks of the
+line you are editing appear while the caret is on it. **View → Toggle Markdown Preview**
+(Cmd/Ctrl+E), or the **Preview** / **Source** button in the status bar, switches to the plain
+source and back, keeping the caret, the selection and undo; each file remembers its mode. The
+file is saved exactly as written: PlumaCode never reformats it.
+
+- **View → Outline** (Cmd/Ctrl+Shift+O) lists the headings; a click goes to one.
+- Links open with Cmd/Ctrl+click. Images show inline; pasting or dropping one saves it in an
+  `attachments` folder next to the document (`"markdown": {"attachmentsFolder": …}`) and adds
+  the link.
+- Images from the internet are not loaded until you ask: click the placeholder to load them in
+  that document, or always (`"markdown": {"remoteImages": "always"}`).
+- Files over 5 MB open as source; the bar above them offers the preview anyway.
+- `"markdown"` in the settings also sets the default mode, the column width and the font.
+
+## Folders on servers (SSH)
+
+**File → Connect to Server…** opens a folder on another machine over SSH: type a host from your
+`~/.ssh/config`, or `user@host:port`, and choose the folder. You can also run
+`plumacode ssh://host/path/to/folder`. PlumaCode runs the system's `ssh`, so your keys, agent,
+`ProxyJump` and the rest of `~/.ssh/config` work as in a terminal; passwords and new host keys
+are asked in a dialog.
+
+The first time, PlumaCode copies a small helper program (about 1 MB, for Linux, macOS or
+FreeBSD on x86_64 or arm64) to `~/.cache/plumacode/agent` on the server, through the same
+connection; nothing else is installed and nothing needs root. Then the side bar, Goto Anything,
+Find in Files and the tabs work as with a local folder: the searching happens on the server, and
+only the results come over the network. The status bar shows the connection; if it drops,
+PlumaCode reconnects and keeps your unsaved changes (**File → Reconnect to Server** / **Disconnect
+from Server**). `"remote"` in the settings sets another `ssh` or another folder for the helper.
+
 ## macOS
 
 - **Finder:** right click on files or folders → **Open in PlumaCode**; right click on the
@@ -105,6 +151,17 @@ others stay open asks about its unsaved changes instead.
   "plumacode -w"`). Files go to the PlumaCode that is running.
 - **Window tabs:** windows follow the system setting *Prefer tabs when opening documents*, and
   **Window → Merge All Windows** turns them into tabs of one window.
+
+## Windows
+
+The installer adds PlumaCode to **Open with** for text and source files and, if you tick it,
+**Open with PlumaCode** to the right-click menu of files, folders and the background of a folder
+(on Windows 11, under **Show more options**).
+
+## Linux
+
+The packages add PlumaCode to the applications menu, to **Open With** for text and source files,
+and the `plumacode` command (`/usr/bin/plumacode` with the `.deb`).
 
 ## Building
 
