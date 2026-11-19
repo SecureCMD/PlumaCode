@@ -202,6 +202,7 @@ void DocumentTab::ensureMarkdownView() {
     connect(markdown_, &QTextEdit::cursorPositionChanged, this, &DocumentTab::caretMoved);
     connect(markdown_, &QTextEdit::selectionChanged, this, &DocumentTab::caretMoved);
     connect(markdown_, &plumamd::MarkdownView::linkActivated, this, &DocumentTab::linkActivated);
+    connect(markdown_, &plumamd::MarkdownView::remoteImagesAlwaysRequested, this, &DocumentTab::remoteImagesAlwaysRequested);
 }
 
 void DocumentTab::showMarkdown(const QString& text) {

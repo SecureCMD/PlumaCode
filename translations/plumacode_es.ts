@@ -1007,6 +1007,30 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Close %1</source>
         <translation>Cerrar %1</translation>
     </message>
+    <message>
+        <source>&amp;Reconnect to Server</source>
+        <translation>&amp;Reconectar al servidor</translation>
+    </message>
+    <message>
+        <source>&amp;Disconnect from Server</source>
+        <translation>&amp;Desconectar del servidor</translation>
+    </message>
+    <message>
+        <source>Load Remote &amp;Images</source>
+        <translation>Cargar &amp;imágenes remotas</translation>
+    </message>
+    <message>
+        <source>Always Load Remote Images</source>
+        <translation>Cargar siempre las imágenes remotas</translation>
+    </message>
+    <message>
+        <source>Remote Images</source>
+        <translation>Imágenes remotas</translation>
+    </message>
+    <message>
+        <source>The setting could not be saved: %1</source>
+        <translation>No se ha podido guardar el ajuste: %1</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
@@ -1175,6 +1199,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Cannot read %1: %2</source>
         <translation>No se puede leer %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 has a mistake; fix it first.</source>
+        <translation>%1 tiene un error; corrígelo primero.</translation>
     </message>
 </context>
 <context>
@@ -1510,6 +1538,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>The text cannot be saved as %1.</source>
         <translation>El texto no se puede guardar como %1.</translation>
     </message>
+    <message>
+        <source>Load Remote Images in This Document</source>
+        <translation>Cargar las imágenes remotas en este documento</translation>
+    </message>
+    <message>
+        <source>Always Load Remote Images</source>
+        <translation>Cargar siempre las imágenes remotas</translation>
+    </message>
 </context>
 <context>
     <name>plumamd::MdLayout</name>
@@ -1518,8 +1554,8 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Propiedades</translation>
     </message>
     <message>
-        <source>Remote image not loaded: %1 — click to load remote images in this document</source>
-        <translation>Imagen remota no cargada: %1 — haz clic para cargar las imágenes remotas en este documento</translation>
+        <source>Remote image not loaded: %1 — click to load remote images</source>
+        <translation>Imagen remota no cargada: %1 — haz clic para cargar las imágenes remotas</translation>
     </message>
 </context>
 </TS>

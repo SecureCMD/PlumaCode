@@ -3,6 +3,8 @@
 
 #include "app/SettingsStore.h"
 
+#include "core/Jsonc.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -158,6 +160,29 @@ bool SettingsStore::ensureFile(QString* error) {
         return false;
     }
     watch();
+    return true;
+}
+
+bool SettingsStore::setValue(const QStringList& path, const QJsonValue& value, QString* error) {
+    if (!ensureFile(error)) return false;
+    QFile file(path_);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = file.errorString();
+        return false;
+    }
+    const std::optional<QByteArray> changed = plumacode::setJsoncValue(file.readAll(), path, value);
+    file.close();
+    if (!changed) {
+        if (error) *error = tr("%1 has a mistake; fix it first.").arg(QDir::toNativeSeparators(path_));
+        return false;
+    }
+    QSaveFile out(path_);
+    if (!out.open(QIODevice::WriteOnly) || out.write(*changed) != changed->size() || !out.commit()) {
+        if (error) *error = out.errorString();
+        return false;
+    }
+    watch();  // the file was replaced
+    reload();
     return true;
 }
 

@@ -1021,7 +1021,7 @@ void MdLayout::draw(QPainter* painter, const PaintContext& context) {
                 painter->drawImage(target, entry.image);
             } else if (entry.state == ImageStore::State::Blocked) {
                 drawImagePlaceholder(painter, target,
-                                     tr("Remote image not loaded: %1 \u2014 click to load remote images in this document")
+                                     tr("Remote image not loaded: %1 \u2014 click to load remote images")
                                          .arg(blk.info.imagePath));
             } else if (entry.state == ImageStore::State::Failed) {
                 drawImagePlaceholder(painter, target, entry.error);
