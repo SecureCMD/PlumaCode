@@ -54,7 +54,7 @@ private:
     void updateFormat();
     void updateConnection();
     void buildMenus();
-    QToolButton* addField(QMenu* menu);
+    QToolButton* addField(QMenu* menu, const QString& description);
 
     QPointer<DocumentTab> tab_;
     QList<QMetaObject::Connection> connections_;

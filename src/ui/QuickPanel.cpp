@@ -3,6 +3,7 @@
 
 #include "ui/QuickPanel.h"
 
+#include <QAccessible>
 #include <QApplication>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -118,6 +119,15 @@ QuickPanel::QuickPanel(QWidget* parent) : QFrame(parent) {
     layout->addWidget(field_);
     layout->addWidget(list_);
     connect(field_, &QLineEdit::textChanged, this, &QuickPanel::filter);
+    // NF-07: the focus stays in the field; screen readers hear the row that the arrows move to,
+    // as when the list itself has the focus.
+    list_->setAccessibleName(tr("Results"));
+    connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row < 0 || !QAccessible::isActive() || !isOpen()) return;
+        QAccessibleEvent event(list_, QAccessible::Focus);
+        event.setChild(row);
+        QAccessible::updateAccessibility(&event);
+    });
     connect(list_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
         list_->setCurrentItem(item);
         accept();
@@ -144,6 +154,7 @@ void QuickPanel::open(const QList<Item>& items, const QString& placeholder) {
     lastPattern_.clear();
     candidates_.clear();
     field_->setPlaceholderText(placeholder);
+    field_->setAccessibleName(placeholder);
     field_->blockSignals(true);
     field_->clear();
     field_->blockSignals(false);

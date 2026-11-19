@@ -40,6 +40,7 @@ QToolButton* toggle(QWidget* parent, const QString& text, const QString& tip) {
     auto* button = new QToolButton(parent);
     button->setText(text);
     button->setToolTip(tip);
+    button->setAccessibleName(tip);  // NF-07: not ".*" or "Aa"
     button->setCheckable(true);
     button->setAutoRaise(true);
     button->setFocusPolicy(Qt::NoFocus);
@@ -113,10 +114,12 @@ FindInFilesPanel::FindInFilesPanel(QWidget* parent) : QWidget(parent) {
     for (QToolButton* b : {regex_, matchCase_, wholeWord_}) row->addWidget(b);
     find_ = new QLineEdit(this);
     find_->setPlaceholderText(tr("Find in files"));
+    find_->setAccessibleName(tr("Find in files"));
     find_->installEventFilter(this);
     row->addWidget(find_, 3);
     where_ = new QLineEdit(this);
     where_->setPlaceholderText(tr("Where: *.cpp, -build/"));
+    where_->setAccessibleName(tr("Where"));
     where_->setToolTip(tr("Comma-separated: \"*.cpp\" searches only those files, \"-*.min.js\" leaves files out, "
                           "\"-build/\" leaves folders out."));
     where_->installEventFilter(this);
@@ -129,6 +132,7 @@ FindInFilesPanel::FindInFilesPanel(QWidget* parent) : QWidget(parent) {
     auto* closeButton = new QToolButton(this);
     closeButton->setText(QStringLiteral("✕"));
     closeButton->setToolTip(tr("Close (Esc)"));
+    closeButton->setAccessibleName(tr("Close"));
     closeButton->setAutoRaise(true);
     closeButton->setFocusPolicy(Qt::NoFocus);
     connect(closeButton, &QToolButton::clicked, this, &FindInFilesPanel::close);
@@ -141,6 +145,7 @@ FindInFilesPanel::FindInFilesPanel(QWidget* parent) : QWidget(parent) {
 
     results_ = new QTreeWidget(this);
     results_->setHeaderHidden(true);
+    results_->setAccessibleName(tr("Results"));
     results_->setUniformRowHeights(true);
     results_->setFrameShape(QFrame::NoFrame);
     results_->setIndentation(12);

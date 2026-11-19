@@ -32,6 +32,7 @@ QToolButton* toggle(QWidget* parent, const QString& text, const QString& tip, co
     button->setAutoRaise(true);
     button->setFocusPolicy(Qt::NoFocus);
     button->setToolTip(QStringLiteral("%1 (%2)").arg(tip, shortcut.toString(QKeySequence::NativeText)));
+    button->setAccessibleName(tip);  // NF-07: not ".*" or "Aa"
     auto* action = new QAction(button);
     action->setShortcut(shortcut);
     action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
@@ -48,10 +49,11 @@ QKeySequence optionShortcut(Qt::Key key) {
 #endif
 }
 
-QToolButton* button(QWidget* parent, const QString& text, const QString& tip = {}) {
+QToolButton* button(QWidget* parent, const QString& text, const QString& tip = {}, const QString& name = {}) {
     auto* b = new QToolButton(parent);
     b->setText(text);
     b->setToolTip(tip);
+    if (!name.isEmpty()) b->setAccessibleName(name);  // NF-07: not "↑" or "✕"
     b->setFocusPolicy(Qt::NoFocus);
     return b;
 }
@@ -79,6 +81,7 @@ FindBar::FindBar(QWidget* parent) : QWidget(parent) {
 
     find_ = new QLineEdit(this);
     find_->setPlaceholderText(tr("Find"));
+    find_->setAccessibleName(tr("Find"));
     find_->setClearButtonEnabled(true);
     find_->installEventFilter(this);
     grid->addWidget(find_, 0, 1);
@@ -91,10 +94,10 @@ FindBar::FindBar(QWidget* parent) : QWidget(parent) {
 
     auto* findButtons = new QHBoxLayout;
     findButtons->setSpacing(2);
-    QToolButton* previous = button(this, QStringLiteral("↑"), tr("Find Previous (Shift+Enter)"));
-    QToolButton* next = button(this, QStringLiteral("↓"), tr("Find Next (Enter)"));
+    QToolButton* previous = button(this, QStringLiteral("↑"), tr("Find Previous (Shift+Enter)"), tr("Find Previous"));
+    QToolButton* next = button(this, QStringLiteral("↓"), tr("Find Next (Enter)"), tr("Find Next"));
     QToolButton* all = button(this, tr("Find All"), tr("Select every match (Alt+Enter)"));
-    QToolButton* closeButton = button(this, QStringLiteral("✕"), tr("Close (Esc)"));
+    QToolButton* closeButton = button(this, QStringLiteral("✕"), tr("Close (Esc)"), tr("Close"));
     closeButton->setAutoRaise(true);
     for (QToolButton* b : {previous, next, all, closeButton}) findButtons->addWidget(b);
     connect(previous, &QToolButton::clicked, this, &FindBar::findPrevious);
@@ -105,6 +108,7 @@ FindBar::FindBar(QWidget* parent) : QWidget(parent) {
 
     replace_ = new QLineEdit(this);
     replace_->setPlaceholderText(tr("Replace"));
+    replace_->setAccessibleName(tr("Replace With"));
     replace_->installEventFilter(this);
     grid->addWidget(replace_, 1, 1);
     replaceRow_ = new QWidget(this);

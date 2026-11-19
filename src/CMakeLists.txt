@@ -120,6 +120,8 @@ qt_add_library(plumaapp STATIC
     app/UrlRequest.h
     app/WindowManager.cpp
     app/WindowManager.h
+    editor/EditorAccessible.cpp
+    editor/EditorAccessible.h
     editor/EditorCommands.cpp
     editor/EditorView.cpp
     editor/EditorView.h

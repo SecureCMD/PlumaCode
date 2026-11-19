@@ -500,6 +500,7 @@ QDockWidget* MainWindow::outlinePanel() {
     outline_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     outlineTree_ = new QTreeWidget(outline_);
     outlineTree_->setHeaderHidden(true);
+    outlineTree_->setAccessibleName(tr("Outline"));
     outlineTree_->setUniformRowHeights(true);
     outlineTree_->setFrameShape(QFrame::NoFrame);
     outline_->setWidget(outlineTree_);
@@ -1552,10 +1553,16 @@ void MainWindow::updateTabTitles() {
         QString title = tab->fileName();
         if (!tab->isUntitled() && names.value(title) > 1)
             title += QStringLiteral(" — ") + QFileInfo(tab->path()).dir().dirName();
-        if (tab->isModified()) title += QStringLiteral(" ●");
+        // NF-07: screen readers say "edited" rather than the dot.
+        const QString shown = tab->isModified() ? title + QStringLiteral(" ●") : title;
+        const QString spoken = tab->isModified() ? tr("%1, edited").arg(title) : title;
+        tab->setAccessibleTitle(spoken);
         QTabWidget* group = groupOf(tab);
         const int index = group->indexOf(tab);
-        if (group->tabText(index) != title) group->setTabText(index, title);
+        if (group->tabText(index) != shown) group->setTabText(index, shown);
+        if (group->tabBar()->accessibleTabName(index) != spoken) group->tabBar()->setAccessibleTabName(index, spoken);
+        for (QTabBar::ButtonPosition side : {QTabBar::LeftSide, QTabBar::RightSide})
+            if (QWidget* close = group->tabBar()->tabButton(index, side)) close->setAccessibleName(tr("Close %1").arg(title));
         group->setTabToolTip(index, tab->isUntitled() ? QString() : QDir::toNativeSeparators(tab->path()));
     }
 }
