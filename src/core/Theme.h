@@ -68,6 +68,31 @@ struct Theme {
         } colors;
     } markdown;
 
+    // The window around the editors (tabs, side bar, panels, status bar). Only a theme with a
+    // "ui" section styles it; otherwise it keeps the system's look.
+    struct Ui {
+        bool styled = false;
+        QString fontFamily;  // empty: the system's
+        double fontSize = 0;  // pixels; 0: the system's
+        Rgb background = 0x0000AA;  // tab bar, side bar, lists
+        Rgb text = 0xAAAAAA;
+        Rgb highlight = 0x00AAAA;  // selected item, scroll bar track
+        Rgb highlightText = 0x000000;
+        Rgb panel = 0xAAAAAA;  // find bar, go to line, palette, info bars: the dialogs
+        Rgb panelText = 0x000000;
+        Rgb field = 0x0000AA;  // text fields
+        Rgb fieldText = 0xFFFFFF;
+        Rgb button = 0x00AA00;
+        Rgb buttonText = 0x000000;
+        Rgb activeTab = 0xAAAAAA;
+        Rgb activeTabText = 0x000000;
+        Rgb statusBar = 0x00AAAA;
+        Rgb statusBarText = 0x000000;
+        Rgb menu = 0xAAAAAA;  // menu bar and menus (where the system does not draw them)
+        Rgb menuText = 0x000000;
+        Rgb border = 0xAAAAAA;  // frames (drawn double, like box-drawing lines)
+    } ui;
+
     const TextStyle& style(Token token) const { return syntax[size_t(token)]; }
 
     // The built-in light or dark theme.

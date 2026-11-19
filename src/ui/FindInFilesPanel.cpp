@@ -98,6 +98,7 @@ public:
 }  // namespace
 
 FindInFilesPanel::FindInFilesPanel(QWidget* parent) : QWidget(parent) {
+    setAttribute(Qt::WA_StyledBackground);  // a theme's "ui" colours (ui/Chrome.h)
     finder_ = new plumacode::FindInFiles(this);
     connect(finder_, &plumacode::FindInFiles::found, this, &FindInFilesPanel::addResults);
     connect(finder_, &plumacode::FindInFiles::finished, this, &FindInFilesPanel::finished);
