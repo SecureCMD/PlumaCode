@@ -44,7 +44,8 @@ qt_add_resources(plumacore "themes"
     BASE "${PROJECT_SOURCE_DIR}/resources/themes"
     FILES
         "${PROJECT_SOURCE_DIR}/resources/themes/light.jsonc"
-        "${PROJECT_SOURCE_DIR}/resources/themes/dark.jsonc")
+        "${PROJECT_SOURCE_DIR}/resources/themes/dark.jsonc"
+        "${PROJECT_SOURCE_DIR}/resources/themes/dos.jsonc")
 qt_add_resources(plumacore "settings"
     PREFIX "/settings"
     BASE "${PROJECT_SOURCE_DIR}/resources/settings"
@@ -124,6 +125,8 @@ qt_add_library(plumaapp STATIC
     editor/EditorAccessible.h
     editor/EditorCommands.cpp
     editor/EditorView.cpp
+    editor/PixelFonts.cpp
+    editor/PixelFonts.h
     editor/EditorView.h
     editor/IndentFolder.cpp
     editor/IndentFolder.h
@@ -158,6 +161,25 @@ qt_add_library(plumaapp STATIC
     ui/StatusBar.cpp
     ui/StatusBar.h
 )
+# The pixel fonts (editor/PixelFonts.h), loaded only when chosen.
+qt_add_resources(plumaapp "fonts"
+    PREFIX "/fonts"
+    BASE "${PROJECT_SOURCE_DIR}/resources/fonts"
+    FILES
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_IBM_VGA_8x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_IBM_VGA_9x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_IBM_EGA_8x14.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_IBM_MDA.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_ToshibaSat_8x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_IBM_BIOS.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_Amstrad_PC.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_VGA_8x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_VGA_9x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_EGA_8x14.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_MDA.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_ToshibaSat_8x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_BIOS.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_Amstrad_PC.ttf")
 qt_add_resources(plumaapp "keymaps"
     PREFIX "/keymaps"
     BASE "${PROJECT_SOURCE_DIR}/resources/keymaps"
@@ -194,6 +216,11 @@ if(APPLE)
         MACOSX_PACKAGE_LOCATION "Resources/bin")
     set_source_files_properties("${icons}/plumacode.icns" PROPERTIES
         MACOSX_PACKAGE_LOCATION "Resources")
+    # The licenses, in Contents/Resources (Qt's LGPL and the fonts' CC BY-SA ask for them).
+    set(licenses "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"
+                 "${PROJECT_SOURCE_DIR}/resources/fonts/LICENSE-oldschool-pc-fonts.txt")
+    target_sources(plumacode PRIVATE ${licenses})
+    set_source_files_properties(${licenses} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 elseif(WIN32)
     # The .exe's icon and version details (Explorer, taskbar, installer).
     string(REPLACE "." "," PLUMACODE_VERSION_COMMAS "${PROJECT_VERSION}.0")
@@ -236,6 +263,7 @@ if(UNIX AND NOT APPLE)
     install(DIRECTORY "${icons}/hicolor" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons")
     install(FILES "${icons}/plumacode.svg" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"
+                  "${PROJECT_SOURCE_DIR}/resources/fonts/LICENSE-oldschool-pc-fonts.txt"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/plumacode")
     # In share/, not lib/: they are uploaded to servers, whatever this machine is (and
     # linuxdeploy leaves share/ alone). The application looks for them there.

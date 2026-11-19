@@ -89,6 +89,19 @@ Theme loadBuiltin(bool dark) {
 
 }  // namespace
 
+const Theme& Theme::dos() {
+    static const Theme theme = [] {
+        QFile file(QStringLiteral(":/themes/dos.jsonc"));
+        const Theme& base = builtin(true);
+        if (!file.open(QIODevice::ReadOnly)) return base;
+        QString error;
+        const auto loaded = Theme::fromJsonc(file.readAll(), &error, &base);
+        Q_ASSERT_X(loaded, "Theme::dos", qPrintable(error));
+        return loaded ? *loaded : base;
+    }();
+    return theme;
+}
+
 const Theme& Theme::builtin(bool dark) {
     static const Theme light = loadBuiltin(false);
     static const Theme darkTheme = loadBuiltin(true);
