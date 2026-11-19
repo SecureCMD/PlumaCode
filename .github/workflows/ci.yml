@@ -148,6 +148,10 @@ jobs:
       - name: Startup time and memory (NF-01, NF-02)
         shell: bash
         env:
+          # execute_process starts programs with their window hidden (SW_HIDE), which Qt applies
+          # to the first window: it never paints. As in the Linux job; the packages are started
+          # on the real platform in release.yml.
+          QT_QPA_PLATFORM: offscreen
           PLUMAMD_BENCH_FACTOR: "3"
         run: |
           app="$(find build/windows-msvc -name PlumaCode.exe -path '*Release*' | head -1)"
