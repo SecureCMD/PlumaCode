@@ -270,6 +270,7 @@ private:
     void remoteSaveFinished(DocumentTab* tab, const QString& path, const plumacode::FileResult& result);
     void discardTab(DocumentTab* tab);
     void applySettings();
+    void applyChrome();
     void resolveTheme();
     void showSettingsProblems();
     void applyKeymap();
