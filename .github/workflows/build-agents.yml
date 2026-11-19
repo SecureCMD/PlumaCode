@@ -28,9 +28,9 @@ jobs:
           echo "$PWD/zig" >> "$GITHUB_PATH"
       - name: Build
         run: |
-          # The oldest systems they must start on: macOS 11 (R-08) and FreeBSD 13 (R-09).
+          # The oldest systems they must start on: macOS 11 (R-08) and FreeBSD 13.1 (R-09; zig's start-up code needs 13.1).
           for t in x86_64-linux-musl:linux-x86_64 aarch64-linux-musl:linux-arm64 x86_64-macos.11.0:macos-x86_64 \
-                   aarch64-macos.11.0:macos-arm64 x86_64-freebsd.13.0:freebsd-x86_64 aarch64-freebsd.13.0:freebsd-arm64; do
+                   aarch64-macos.11.0:macos-arm64 x86_64-freebsd.13.1:freebsd-x86_64 aarch64-freebsd.13.1:freebsd-arm64; do
             scripts/build-agent.sh "${t%%:*}" "build/agents/plumacode-agent-${t#*:}"
           done
           {
