@@ -53,13 +53,13 @@ jobs:
         env:
           PLUMAMD_BENCH_FACTOR: "3"
         run: ctest --preset release --output-on-failure
-      - name: Startup time and memory (NF-01, NF-02)
+      - name: Startup time and memory (NF-01, NF-02, MD-NF-5)
         env:
           QT_QPA_PLATFORM: offscreen
           PLUMAMD_BENCH_FACTOR: "3"
         run: >-
           cmake -DAPP=build/release/src/plumacode -DFILE=CMakeLists.txt
-          -DMAX_STARTUP_MS=200 -DMAX_MEMORY_MIB=60 -P scripts/check-startup.cmake
+          -DMAX_STARTUP_MS=200 -DMAX_MEMORY_MIB=60 -DMAX_MARKDOWN_EXTRA_MIB=30 -P scripts/check-startup.cmake
 
   linux-sanitizers:
     # Every test except the timing benchmarks, built with AddressSanitizer + UBSan. Memory errors
@@ -112,12 +112,12 @@ jobs:
         env:
           PLUMAMD_BENCH_FACTOR: "2"
         run: ctest --preset release --output-on-failure
-      - name: Startup time and memory (NF-01, NF-02)
+      - name: Startup time and memory (NF-01, NF-02, MD-NF-5)
         env:
           PLUMAMD_BENCH_FACTOR: "2"
         run: |
           cmake -DAPP=build/release/src/PlumaCode.app/Contents/MacOS/PlumaCode -DFILE=CMakeLists.txt \
-                -DMAX_STARTUP_MS=250 -DMAX_MEMORY_MIB=60 -P scripts/check-startup.cmake
+                -DMAX_STARTUP_MS=250 -DMAX_MEMORY_MIB=60 -DMAX_MARKDOWN_EXTRA_MIB=30 -P scripts/check-startup.cmake
           du -sh build/release/src/PlumaCode.app
 
   windows:
@@ -145,7 +145,7 @@ jobs:
         env:
           PLUMAMD_BENCH_FACTOR: "3"
         run: ctest --preset windows-msvc --output-on-failure
-      - name: Startup time and memory (NF-01, NF-02)
+      - name: Startup time and memory (NF-01, NF-02, MD-NF-5)
         shell: bash
         env:
           # execute_process starts programs with their window hidden (SW_HIDE), which Qt applies
@@ -155,7 +155,7 @@ jobs:
           PLUMAMD_BENCH_FACTOR: "3"
         run: |
           app="$(find build/windows-msvc -name PlumaCode.exe -path '*Release*' | head -1)"
-          cmake -DAPP="$app" -DFILE=CMakeLists.txt -DMAX_STARTUP_MS=200 -DMAX_MEMORY_MIB=60 \
+          cmake -DAPP="$app" -DFILE=CMakeLists.txt -DMAX_STARTUP_MS=200 -DMAX_MEMORY_MIB=60 -DMAX_MARKDOWN_EXTRA_MIB=30 \
                 -P scripts/check-startup.cmake
       - name: Details of failed tests
         # A test process that dies abruptly loses its buffered output; run the failed ones

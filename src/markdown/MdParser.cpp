@@ -407,6 +407,14 @@ Chunk BlockParser::runChunk() {
     chunk.lines = std::move(meta_);
     chunk.definitions = std::move(definitions_);
     chunk.endsAtCut = endsAtCut_;
+    // MD-NF-5: the vectors grew by doubling; a chunk lives as long as its lines are unchanged,
+    // so the spare capacity would stay (about a third of a 1 MB document's parse).
+    chunk.tree.nodes.shrink_to_fit();
+    chunk.tree.source.squeeze();
+    chunk.lineStarts.shrink_to_fit();
+    chunk.lineEnds.shrink_to_fit();
+    chunk.lines.shrink_to_fit();
+    chunk.definitions.shrink_to_fit();
     return chunk;
 }
 

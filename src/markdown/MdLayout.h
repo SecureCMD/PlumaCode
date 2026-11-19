@@ -101,7 +101,14 @@ private:
         Align align = Align::None;
     };
     struct Block {
-        LineInfo info;
+        // What the parse says about the line, once it is parsed (or stale, see `parsed`). Held
+        // apart (MD-NF-5): most lines of a large document are never parsed, and a LineInfo in
+        // every block cost ~200 bytes per line. Unparsed lines read an empty LineInfo.
+        std::shared_ptr<const LineInfo> infoData;
+        const LineInfo& info() const {
+            static const LineInfo empty;
+            return infoData ? *infoData : empty;
+        }
         std::shared_ptr<const Chunk> chunk;  // parse result covering this line
         int localLine = 0;         // line number inside `chunk`
         bool mono = false;         // code or raw HTML line (for height estimates)
