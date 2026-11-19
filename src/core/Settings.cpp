@@ -142,10 +142,11 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     const QJsonValue theme = r.take("theme");
     if (!theme.isUndefined()) {
         const QString name = theme.toString();
-        if (!theme.isString() || name.isEmpty()) r.problem("theme", QCoreApplication::translate("Settings", "must be \"system\", \"light\", \"dark\" or the path to a theme file"));
+        if (!theme.isString() || name.isEmpty()) r.problem("theme", QCoreApplication::translate("Settings", "must be \"dos\", \"system\", \"light\", \"dark\" or the path to a theme file"));
         else if (name == QLatin1String("system")) s.theme = ThemeChoice::System;
         else if (name == QLatin1String("light")) s.theme = ThemeChoice::Light;
         else if (name == QLatin1String("dark")) s.theme = ThemeChoice::Dark;
+        else if (name == QLatin1String("dos")) s.theme = ThemeChoice::Dos;
         else {
             s.theme = ThemeChoice::File;
             s.themeFile = name;
@@ -203,6 +204,7 @@ Theme Settings::resolveTheme(bool systemDark, const QString& settingsDir, QStrin
     switch (this->theme) {
     case ThemeChoice::Light: theme = Theme::builtin(false); break;
     case ThemeChoice::Dark: theme = Theme::builtin(true); break;
+    case ThemeChoice::Dos: theme = Theme::dos(); break;
     case ThemeChoice::System: theme = Theme::builtin(systemDark); break;
     case ThemeChoice::File: {
         const QString path = QDir(settingsDir).absoluteFilePath(QDir::fromNativeSeparators(themeFile));
