@@ -37,6 +37,19 @@ namespace plumamd {
 namespace {
 std::atomic<int> createdViews{0};
 std::atomic<bool> preparedFonts{false};
+
+// The pool that warms the fonts. QGuiApplication tears the font database down before
+// QCoreApplication waits for the global pool, so a warm-up still running when the program quits
+// would use it after it is gone: the program waits for it on aboutToQuit instead.
+QThreadPool& fontPool() {
+    static QThreadPool* pool = [] {
+        auto* p = new QThreadPool(qApp);
+        p->setMaxThreadCount(1);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, p, [p] { p->waitForDone(); });
+        return p;
+    }();
+    return *pool;
+}
 }  // namespace
 
 int MarkdownView::instancesCreated() {
@@ -103,7 +116,7 @@ void MarkdownView::prepareFontsInBackground() {
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     if (!m.monoFontFamily.isEmpty()) mono.setFamilies(m.monoFontFamily.split(u',', Qt::SkipEmptyParts));
     mono.setPointSizeF(m.monoFontSize);
-    QThreadPool::globalInstance()->start([text, mono] {
+    fontPool().start([text, mono] {
         // Text layout works on any thread; the font caches it fills are shared. Warms the
         // fallback fonts (CJK, emoji…) and the monospace faces used by code and source mode.
         auto layOut = [](const QString& s, const QFont& f) {

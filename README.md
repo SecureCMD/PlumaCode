@@ -3,8 +3,8 @@
 A fast, minimal, open source code editor for macOS, Windows and Linux, inspired by Sublime Text,
 with an Obsidian-style live-preview Markdown editor, written natively in C++.
 
-> **Status:** before 1.0. Every feature planned for 1.0 is in; the releases on GitHub are for
-> trying it out, and settings or key names may still change.
+> **Status:** 1.0 beta. Every feature planned for 1.0 is in; the betas on GitHub are for trying
+> it out and reporting problems, and settings or key names may still change before 1.0.
 
 ## Install
 
