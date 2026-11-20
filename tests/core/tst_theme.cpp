@@ -74,6 +74,11 @@ void TestTheme::builtinThemesAreComplete() {
     QVERIFY(light.markdown.colors.text != dark.markdown.colors.text);
     QCOMPARE(light.markdown.maxWidth, 760.0);
     QCOMPARE(light.markdown.headingScale[0], 2.0);
+    // G-14: the DOS window frames the current group in white, the others in grey.
+    const Theme& dos = Theme::dos();
+    QVERIFY(dos.ui.styled);
+    QCOMPARE(dos.ui.border, plumacode::Rgb(0xAAAAAA));
+    QCOMPARE(dos.ui.activeBorder, plumacode::Rgb(0xFFFFFF));
 }
 
 void TestTheme::userThemeOverridesOnlyItsKeys() {

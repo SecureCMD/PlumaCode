@@ -344,6 +344,9 @@ private slots:
         QVERIFY(view->isView());
         QCOMPARE(view->document(), doc);
         QCOMPARE(view->caretLine(), 3);
+        // G-14: the style sheet frames the current group apart, when there are several.
+        QVERIFY(w.group(1)->property("activeGroup").toBool());
+        QVERIFY(!w.group(0)->property("activeGroup").toBool());
         QCOMPARE(w.documents().size(), 1);
         QCOMPARE(w.allTabs().size(), 2);
         // One text and one undo history; a caret each.
@@ -377,6 +380,7 @@ private slots:
         // document's own tab closes: it takes the view's place.
         QVERIFY(w.closeTab(doc));
         QCOMPARE(w.groupCount(), 1);
+        QVERIFY(!w.group(0)->property("activeGroup").toBool());
         QCOMPARE(w.allTabs().size(), 1);
         QCOMPARE(w.currentDocument(), doc);
         QVERIFY(!doc->isView());

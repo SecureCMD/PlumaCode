@@ -282,6 +282,7 @@ private:
     bool writeTo(DocumentTab* tab, const QString& path);
     bool confirmClose(DocumentTab* tab);
     void currentChanged();
+    void markActiveGroup();
     void updateTabTitles();
     void updateTitle();
     void applyRemoteSettings();
