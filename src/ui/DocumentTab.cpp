@@ -139,7 +139,49 @@ DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
 }
 
 DocumentTab::~DocumentTab() {
+    if (primary_) primary_->views_.removeAll(this);
     cancelLoad();
+}
+
+DocumentTab* DocumentTab::viewOf(DocumentTab* document, QWidget* parent) {
+    if (!document || !document->canHaveViews()) return nullptr;
+    auto* view = new DocumentTab(parent);
+    view->primary_ = document;
+    document->views_.append(view);
+    view->settings_ = document->settings_;
+    view->theme_ = document->theme_;
+    view->zoom_ = document->zoom_;
+    view->shareDocument();
+    // What the file does, the view shows: the title, the status bar.
+    connect(document, &DocumentTab::modifiedChanged, view, &DocumentTab::modifiedChanged);
+    connect(document, &DocumentTab::formatChanged, view, [view] {
+        view->editor_->setLanguage(view->primary_->language());
+        emit view->formatChanged();
+    });
+    connect(document, &DocumentTab::documentReplaced, view, [view] {
+        const TextTarget::ViewState state = view->editor_->viewState();
+        view->shareDocument();
+        view->editor_->restoreViewState(state);
+    });
+    return view;
+}
+
+void DocumentTab::shareDocument() {
+    const sptr_t document = primary_->editor_->send(SCI_GETDOCPOINTER);
+    primary_->editor_->send(SCI_ADDREFDOCUMENT, 0, document);
+    editor_->adoptSharedDocument(reinterpret_cast<void*>(document));
+    editor_->setLanguage(primary_->language());
+}
+
+void DocumentTab::detachView() {
+    if (primary_) primary_->views_.removeAll(this);
+}
+
+QList<DocumentTab*> DocumentTab::views() const {
+    QList<DocumentTab*> list;
+    for (const QPointer<DocumentTab>& view : views_)
+        if (view) list.append(view);
+    return list;
 }
 
 QWidget* DocumentTab::viewport() const {
@@ -239,9 +281,13 @@ void DocumentTab::setMarkdownSourceMode(bool source) {
     if (markdownActive_) markdown_->setSourceMode(source);
 }
 
-bool DocumentTab::isMarkdown() const { return markdownActive_ || isMarkdownLanguage(language()); }
+bool DocumentTab::isMarkdown() const {
+    if (primary_) return primary_->isMarkdown();
+    return markdownActive_ || isMarkdownLanguage(language());
+}
 
 bool DocumentTab::toggleMarkdownMode(bool evenIfLarge) {
+    if (primary_) return false;  // a view stays in the code editor (G-03)
     if (isLoading()) return false;
     if (markdownActive_) {
         markdown_->setSourceMode(!markdown_->sourceMode());
@@ -307,11 +353,13 @@ void DocumentTab::setBackgroundLoadThreshold(qint64 bytes) {
 }
 
 double DocumentTab::loadProgress() const {
+    if (primary_) return primary_->loadProgress();
     return job_ ? double(job_->consumed.load()) / double(std::max<qint64>(1, job_->total.load())) : 0.0;
 }
 
 DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, bool allowBinary,
                                           std::optional<Encoding> encoding) {
+    if (primary_) return primary_->load(path, error, allowBinary, encoding);
     if (plumacode::paths::isRemote(path)) return loadRemote(plumacode::paths::absolute(path), allowBinary, encoding);
     QString message;
     auto fail = [&](LoadResult result) {
@@ -567,6 +615,7 @@ void DocumentTab::decodeInBackground(const std::shared_ptr<LoadJob>& job, Scinti
 }
 
 DocumentTab::LoadResult DocumentTab::reload(QString* error) {
+    if (primary_) return primary_->reload(error);
     if (isUntitled()) return LoadResult::Error;
     return load(path_, error, verbatim_, forcedEncoding_);
 }
@@ -595,6 +644,7 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
     saveFailed_ = false;
     if (markdownActive_) showCode({});
     editor_->adoptDocument(document);
+    emit documentReplaced();
     if (isMarkdownLanguage(LanguageRegistry::forPath(path_)) && !wantsMarkdownView(stamp.size))
         noticeLargeMarkdown(stamp.size);
     if (!samePath) {
@@ -614,6 +664,7 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
 }
 
 void DocumentTab::startNew(const QString& path) {
+    if (primary_) return primary_->startNew(path);
     cancelLoad();
     if (waiting_) {
         waiting_ = false;
@@ -639,6 +690,7 @@ void DocumentTab::startNew(const QString& path) {
 
 void DocumentTab::restore(const QString& path, const plumacode::TextFormat& format, const QString& language,
                           const QByteArray& utf8, const DiskStamp& stamp) {
+    if (primary_) return primary_->restore(path, format, language, utf8, stamp);
     cancelLoad();
     path_ = path;
     format_ = format;
@@ -661,6 +713,7 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
 }
 
 DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, bool overwrite) {
+    if (primary_) return primary_->save(path, error, overwrite);
     if (isLoading() || saving_ || waiting_) {
         if (error) *error = saving_ ? tr("The file is being saved.") : tr("The file is still loading.");
         return SaveResult::Busy;
@@ -773,16 +826,19 @@ QByteArrayView DocumentTab::firstLine() const {
 }
 
 QString DocumentTab::fileName() const {
+    if (primary_) return primary_->fileName();
     if (path_.isEmpty() && !loadingPath_.isEmpty()) return plumacode::paths::fileName(loadingPath_);
     return path_.isEmpty() ? tr("untitled") : plumacode::paths::fileName(path_);
 }
 
 bool DocumentTab::isPristine() const {
+    if (primary_ || !views().isEmpty()) return false;  // a document shown twice is not replaced
     const bool empty = markdownActive_ ? markdown_->document()->isEmpty() : editor_->send(SCI_GETLENGTH) == 0;
     return path_.isEmpty() && !isLoading() && !isModified() && empty;
 }
 
 bool DocumentTab::isModified() const {
+    if (primary_) return primary_->isModified();
     const bool edited = markdownActive_ ? markdown_->document()->isModified() : editor_->isModified();
     return formatDirty_ || recovered_ || missing_ || viewDirty_ || saving_ || saveFailed_ || edited;
 }
@@ -794,11 +850,13 @@ DocumentTab::DiskState DocumentTab::compare(const DiskStamp& now) const {
 }
 
 DocumentTab::DiskState DocumentTab::checkDisk() const {
+    if (primary_) return primary_->checkDisk();
     if (isUntitled() || !stamp_.exists || plumacode::paths::isRemote(path_)) return DiskState::Unchanged;
     return compare(localStamp(path_));
 }
 
 void DocumentTab::checkDisk(std::function<void(DiskState state)> done) {
+    if (primary_) return primary_->checkDisk(std::move(done));
     if (!plumacode::paths::isRemote(path_) || isUntitled() || !stamp_.exists) {
         done(checkDisk());
         return;
@@ -812,6 +870,7 @@ void DocumentTab::checkDisk(std::function<void(DiskState state)> done) {
 }
 
 void DocumentTab::acknowledgeDisk() {
+    if (primary_) return primary_->acknowledgeDisk();
     if (isUntitled()) return;
     if (!plumacode::paths::isRemote(path_)) {
         stamp_ = localStamp(path_);
@@ -823,12 +882,14 @@ void DocumentTab::acknowledgeDisk() {
 }
 
 void DocumentTab::setMissingOnDisk(bool missing) {
+    if (primary_) return primary_->setMissingOnDisk(missing);
     if (missing == missing_) return;
     missing_ = missing;
     emit modifiedChanged();
 }
 
 void DocumentTab::setEncoding(Encoding encoding) {
+    if (primary_) return primary_->setEncoding(encoding);
     if (encoding == format_.encoding) return;
     format_.encoding = encoding;
     setFormatDirty(true);
@@ -836,6 +897,7 @@ void DocumentTab::setEncoding(Encoding encoding) {
 }
 
 void DocumentTab::setLineEnding(LineEnding ending) {
+    if (primary_) return primary_->setLineEnding(ending);
     if (ending == format_.lineEnding && !format_.mixedLineEndings) return;
     format_.lineEnding = ending;
     format_.mixedLineEndings = false;
@@ -844,15 +906,18 @@ void DocumentTab::setLineEnding(LineEnding ending) {
 }
 
 bool DocumentTab::canEncode() const {
+    if (primary_) return primary_->canEncode();
     if (format_.encoding != Encoding::Latin1) return true;  // Unicode encodings hold any text
     return plumacode::encodeText(QString::fromUtf8(content()), format_).has_value();
 }
 
 const Language& DocumentTab::language() const {
+    if (primary_) return primary_->language();
     return editor_->language();
 }
 
 void DocumentTab::setLanguage(const Language& language) {
+    if (primary_) return primary_->setLanguage(language);
     // Another language for a document in the Markdown view: it moves to the code editor.
     if (markdownActive_ && !isMarkdownLanguage(language)) {
         const bool dirty = isModified();

@@ -45,6 +45,7 @@ QJsonObject describe(const MainWindow::SessionTab& tab) {
         {QStringLiteral("scroll"), qint64(tab.view.scroll)},
         {QStringLiteral("group"), tab.group},
         {QStringLiteral("selected"), tab.selected},
+        {QStringLiteral("view"), tab.isView},
     };
 }
 
@@ -67,6 +68,7 @@ MainWindow::SessionTab read(const QJsonObject& o) {
     tab.view.scroll = o.value(QStringLiteral("scroll")).toInteger();
     tab.group = std::clamp(o.value(QStringLiteral("group")).toInt(), 0, 31);
     tab.selected = o.value(QStringLiteral("selected")).toBool();
+    tab.isView = o.value(QStringLiteral("view")).toBool();
     return tab;
 }
 

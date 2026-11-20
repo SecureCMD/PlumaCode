@@ -16,6 +16,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <Scintilla.h>
+
 #include "app/SessionStore.h"
 #include "app/SettingsStore.h"
 #include "editor/EditorView.h"
@@ -187,15 +189,15 @@ private slots:
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         for (const char* name : {"a.txt", "b.txt", "c.txt", "d.txt"}) QVERIFY(w.openFile(file(name)));
-        // G-02: Split Right takes the current file to a new group at the right.
-        run(w, "split_right");
+        // Moving to a side with no group there makes one.
+        run(w, "move_to_right_group");
         QCOMPARE(w.groupCount(), 2);
         QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("d.txt")});
         QCOMPARE(w.activeGroup(), 1);
-        // Split Down in the first group nests a column of two groups there.
+        // Below the first group: a column of two groups nests there.
         run(w, "focus_group_1");
         QCOMPARE(QFileInfo(w.currentDocument()->path()).fileName(), QStringLiteral("c.txt"));
-        run(w, "split_down");
+        run(w, "move_to_below_group");
         QCOMPARE(w.groupCount(), 3);
         QCOMPARE(names(w.group(0)), (QStringList{QStringLiteral("a.txt"), QStringLiteral("b.txt")}));
         QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("c.txt")});
@@ -285,9 +287,10 @@ private slots:
             QVERIFY(w.openFile(file("a.txt")));
             QVERIFY(w.openFile(file("b.txt")));
             QVERIFY(w.openFile(file("c.txt")));
-            run(w, "split_right");  // c
+            run(w, "move_to_right_group");  // c
             run(w, "focus_group_1");
-            run(w, "split_down");  // b, under a
+            run(w, "move_to_below_group");  // b, under a
+            run(w, "split_right");  // a view of b, at its right: between it and c
             QVERIFY(store.save(&w, true));
         }
         const auto saved = store.load();
@@ -295,11 +298,15 @@ private slots:
         MainWindow w;
         w.restoreWorkspace(saved->workspace);
         w.restoreSession(saved->tabs, saved->current);
-        QCOMPARE(w.groupCount(), 3);
+        QCOMPARE(w.groupCount(), 4);
         QCOMPARE(names(w.group(0)), QStringList{QStringLiteral("a.txt")});
         QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("b.txt")});
-        QCOMPARE(names(w.group(2)), QStringList{QStringLiteral("c.txt")});
-        QCOMPARE(w.activeGroup(), 1);
+        QCOMPARE(names(w.group(2)), QStringList{QStringLiteral("b.txt")});
+        QCOMPARE(names(w.group(3)), QStringList{QStringLiteral("c.txt")});
+        QCOMPARE(w.activeGroup(), 2);
+        QVERIFY(qobject_cast<DocumentTab*>(w.group(2)->widget(0))->isView());
+        QCOMPARE(qobject_cast<DocumentTab*>(w.group(2)->widget(0))->document(), w.group(1)->widget(0));
+        QCOMPARE(w.documents().size(), 3);
         QCOMPARE(w.grid()->neighbour(w.group(1), GroupGrid::Side::Up), w.group(0));
 
         // A session of version 1.0, with "layout" instead of "grid": two columns.
@@ -319,6 +326,88 @@ private slots:
         w2.restoreSession(migrated->tabs, migrated->current);
         QCOMPARE(w2.groupCount(), 2);
         QCOMPARE(names(w2.group(1)), QStringList{QStringLiteral("a.txt")});
+    }
+
+    void sameDocumentInTwoGroups() {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(writeFile(file("a.txt"), "one\ntwo\nthree\n"));
+        QVERIFY(w.openFile(file("a.txt")));
+        DocumentTab* doc = w.currentDocument();
+        doc->editor()->send(SCI_GOTOLINE, 2);
+        // G-02, G-03: Split Right shows the document in a new group too, at the same place.
+        run(w, "split_right");
+        QCOMPARE(w.groupCount(), 2);
+        DocumentTab* view = w.currentDocument();
+        QVERIFY(view != doc);
+        QVERIFY(view->isView());
+        QCOMPARE(view->document(), doc);
+        QCOMPARE(view->caretLine(), 3);
+        QCOMPARE(w.documents().size(), 1);
+        QCOMPARE(w.allTabs().size(), 2);
+        // One text and one undo history; a caret each.
+        view->editor()->send(SCI_GOTOLINE, 0);
+        doc->editor()->send(SCI_GOTOLINE, 1);
+        QTest::keyClicks(view->editor(), QStringLiteral("X"));
+        QCOMPARE(doc->content(), QByteArray("Xone\ntwo\nthree\n"));
+        QCOMPARE(doc->caretLine(), 2);
+        QVERIFY(doc->isModified());
+        QVERIFY(view->isModified());
+        QVERIFY(w.group(0)->tabText(0).endsWith(QStringLiteral("●")));
+        QVERIFY(w.group(1)->tabText(0).endsWith(QStringLiteral("●")));
+        doc->editor()->send(SCI_UNDO);
+        QCOMPARE(view->content(), QByteArray("one\ntwo\nthree\n"));
+        // Saving from the view saves the document.
+        QTest::keyClicks(view->editor(), QStringLiteral("Y"));
+        QVERIFY(w.save(view));
+        QVERIFY(!doc->isModified());
+        QVERIFY(!view->isModified());
+        QFile saved(file("a.txt"));
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll(), QByteArray("Yone\ntwo\nthree\n"));
+        // Reloading the document gives the view the new text.
+        QVERIFY(writeFile(file("a.txt"), "new\n"));
+        QCOMPARE(doc->reload(), DocumentTab::LoadResult::Ok);
+        QCOMPARE(view->content(), QByteArray("new\n"));
+        view->editor()->send(SCI_GOTOPOS, 0);
+        QTest::keyClicks(view->editor(), QStringLiteral("Z"));
+        QCOMPARE(doc->content(), QByteArray("Znew\n"));
+        // Closing one of the two asks nothing: the document is still open in the other. Here the
+        // document's own tab closes: it takes the view's place.
+        QVERIFY(w.closeTab(doc));
+        QCOMPARE(w.groupCount(), 1);
+        QCOMPARE(w.allTabs().size(), 1);
+        QCOMPARE(w.currentDocument(), doc);
+        QVERIFY(!doc->isView());
+        QVERIFY(doc->isModified());
+        QVERIFY(doc->views().isEmpty());
+        // Closing a view leaves the document as it is.
+        run(w, "split_down");
+        view = w.currentDocument();
+        QVERIFY(view->isView());
+        QVERIFY(w.closeTab(view));
+        QCOMPARE(w.allTabs().size(), 1);
+        QVERIFY(doc->isModified());
+        // A group shows a document once: moving it where its view is shows that one tab.
+        run(w, "split_right");
+        QCOMPARE(w.groupCount(), 2);
+        run(w, "focus_group_1");
+        run(w, "move_to_group_2");
+        QCOMPARE(w.groupCount(), 1);
+        QCOMPARE(w.allTabs(), QList<DocumentTab*>{doc});
+        // A Markdown document in the Markdown view is shown once: Split moves it instead.
+        QVERIFY(writeFile(file("m.md"), "# Title\n"));
+        QVERIFY(w.openFile(file("m.md")));
+        DocumentTab* md = w.currentDocument();
+        QVERIFY(md->isMarkdownView());
+        run(w, "split_right");
+        QCOMPARE(w.groupCount(), 2);
+        QVERIFY(md->views().isEmpty());
+        QCOMPARE(names(w.group(0)), QStringList{QStringLiteral("a.txt")});
+        QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("m.md")});
+        // Discard the edits without asking.
+        doc->editor()->send(SCI_SETSAVEPOINT);
     }
 
 private:
