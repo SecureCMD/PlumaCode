@@ -203,6 +203,11 @@ target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plu
 target_compile_definitions(plumaapp PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
 if(WIN32)
     target_link_libraries(plumaapp PRIVATE psapi)  # StartupBench: GetProcessMemoryInfo
+    # WS-14: the Jump List.
+    target_sources(plumaapp PRIVATE app/JumpList.h app/JumpList_win.cpp)
+    target_link_libraries(plumaapp PRIVATE ole32 shell32)
+else()
+    target_sources(plumaapp PRIVATE app/JumpList.h app/JumpList.cpp)
 endif()
 if(MSVC)
     target_compile_options(plumaapp PRIVATE /W4 /permissive- /utf-8)
