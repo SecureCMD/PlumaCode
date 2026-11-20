@@ -146,22 +146,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # R-09: the oldest and the newest supported FreeBSD (FreeBSD 13 ended in April 2026,
+        # 14.3 in June).
         include:
-          - arch: x86_64
-            vm: ""
-            release: "14.3"
-            prepare: pkg install -y python3
-          - arch: arm64
-            vm: aarch64
-            release: "14.3"
-            prepare: pkg install -y python3
-          # R-09: the oldest release. FreeBSD 13 is no longer supported and its packages are
-          # gone, so there is no python3: the agent only has to start (the libc it links with).
-          - arch: x86_64
-            vm: ""
-            release: "13.5"
-            prepare: "true"
-            only-start: true
+          - { arch: x86_64, vm: "", release: "14.4" }
+          - { arch: arm64, vm: aarch64, release: "14.4" }
+          - { arch: x86_64, vm: "", release: "15.1" }
+          - { arch: arm64, vm: aarch64, release: "15.1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -173,13 +164,11 @@ jobs:
           release: ${{ matrix.release }}
           arch: ${{ matrix.vm }}
           usesh: true
-          prepare: ${{ matrix.prepare }}
+          prepare: pkg install -y python3
           run: |
             uname -a
             chmod +x build/agents/*
-            agent=build/agents/plumacode-agent-freebsd-${{ matrix.arch }}
-            if [ "${{ matrix.only-start }}" = true ]; then "$agent" --version
-            else python3 agent/test_agent.py "$agent"; fi
+            python3 agent/test_agent.py build/agents/plumacode-agent-freebsd-${{ matrix.arch }}
 
   ssh:
     name: Over ssh (Linux x86_64 server)
