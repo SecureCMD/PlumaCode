@@ -163,7 +163,15 @@ int main(int argc, char* argv[]) {
             saved.clear();
             if (!recovery.open()) return;
             windows.setRecovery(&recovery);
-            if (MainWindow* active = windows.activeWindow()) recovery.recoverInto(active);
+            // WS-08: each document to the window of its folder (opened again if it is not).
+            recovery.recoverInto([&windows](const QString& folder) -> MainWindow* {
+                if (folder.isEmpty()) return windows.activeWindow();
+                if (MainWindow* window = windows.windowWithFolder(folder)) return window;
+                MainWindow* window = windows.newWindow();
+                window->openFolder(folder);
+                window->show();
+                return window;
+            });
         });
     }
 
