@@ -162,6 +162,9 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.boolean("detectIndentation", s.detectIndentation);
     r.boolean("autoCloseBrackets", s.autoCloseBrackets);
     r.boolean("wordWrap", s.wordWrap);
+    if (const QJsonValue bar = r.take("functionKeyBar"); bar.isBool()) s.functionKeyBar = bar.toBool();
+    else if (!bar.isUndefined() && bar.toString() != QLatin1String("auto"))
+        r.problem("functionKeyBar", QCoreApplication::translate("Settings", "must be true, false or \"auto\""));
     r.boolean("hotExit", s.hotExit);
     r.strings("folderExcludePatterns", s.folderExcludePatterns);
     r.strings("fileExcludePatterns", s.fileExcludePatterns);

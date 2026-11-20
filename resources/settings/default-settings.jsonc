@@ -38,6 +38,10 @@
     // with the open tabs. false: ask to save each modified document when closing.
     "hotExit": true,
 
+    // The line of function keys at the bottom of the window (F1 Help, F2 Save…), as in Norton
+    // Commander: true, false, or "auto" (shown with the DOS theme).
+    "functionKeyBar": "auto",
+
     // Left out of the side bar, Goto Anything (Cmd/Ctrl+P) and Find in Files. A pattern without
     // "/" matches a name at any depth; one with "/" a path from the open folder. Goto Anything
     // and Find in Files also leave out what .gitignore files say.

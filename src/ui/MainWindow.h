@@ -37,6 +37,9 @@ class SettingsStore;
 class SessionStore;
 class WindowManager;
 class InfoBar;
+class FunctionKeyBar;
+class QKeyEvent;
+class QMenuBar;
 class QShortcut;
 class QSplitter;
 class SideBar;
@@ -217,6 +220,22 @@ public:
     bool openKeybindings();
     // Every menu command, by id (B-04, C-02).
     const CommandRegistry& commands() const { return commands_; }
+    // K-09: the menu bar inside the window: on macOS a copy of the system's, elsewhere the
+    // window's own.
+    QMenuBar* windowMenuBar();
+    // K-01: opens the first menu, for the arrows and letters to go on (F10).
+    void openMenuBar();
+    // K-03: the window's zones, F6 goes through in this order (those that are shown).
+    enum class Zone { SideBar, Editors, Panel, StatusBar };
+    Zone zoneOf(const QWidget* w) const;
+    QList<Zone> zones() const;
+    // F6 (1) and Shift+F6 (-1): the next or previous zone; within the documents, group by group.
+    void focusZone(int step);
+    // K-06: the line of function keys (shown or not by "functionKeyBar").
+    FunctionKeyBar* functionKeyBar() const { return functionKeys_; }
+    // K-11: the window's open documents in a list (F5).
+    void showOpenDocuments();
+    QuickPanel* openDocumentsPanel() const { return documentsPanel_; }
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();
     QuickPanel* commandPalette() const { return palette_; }
@@ -317,6 +336,17 @@ private:
     GroupGrid* grid_ = nullptr;
     QList<QPointer<QTabWidget>> recentGroups_;
     QShortcut* restoreGroups_ = nullptr;  // Esc while a group is maximized
+    QMenuBar* windowMenuBar_ = nullptr;   // K-09, macOS
+    FunctionKeyBar* functionKeys_ = nullptr;
+    QuickPanel* documentsPanel_ = nullptr;
+    Zone zone_ = Zone::Editors;
+    void zoneChanged();
+    void announceZone();
+    void applyFunctionKeyBar();
+    void updateFunctionKeys();
+    bool optionAlone_ = false;            // K-08: Option pressed, nothing else yet
+    QMenu* mirrorMenu(QMenu* source, QWidget* parent);
+    bool menuMnemonic(QMenu* menu, QKeyEvent* key);
     // G-04: dragging a tab out of its bar.
     void dragTab(DocumentTab* tab);
     QPoint tabPressPos_;

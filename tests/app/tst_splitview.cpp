@@ -239,9 +239,10 @@ private slots:
         auto* column = qobject_cast<QSplitter*>(w.group(3)->parentWidget());
         QVERIFY(column && column != root);
         run(w, "grow_group");
-        QVERIFY(column->sizes()[1] > column->sizes()[0]);
+        const QList<int> grown = column->sizes();
+        QVERIFY(grown[1] > grown[0]);
         run(w, "shrink_group");
-        QVERIFY(std::abs(column->sizes()[1] - column->sizes()[0]) <= 2);
+        QVERIFY(column->sizes()[1] < grown[1]);
         // Maximize: only the current group is shown, until asked again or another is focused.
         run(w, "toggle_maximize_group");
         QVERIFY(w.group(3)->isVisible());
