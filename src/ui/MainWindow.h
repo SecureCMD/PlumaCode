@@ -98,6 +98,7 @@ public:
         TextTarget::ViewState view;
         int group = 0;          // U-05: the group it is in
         bool selected = false;  // the group's current tab
+        bool isView = false;    // G-03: another view of the document of that file
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -177,7 +178,10 @@ public:
     void checkAllDisks();
 
     DocumentTab* currentDocument() const;
+    // The open documents, each once (without the views of G-03).
     QList<DocumentTab*> documents() const;
+    // Every tab, the views of G-03 included.
+    QList<DocumentTab*> allTabs() const;
     // The current group's tabs.
     QTabWidget* tabs() const { return tabs_; }
     StatusBar* statusBarWidget() const { return statusBar_; }
@@ -262,7 +266,8 @@ protected:
 
 private:
     void createMenus();
-    DocumentTab* addTab(QTabWidget* group = nullptr);
+    // A new tab in `group`; with `viewOf`, another view of that document (G-03).
+    DocumentTab* addTab(QTabWidget* group = nullptr, DocumentTab* viewOf = nullptr);
     QTabWidget* createGroup();
     void setActiveGroup(QTabWidget* group);
     void showTab(DocumentTab* tab);  // makes it current in its group, and that group current

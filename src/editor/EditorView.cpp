@@ -324,6 +324,13 @@ Scintilla::ILoader* EditorView::createLoader(qsizetype expectedBytes) {
     return loader;
 }
 
+void EditorView::adoptSharedDocument(void* document) {
+    send(SCI_SETDOCPOINTER, 0, reinterpret_cast<sptr_t>(document));
+    send(SCI_RELEASEDOCUMENT, 0, reinterpret_cast<sptr_t>(document));  // the view holds it now
+    applyDocumentSettings();
+    updateLineNumberMargin();
+}
+
 void EditorView::adoptDocument(void* document) {
     const bool tabs = usesTabs();
     const int width = indentWidth();
