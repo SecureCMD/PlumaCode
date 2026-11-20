@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <QTreeWidget>
 
+#include "BenchFactor.h"
 #include "app/SettingsStore.h"
 #include "editor/TextTarget.h"
 #include "search/FileIndexer.h"
@@ -40,18 +41,6 @@ bool writeFile(const QString& path, const QByteArray& bytes) {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);
     return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
-}
-
-double benchFactor() {
-#if defined(__SANITIZE_ADDRESS__)
-    return 20;
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
-    return 20;
-#endif
-#endif
-    const double f = qEnvironmentVariable("PLUMAMD_BENCH_FACTOR").toDouble();
-    return f > 0 ? f : 1;
 }
 
 // Runs a search to the end and returns its results by file, in order.

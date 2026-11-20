@@ -13,11 +13,15 @@
 #include <QKeyEvent>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <set>
 #include <vector>
 
 #include "core/Indentation.h"
+#include "editor/EditorAccessible.h"
+#include "editor/PixelFonts.h"
+#include "editor/IndentFolder.h"
 
 #include "core/SyntaxHighlighter.h"
 #include "core/Theme.h"
@@ -43,6 +47,9 @@ bool systemIsDark(const QWidget* w) {
 
 EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
     theme_ = plumacode::Theme::builtin(systemIsDark(this));
+    // NF-07: screen readers see the text, the caret and the changes.
+    EditorAccessible::install();
+    EditorAccessible::watch(this);
     applyDefaults();
     applyStyles();
     connect(this, &ScintillaEditBase::linesAdded, this, [this](Scintilla::Position) {
@@ -173,9 +180,10 @@ void EditorView::applyStyles() {
     const QByteArray family = fontFamily_.isEmpty()
                                   ? QFontDatabase::systemFont(QFontDatabase::FixedFont).family().toUtf8()
                                   : fontFamily_.toUtf8();
+    pixelfonts::ensureLoaded(fontFamily_);  // the fonts that come with PlumaCode, when chosen
 
     send(SCI_STYLESETFONT, STYLE_DEFAULT, reinterpret_cast<sptr_t>(family.constData()));
-    send(SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, sptr_t(fontSize_ * SC_FONT_SIZE_MULTIPLIER));
+    send(SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, sptr_t(std::lround(baseFontSize() * SC_FONT_SIZE_MULTIPLIER)));
     send(SCI_STYLESETFORE, STYLE_DEFAULT, bgr(e.foreground));
     send(SCI_STYLESETBACK, STYLE_DEFAULT, bgr(e.background));
     // With a monospaced font, ASCII text is measured by arithmetic instead of shaping it with
@@ -234,7 +242,21 @@ void EditorView::setAppearance(const plumacode::Theme& theme, const QString& fon
 
 void EditorView::setZoom(int points) {
     send(SCI_SETZOOM, points);
+    // A pixel font is sized again for the new zoom: each step is a whole multiple of its cell.
+    if (pixelfonts::cellHeight(fontFamily_) > 0) applyStyles();
     updateLineNumberMargin();
+}
+
+double EditorView::baseFontSize() const {
+    const int cell = pixelfonts::cellHeight(fontFamily_);
+    if (cell == 0) return fontSize_;
+    // Scintilla adds the zoom, in points, to every style's size: the base size takes it out
+    // again, so that size + zoom is the sharp size (U-04 zooms in multiples of the cell).
+    const double dpi = logicalDpiY() > 0 ? logicalDpiY() : 96;
+    const int zoom = int(send(SCI_GETZOOM));
+    const int pixels = std::min(pixelfonts::crispPixelSize(fontFamily_, fontSize_, dpi, zoom),
+                                kMaxPixelFontMultiple * cell);
+    return pixels * 72.0 / dpi - zoom;
 }
 
 int EditorView::zoom() const {
@@ -261,7 +283,8 @@ void EditorView::setLanguage(const Language& language) {
             send(SCI_SETPROPERTY, reinterpret_cast<uptr_t>(property), reinterpret_cast<sptr_t>("1"));
         send(SCI_SETPROPERTY, reinterpret_cast<uptr_t>("fold.compact"), reinterpret_cast<sptr_t>("0"));
     } else {
-        send(SCI_SETILEXER, 0, 0);
+        // E-07: no lexer, so no structure; the indentation folds.
+        send(SCI_SETILEXER, 0, reinterpret_cast<sptr_t>(createIndentFolder()));
     }
     applyStyles();
     // Restyle lazily, only what is shown: SCI_COLOURISE(0, -1) would lex the whole document
@@ -373,9 +396,8 @@ void EditorView::updateLineNumberMargin() {
     const auto width = send(SCI_TEXTWIDTH, STYLE_LINENUMBER,
                             reinterpret_cast<sptr_t>(sample.constData()));
     send(SCI_SETMARGINWIDTHN, 0, width + 8);
-    // The folding margin: as wide as a line is high, for languages whose lexer folds.
-    const bool folds = language_.lexer != nullptr;
-    send(SCI_SETMARGINWIDTHN, kFoldMargin, folds ? send(SCI_TEXTHEIGHT, 0) : 0);
+    // The folding margin: as wide as a line is high (every document folds, E-07).
+    send(SCI_SETMARGINWIDTHN, kFoldMargin, send(SCI_TEXTHEIGHT, 0));
 }
 
 bool EditorView::detectIndentation() {

@@ -3,6 +3,7 @@
 
 #include "core/Settings.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -28,8 +29,8 @@ public:
             out = d;
             return;
         }
-        problem(key, zeroAllowed ? QStringLiteral("must be 0 or a number from %1 to %2").arg(min).arg(max)
-                                 : QStringLiteral("must be a number from %1 to %2").arg(min).arg(max));
+        problem(key, zeroAllowed ? QCoreApplication::translate("Settings", "must be 0 or a number from %1 to %2").arg(min).arg(max)
+                                 : QCoreApplication::translate("Settings", "must be a number from %1 to %2").arg(min).arg(max));
     }
 
     void integer(const char* key, int& out, int min, int max) {
@@ -40,21 +41,21 @@ public:
             out = int(d);
             return;
         }
-        problem(key, QStringLiteral("must be a whole number from %1 to %2").arg(min).arg(max));
+        problem(key, QCoreApplication::translate("Settings", "must be a whole number from %1 to %2").arg(min).arg(max));
     }
 
     void boolean(const char* key, bool& out) {
         const QJsonValue v = take(key);
         if (v.isUndefined()) return;
         if (v.isBool()) out = v.toBool();
-        else problem(key, QStringLiteral("must be true or false"));
+        else problem(key, QCoreApplication::translate("Settings", "must be true or false"));
     }
 
     void string(const char* key, QString& out) {
         const QJsonValue v = take(key);
         if (v.isUndefined()) return;
         if (v.isString()) out = v.toString();
-        else problem(key, QStringLiteral("must be a string"));
+        else problem(key, QCoreApplication::translate("Settings", "must be a string"));
     }
 
     void strings(const char* key, QStringList& out) {
@@ -67,7 +68,7 @@ public:
             list << item.toString();
         }
         if (ok) out = list;
-        else problem(key, QStringLiteral("must be a list of strings [\"…\", …]"));
+        else problem(key, QCoreApplication::translate("Settings", "must be a list of strings [\"…\", …]"));
     }
 
     // One of `choices`; returns its index, or -1 if the key is absent or wrong.
@@ -76,7 +77,7 @@ public:
         if (v.isUndefined()) return -1;
         const qsizetype index = choices.indexOf(v.toString());
         if (v.isString() && index >= 0) return int(index);
-        problem(key, QStringLiteral("must be %1").arg(quoted(choices)));
+        problem(key, QCoreApplication::translate("Settings", "must be %1").arg(quoted(choices)));
         return -1;
     }
 
@@ -95,7 +96,7 @@ public:
     void reportUnknown() {
         if (!problems_) return;
         for (auto it = object_.begin(); it != object_.end(); ++it)
-            problems_->append(QStringLiteral("\"%1%2\" is not a setting").arg(prefix_, it.key()));
+            problems_->append(QCoreApplication::translate("Settings", "\"%1%2\" is not a setting").arg(prefix_, it.key()));
     }
 
 private:
@@ -103,7 +104,7 @@ private:
         QStringList q;
         for (const QString& c : choices) q << u'"' + c + u'"';
         if (q.size() < 2) return q.join(QString());
-        return q.mid(0, q.size() - 1).join(QStringLiteral(", ")) + QStringLiteral(" or ") + q.last();
+        return q.mid(0, q.size() - 1).join(QStringLiteral(", ")) + QCoreApplication::translate("Settings", " or ") + q.last();
     }
 
     QJsonObject object_;
@@ -132,7 +133,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     QString error;
     const QJsonDocument doc = parseJsonc(jsonc, &error);
     if (!doc.isObject()) {
-        if (problems) problems->append(error.isEmpty() ? QStringLiteral("the settings must be a JSON object { … }") : error);
+        if (problems) problems->append(error.isEmpty() ? QCoreApplication::translate("Settings", "the settings must be a JSON object { … }") : error);
         return std::nullopt;
     }
     Settings s = base;
@@ -141,15 +142,19 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     const QJsonValue theme = r.take("theme");
     if (!theme.isUndefined()) {
         const QString name = theme.toString();
-        if (!theme.isString() || name.isEmpty()) r.problem("theme", QStringLiteral("must be \"system\", \"light\", \"dark\" or the path to a theme file"));
+        if (!theme.isString() || name.isEmpty()) r.problem("theme", QCoreApplication::translate("Settings", "must be \"dos\", \"system\", \"light\", \"dark\" or the path to a theme file"));
         else if (name == QLatin1String("system")) s.theme = ThemeChoice::System;
         else if (name == QLatin1String("light")) s.theme = ThemeChoice::Light;
         else if (name == QLatin1String("dark")) s.theme = ThemeChoice::Dark;
+        else if (name == QLatin1String("dos")) s.theme = ThemeChoice::Dos;
         else {
             s.theme = ThemeChoice::File;
             s.themeFile = name;
         }
     }
+    if (const int language = r.choice("language", {QStringLiteral("system"), QStringLiteral("en"), QStringLiteral("es")});
+        language >= 0)
+        s.language = Settings::Language(language);
     r.string("fontFamily", s.fontFamily);
     r.number("fontSize", s.fontSize, 6, 72);
     r.integer("tabSize", s.tabSize, 1, 16);
@@ -171,9 +176,15 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
         m.number("fontSize", s.markdown.fontSize, 6, 72, true);
         if (const int images = m.choice("remoteImages", {QStringLiteral("ask"), QStringLiteral("always")}); images >= 0)
             s.markdown.remoteImagesAlways = images == 1;
+        QString attachments = s.markdown.attachmentsFolder;
+        m.string("attachmentsFolder", attachments);
+        if (attachments.trimmed().isEmpty())
+            m.problem("attachmentsFolder", QCoreApplication::translate("Settings", "must name a folder"));
+        else
+            s.markdown.attachmentsFolder = attachments;
         m.reportUnknown();
     } else if (!markdown.isUndefined()) {
-        r.problem("markdown", QStringLiteral("must be an object { … }"));
+        r.problem("markdown", QCoreApplication::translate("Settings", "must be an object { … }"));
     }
     const QJsonValue remote = r.take("remote");
     if (remote.isObject()) {
@@ -182,7 +193,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
         m.string("agentDir", s.remote.agentDir);
         m.reportUnknown();
     } else if (!remote.isUndefined()) {
-        r.problem("remote", QStringLiteral("must be an object { … }"));
+        r.problem("remote", QCoreApplication::translate("Settings", "must be an object { … }"));
     }
     r.reportUnknown();
     return s;
@@ -193,6 +204,7 @@ Theme Settings::resolveTheme(bool systemDark, const QString& settingsDir, QStrin
     switch (this->theme) {
     case ThemeChoice::Light: theme = Theme::builtin(false); break;
     case ThemeChoice::Dark: theme = Theme::builtin(true); break;
+    case ThemeChoice::Dos: theme = Theme::dos(); break;
     case ThemeChoice::System: theme = Theme::builtin(systemDark); break;
     case ThemeChoice::File: {
         const QString path = QDir(settingsDir).absoluteFilePath(QDir::fromNativeSeparators(themeFile));
@@ -201,7 +213,7 @@ Theme Settings::resolveTheme(bool systemDark, const QString& settingsDir, QStrin
         if (loaded) {
             theme = *loaded;
         } else {
-            if (problems) problems->append(QStringLiteral("\"theme\": cannot use %1: %2").arg(QDir::toNativeSeparators(path), error));
+            if (problems) problems->append(QCoreApplication::translate("Settings", "\"theme\": cannot use %1: %2").arg(QDir::toNativeSeparators(path), error));
             theme = Theme::builtin(systemDark);
         }
         break;

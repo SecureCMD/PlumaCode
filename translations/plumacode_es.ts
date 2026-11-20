@@ -1,0 +1,1585 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="es" sourcelanguage="en">
+<context>
+    <name>CommandLine</name>
+    <message>
+        <source>Cannot replace %1.</source>
+        <translation>No se puede sustituir %1.</translation>
+    </message>
+    <message>
+        <source>%1 exists and is not a link to PlumaCode. Remove it first.</source>
+        <translation>%1 ya existe y no es un enlace a PlumaCode. Bórralo primero.</translation>
+    </message>
+    <message>
+        <source>Cannot write in %1.</source>
+        <translation>No se puede escribir en %1.</translation>
+    </message>
+    <message>
+        <source>Cannot create %1.</source>
+        <translation>No se puede crear %1.</translation>
+    </message>
+</context>
+<context>
+    <name>ConnectDialog</name>
+    <message>
+        <source>Connect to Server</source>
+        <translation>Conectar a un servidor</translation>
+    </message>
+    <message>
+        <source>Server (a host of ~/.ssh/config, or user@host:port):</source>
+        <translation>Servidor (un host de ~/.ssh/config, o usuario@host:puerto):</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Conectar</translation>
+    </message>
+    <message>
+        <source>“%1” is not a server name.</source>
+        <translation>“%1” no es un nombre de servidor.</translation>
+    </message>
+</context>
+<context>
+    <name>DocumentTab</name>
+    <message>
+        <source>The file is not valid %1.</source>
+        <translation>El archivo no es %1 válido.</translation>
+    </message>
+    <message>
+        <source>Not enough memory to open the file.</source>
+        <translation>No hay memoria suficiente para abrir el archivo.</translation>
+    </message>
+    <message>
+        <source>This Markdown file is %1 MB, more than the live preview handles (%2 MB): it is shown as source code.</source>
+        <translation>Este archivo Markdown ocupa %1 MB, más de lo que admite la vista previa en vivo (%2 MB): se muestra como código fuente.</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>Aceptar</translation>
+    </message>
+    <message>
+        <source>Cannot reach %1: %2 opens when the connection is back.</source>
+        <translation>No se puede llegar a %1: %2 se abrirá cuando vuelva la conexión.</translation>
+    </message>
+    <message>
+        <source>Reconnect</source>
+        <translation>Reconectar</translation>
+    </message>
+    <message>
+        <source>The file could not be read.</source>
+        <translation>No se pudo leer el archivo.</translation>
+    </message>
+    <message>
+        <source>The file is being saved.</source>
+        <translation>El archivo se está guardando.</translation>
+    </message>
+    <message>
+        <source>The file is still loading.</source>
+        <translation>El archivo todavía se está cargando.</translation>
+    </message>
+    <message>
+        <source>The text cannot be saved as %1.</source>
+        <translation>El texto no se puede guardar como %1.</translation>
+    </message>
+    <message>
+        <source>untitled</source>
+        <translation>sin título</translation>
+    </message>
+    <message>
+        <source>Show Preview Anyway</source>
+        <translation>Mostrar la vista previa igualmente</translation>
+    </message>
+</context>
+<context>
+    <name>FileSystem</name>
+    <message>
+        <source>The file changed since it was read.</source>
+        <translation>El archivo ha cambiado desde que se leyó.</translation>
+    </message>
+</context>
+<context>
+    <name>FindBar</name>
+    <message>
+        <source>Regular Expression</source>
+        <translation>Expresión regular</translation>
+    </message>
+    <message>
+        <source>Match Case</source>
+        <translation>Distinguir mayúsculas y minúsculas</translation>
+    </message>
+    <message>
+        <source>Whole Word</source>
+        <translation>Palabra completa</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Find Previous (Shift+Enter)</source>
+        <translation>Buscar anterior (Mayús+Intro)</translation>
+    </message>
+    <message>
+        <source>Find Next (Enter)</source>
+        <translation>Buscar siguiente (Intro)</translation>
+    </message>
+    <message>
+        <source>Find All</source>
+        <translation>Buscar todo</translation>
+    </message>
+    <message>
+        <source>Select every match (Alt+Enter)</source>
+        <translation>Seleccionar todas las coincidencias (Alt+Intro)</translation>
+    </message>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>Cerrar (Esc)</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Sustituir</translation>
+    </message>
+    <message>
+        <source>Replace and find the next match (Enter)</source>
+        <translation>Sustituir y buscar la siguiente coincidencia (Intro)</translation>
+    </message>
+    <message>
+        <source>Replace All</source>
+        <translation>Sustituir todo</translation>
+    </message>
+    <message>
+        <source>Invalid: %1</source>
+        <translation>No válida: %1</translation>
+    </message>
+    <message>
+        <source>No results</source>
+        <translation>Sin resultados</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es); this editor selects one at a time</source>
+        <translation>
+            <numerusform>%n coincidencia; este editor selecciona una cada vez</numerusform>
+            <numerusform>%n coincidencias; este editor selecciona una cada vez</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Replaced %n</source>
+        <translation>
+            <numerusform>%n sustituida</numerusform>
+            <numerusform>%n sustituidas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1+ matches</source>
+        <translation>%1+ coincidencias</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation>
+            <numerusform>%n coincidencia</numerusform>
+            <numerusform>%n coincidencias</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Find Previous</source>
+        <translation>Buscar anterior</translation>
+    </message>
+    <message>
+        <source>Find Next</source>
+        <translation>Buscar siguiente</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Replace With</source>
+        <translation>Sustituir por</translation>
+    </message>
+</context>
+<context>
+    <name>FindInFilesPanel</name>
+    <message>
+        <source>Regular Expression</source>
+        <translation>Expresión regular</translation>
+    </message>
+    <message>
+        <source>Match Case</source>
+        <translation>Distinguir mayúsculas y minúsculas</translation>
+    </message>
+    <message>
+        <source>Whole Word</source>
+        <translation>Palabra completa</translation>
+    </message>
+    <message>
+        <source>Find in files</source>
+        <translation>Buscar en archivos</translation>
+    </message>
+    <message>
+        <source>Where: *.cpp, -build/</source>
+        <translation>Dónde: *.cpp, -build/</translation>
+    </message>
+    <message>
+        <source>Comma-separated: &quot;*.cpp&quot; searches only those files, &quot;-*.min.js&quot; leaves files out, &quot;-build/&quot; leaves folders out.</source>
+        <translation>Separados por comas: &quot;*.cpp&quot; busca solo en esos archivos, &quot;-*.min.js&quot; deja fuera archivos y &quot;-build/&quot; deja fuera carpetas.</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>Cerrar (Esc)</translation>
+    </message>
+    <message>
+        <source>Open a folder to find in its files.</source>
+        <translation>Abre una carpeta para buscar en sus archivos.</translation>
+    </message>
+    <message>
+        <source>Listing the folder&apos;s files…</source>
+        <translation>Listando los archivos de la carpeta…</translation>
+    </message>
+    <message>
+        <source>Nothing to find.</source>
+        <translation>No hay nada que buscar.</translation>
+    </message>
+    <message>
+        <source>Invalid: %1</source>
+        <translation>No válida: %1</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Buscando…</translation>
+    </message>
+    <message>
+        <source>Searching… %1 in %2</source>
+        <translation>Buscando… %1 en %2</translation>
+    </message>
+    <message>
+        <source>No results in %1</source>
+        <translation>Sin resultados en %1</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 en %2</translation>
+    </message>
+    <message>
+        <source> (stopped)</source>
+        <translation> (detenida)</translation>
+    </message>
+    <message>
+        <source>Where</source>
+        <translation>Dónde</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>Resultados</translation>
+    </message>
+</context>
+<context>
+    <name>Finder</name>
+    <message>
+        <source>This copy of PlumaCode has no Finder extension.</source>
+        <translation>Esta copia de PlumaCode no tiene la extensión de Finder.</translation>
+    </message>
+</context>
+<context>
+    <name>FinderIntegrationDialog</name>
+    <message>
+        <source>Finder Integration</source>
+        <translation>Integración con Finder</translation>
+    </message>
+    <message>
+        <source>PlumaCode can add &lt;b&gt;Open in PlumaCode&lt;/b&gt; to the menu of files and folders in Finder, and &lt;b&gt;New File…&lt;/b&gt; to the menu of the background of a folder.</source>
+        <translation>PlumaCode puede añadir &lt;b&gt;Abrir en PlumaCode&lt;/b&gt; al menú de los archivos y carpetas en Finder, y &lt;b&gt;Nuevo archivo…&lt;/b&gt; al menú del fondo de una carpeta.</translation>
+    </message>
+    <message>
+        <source>For the toolbar button, choose &lt;i&gt;View → Customize Toolbar…&lt;/i&gt; in Finder and drag the PlumaCode button to the toolbar.</source>
+        <translation>Para el botón de la barra de herramientas, elige &lt;i&gt;Visualización → Personalizar barra de herramientas…&lt;/i&gt; en Finder y arrastra el botón de PlumaCode a la barra.</translation>
+    </message>
+    <message>
+        <source>Turn On</source>
+        <translation>Activar</translation>
+    </message>
+    <message>
+        <source>Open System Settings…</source>
+        <translation>Abrir Ajustes del Sistema…</translation>
+    </message>
+    <message>
+        <source>The extension could not be turned on: %1. Turn it on in System Settings, under General → Login Items &amp; Extensions.</source>
+        <translation>No se pudo activar la extensión: %1. Actívala en Ajustes del Sistema, en General → Ítems de inicio y extensiones.</translation>
+    </message>
+    <message>
+        <source>unknown error</source>
+        <translation>error desconocido</translation>
+    </message>
+    <message>
+        <source>This copy of PlumaCode has no Finder extension.</source>
+        <translation>Esta copia de PlumaCode no tiene la extensión de Finder.</translation>
+    </message>
+    <message>
+        <source>The Finder extension is &lt;b&gt;on&lt;/b&gt;.</source>
+        <translation>La extensión de Finder está &lt;b&gt;activada&lt;/b&gt;.</translation>
+    </message>
+    <message>
+        <source>The Finder extension is &lt;b&gt;off&lt;/b&gt;.</source>
+        <translation>La extensión de Finder está &lt;b&gt;desactivada&lt;/b&gt;.</translation>
+    </message>
+</context>
+<context>
+    <name>GoToLineBar</name>
+    <message>
+        <source>Go to Line:</source>
+        <translation>Ir a la línea:</translation>
+    </message>
+    <message>
+        <source>1 – %1, or line:column</source>
+        <translation>1 – %1, o línea:columna</translation>
+    </message>
+</context>
+<context>
+    <name>Jsonc</name>
+    <message>
+        <source>line %1: %2</source>
+        <translation>línea %1: %2</translation>
+    </message>
+</context>
+<context>
+    <name>Keymap</name>
+    <message>
+        <source>the key bindings must be a JSON list [ … ]</source>
+        <translation>los atajos deben ser una lista JSON [ … ]</translation>
+    </message>
+    <message>
+        <source>binding %1</source>
+        <translation>atajo %1</translation>
+    </message>
+    <message>
+        <source>%1: must be an object { &quot;keys&quot;: …, &quot;command&quot;: … }</source>
+        <translation>%1: debe ser un objeto { &quot;keys&quot;: …, &quot;command&quot;: … }</translation>
+    </message>
+    <message>
+        <source>%1: &quot;%2&quot; is not a field (the fields are &quot;keys&quot;, &quot;command&quot; and &quot;platform&quot;)</source>
+        <translation>%1: &quot;%2&quot; no es un campo (los campos son &quot;keys&quot;, &quot;command&quot; y &quot;platform&quot;)</translation>
+    </message>
+    <message>
+        <source>%1: &quot;platform&quot; must be &quot;macos&quot;, &quot;windows&quot;, &quot;linux&quot; or a list of them</source>
+        <translation>%1: &quot;platform&quot; debe ser &quot;macos&quot;, &quot;windows&quot;, &quot;linux&quot; o una lista de ellos</translation>
+    </message>
+    <message>
+        <source>%1: &quot;keys&quot; must be a text like &quot;Ctrl+Shift+D&quot;</source>
+        <translation>%1: &quot;keys&quot; debe ser un texto como &quot;Ctrl+Shift+D&quot;</translation>
+    </message>
+    <message>
+        <source>%1: &quot;%2&quot; is not a key combination</source>
+        <translation>%1: &quot;%2&quot; no es una combinación de teclas</translation>
+    </message>
+    <message>
+        <source>%1: &quot;command&quot; must be the name of a command, or &quot;&quot; to unbind the keys</source>
+        <translation>%1: &quot;command&quot; debe ser el nombre de un comando, o &quot;&quot; para quitar el atajo</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Open Folder</source>
+        <translation>Abrir carpeta</translation>
+    </message>
+    <message>
+        <source>%1 is not a folder.</source>
+        <translation>%1 no es una carpeta.</translation>
+    </message>
+    <message>
+        <source>There is no heading &quot;%1&quot; in this document.</source>
+        <translation>No hay ningún encabezado &quot;%1&quot; en este documento.</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>Aceptar</translation>
+    </message>
+    <message>
+        <source>Save the document first: %1 is relative to its folder.</source>
+        <translation>Guarda antes el documento: %1 es relativo a su carpeta.</translation>
+    </message>
+    <message>
+        <source>Cannot find %1.</source>
+        <translation>No se encuentra %1.</translation>
+    </message>
+    <message>
+        <source>Outline</source>
+        <translation>Esquema</translation>
+    </message>
+    <message>
+        <source>No headings</source>
+        <translation>Sin encabezados</translation>
+    </message>
+    <message>
+        <source>Outlines show the headings of Markdown documents.</source>
+        <translation>El esquema muestra los encabezados de los documentos Markdown.</translation>
+    </message>
+    <message>
+        <source>(empty heading)</source>
+        <translation>(encabezado vacío)</translation>
+    </message>
+    <message>
+        <source>Line %1</source>
+        <translation>Línea %1</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Ajustes</translation>
+    </message>
+    <message>
+        <source>Cannot create %1:
+%2</source>
+        <translation>No se puede crear %1:
+%2</translation>
+    </message>
+    <message>
+        <source>Key Bindings</source>
+        <translation>Atajos de teclado</translation>
+    </message>
+    <message>
+        <source>binding %1: &quot;%2&quot; is not a command</source>
+        <translation>atajo %1: &quot;%2&quot; no es un comando</translation>
+    </message>
+    <message>
+        <source>Problems in settings.jsonc (the other settings apply): %1</source>
+        <translation>Problemas en settings.jsonc (el resto de ajustes se aplica): %1</translation>
+    </message>
+    <message>
+        <source>Open Settings</source>
+        <translation>Abrir ajustes</translation>
+    </message>
+    <message>
+        <source>Problems in keybindings.jsonc (the other bindings apply): %1</source>
+        <translation>Problemas en keybindings.jsonc (el resto de atajos se aplica): %1</translation>
+    </message>
+    <message>
+        <source>Open Key Bindings</source>
+        <translation>Abrir atajos de teclado</translation>
+    </message>
+    <message>
+        <source>&amp;File</source>
+        <translation>&amp;Archivo</translation>
+    </message>
+    <message>
+        <source>&amp;New File</source>
+        <translation>&amp;Nuevo archivo</translation>
+    </message>
+    <message>
+        <source>New &amp;Window</source>
+        <translation>Nueva &amp;ventana</translation>
+    </message>
+    <message>
+        <source>&amp;Open…</source>
+        <translation>&amp;Abrir…</translation>
+    </message>
+    <message>
+        <source>Open &amp;Folder…</source>
+        <translation>Abrir &amp;carpeta…</translation>
+    </message>
+    <message>
+        <source>Connect to Ser&amp;ver…</source>
+        <translation>Conectar a un ser&amp;vidor…</translation>
+    </message>
+    <message>
+        <source>Open &amp;Recent</source>
+        <translation>Abrir &amp;recientes</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>&amp;Guardar</translation>
+    </message>
+    <message>
+        <source>Save &amp;As…</source>
+        <translation>Guardar &amp;como…</translation>
+    </message>
+    <message>
+        <source>Save A&amp;ll</source>
+        <translation>Guardar t&amp;odo</translation>
+    </message>
+    <message>
+        <source>&amp;Close Tab</source>
+        <translation>Cerrar &amp;pestaña</translation>
+    </message>
+    <message>
+        <source>Close F&amp;older</source>
+        <translation>Cerrar carp&amp;eta</translation>
+    </message>
+    <message>
+        <source>Close Win&amp;dow</source>
+        <translation>Cerrar ve&amp;ntana</translation>
+    </message>
+    <message>
+        <source>Se&amp;ttings…</source>
+        <translation>A&amp;justes…</translation>
+    </message>
+    <message>
+        <source>&amp;Key Bindings…</source>
+        <translation>A&amp;tajos de teclado…</translation>
+    </message>
+    <message>
+        <source>Finder Integration…</source>
+        <translation>Integración con Finder…</translation>
+    </message>
+    <message>
+        <source>Install &apos;plumacode&apos; Command…</source>
+        <translation>Instalar el comando &apos;plumacode&apos;…</translation>
+    </message>
+    <message>
+        <source>&amp;Quit</source>
+        <translation>&amp;Salir</translation>
+    </message>
+    <message>
+        <source>&amp;Edit</source>
+        <translation>&amp;Edición</translation>
+    </message>
+    <message>
+        <source>&amp;Undo</source>
+        <translation>&amp;Deshacer</translation>
+    </message>
+    <message>
+        <source>&amp;Redo</source>
+        <translation>&amp;Rehacer</translation>
+    </message>
+    <message>
+        <source>Cu&amp;t</source>
+        <translation>Cor&amp;tar</translation>
+    </message>
+    <message>
+        <source>&amp;Copy</source>
+        <translation>&amp;Copiar</translation>
+    </message>
+    <message>
+        <source>&amp;Paste</source>
+        <translation>&amp;Pegar</translation>
+    </message>
+    <message>
+        <source>Select &amp;All</source>
+        <translation>Seleccionar t&amp;odo</translation>
+    </message>
+    <message>
+        <source>Toggle &amp;Comment</source>
+        <translation>&amp;Comentar o descomentar</translation>
+    </message>
+    <message>
+        <source>&amp;Line</source>
+        <translation>&amp;Línea</translation>
+    </message>
+    <message>
+        <source>&amp;Indent</source>
+        <translation>&amp;Sangrar</translation>
+    </message>
+    <message>
+        <source>&amp;Unindent</source>
+        <translation>&amp;Quitar sangría</translation>
+    </message>
+    <message>
+        <source>&amp;Duplicate Line</source>
+        <translation>&amp;Duplicar línea</translation>
+    </message>
+    <message>
+        <source>D&amp;elete Line</source>
+        <translation>&amp;Borrar línea</translation>
+    </message>
+    <message>
+        <source>&amp;Join Lines</source>
+        <translation>&amp;Unir líneas</translation>
+    </message>
+    <message>
+        <source>Move Line &amp;Up</source>
+        <translation>&amp;Subir línea</translation>
+    </message>
+    <message>
+        <source>Move Line Do&amp;wn</source>
+        <translation>B&amp;ajar línea</translation>
+    </message>
+    <message>
+        <source>Insert Line &amp;Before</source>
+        <translation>Insertar línea &amp;antes</translation>
+    </message>
+    <message>
+        <source>Insert Line &amp;After</source>
+        <translation>Insertar línea &amp;después</translation>
+    </message>
+    <message>
+        <source>Code &amp;Folding</source>
+        <translation>&amp;Plegado de código</translation>
+    </message>
+    <message>
+        <source>&amp;Fold</source>
+        <translation>&amp;Plegar</translation>
+    </message>
+    <message>
+        <source>&amp;Unfold</source>
+        <translation>&amp;Desplegar</translation>
+    </message>
+    <message>
+        <source>Fold &amp;All</source>
+        <translation>Plegar &amp;todo</translation>
+    </message>
+    <message>
+        <source>Unfold A&amp;ll</source>
+        <translation>Desplegar t&amp;odo</translation>
+    </message>
+    <message>
+        <source>Go to &amp;Matching Bracket</source>
+        <translation>Ir al paréntesis &amp;correspondiente</translation>
+    </message>
+    <message>
+        <source>&amp;Selection</source>
+        <translation>&amp;Selección</translation>
+    </message>
+    <message>
+        <source>Add &amp;Next Occurrence</source>
+        <translation>Añadir la &amp;siguiente coincidencia</translation>
+    </message>
+    <message>
+        <source>&amp;Skip Occurrence</source>
+        <translation>Sal&amp;tar coincidencia</translation>
+    </message>
+    <message>
+        <source>Select All &amp;Occurrences</source>
+        <translation>Seleccionar todas las &amp;coincidencias</translation>
+    </message>
+    <message>
+        <source>Split into &amp;Lines</source>
+        <translation>Dividir en &amp;líneas</translation>
+    </message>
+    <message>
+        <source>Add Caret &amp;Above</source>
+        <translation>Añadir cursor &amp;encima</translation>
+    </message>
+    <message>
+        <source>Add Caret &amp;Below</source>
+        <translation>Añadir cursor &amp;debajo</translation>
+    </message>
+    <message>
+        <source>Expand to Li&amp;ne</source>
+        <translation>Ampliar a la lí&amp;nea</translation>
+    </message>
+    <message>
+        <source>F&amp;ind</source>
+        <translation>&amp;Buscar</translation>
+    </message>
+    <message>
+        <source>&amp;Find…</source>
+        <translation>&amp;Buscar…</translation>
+    </message>
+    <message>
+        <source>Find &amp;Next</source>
+        <translation>Buscar &amp;siguiente</translation>
+    </message>
+    <message>
+        <source>Find &amp;Previous</source>
+        <translation>Buscar &amp;anterior</translation>
+    </message>
+    <message>
+        <source>&amp;Replace…</source>
+        <translation>Sustitui&amp;r…</translation>
+    </message>
+    <message>
+        <source>Find in F&amp;iles…</source>
+        <translation>Buscar en arch&amp;ivos…</translation>
+    </message>
+    <message>
+        <source>Next Resul&amp;t</source>
+        <translation>Resul&amp;tado siguiente</translation>
+    </message>
+    <message>
+        <source>Previous Res&amp;ult</source>
+        <translation>Resultado anteri&amp;or</translation>
+    </message>
+    <message>
+        <source>Goto &amp;Anything…</source>
+        <translation>Ir a &amp;cualquier sitio…</translation>
+    </message>
+    <message>
+        <source>&amp;Go to Line…</source>
+        <translation>&amp;Ir a la línea…</translation>
+    </message>
+    <message>
+        <source>&amp;View</source>
+        <translation>&amp;Visualización</translation>
+    </message>
+    <message>
+        <source>Command &amp;Palette…</source>
+        <translation>&amp;Paleta de comandos…</translation>
+    </message>
+    <message>
+        <source>Toggle Side &amp;Bar</source>
+        <translation>Mostrar u ocultar la &amp;barra lateral</translation>
+    </message>
+    <message>
+        <source>Focus Side Bar</source>
+        <translation>Ir a la barra lateral</translation>
+    </message>
+    <message>
+        <source>Reveal in Side Bar</source>
+        <translation>Mostrar en la barra lateral</translation>
+    </message>
+    <message>
+        <source>Toggle &amp;Markdown Preview</source>
+        <translation>Alternar vista previa de &amp;Markdown</translation>
+    </message>
+    <message>
+        <source>&amp;Outline</source>
+        <translation>&amp;Esquema</translation>
+    </message>
+    <message>
+        <source>&amp;Word Wrap</source>
+        <translation>&amp;Ajuste de línea</translation>
+    </message>
+    <message>
+        <source>Zoom &amp;In</source>
+        <translation>&amp;Ampliar</translation>
+    </message>
+    <message>
+        <source>Zoom &amp;Out</source>
+        <translation>&amp;Reducir</translation>
+    </message>
+    <message>
+        <source>&amp;Actual Size</source>
+        <translation>&amp;Tamaño real</translation>
+    </message>
+    <message>
+        <source>&amp;Layout</source>
+        <translation>&amp;Disposición</translation>
+    </message>
+    <message>
+        <source>&amp;Single</source>
+        <translation>&amp;Una</translation>
+    </message>
+    <message>
+        <source>Two &amp;Columns</source>
+        <translation>Dos &amp;columnas</translation>
+    </message>
+    <message>
+        <source>Two &amp;Rows</source>
+        <translation>Dos &amp;filas</translation>
+    </message>
+    <message>
+        <source>Focus Group &amp;1</source>
+        <translation>Ir al grupo &amp;1</translation>
+    </message>
+    <message>
+        <source>Focus Group &amp;2</source>
+        <translation>Ir al grupo &amp;2</translation>
+    </message>
+    <message>
+        <source>Move File to Group 1</source>
+        <translation>Mover el archivo al grupo 1</translation>
+    </message>
+    <message>
+        <source>Move File to Group 2</source>
+        <translation>Mover el archivo al grupo 2</translation>
+    </message>
+    <message>
+        <source>&amp;Next Tab</source>
+        <translation>Pestaña &amp;siguiente</translation>
+    </message>
+    <message>
+        <source>&amp;Previous Tab</source>
+        <translation>Pestaña &amp;anterior</translation>
+    </message>
+    <message>
+        <source>&amp;Window</source>
+        <translation>Ve&amp;ntana</translation>
+    </message>
+    <message>
+        <source>&amp;Minimize</source>
+        <translation>&amp;Minimizar</translation>
+    </message>
+    <message>
+        <source>&amp;Zoom</source>
+        <translation>&amp;Zoom</translation>
+    </message>
+    <message>
+        <source>Bring All to Front</source>
+        <translation>Traer todo al frente</translation>
+    </message>
+    <message>
+        <source>Command</source>
+        <translation>Comando</translation>
+    </message>
+    <message>
+        <source>Open file (name:line)</source>
+        <translation>Abrir archivo (nombre:línea)</translation>
+    </message>
+    <message>
+        <source>File in %1 (name:line)</source>
+        <translation>Archivo de %1 (nombre:línea)</translation>
+    </message>
+    <message>
+        <source>open</source>
+        <translation>abierto</translation>
+    </message>
+    <message>
+        <source>Open File</source>
+        <translation>Abrir archivo</translation>
+    </message>
+    <message>
+        <source>Cannot open %1:
+%2</source>
+        <translation>No se puede abrir %1:
+%2</translation>
+    </message>
+    <message>
+        <source>%1 is a folder.</source>
+        <translation>%1 es una carpeta.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>New File</source>
+        <translation>Nuevo archivo</translation>
+    </message>
+    <message>
+        <source>You do not have permission to create files in “%1”.</source>
+        <translation>No tienes permiso para crear archivos en “%1”.</translation>
+    </message>
+    <message>
+        <source>Save As</source>
+        <translation>Guardar como</translation>
+    </message>
+    <message>
+        <source>%1 is open in another tab.</source>
+        <translation>%1 está abierto en otra pestaña.</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <source>Cannot save %1:
+%2</source>
+        <translation>No se puede guardar %1:
+%2</translation>
+    </message>
+    <message>
+        <source>Reopen with Encoding</source>
+        <translation>Volver a abrir con la codificación</translation>
+    </message>
+    <message>
+        <source>%1 already exists on the server.</source>
+        <translation>%1 ya existe en el servidor.</translation>
+    </message>
+    <message>
+        <source>Replace It</source>
+        <translation>Sustituirlo</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>%1 changed on the server since you opened it. Your changes are not saved yet.</source>
+        <translation>%1 ha cambiado en el servidor desde que lo abriste. Tus cambios aún no están guardados.</translation>
+    </message>
+    <message>
+        <source>Overwrite</source>
+        <translation>Sobrescribir</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Volver a cargar</translation>
+    </message>
+    <message>
+        <source>Keep Editing</source>
+        <translation>Seguir editando</translation>
+    </message>
+    <message>
+        <source>Not connected to %1: %2 will be saved when the connection is back. Your changes are kept here.</source>
+        <translation>Sin conexión con %1: %2 se guardará cuando vuelva la conexión. Tus cambios se conservan aquí.</translation>
+    </message>
+    <message>
+        <source>Reconnect</source>
+        <translation>Reconectar</translation>
+    </message>
+    <message>
+        <source>Cannot save %1: %2 Your changes are kept here.</source>
+        <translation>No se puede guardar %1: %2 Tus cambios se conservan aquí.</translation>
+    </message>
+    <message>
+        <source>Try Again</source>
+        <translation>Reintentar</translation>
+    </message>
+    <message>
+        <source>Unsaved changes recovered after PlumaCode closed unexpectedly.</source>
+        <translation>Cambios sin guardar recuperados tras un cierre inesperado de PlumaCode.</translation>
+    </message>
+    <message>
+        <source>%1 was deleted from disk.</source>
+        <translation>%1 se ha borrado del disco.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>%1 changed on disk and could not be reloaded: %2</source>
+        <translation>%1 ha cambiado en el disco y no se pudo volver a cargar: %2</translation>
+    </message>
+    <message>
+        <source>%1 changed on disk, and it has unsaved changes here.</source>
+        <translation>%1 ha cambiado en el disco, y aquí tiene cambios sin guardar.</translation>
+    </message>
+    <message>
+        <source>Keep Mine</source>
+        <translation>Mantener los míos</translation>
+    </message>
+    <message>
+        <source>Clear Items</source>
+        <translation>Borrar la lista</translation>
+    </message>
+    <message>
+        <source>Unsaved Changes</source>
+        <translation>Cambios sin guardar</translation>
+    </message>
+    <message>
+        <source>Do you want to save the changes to %1?</source>
+        <translation>¿Quieres guardar los cambios de %1?</translation>
+    </message>
+    <message>
+        <source>Your changes will be lost if you don&apos;t save them.</source>
+        <translation>Si no los guardas, se perderán.</translation>
+    </message>
+    <message>
+        <source>%1 looks like a binary file.</source>
+        <translation>%1 parece un archivo binario.</translation>
+    </message>
+    <message>
+        <source>Opening it as text may show unreadable characters, and saving it may damage it.</source>
+        <translation>Abrirlo como texto puede mostrar caracteres ilegibles, y guardarlo puede estropearlo.</translation>
+    </message>
+    <message>
+        <source>Open Anyway</source>
+        <translation>Abrir de todos modos</translation>
+    </message>
+    <message>
+        <source>Save %1 as UTF-8 instead?</source>
+        <translation>¿Guardar %1 en UTF-8?</translation>
+    </message>
+    <message>
+        <source>Save as UTF-8</source>
+        <translation>Guardar en UTF-8</translation>
+    </message>
+    <message>
+        <source>Path on %1:</source>
+        <translation>Ruta en %1:</translation>
+    </message>
+    <message>
+        <source>Type an absolute path on the server (starting with /).</source>
+        <translation>Escribe una ruta absoluta en el servidor (que empiece por /).</translation>
+    </message>
+    <message>
+        <source>Install Command</source>
+        <translation>Instalar el comando</translation>
+    </message>
+    <message>
+        <source>This copy of PlumaCode has no plumacode command.</source>
+        <translation>Esta copia de PlumaCode no tiene el comando plumacode.</translation>
+    </message>
+    <message>
+        <source>The plumacode command could not be installed. %1</source>
+        <translation>No se pudo instalar el comando plumacode. %1</translation>
+    </message>
+    <message>
+        <source>The plumacode command is installed in %1.
+
+Type “plumacode file” in a terminal to open a file, “plumacode .” for the current folder, and use “plumacode -w” as EDITOR.</source>
+        <translation>El comando plumacode está instalado en %1.
+
+Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumacode .” para la carpeta actual, y usa “plumacode -w” como EDITOR.</translation>
+    </message>
+    <message>
+        <source>%1, edited</source>
+        <translation>%1, modificado</translation>
+    </message>
+    <message>
+        <source>Close %1</source>
+        <translation>Cerrar %1</translation>
+    </message>
+    <message>
+        <source>&amp;Reconnect to Server</source>
+        <translation>&amp;Reconectar al servidor</translation>
+    </message>
+    <message>
+        <source>&amp;Disconnect from Server</source>
+        <translation>&amp;Desconectar del servidor</translation>
+    </message>
+    <message>
+        <source>Load Remote &amp;Images</source>
+        <translation>Cargar &amp;imágenes remotas</translation>
+    </message>
+    <message>
+        <source>Always Load Remote Images</source>
+        <translation>Cargar siempre las imágenes remotas</translation>
+    </message>
+    <message>
+        <source>Remote Images</source>
+        <translation>Imágenes remotas</translation>
+    </message>
+    <message>
+        <source>The setting could not be saved: %1</source>
+        <translation>No se ha podido guardar el ajuste: %1</translation>
+    </message>
+</context>
+<context>
+    <name>NewFileDialog</name>
+    <message>
+        <source>New File in “%1”</source>
+        <translation>Nuevo archivo en “%1”</translation>
+    </message>
+    <message>
+        <source>new file</source>
+        <translation>archivo nuevo</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Crear</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Nombre:</translation>
+    </message>
+    <message>
+        <source>“%1” already exists. Create “%2”?</source>
+        <translation>“%1” ya existe. ¿Crear “%2”?</translation>
+    </message>
+    <message>
+        <source>File name</source>
+        <translation>Nombre del archivo</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Connect to %1</source>
+        <translation>Conectar a %1</translation>
+    </message>
+    <message>
+        <source>LF (Unix, macOS)</source>
+        <translation>LF (Unix, macOS)</translation>
+    </message>
+    <message>
+        <source>CRLF (Windows)</source>
+        <translation>CRLF (Windows)</translation>
+    </message>
+    <message>
+        <source>CR (classic Mac OS)</source>
+        <translation>CR (Mac OS clásico)</translation>
+    </message>
+</context>
+<context>
+    <name>QuickPanel</name>
+    <message>
+        <source>Results</source>
+        <translation>Resultados</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteFileSystem</name>
+    <message>
+        <source>Not a path on this server: </source>
+        <translation>No es una ruta de este servidor: </translation>
+    </message>
+</context>
+<context>
+    <name>RemoteFolderDialog</name>
+    <message>
+        <source>Open Folder on %1</source>
+        <translation>Abrir carpeta en %1</translation>
+    </message>
+    <message>
+        <source>Parent folder</source>
+        <translation>Carpeta superior</translation>
+    </message>
+    <message>
+        <source>Try Again</source>
+        <translation>Reintentar</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Connecting to %1…</source>
+        <translation>Conectando con %1…</translation>
+    </message>
+    <message>
+        <source>Not connected.</source>
+        <translation>Sin conexión.</translation>
+    </message>
+    <message>
+        <source>Type an absolute path (starting with /).</source>
+        <translation>Escribe una ruta absoluta (que empiece por /).</translation>
+    </message>
+    <message>
+        <source>Listing %1…</source>
+        <translation>Listando %1…</translation>
+    </message>
+    <message>
+        <source>Cannot open %1: %2</source>
+        <translation>No se puede abrir %1: %2</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Carpeta</translation>
+    </message>
+    <message>
+        <source>Folders</source>
+        <translation>Carpetas</translation>
+    </message>
+</context>
+<context>
+    <name>Settings</name>
+    <message>
+        <source>must be 0 or a number from %1 to %2</source>
+        <translation>debe ser 0 o un número de %1 a %2</translation>
+    </message>
+    <message>
+        <source>must be a number from %1 to %2</source>
+        <translation>debe ser un número de %1 a %2</translation>
+    </message>
+    <message>
+        <source>must be a whole number from %1 to %2</source>
+        <translation>debe ser un número entero de %1 a %2</translation>
+    </message>
+    <message>
+        <source>must be true or false</source>
+        <translation>debe ser true o false</translation>
+    </message>
+    <message>
+        <source>must be a string</source>
+        <translation>debe ser un texto</translation>
+    </message>
+    <message>
+        <source>must be a list of strings [&quot;…&quot;, …]</source>
+        <translation>debe ser una lista de textos [&quot;…&quot;, …]</translation>
+    </message>
+    <message>
+        <source>must be %1</source>
+        <translation>debe ser %1</translation>
+    </message>
+    <message>
+        <source>&quot;%1%2&quot; is not a setting</source>
+        <translation>&quot;%1%2&quot; no es un ajuste</translation>
+    </message>
+    <message>
+        <source> or </source>
+        <translation> o </translation>
+    </message>
+    <message>
+        <source>the settings must be a JSON object { … }</source>
+        <translation>los ajustes deben ser un objeto JSON { … }</translation>
+    </message>
+    <message>
+        <source>must be an object { … }</source>
+        <translation>debe ser un objeto { … }</translation>
+    </message>
+    <message>
+        <source>&quot;theme&quot;: cannot use %1: %2</source>
+        <translation>&quot;theme&quot;: no se puede usar %1: %2</translation>
+    </message>
+    <message>
+        <source>must name a folder</source>
+        <translation>debe indicar una carpeta</translation>
+    </message>
+    <message>
+        <source>must be &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; or the path to a theme file</source>
+        <translation>debe ser &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; o la ruta de un archivo de tema</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsStore</name>
+    <message>
+        <source>Cannot read %1: %2</source>
+        <translation>No se puede leer %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 has a mistake; fix it first.</source>
+        <translation>%1 tiene un error; corrígelo primero.</translation>
+    </message>
+</context>
+<context>
+    <name>SideBar</name>
+    <message>
+        <source>Folders</source>
+        <translation>Carpetas</translation>
+    </message>
+</context>
+<context>
+    <name>StatusBar</name>
+    <message>
+        <source>Reconnect</source>
+        <translation>Reconectar</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Desconectar</translation>
+    </message>
+    <message>
+        <source>%1: reconnecting…</source>
+        <translation>%1: reconectando…</translation>
+    </message>
+    <message>
+        <source>%1: connecting…</source>
+        <translation>%1: conectando…</translation>
+    </message>
+    <message>
+        <source>%1: disconnected</source>
+        <translation>%1: desconectado</translation>
+    </message>
+    <message>
+        <source>The file mixes line endings; saving it will use %1.</source>
+        <translation>El archivo mezcla finales de línea; al guardarlo se usará %1.</translation>
+    </message>
+    <message>
+        <source>Line %1, Column %2</source>
+        <translation>Línea %1, columna %2</translation>
+    </message>
+    <message numerus="yes">
+        <source> — %n selected</source>
+        <translation>
+            <numerusform> — %n seleccionado</numerusform>
+            <numerusform> — %n seleccionados</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Tab Size: %1</source>
+        <translation>Tabulación: %1</translation>
+    </message>
+    <message>
+        <source>Spaces: %1</source>
+        <translation>Espacios: %1</translation>
+    </message>
+    <message>
+        <source> (mixed)</source>
+        <translation> (mezclada)</translation>
+    </message>
+    <message>
+        <source>Markdown — Source</source>
+        <translation>Markdown — Código fuente</translation>
+    </message>
+    <message>
+        <source>Markdown — Preview</source>
+        <translation>Markdown — Vista previa</translation>
+    </message>
+    <message>
+        <source>&amp;Indentation</source>
+        <translation>&amp;Sangría</translation>
+    </message>
+    <message>
+        <source>Indent Using Spaces</source>
+        <translation>Sangrar con espacios</translation>
+    </message>
+    <message>
+        <source>Width: %1</source>
+        <translation>Ancho: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Encoding</source>
+        <translation>&amp;Codificación</translation>
+    </message>
+    <message>
+        <source>Save with Encoding</source>
+        <translation>Guardar con la codificación</translation>
+    </message>
+    <message>
+        <source>Reopen with Encoding</source>
+        <translation>Volver a abrir con la codificación</translation>
+    </message>
+    <message>
+        <source>&amp;Line Endings</source>
+        <translation>&amp;Finales de línea</translation>
+    </message>
+    <message>
+        <source>Lan&amp;guage</source>
+        <translation>Len&amp;guaje</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Servidor</translation>
+    </message>
+    <message>
+        <source>Caret position</source>
+        <translation>Posición del cursor</translation>
+    </message>
+    <message>
+        <source>Indentation</source>
+        <translation>Sangría</translation>
+    </message>
+    <message>
+        <source>Encoding</source>
+        <translation>Codificación</translation>
+    </message>
+    <message>
+        <source>Line Endings</source>
+        <translation>Finales de línea</translation>
+    </message>
+    <message>
+        <source>Syntax</source>
+        <translation>Sintaxis</translation>
+    </message>
+    <message>
+        <source>Switch between the live preview and the source</source>
+        <translation>Cambiar entre la vista previa y el código fuente</translation>
+    </message>
+    <message>
+        <source>Markdown view</source>
+        <translation>Vista de Markdown</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Vista previa</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>Fuente</translation>
+    </message>
+</context>
+<context>
+    <name>Theme</name>
+    <message>
+        <source>a theme must be a JSON object</source>
+        <translation>un tema debe ser un objeto JSON</translation>
+    </message>
+</context>
+<context>
+    <name>UrlRequest</name>
+    <message>
+        <source>Not a plumacode:// URL.</source>
+        <translation>No es una URL plumacode://.</translation>
+    </message>
+    <message>
+        <source>Too many parameters.</source>
+        <translation>Demasiados parámetros.</translation>
+    </message>
+    <message>
+        <source>Nothing to open.</source>
+        <translation>No hay nada que abrir.</translation>
+    </message>
+    <message>
+        <source>The folder does not exist.</source>
+        <translation>La carpeta no existe.</translation>
+    </message>
+    <message>
+        <source>Unknown action.</source>
+        <translation>Acción desconocida.</translation>
+    </message>
+</context>
+<context>
+    <name>newfile</name>
+    <message>
+        <source>Type a name.</source>
+        <translation>Escribe un nombre.</translation>
+    </message>
+    <message>
+        <source>“%1” is not a valid name.</source>
+        <translation>“%1” no es un nombre válido.</translation>
+    </message>
+    <message>
+        <source>The name cannot contain “/” or “:”.</source>
+        <translation>El nombre no puede contener “/” ni “:”.</translation>
+    </message>
+    <message>
+        <source>The name contains invalid characters.</source>
+        <translation>El nombre contiene caracteres no válidos.</translation>
+    </message>
+    <message>
+        <source>The name is too long.</source>
+        <translation>El nombre es demasiado largo.</translation>
+    </message>
+    <message>
+        <source>The folder %1 does not exist.</source>
+        <translation>La carpeta %1 no existe.</translation>
+    </message>
+    <message>
+        <source>“%1” already exists.</source>
+        <translation>“%1” ya existe.</translation>
+    </message>
+    <message>
+        <source>You do not have permission to create files in “%1”.</source>
+        <translation>No tienes permiso para crear archivos en “%1”.</translation>
+    </message>
+    <message>
+        <source>Cannot create “%1”: %2</source>
+        <translation>No se puede crear “%1”: %2</translation>
+    </message>
+</context>
+<context>
+    <name>plumacode::FindInFiles</name>
+    <message>
+        <source>Type what to find.</source>
+        <translation>Escribe qué buscar.</translation>
+    </message>
+    <message>
+        <source>Not connected to %1.</source>
+        <translation>Sin conexión con %1.</translation>
+    </message>
+    <message>
+        <source>The server could not search.</source>
+        <translation>El servidor no pudo buscar.</translation>
+    </message>
+</context>
+<context>
+    <name>plumacode::remote::Connection</name>
+    <message>
+        <source>%1 did not answer in time.</source>
+        <translation>%1 no respondió a tiempo.</translation>
+    </message>
+    <message>
+        <source>“%1” is not a valid server name.</source>
+        <translation>“%1” no es un nombre de servidor válido.</translation>
+    </message>
+    <message>
+        <source>This copy of PlumaCode does not include the remote agent (looked in %1).</source>
+        <translation>Esta copia de PlumaCode no incluye el agente remoto (se buscó en %1).</translation>
+    </message>
+    <message>
+        <source>Cannot read the agent for %1.</source>
+        <translation>No se puede leer el agente para %1.</translation>
+    </message>
+    <message>
+        <source>The connection to %1 got garbled.</source>
+        <translation>La conexión con %1 recibió datos corruptos.</translation>
+    </message>
+    <message>
+        <source>The agent on %1 speaks another version of the protocol.</source>
+        <translation>El agente de %1 usa otra versión del protocolo.</translation>
+    </message>
+    <message>
+        <source>Not connected to %1.</source>
+        <translation>Sin conexión con %1.</translation>
+    </message>
+    <message>
+        <source>Cannot run ssh (%1). Install OpenSSH, or set the ssh program in the settings.</source>
+        <translation>No se puede ejecutar ssh (%1). Instala OpenSSH, o indica el programa ssh en los ajustes.</translation>
+    </message>
+    <message>
+        <source>PlumaCode does not support the system of %1 (%2). It works with Linux, macOS and FreeBSD servers, on x86_64 and arm64.</source>
+        <translation>PlumaCode no admite el sistema de %1 (%2). Funciona con servidores Linux, macOS y FreeBSD, en x86_64 y arm64.</translation>
+    </message>
+    <message>
+        <source>%1 does not allow running programs in the agent&apos;s folder (it may be mounted noexec). Choose another folder with the remote.agentDir setting.</source>
+        <translation>%1 no permite ejecutar programas en la carpeta del agente (puede estar montada con noexec). Elige otra carpeta con el ajuste remote.agentDir.</translation>
+    </message>
+    <message>
+        <source>Cannot install the PlumaCode agent on %1 (%2): the disk may be full, or the folder not writable. Free some space, or choose another folder with the remote.agentDir setting.</source>
+        <translation>No se puede instalar el agente de PlumaCode en %1 (%2): el disco puede estar lleno, o la carpeta no admitir escritura. Libera espacio, o elige otra carpeta con el ajuste remote.agentDir.</translation>
+    </message>
+    <message>
+        <source>The agent arrived damaged on %1. Try again.</source>
+        <translation>El agente llegó dañado a %1. Inténtalo de nuevo.</translation>
+    </message>
+    <message>
+        <source>The identity of %1 has changed since you last connected. Someone could be intercepting the connection, or the server was reinstalled. PlumaCode will not connect. If you know why it changed, remove the old key from known_hosts (ssh-keygen -R) and try again.</source>
+        <translation>La identidad de %1 ha cambiado desde la última conexión. Alguien podría estar interceptando la conexión, o el servidor se ha reinstalado. PlumaCode no se conectará. Si sabes por qué ha cambiado, quita la clave antigua de known_hosts (ssh-keygen -R) y vuelve a intentarlo.</translation>
+    </message>
+    <message>
+        <source>The identity of %1 was not accepted, so PlumaCode did not connect.</source>
+        <translation>No se aceptó la identidad de %1, así que PlumaCode no se ha conectado.</translation>
+    </message>
+    <message>
+        <source>Cannot find the server %1. Check its name, and your network.</source>
+        <translation>No se encuentra el servidor %1. Revisa su nombre y tu red.</translation>
+    </message>
+    <message>
+        <source>%1 did not accept the login. Check the user name, password or key.</source>
+        <translation>%1 no aceptó el inicio de sesión. Revisa el usuario, la contraseña o la clave.</translation>
+    </message>
+    <message>
+        <source>%1 refused the connection. Check that its SSH server is running, and the port.</source>
+        <translation>%1 rechazó la conexión. Comprueba que su servidor SSH está en marcha, y el puerto.</translation>
+    </message>
+    <message>
+        <source>Cannot reach %1. Check your network.</source>
+        <translation>No se puede llegar a %1. Revisa tu red.</translation>
+    </message>
+    <message>
+        <source>%1 has no POSIX shell (sh), which PlumaCode needs.</source>
+        <translation>%1 no tiene un shell POSIX (sh), que PlumaCode necesita.</translation>
+    </message>
+    <message>
+        <source>The connection to %1 was lost.</source>
+        <translation>Se perdió la conexión con %1.</translation>
+    </message>
+    <message>
+        <source>The connection to %1 closed while starting.</source>
+        <translation>La conexión con %1 se cerró al arrancar.</translation>
+    </message>
+    <message>
+        <source>Cannot connect to %1: %2</source>
+        <translation>No se puede conectar a %1: %2</translation>
+    </message>
+    <message>
+        <source>Disconnected from %1.</source>
+        <translation>Desconectado de %1.</translation>
+    </message>
+</context>
+<context>
+    <name>plumamd::ImageStore</name>
+    <message>
+        <source>Unsupported image location</source>
+        <translation>Ubicación de imagen no admitida</translation>
+    </message>
+    <message>
+        <source>Image not found: %1</source>
+        <translation>No se encuentra la imagen: %1</translation>
+    </message>
+    <message>
+        <source>Image too large</source>
+        <translation>Imagen demasiado grande</translation>
+    </message>
+    <message>
+        <source>Invalid SVG image</source>
+        <translation>Imagen SVG no válida</translation>
+    </message>
+    <message>
+        <source>Unsupported image: %1</source>
+        <translation>Imagen no admitida: %1</translation>
+    </message>
+    <message>
+        <source>Cannot read the image</source>
+        <translation>No se puede leer la imagen</translation>
+    </message>
+</context>
+<context>
+    <name>plumamd::MarkdownView</name>
+    <message>
+        <source>The text cannot be saved as %1.</source>
+        <translation>El texto no se puede guardar como %1.</translation>
+    </message>
+    <message>
+        <source>Load Remote Images in This Document</source>
+        <translation>Cargar las imágenes remotas en este documento</translation>
+    </message>
+    <message>
+        <source>Always Load Remote Images</source>
+        <translation>Cargar siempre las imágenes remotas</translation>
+    </message>
+</context>
+<context>
+    <name>plumamd::MdLayout</name>
+    <message>
+        <source>Properties</source>
+        <translation>Propiedades</translation>
+    </message>
+    <message>
+        <source>Remote image not loaded: %1 — click to load remote images</source>
+        <translation>Imagen remota no cargada: %1 — haz clic para cargar las imágenes remotas</translation>
+    </message>
+</context>
+</TS>

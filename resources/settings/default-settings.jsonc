@@ -1,13 +1,24 @@
 // PlumaCode settings. Copy the ones you want to change to your own settings.jsonc
 // (PlumaCode → Settings…); what you leave out keeps the value below. Changes apply on save.
 {
-    // "system" follows the light or dark appearance of the system; "light", "dark", or the
-    // path to a theme file (.jsonc, relative to this folder). See the built-in themes for keys.
-    "theme": "system",
+    // "dos": the colours of a DOS text screen (blue editor, cyan status bar). "system" follows
+    // the light or dark appearance of the system; "light", "dark", or the path to a theme file
+    // (.jsonc, relative to this folder). See the built-in themes for keys.
+    "theme": "dos",
+
+    // Language of the interface: "system" (Spanish if the system's is, otherwise English),
+    // "en" or "es". Takes effect when PlumaCode starts again.
+    "language": "system",
 
     // Code editor font: a family name, or "" for the system's fixed-width font. Size in points.
     // Cmd/Ctrl + and Cmd/Ctrl − zoom all documents; Cmd/Ctrl 0 goes back to this size.
-    "fontFamily": "",
+    // PlumaCode comes with these PC fonts by VileR (int10h.org): "Px437 IBM VGA 8x16",
+    // "Px437 IBM VGA 9x16", "Px437 IBM EGA 8x14", "Px437 IBM MDA", "Px437 ToshibaSat 8x16",
+    // "Px437 IBM BIOS" and "Px437 Amstrad PC". They have only the characters of the original
+    // machines (code page 437): the same names with "PxPlus" instead of "Px437" have many more.
+    // They are drawn at the size nearest to fontSize where their pixels stay sharp, and zoom in
+    // whole steps.
+    "fontFamily": "Px437 IBM VGA 8x16",
     "fontSize": 13,
 
     // Indentation of new files, and of files whose indentation cannot be detected.
@@ -45,6 +56,9 @@
         // Remote images (https://…): "ask" shows a placeholder until you load them for that
         // document; "always" loads them without asking. Local images always load.
         "remoteImages": "ask",
+        // Where pasted or dropped images are saved: a folder next to the document, or an
+        // absolute path. The link in the text is relative to the document.
+        "attachmentsFolder": "attachments",
     },
 
     // Folders on other machines over SSH (File > Connect to Server…).

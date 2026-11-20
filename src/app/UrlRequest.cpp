@@ -3,6 +3,7 @@
 
 #include "app/UrlRequest.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QUrl>
@@ -27,13 +28,13 @@ bool UrlRequest::isPlumaUrl(const QUrl& url) {
 UrlRequest UrlRequest::parse(const QUrl& url) {
     UrlRequest request;
     if (!isPlumaUrl(url) || !url.isValid()) {
-        request.error = QStringLiteral("Not a plumacode:// URL.");
+        request.error = QCoreApplication::translate("UrlRequest", "Not a plumacode:// URL.");
         return request;
     }
     const QList<std::pair<QString, QString>> items =
         QUrlQuery(url).queryItems(QUrl::FullyDecoded);
     if (items.size() > maxParameters) {
-        request.error = QStringLiteral("Too many parameters.");
+        request.error = QCoreApplication::translate("UrlRequest", "Too many parameters.");
         return request;
     }
     const QString action = url.host().toLower();
@@ -44,7 +45,7 @@ UrlRequest UrlRequest::parse(const QUrl& url) {
             if (!path.isEmpty() && !request.paths.contains(path)) request.paths.append(path);
         }
         if (request.paths.isEmpty()) {
-            request.error = QStringLiteral("Nothing to open.");
+            request.error = QCoreApplication::translate("UrlRequest", "Nothing to open.");
             return request;
         }
         request.action = Action::Open;
@@ -56,12 +57,12 @@ UrlRequest UrlRequest::parse(const QUrl& url) {
         }
         if (request.dir.isEmpty() || !QFileInfo(request.dir).isDir()) {
             request.dir.clear();
-            request.error = QStringLiteral("The folder does not exist.");
+            request.error = QCoreApplication::translate("UrlRequest", "The folder does not exist.");
             return request;
         }
         request.action = Action::NewFile;
     } else {
-        request.error = QStringLiteral("Unknown action.");
+        request.error = QCoreApplication::translate("UrlRequest", "Unknown action.");
     }
     return request;
 }

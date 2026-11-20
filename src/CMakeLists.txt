@@ -44,7 +44,8 @@ qt_add_resources(plumacore "themes"
     BASE "${PROJECT_SOURCE_DIR}/resources/themes"
     FILES
         "${PROJECT_SOURCE_DIR}/resources/themes/light.jsonc"
-        "${PROJECT_SOURCE_DIR}/resources/themes/dark.jsonc")
+        "${PROJECT_SOURCE_DIR}/resources/themes/dark.jsonc"
+        "${PROJECT_SOURCE_DIR}/resources/themes/dos.jsonc")
 qt_add_resources(plumacore "settings"
     PREFIX "/settings"
     BASE "${PROJECT_SOURCE_DIR}/resources/settings"
@@ -101,6 +102,8 @@ qt_add_library(plumaapp STATIC
     app/FinderIntegration.cpp
     app/FinderIntegration.h
     app/Keymap.cpp
+    app/Language.cpp
+    app/Language.h
     app/NewFile.cpp
     app/NewFile.h
     app/Keymap.h
@@ -118,9 +121,15 @@ qt_add_library(plumaapp STATIC
     app/UrlRequest.h
     app/WindowManager.cpp
     app/WindowManager.h
+    editor/EditorAccessible.cpp
+    editor/EditorAccessible.h
     editor/EditorCommands.cpp
     editor/EditorView.cpp
+    editor/PixelFonts.cpp
+    editor/PixelFonts.h
     editor/EditorView.h
+    editor/IndentFolder.cpp
+    editor/IndentFolder.h
     ui/CommandRegistry.cpp
     ui/CommandRegistry.h
     ui/DocumentTab.cpp
@@ -149,9 +158,30 @@ qt_add_library(plumaapp STATIC
     ui/SideBar.cpp
     ui/SideBar.h
     ui/QuickPanel.h
+    ui/Chrome.cpp
+    ui/Chrome.h
     ui/StatusBar.cpp
     ui/StatusBar.h
 )
+# The pixel fonts (editor/PixelFonts.h), loaded only when chosen.
+qt_add_resources(plumaapp "fonts"
+    PREFIX "/fonts"
+    BASE "${PROJECT_SOURCE_DIR}/resources/fonts"
+    FILES
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_IBM_VGA_8x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_IBM_VGA_9x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_IBM_EGA_8x14.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_IBM_MDA.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_ToshibaSat_8x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_IBM_BIOS.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/Px437_Amstrad_PC.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_VGA_8x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_VGA_9x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_EGA_8x14.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_MDA.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_ToshibaSat_8x16.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_BIOS.ttf"
+        "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_Amstrad_PC.ttf")
 qt_add_resources(plumaapp "keymaps"
     PREFIX "/keymaps"
     BASE "${PROJECT_SOURCE_DIR}/resources/keymaps"
@@ -169,6 +199,9 @@ endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumamd)
 target_compile_definitions(plumaapp PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
+if(WIN32)
+    target_link_libraries(plumaapp PRIVATE psapi)  # StartupBench: GetProcessMemoryInfo
+endif()
 if(MSVC)
     target_compile_options(plumaapp PRIVATE /W4 /permissive- /utf-8)
 else()
@@ -185,6 +218,11 @@ if(APPLE)
         MACOSX_PACKAGE_LOCATION "Resources/bin")
     set_source_files_properties("${icons}/plumacode.icns" PROPERTIES
         MACOSX_PACKAGE_LOCATION "Resources")
+    # The licenses, in Contents/Resources (Qt's LGPL and the fonts' CC BY-SA ask for them).
+    set(licenses "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"
+                 "${PROJECT_SOURCE_DIR}/resources/fonts/LICENSE-oldschool-pc-fonts.txt")
+    target_sources(plumacode PRIVATE ${licenses})
+    set_source_files_properties(${licenses} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 elseif(WIN32)
     # The .exe's icon and version details (Explorer, taskbar, installer).
     string(REPLACE "." "," PLUMACODE_VERSION_COMMAS "${PROJECT_VERSION}.0")
@@ -227,6 +265,7 @@ if(UNIX AND NOT APPLE)
     install(DIRECTORY "${icons}/hicolor" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons")
     install(FILES "${icons}/plumacode.svg" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"
+                  "${PROJECT_SOURCE_DIR}/resources/fonts/LICENSE-oldschool-pc-fonts.txt"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/plumacode")
     # In share/, not lib/: they are uploaded to servers, whatever this machine is (and
     # linuxdeploy leaves share/ alone). The application looks for them there.
@@ -313,4 +352,22 @@ set_tests_properties(startup_smoke PROPERTIES
     PASS_REGULAR_EXPRESSION "first_paint_ms=")
 if(UNIX AND NOT APPLE)
     set_tests_properties(startup_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+# NF-09: the interface in Spanish (English is in the sources). The translations go into
+# plumaapp, so the tests have them too; Qt's own (qtbase_es) come from the Qt in use.
+find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
+qt_add_translations(TARGETS plumaapp
+    SOURCE_TARGETS plumacore plumamd plumaapp plumacode
+    TS_FILES "${PROJECT_SOURCE_DIR}/translations/plumacode_es.ts"
+    RESOURCE_PREFIX "/i18n"
+    LUPDATE_OPTIONS -no-obsolete -locations none)
+set(qt_translations "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}")
+if(EXISTS "${qt_translations}/qtbase_es.qm")
+    qt_add_resources(plumaapp "qt_translations"
+        PREFIX "/i18n"
+        BASE "${qt_translations}"
+        FILES "${qt_translations}/qtbase_es.qm")
+else()
+    message(WARNING "No qtbase_es.qm in ${qt_translations}: Qt's own texts stay in English")
 endif()

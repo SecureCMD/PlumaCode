@@ -12,35 +12,24 @@ import FinderSync
 final class FinderSync: FIFinderSync {
     override init() {
         super.init()
-        watchVolumes()
-        let center = NSWorkspace.shared.notificationCenter
-        center.addObserver(self, selector: #selector(volumesChanged(_:)),
-                           name: NSWorkspace.didMountNotification, object: nil)
-        center.addObserver(self, selector: #selector(volumesChanged(_:)),
-                           name: NSWorkspace.didUnmountNotification, object: nil)
-    }
-
-    // Every folder: the startup disk (iCloud Drive and the Desktop are on it) and the
-    // volumes that are mounted.
-    private func watchVolumes() {
-        var urls: Set<URL> = [URL(fileURLWithPath: "/")]
-        let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil,
-                                                            options: [.skipHiddenVolumes]) ?? []
-        urls.formUnion(volumes)
-        FIFinderSyncController.default().directoryURLs = urls
-    }
-
-    @objc private func volumesChanged(_ notification: Notification) {
-        watchVolumes()
+        // Only the startup disk (iCloud Drive and the Desktop are on it). Finder gives every
+        // folder an extension watches as a root the extension's icon in the sidebar: watching
+        // the other volumes put PlumaCode's icon on the external disks there.
+        FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
     }
 
     // MARK: - Toolbar button
 
     override var toolbarItemName: String { "PlumaCode" }
-    override var toolbarItemToolTip: String { "New file, or open this folder in PlumaCode" }
+    override var toolbarItemToolTip: String { text("New file, or open this folder in PlumaCode", "Nuevo archivo, o abrir esta carpeta en PlumaCode") }
     override var toolbarItemImage: NSImage {
         NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "PlumaCode")
             ?? NSImage(named: NSImage.multipleDocumentsName)!
+    }
+
+    // NF-09: English or Spanish, as the system (the extension cannot read PlumaCode's settings).
+    private func text(_ english: String, _ spanish: String) -> String {
+        Locale.preferredLanguages.first?.hasPrefix("es") == true ? spanish : english
     }
 
     // MARK: - Menus
@@ -49,12 +38,12 @@ final class FinderSync: FIFinderSync {
         let menu = NSMenu(title: "")
         switch kind {
         case .contextualMenuForItems:  // right click on files or folders
-            menu.addItem(item("Open in PlumaCode", #selector(openSelected(_:))))
+            menu.addItem(item(text("Open in PlumaCode", "Abrir en PlumaCode"), #selector(openSelected(_:))))
         case .contextualMenuForContainer:  // right click on the background of a folder
-            menu.addItem(item("New File…", #selector(newFile(_:))))
+            menu.addItem(item(text("New File…", "Nuevo archivo…"), #selector(newFile(_:))))
         case .toolbarItemMenu:
-            menu.addItem(item("New File…", #selector(newFile(_:))))
-            menu.addItem(item("Open Folder in PlumaCode", #selector(openFolder(_:))))
+            menu.addItem(item(text("New File…", "Nuevo archivo…"), #selector(newFile(_:))))
+            menu.addItem(item(text("Open Folder in PlumaCode", "Abrir la carpeta en PlumaCode"), #selector(openFolder(_:))))
         default:
             return nil
         }

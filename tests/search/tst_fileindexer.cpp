@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include "BenchFactor.h"
 #include "search/FileIndexer.h"
 
 using plumacode::FileIndexer;
@@ -22,18 +23,6 @@ namespace {
 
 // Slower machines scale the time limits (as the other benchmarks); sanitizers only check the
 // result.
-double benchFactor() {
-#if defined(__SANITIZE_ADDRESS__)
-    return 20;
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
-    return 20;
-#endif
-#endif
-    const double f = qEnvironmentVariable("PLUMAMD_BENCH_FACTOR").toDouble();
-    return f > 0 ? f : 1;
-}
-
 bool writeFile(const QString& path, const QByteArray& bytes = "x") {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);

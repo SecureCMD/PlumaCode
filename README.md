@@ -3,7 +3,20 @@
 A fast, minimal, open source code editor for macOS, Windows and Linux, inspired by Sublime Text,
 with an Obsidian-style live-preview Markdown editor, written natively in C++.
 
-> **Status:** early development (phase 2): a usable editor for single files, not released yet.
+> **Status:** 1.0 beta. Every feature planned for 1.0 is in; the betas on GitHub are for trying
+> it out and reporting problems, and settings or key names may still change before 1.0.
+
+## Install
+
+From the [releases](https://github.com/SecureCMD/PlumaCode/releases):
+
+- **macOS 12 or later** (Apple silicon and Intel): `PlumaCode-<version>-macOS.dmg`, signed and
+  notarized. Drag PlumaCode to Applications.
+- **Windows 10 (1809) or later**, x64: `PlumaCode-<version>-Windows-x64-Setup.exe` installs for
+  you alone, without administrator rights, in English or Spanish; the `.zip` runs from any folder.
+- **Linux:** the `.deb` for Debian 13 or Ubuntu 25.04 and later (it uses the system's Qt 6.8), or
+  the `.AppImage` for any distribution with glibc 2.35 or later (Ubuntu 22.04, Fedora…), with
+  Qt inside. Both run on X11 and Wayland.
 
 ## Goals
 
@@ -14,6 +27,20 @@ with an Obsidian-style live-preview Markdown editor, written natively in C++.
   source with one keystroke. The file is never reformatted.
 - **OS integration:** "Open with", Finder toolbar button and context menu on macOS, Explorer
   context menu on Windows, `.desktop` integration on Linux.
+- **Accessible:** everything works from the keyboard, and screen readers (VoiceOver, NVDA,
+  Orca) read the editor, its caret and selections, the panels and the dialogs.
+
+## Looks
+
+PlumaCode starts with the look of a DOS text screen: a blue editor in the colours of the old
+blue IDEs, a cyan status bar, grey dialogs with blue fields and green buttons, double frames,
+and the IBM VGA font everywhere. The fonts are a selection of VileR's
+[Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/), which come with
+PlumaCode: `"fontFamily"` in the settings chooses another one (`"Px437 IBM EGA 8x14"`,
+`"Px437 IBM BIOS"`…; the list is in the settings file). They are drawn at whole multiples of their
+pixel size, where they stay sharp, and the zoom goes one multiple at a time. `"theme": "system"`
+(or `"light"`, `"dark"`) and `"fontFamily": ""` go back to a modern look. The Markdown preview
+keeps its proportional fonts.
 
 ## Settings
 
@@ -26,6 +53,9 @@ The file lives in `~/Library/Application Support/PlumaCode/` on macOS, `%APPDATA
 on Windows and `~/.config/PlumaCode/` on Linux. Set `PLUMACODE_SETTINGS=/path/to/settings.jsonc`
 to use another one. The defaults are in
 [`resources/settings/default-settings.jsonc`](resources/settings/default-settings.jsonc).
+
+The interface is in English and Spanish: it follows the language of the system, or
+`"language": "en"` / `"es"` in the settings (when PlumaCode starts again).
 
 ## Key bindings
 
@@ -86,10 +116,43 @@ file (on macOS, Control). The session remembers the layout and which group each 
 Quitting keeps every window, with its unsaved changes, for next time; closing one window while
 others stay open asks about its unsaved changes instead.
 
+## Markdown
+
+`.md` files open in the live preview: the text is shown formatted and the Markdown marks of the
+line you are editing appear while the caret is on it. **View → Toggle Markdown Preview**
+(Cmd/Ctrl+E), or the **Preview** / **Source** button in the status bar, switches to the plain
+source and back, keeping the caret, the selection and undo; each file remembers its mode. The
+file is saved exactly as written: PlumaCode never reformats it.
+
+- **View → Outline** (Cmd/Ctrl+Shift+O) lists the headings; a click goes to one.
+- Links open with Cmd/Ctrl+click. Images show inline; pasting or dropping one saves it in an
+  `attachments` folder next to the document (`"markdown": {"attachmentsFolder": …}`) and adds
+  the link.
+- Images from the internet are not loaded until you ask: click the placeholder to load them in
+  that document, or always (`"markdown": {"remoteImages": "always"}`).
+- Files over 5 MB open as source; the bar above them offers the preview anyway.
+- `"markdown"` in the settings also sets the default mode, the column width and the font.
+
+## Folders on servers (SSH)
+
+**File → Connect to Server…** opens a folder on another machine over SSH: type a host from your
+`~/.ssh/config`, or `user@host:port`, and choose the folder. You can also run
+`plumacode ssh://host/path/to/folder`. PlumaCode runs the system's `ssh`, so your keys, agent,
+`ProxyJump` and the rest of `~/.ssh/config` work as in a terminal; passwords and new host keys
+are asked in a dialog.
+
+The first time, PlumaCode copies a small helper program (about 1 MB, for Linux, macOS or
+FreeBSD on x86_64 or arm64) to `~/.cache/plumacode/agent` on the server, through the same
+connection; nothing else is installed and nothing needs root. Then the side bar, Goto Anything,
+Find in Files and the tabs work as with a local folder: the searching happens on the server, and
+only the results come over the network. The status bar shows the connection; if it drops,
+PlumaCode reconnects and keeps your unsaved changes (**File → Reconnect to Server** / **Disconnect
+from Server**). `"remote"` in the settings sets another `ssh` or another folder for the helper.
+
 ## macOS
 
-- **Finder:** right click on files or folders → **Open in PlumaCode**; right click on the
-  background of a folder → **New File…** (asks for the name, `.txt` by default, and opens it; a
+- **Finder:** on the startup disk, right click on files or folders → **Open in PlumaCode**;
+  right click on the background of a folder → **New File…** (asks for the name, `.txt` by default, and opens it; a
   `.md` file opens in the live preview). macOS keeps the extension off until you turn it on:
   **PlumaCode → Finder Integration…** does it, and explains how to add the toolbar button.
   PlumaCode also appears in **Open With** for text and source files, without becoming their
@@ -101,13 +164,25 @@ others stay open asks about its unsaved changes instead.
 - **Window tabs:** windows follow the system setting *Prefer tabs when opening documents*, and
   **Window → Merge All Windows** turns them into tabs of one window.
 
+## Windows
+
+The installer adds PlumaCode to **Open with** for text and source files and, if you tick it,
+**Open with PlumaCode** to the right-click menu of files, folders and the background of a folder
+(on Windows 11, under **Show more options**).
+
+## Linux
+
+The packages add PlumaCode to the applications menu, to **Open With** for text and source files,
+and the `plumacode` command (`/usr/bin/plumacode` with the `.deb`).
+
 ## Building
 
 Requirements:
 - CMake 3.24 or later
 - Ninja
 - A C++20 compiler (Clang 15+, GCC 12+ or MSVC 2022)
-- Qt 6.8 or later, with the `Core5Compat` module
+- Qt 6.8 or later, with the `Core5Compat` module and the Linguist tools (on Debian and
+  Ubuntu: `qt6-tools-dev qt6-l10n-tools qt6-translations-l10n`)
 
 ```bash
 cmake --preset release
@@ -116,6 +191,12 @@ ctest --preset release
 ```
 
 If CMake cannot find Qt, pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/<platform>`.
+
+**Translations:** texts in the code are in English, inside `tr()` (or
+`QCoreApplication::translate()` outside widgets). After adding or changing one, run
+`cmake --build --preset release --target update_translations` and translate it in
+[`translations/plumacode_es.ts`](translations/plumacode_es.ts) (with Qt Linguist, or by hand).
+CI fails while a text has no Spanish.
 
 Scintilla and Lexilla are downloaded automatically at configure time from their official
 release tarballs, and verified by SHA-256. The tests also download the CommonMark and GFM spec
@@ -195,6 +276,8 @@ for macOS next to it; commit the results.
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
 | `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |
+| `tst_accessibility` | Screen readers get the editor's text in UTF-16 offsets (lines, words, characters), its caret and selections, can edit it, and hear changes; documents are named by their tab, and every button, field and list has a name in words |
+| `tst_language` | The language follows the system or the `language` setting; in Spanish no menu item is left in English, and Qt's own texts are translated too |
 | `tst_keymap` | Sublime's default keys on each system, the user's `keybindings.jsonc` (validated binding by binding and applied on save), and the command registry behind the menus |
 | `tst_fuzzy` | Fuzzy matching for the command palette: characters in order, word starts and consecutive runs ranked first, speed |
 | `tst_palette` | The command palette lists every menu item with its key, filters as you type, runs the chosen one, remembers recent commands and gives the focus back |

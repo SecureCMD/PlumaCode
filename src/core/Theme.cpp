@@ -3,6 +3,7 @@
 
 #include "core/Theme.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -88,6 +89,19 @@ Theme loadBuiltin(bool dark) {
 
 }  // namespace
 
+const Theme& Theme::dos() {
+    static const Theme theme = [] {
+        QFile file(QStringLiteral(":/themes/dos.jsonc"));
+        const Theme& base = builtin(true);
+        if (!file.open(QIODevice::ReadOnly)) return base;
+        QString error;
+        const auto loaded = Theme::fromJsonc(file.readAll(), &error, &base);
+        Q_ASSERT_X(loaded, "Theme::dos", qPrintable(error));
+        return loaded ? *loaded : base;
+    }();
+    return theme;
+}
+
 const Theme& Theme::builtin(bool dark) {
     static const Theme light = loadBuiltin(false);
     static const Theme darkTheme = loadBuiltin(true);
@@ -98,7 +112,7 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
     QString parseError;
     const QJsonDocument doc = parseJsonc(jsonc, &parseError);
     if (!doc.isObject()) {
-        if (error) *error = parseError.isEmpty() ? QStringLiteral("a theme must be a JSON object") : parseError;
+        if (error) *error = parseError.isEmpty() ? QCoreApplication::translate("Theme", "a theme must be a JSON object") : parseError;
         return std::nullopt;
     }
     const QJsonObject root = doc.object();
@@ -121,6 +135,31 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
     static const char* const kTokens[kTokenKinds] = {"default",  "comment",      "keyword", "string",   "number",
                                                      "operator", "preprocessor", "heading", "emphasis", "link"};
     for (int i = 0; i < kTokenKinds; ++i) r.style(syntax, kTokens[i], theme.syntax[size_t(i)]);
+
+    if (root.value(QLatin1StringView("ui")).isObject()) {
+        const QJsonObject ui = root.value(QLatin1StringView("ui")).toObject();
+        Ui& u = theme.ui;
+        u.styled = true;
+        r.string(ui, "fontFamily", u.fontFamily);
+        r.number(ui, "fontSize", u.fontSize, 0, 72);
+        r.color(ui, "background", u.background);
+        r.color(ui, "text", u.text);
+        r.color(ui, "highlight", u.highlight);
+        r.color(ui, "highlightText", u.highlightText);
+        r.color(ui, "panel", u.panel);
+        r.color(ui, "panelText", u.panelText);
+        r.color(ui, "field", u.field);
+        r.color(ui, "fieldText", u.fieldText);
+        r.color(ui, "button", u.button);
+        r.color(ui, "buttonText", u.buttonText);
+        r.color(ui, "activeTab", u.activeTab);
+        r.color(ui, "activeTabText", u.activeTabText);
+        r.color(ui, "statusBar", u.statusBar);
+        r.color(ui, "statusBarText", u.statusBarText);
+        r.color(ui, "menu", u.menu);
+        r.color(ui, "menuText", u.menuText);
+        r.color(ui, "border", u.border);
+    }
 
     const QJsonObject md = root.value(QLatin1StringView("markdown")).toObject();
     Markdown& m = theme.markdown;

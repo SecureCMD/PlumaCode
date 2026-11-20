@@ -15,6 +15,7 @@
 #include "ui/FileTreeModel.h"
 
 SideBar::SideBar(QWidget* parent) : QWidget(parent) {
+    setAttribute(Qt::WA_StyledBackground);  // a theme's "ui" colours (ui/Chrome.h)
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
@@ -30,6 +31,7 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
     tree_ = new QTreeView(this);
     tree_->setModel(model_);
     tree_->setHeaderHidden(true);
+    tree_->setAccessibleName(tr("Folders"));
     tree_->setUniformRowHeights(true);
     tree_->setFrameShape(QFrame::NoFrame);
     tree_->setAnimated(false);

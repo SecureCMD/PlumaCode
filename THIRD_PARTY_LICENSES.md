@@ -4,12 +4,17 @@ PlumaCode is MIT-licensed. It uses the following third-party components.
 
 ## Qt 6
 
-- **Modules:** Core, Gui, Widgets, Core5Compat
+- **Modules:** Core, Gui, Widgets, Network, Svg, Core5Compat, and the plugins they need
+  (platforms, including Wayland on Linux; image formats; the SVG icon engine)
 - **License:** GNU Lesser General Public License v3.0 (LGPL-3.0)
 - **Website:** https://www.qt.io
 
 PlumaCode links Qt dynamically. You may replace the Qt libraries shipped with PlumaCode with
 your own compatible build. The Qt source code is available at https://download.qt.io.
+
+Qt contains third-party code of its own (for example FreeType, HarfBuzz, libpng, libjpeg, PCRE2,
+zlib and the Unicode data), under permissive licenses listed in Qt's documentation:
+https://doc.qt.io/qt-6/licenses-used-in-qt.html.
 
 ## Scintilla 5.6.9 and Lexilla 5.5.5
 
@@ -120,6 +125,36 @@ THEORY OF LIABILITY, INCLUDING NEGLIGENCE OR STRICT LIABILITY, OR TORT
 WITH THE USE OR MISUSE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## The Ultimate Oldschool PC Font Pack 2.2 (selection)
+
+- **Fonts:** Px437 and PxPlus versions of IBM VGA 8x16, IBM VGA 9x16, IBM EGA 8x14, IBM MDA,
+  ToshibaSat 8x16, IBM BIOS and Amstrad PC (`resources/fonts/`), unmodified
+- **Author:** VileR, © 2016-2020
+- **Website:** https://int10h.org/oldschool-pc-fonts/
+- **License:** Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), full
+  text in [`resources/fonts/LICENSE-oldschool-pc-fonts.txt`](resources/fonts/LICENSE-oldschool-pc-fonts.txt)
+
+PlumaCode includes these fonts as they are distributed; the share-alike terms apply to the fonts,
+not to PlumaCode's code.
+
+## plumacode-agent: musl and the LLVM C++ runtime
+
+plumacode-agent, the helper copied to servers for remote folders, is built with Zig. The Linux
+builds link **musl** (https://musl.libc.org, MIT license) statically, and every build links
+**libc++, libc++abi and libunwind** from LLVM (https://llvm.org, Apache License 2.0 with LLVM
+Exceptions) statically. The LLVM exception means that binaries built with them carry no
+attribution requirement; they are listed here for completeness.
+
+## Packages
+
+- **Windows:** the installer and the `.zip` include the Microsoft Visual C++ runtime
+  (`msvcp140.dll`, `vcruntime140.dll`…), redistributable under the Microsoft Visual Studio
+  license terms.
+- **Linux AppImage:** besides Qt (with the ICU libraries of Qt's build, under the Unicode
+  license), it includes the libraries Qt needs that a distribution may lack, copied from the
+  build system (Ubuntu 22.04) by linuxdeploy, each under its own license. The `.deb` uses the
+  distribution's libraries and includes none.
 
 ## HTML named character references
 

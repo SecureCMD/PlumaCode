@@ -2,6 +2,7 @@
 // Copyright (c) 2026 SecureCMD
 
 #include <QApplication>
+#include <QLocale>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFontDatabase>
@@ -16,6 +17,8 @@
 #include <thread>
 
 #include "app/CommandLine.h"
+#include "app/Language.h"
+#include "app/SettingsStore.h"
 #include "app/FileOpenHandler.h"
 #include "app/FinderIntegration.h"
 #include "app/RecoveryStore.h"
@@ -111,6 +114,9 @@ int main(int argc, char* argv[]) {
                                                                   : QDir::cleanPath(QDir::current().absoluteFilePath(path)));
         if (instance::send(forward, InstanceServer::defaultName(), 300) == instance::Result::Opened) return 0;
     }
+
+    // NF-09: before the first window, whose texts are translated as it is built.
+    language::install(language::choose(language::fromSettingsFile(SettingsStore::userPath()), QLocale::system().uiLanguages()));
 
     // Declared before the windows so that they outlive them: closing documents removes their
     // copies.

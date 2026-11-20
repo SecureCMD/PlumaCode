@@ -7,6 +7,8 @@
 #include <QAction>
 #include <QDir>
 #include <QFile>
+#include <QFontDatabase>
+#include <QJsonObject>
 #include <QMenuBar>
 #include <QSignalSpy>
 #include <QStyleHints>
@@ -20,6 +22,7 @@
 #include "core/Settings.h"
 #include "search/FileIndexer.h"
 #include "editor/EditorView.h"
+#include "editor/PixelFonts.h"
 #include "ui/DocumentTab.h"
 #include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
@@ -107,7 +110,8 @@ private slots:
         QVERIFY(parsed);
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
         const Settings& d = Settings::defaults();
-        QCOMPARE(d.theme, Settings::ThemeChoice::System);
+        QCOMPARE(d.theme, Settings::ThemeChoice::Dos);
+        QCOMPARE(d.fontFamily, QStringLiteral("Px437 IBM VGA 8x16"));
         QCOMPARE(d.fontSize, 13.0);
         QCOMPARE(d.tabSize, 4);
         QVERIFY(d.indentUsingSpaces);
@@ -145,9 +149,11 @@ private slots:
         QTest::addColumn<QString>("problem");
         QTest::newRow("size type") << QByteArray(R"({"fontSize": "big"})") << "\"fontSize\" must be a number from 6 to 72";
         QTest::newRow("size range") << QByteArray(R"({"fontSize": 200})") << "\"fontSize\" must be a number from 6 to 72";
+        QTest::newRow("attachments") << QByteArray(R"({"markdown": {"attachmentsFolder": " "}})")
+                                     << "\"markdown.attachmentsFolder\" must name a folder";
         QTest::newRow("tab size") << QByteArray(R"({"tabSize": 2.5})") << "\"tabSize\" must be a whole number from 1 to 16";
         QTest::newRow("bool") << QByteArray(R"({"indentUsingSpaces": "yes"})") << "\"indentUsingSpaces\" must be true or false";
-        QTest::newRow("theme") << QByteArray(R"({"theme": 3})") << "\"theme\" must be \"system\", \"light\", \"dark\" or the path to a theme file";
+        QTest::newRow("theme") << QByteArray(R"({"theme": 3})") << "\"theme\" must be \"dos\", \"system\", \"light\", \"dark\" or the path to a theme file";
         QTest::newRow("typo") << QByteArray(R"({"fontsize": 14})") << "\"fontsize\" is not a setting";
         QTest::newRow("choice") << QByteArray(R"({"markdown": {"defaultMode": "wysiwyg"}})")
                                 << "\"markdown.defaultMode\" must be \"preview\" or \"source\"";
@@ -186,7 +192,7 @@ private slots:
         if (!jsonc.contains("tabSize")) QCOMPARE(s->tabSize, 3);
         // The wrong one keeps its default.
         QCOMPARE(s->fontSize, 13.0);
-        QCOMPARE(s->theme, Settings::ThemeChoice::System);
+        QCOMPARE(s->theme, Settings::ThemeChoice::Dos);
         QVERIFY(!s->markdown.sourceByDefault);
     }
 
@@ -251,6 +257,53 @@ private slots:
         QCOMPARE(store.settings().fontSize, 16.0);
     }
 
+    // MD-07 "always" and other choices made in the app are written into the file, which keeps
+    // its comments and the rest of its text.
+    void oneValueIsSetKeepingTheText() {
+        using plumacode::setJsoncValue;
+        const QStringList path{QStringLiteral("markdown"), QStringLiteral("remoteImages")};
+        // Already there: only its value changes, the comment beside it stays.
+        const QByteArray there = "{\n  // a comment\n  \"markdown\": {\"remoteImages\": \"ask\", /* why */ \"fontSize\": 14},\n}\n";
+        QCOMPARE(*setJsoncValue(there, path, QStringLiteral("always")),
+                 QByteArray("{\n  // a comment\n  \"markdown\": {\"remoteImages\": \"always\", /* why */ \"fontSize\": 14},\n}\n"));
+        // Commented out does not count: it is added, in the object that is there.
+        const QByteArray commented = "{\n    \"markdown\": {\n        // \"remoteImages\": \"ask\",\n    },\n}\n";
+        QCOMPARE(*setJsoncValue(commented, path, QStringLiteral("always")),
+                 QByteArray("{\n    \"markdown\": {\n        \"remoteImages\": \"always\",\n        // \"remoteImages\": \"ask\",\n    },\n}\n"));
+        // No object for it: made, with the indentation of the file.
+        QCOMPARE(*setJsoncValue("{\n}\n", path, QStringLiteral("always")),
+                 QByteArray("{\n    \"markdown\": {\n        \"remoteImages\": \"always\",\n    },\n}\n"));
+        QCOMPARE(*setJsoncValue("{}", {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")}, 3),
+                 QByteArray("{\n    \"a\": {\n        \"b\": {\n            \"c\": 3,\n        },\n    },}"));
+        // Strings that look like JSON and comments that look like members are not members.
+        const QByteArray tricky = "{\"x\": \"} \\\" {\", /* \"markdown\": {} */ \"y\": [1, {\"markdown\": 2}]}";
+        const QByteArray set = *setJsoncValue(tricky, path, true);
+        QCOMPARE(plumacode::parseJsonc(set).object().value(QStringLiteral("markdown")).toObject().value(QStringLiteral("remoteImages")), QJsonValue(true));
+        QVERIFY(set.contains("\"x\": \"} \\\" {\""));
+        // A broken file, or a path through something that is not an object, is left alone.
+        QVERIFY(!setJsoncValue("{\"markdown\": ", path, 1));
+        QVERIFY(!setJsoncValue("{\"markdown\": 5}", path, 1));
+        QVERIFY(!setJsoncValue("[]", path, 1));
+    }
+
+    void theStoreSetsAValue() {
+        SettingsStore store(path_);
+        QSignalSpy changed(&store, &SettingsStore::changed);
+        QVERIFY(store.setValue({QStringLiteral("markdown"), QStringLiteral("remoteImages")}, QStringLiteral("always")));
+        QVERIFY(store.settings().markdown.remoteImagesAlways);
+        QVERIFY(changed.count() >= 1);
+        QFile f(path_);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray content = f.readAll();
+        QVERIFY(content.contains("// \"fontSize\": 13,"));  // the template, still explained
+        QVERIFY(store.problems().isEmpty());
+        // A broken file is not touched.
+        QVERIFY(writeFile(path_, R"({"fontSize": 21,)"));
+        QString error;
+        QVERIFY(!store.setValue({QStringLiteral("fontSize")}, 12, &error));
+        QVERIFY(!error.isEmpty());
+    }
+
     void storeFollowsTheFile() {
         SettingsStore store(path_);
         QSignalSpy changed(&store, &SettingsStore::changed);
@@ -290,14 +343,14 @@ private slots:
         QCOMPARE(tab->language().name, QStringLiteral("JSON"));
 
         // Edited and saved in the editor: applied at once, in every tab.
-        tab->editor()->setContent(R"({"theme": "light", "fontSize": 18})");
+        tab->editor()->setContent(R"({"theme": "light", "fontSize": 18, "fontFamily": ""})");
         QVERIFY2(w.save(tab), qPrintable(w.errors.join(u'\n')));
         QCOMPARE(fontSize(tab->editor()), 18.0);
         QCOMPARE(background(other->editor()), plumacode::Theme::builtin(false).editor.background);
         Q_UNUSED(lightOrSystem);
 
         // A mistake: the bar on the settings tab says what is wrong; the rest still applies.
-        tab->editor()->setContent(R"({"fontSize": "huge", "tabSize": 2})");
+        tab->editor()->setContent(R"({"fontSize": "huge", "tabSize": 2, "fontFamily": ""})");
         QVERIFY2(w.save(tab), qPrintable(w.errors.join(u'\n')));
         QVERIFY2(tab->infoBar()->text().contains(QStringLiteral("\"fontSize\" must be a number")),
                  qPrintable(tab->infoBar()->text()));
@@ -309,7 +362,7 @@ private slots:
         QVERIFY(tab->infoBar()->text().contains(QStringLiteral("line")));
         QCOMPARE(w.settings()->settings().tabSize, 2);
         // Fixed: the bar goes away.
-        tab->editor()->setContent(R"({"fontSize": 15})");
+        tab->editor()->setContent(R"({"fontSize": 15, "fontFamily": ""})");
         QVERIFY2(w.save(tab), qPrintable(w.errors.join(u'\n')));
         QVERIFY(tab->infoBar()->text().isEmpty());
         QCOMPARE(fontSize(other->editor()), 15.0);
@@ -329,7 +382,7 @@ private slots:
 
     void externalEditsApplyToo() {
         Window w;
-        QVERIFY(writeFile(path_, R"({"fontSize": 19})"));
+        QVERIFY(writeFile(path_, R"({"fontSize": 19, "fontFamily": ""})"));  // not a pixel font
         QTRY_COMPARE_WITH_TIMEOUT(fontSize(w.currentDocument()->editor()), 19.0, 5000);
     }
 
@@ -349,6 +402,7 @@ private slots:
     }
 
     void systemThemeIsFollowed() {
+        QVERIFY(writeFile(path_, R"({"theme": "system"})"));  // the default is "dos"
         Window w;
         EditorView* e = w.currentDocument()->editor();
         QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
@@ -373,6 +427,28 @@ private slots:
         QVERIFY(writeFile(path_, R"({"theme": "system"})"));
         w.settings()->reload();
         QCOMPARE(w.theme().dark, QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
+    }
+
+    // The default theme: the blue editor, and a dark window (its Markdown preview is the dark
+    // theme's).
+    void dosThemeIsTheDefault() {
+        Window w;
+        EditorView* e = w.currentDocument()->editor();
+        QCOMPARE(w.theme().name, QStringLiteral("DOS"));
+        QVERIFY(w.theme().dark);
+        QCOMPARE(background(e), quint32(0x0000AA));
+        QCOMPARE(w.theme().markdown.colors.background, plumacode::Theme::builtin(true).markdown.colors.background);
+        for (const plumacode::TextStyle& style : w.theme().syntax) QVERIFY(!style.bold && !style.italic);
+        // The window around the editors too: cyan status bar, pixel font. Other themes leave it
+        // to the system.
+        QVERIFY(w.theme().ui.styled);
+        QVERIFY(w.styleSheet().contains(QStringLiteral("QStatusBar { background: #00aaaa;")));
+        QVERIFY(w.styleSheet().contains(QStringLiteral("Px437 IBM VGA 8x16")));
+        QVERIFY(QFontDatabase::hasFamily(QStringLiteral("Px437 IBM VGA 8x16")));
+        QVERIFY(writeFile(path_, R"({"theme": "dark"})"));
+        w.settings()->reload();
+        QVERIFY(!w.theme().ui.styled);
+        QVERIFY(w.styleSheet().isEmpty());
     }
 
     void zoomAppliesToEveryDocument() {
@@ -402,10 +478,41 @@ private slots:
         QCOMPARE(second->editor()->zoom(), 0);
         // Changing the font size keeps the zoom.
         in->trigger();
-        QVERIFY(writeFile(path_, R"({"fontSize": 16})"));
+        QVERIFY(writeFile(path_, R"({"fontSize": 16, "fontFamily": ""})"));  // not a pixel font
         w.settings()->reload();
         QCOMPARE(fontSize(first->editor()), 16.0);
         QCOMPARE(first->editor()->zoom(), 1);
+    }
+
+    // The default font comes with PlumaCode and is drawn sharp: at a whole multiple of its 16 px
+    // cell, whatever the size in points, and the zoom moves one multiple at a time.
+    void pixelFontsStaySharp() {
+        QVERIFY(pixelfonts::families().contains(QStringLiteral("Px437 IBM VGA 8x16")));
+        QVERIFY(pixelfonts::families().contains(QStringLiteral("PxPlus IBM BIOS")));
+        QCOMPARE(pixelfonts::cellHeight(QStringLiteral("Px437 IBM EGA 8x14")), 14);
+        QCOMPARE(pixelfonts::cellHeight(QStringLiteral("Menlo")), 0);
+        QCOMPARE(pixelfonts::crispPixelSize(QStringLiteral("Px437 IBM VGA 8x16"), 13, 72), 16);  // macOS
+        QCOMPARE(pixelfonts::crispPixelSize(QStringLiteral("Px437 IBM VGA 8x16"), 13, 96), 16);  // 17.3 px
+        QCOMPARE(pixelfonts::crispPixelSize(QStringLiteral("Px437 IBM VGA 8x16"), 24, 96), 32);
+        QCOMPARE(pixelfonts::crispPixelSize(QStringLiteral("Px437 IBM VGA 8x16"), 13, 72, 1), 32);
+        QCOMPARE(pixelfonts::crispPixelSize(QStringLiteral("Px437 IBM VGA 8x16"), 13, 72, -3), 16);
+        QCOMPARE(pixelfonts::crispPixelSize(QStringLiteral("Px437 IBM BIOS"), 13, 72), 16);  // 2 x 8
+        for (const QString& family : pixelfonts::families()) {
+            QVERIFY2(pixelfonts::ensureLoaded(family), qPrintable(family));
+            QVERIFY2(QFontDatabase::hasFamily(family), qPrintable(family));
+        }
+
+        Window w;
+        EditorView* e = w.currentDocument()->editor();
+        QCOMPARE(fontFamily(e), QByteArray("Px437 IBM VGA 8x16"));
+        const double dpi = e->logicalDpiY();
+        const auto pixels = [&] { return (fontSize(e) + e->zoom()) * dpi / 72.0; };
+        QCOMPARE(qRound(pixels()), 16);
+        w.setZoom(1);
+        QCOMPARE(qRound(pixels()), 32);
+        w.setZoom(-2);
+        QCOMPARE(qRound(pixels()), 16);
+        w.setZoom(0);
     }
 
     void wordWrapForTheWindow() {

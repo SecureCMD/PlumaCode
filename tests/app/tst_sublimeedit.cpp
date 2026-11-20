@@ -440,9 +440,32 @@ private slots:
         QVERIFY(e.send(SCI_GETLINEVISIBLE, 5));
         e.unfoldAll();
         QVERIFY(e.send(SCI_GETLINEVISIBLE, 3));
-        // Plain text does not fold: no margin.
+    }
+
+    // E-07: plain text (and languages without a lexer) folds by indentation; blank lines inside
+    // a block do not end it (the one closing it folds with it, as in Python).
+    void plainTextFoldsByIndentation() {
+        EditorView e;
         e.setLanguage(LanguageRegistry::plainText());
-        QCOMPARE(e.send(SCI_GETMARGINWIDTHN, 2), 0);
+        QVERIFY(e.send(SCI_GETMARGINWIDTHN, 2) > 0);
+        setMarked(&e, "Shopping|\n  milk\n\n  eggs\n    brown\n\nWork\n\tcall\n");
+        e.send(SCI_COLOURISE, 0, -1);
+        QVERIFY(e.send(SCI_GETFOLDLEVEL, 0) & SC_FOLDLEVELHEADERFLAG);
+        QVERIFY(e.send(SCI_GETFOLDLEVEL, 3) & SC_FOLDLEVELHEADERFLAG);  // eggs, over brown
+        QVERIFY(!(e.send(SCI_GETFOLDLEVEL, 1) & SC_FOLDLEVELHEADERFLAG));
+        e.fold();
+        for (int line : {1, 2, 3, 4, 5}) QVERIFY2(!e.send(SCI_GETLINEVISIBLE, line), qPrintable(QString::number(line)));
+        QVERIFY(e.send(SCI_GETLINEVISIBLE, 6));  // "Work"
+        e.unfoldAll();
+        e.foldAll();
+        QVERIFY(!e.send(SCI_GETLINEVISIBLE, 7));  // the tab-indented line under "Work"
+        e.unfoldAll();
+        // Typing changes the folds: "milk" no longer indented ends the block at it.
+        e.send(SCI_SETSEL, e.send(SCI_POSITIONFROMLINE, 1), e.send(SCI_POSITIONFROMLINE, 1) + 2);
+        e.send(SCI_REPLACESEL, 0, reinterpret_cast<sptr_t>(""));
+        e.send(SCI_COLOURISE, 0, -1);
+        QVERIFY(!(e.send(SCI_GETFOLDLEVEL, 0) & SC_FOLDLEVELHEADERFLAG));
+        QVERIFY(e.send(SCI_GETFOLDLEVEL, 1) & SC_FOLDLEVELHEADERFLAG);
     }
 
     void pythonFoldsByIndentation() {

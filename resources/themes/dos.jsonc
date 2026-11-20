@@ -1,0 +1,59 @@
+// PlumaCode DOS theme: the 16 colours of the VGA text mode, with the editor of the old blue
+// IDEs (yellow text on blue, white keywords, cyan strings). No bold or italic: a text mode had
+// neither, and the pixel fonts would only smear. The Markdown preview keeps the dark theme's
+// look (this file does not change it).
+//
+// The VGA palette: black #000000, blue #0000AA, green #00AA00, cyan #00AAAA, red #AA0000,
+// magenta #AA00AA, brown #AA5500, light grey #AAAAAA, dark grey #555555, light blue #5555FF,
+// light green #55FF55, light cyan #55FFFF, light red #FF5555, light magenta #FF55FF,
+// yellow #FFFF55, white #FFFFFF.
+{
+    "name": "DOS",
+    "dark": true,
+
+    "editor": {
+        "background": "#0000AA",
+        "foreground": "#FFFF55",
+        "caret": "#FFFF55",
+        "selection": "#00AAAA",
+        "currentLine": "#0000AA",
+        "lineNumber": "#00AAAA",
+        "lineNumberBackground": "#0000AA",
+    },
+
+    // The window, as the text-mode programs drew it: blue panes with double frames, a cyan
+    // status bar (as EDIT's), grey dialogs with blue fields and green buttons, cyan selection.
+    "ui": {
+        "fontFamily": "Px437 IBM VGA 8x16",
+        "fontSize": 16,
+        "background": "#0000AA",
+        "text": "#AAAAAA",
+        "highlight": "#00AAAA",
+        "highlightText": "#000000",
+        "panel": "#AAAAAA",
+        "panelText": "#000000",
+        "field": "#0000AA",
+        "fieldText": "#FFFFFF",
+        "button": "#00AA00",
+        "buttonText": "#000000",
+        "activeTab": "#AAAAAA",
+        "activeTabText": "#000000",
+        "statusBar": "#00AAAA",
+        "statusBarText": "#000000",
+        "menu": "#AAAAAA",
+        "menuText": "#000000",
+        "border": "#AAAAAA",
+    },
+
+    "syntax": {
+        "comment":      { "color": "#AAAAAA", "italic": false },
+        "keyword":      { "color": "#FFFFFF", "bold": false },
+        "string":       { "color": "#55FFFF" },
+        "number":       { "color": "#55FFFF" },
+        "operator":     { "color": "#FFFF55" },
+        "preprocessor": { "color": "#55FF55" },
+        "heading":      { "color": "#FFFFFF", "bold": false },
+        "emphasis":     { "color": "#FFFFFF", "italic": false },
+        "link":         { "color": "#55FFFF" },
+    },
+}

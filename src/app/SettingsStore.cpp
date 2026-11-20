@@ -3,15 +3,22 @@
 
 #include "app/SettingsStore.h"
 
+#include "core/Jsonc.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QThread>
 #include <QTimer>
 
 namespace {
+
+// A save that fails is tried this many times, this far apart (see setValue).
+constexpr int kSaveAttempts = 5;
+constexpr unsigned long kSaveRetryMs = 100;
 
 QString& testPath() {
     static QString path;
@@ -158,6 +165,38 @@ bool SettingsStore::ensureFile(QString* error) {
         return false;
     }
     watch();
+    return true;
+}
+
+bool SettingsStore::setValue(const QStringList& path, const QJsonValue& value, QString* error) {
+    if (!ensureFile(error)) return false;
+    QFile file(path_);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = file.errorString();
+        return false;
+    }
+    const std::optional<QByteArray> changed = plumacode::setJsoncValue(file.readAll(), path, value);
+    file.close();
+    if (!changed) {
+        if (error) *error = tr("%1 has a mistake; fix it first.").arg(QDir::toNativeSeparators(path_));
+        return false;
+    }
+    // On Windows the replace fails while another process (an antivirus, the indexer) briefly has
+    // the file open, so a failed save is tried again a few times before it is reported.
+    QString lastError;
+    bool saved = false;
+    for (int attempt = 0; attempt < kSaveAttempts && !saved; ++attempt) {
+        if (attempt > 0) QThread::msleep(kSaveRetryMs);
+        QSaveFile out(path_);
+        saved = out.open(QIODevice::WriteOnly) && out.write(*changed) == changed->size() && out.commit();
+        if (!saved) lastError = out.errorString();
+    }
+    if (!saved) {
+        if (error) *error = lastError;
+        return false;
+    }
+    watch();  // the file was replaced
+    reload();
     return true;
 }
 

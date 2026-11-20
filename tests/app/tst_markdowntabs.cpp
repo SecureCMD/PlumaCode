@@ -12,6 +12,10 @@
 #include <QFile>
 #include <QLineEdit>
 #include <QMenuBar>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QToolButton>
+#include <QTextCursor>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextBlock>
@@ -200,6 +204,73 @@ private slots:
         QVERIFY(!w.toggleMarkdownMode());
         QVERIFY(!tab->isMarkdownView());
         QVERIFY(!tab->infoBar()->text().isEmpty());
+        // MD-NF-6: the preview can still be asked for.
+        QPushButton* anyway = nullptr;
+        for (QPushButton* b : tab->infoBar()->findChildren<QPushButton*>())
+            if (b->text() == QStringLiteral("Show Preview Anyway")) anyway = b;
+        QVERIFY(anyway);
+        anyway->click();
+        QVERIFY(tab->isMarkdownView());
+        QCOMPARE(tab->content(), big);
+    }
+
+    // MD-02: the status bar switches too, and the switch keeps the caret, the selection, the
+    // scroll and the undo history.
+    void statusBarSwitchKeepsTheState() {
+        Window w;
+        w.resize(600, 300);
+        w.show();
+        QByteArray text;
+        for (int i = 1; i <= 200; ++i) text += "Line " + QByteArray::number(i) + " of some *text*.\n\n";
+        QVERIFY(w.openFile(file(QStringLiteral("state.md"), text)));
+        DocumentTab* tab = w.currentDocument();
+        plumamd::MarkdownView* view = tab->markdownView();
+        QVERIFY(view);
+        QToolButton* mode = nullptr;
+        for (QToolButton* b : w.statusBarWidget()->findChildren<QToolButton*>())
+            if (b->text() == QStringLiteral("Preview")) mode = b;
+        QVERIFY(mode);
+        QVERIFY(mode->isVisible());
+
+        QTextCursor cursor = view->textCursor();
+        cursor.setPosition(1000);
+        view->setTextCursor(cursor);
+        view->insertPlainText(QStringLiteral("typed "));
+        cursor = view->textCursor();
+        cursor.setPosition(1500);
+        cursor.setPosition(1520, QTextCursor::KeepAnchor);
+        view->setTextCursor(cursor);
+        view->verticalScrollBar()->setValue(view->verticalScrollBar()->maximum() / 2);
+        QVERIFY(view->verticalScrollBar()->value() > 0);
+        // The modes have different heights: what stays is the text at the top.
+        const int top = view->cursorForPosition(QPoint(0, 0)).blockNumber();
+
+        mode->click();
+        QVERIFY(tab->markdownSourceMode());
+        QCOMPARE(mode->text(), QStringLiteral("Source"));
+        QCOMPARE(view->cursorForPosition(QPoint(0, 0)).blockNumber(), top);
+        mode->click();
+        QVERIFY(!tab->markdownSourceMode());
+        QCOMPARE(mode->text(), QStringLiteral("Preview"));
+        QCOMPARE(tab->markdownView(), view);
+        QCOMPARE(view->textCursor().anchor(), 1500);
+        QCOMPARE(view->textCursor().position(), 1520);
+        QCOMPARE(view->cursorForPosition(QPoint(0, 0)).blockNumber(), top);
+        QVERIFY(view->document()->isUndoAvailable());
+        view->document()->undo();
+        QVERIFY(!view->text().contains(QStringLiteral("typed ")));
+
+        // Not Markdown: no button.
+        QVERIFY(w.openFile(file(QStringLiteral("plain.txt"), "x\n")));
+        QVERIFY(!mode->isVisible());
+    }
+
+    // MD-10: pasted images go to the folder the settings name.
+    void attachmentsFolderSetting() {
+        QVERIFY(writeFile(settings_, R"({"markdown": {"attachmentsFolder": "img/pasted"}})"));
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("att.md"), "# A\n")));
+        QCOMPARE(w.currentDocument()->markdownView()->attachmentsFolder(), QStringLiteral("img/pasted"));
     }
 
     void links() {
@@ -337,6 +408,30 @@ private slots:
         Window w;
         QVERIFY(w.openFile(file(QStringLiteral("r2.md"), md)));
         QVERIFY(w.currentDocument()->markdownView()->mdLayout()->imageStore()->remoteAllowed());
+    }
+
+    // MD-07 and B-04: from the menu (and so the palette), in this document or always.
+    void remoteImagesFromTheMenu() {
+        const QByteArray md = "![remote](https://example.com/a.png)\n";
+        QVERIFY(writeFile(settings_, "{\n    // mine\n}\n"));
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("m1.md"), md)));
+        DocumentTab* first = w.currentDocument();
+        QVERIFY(w.openFile(file(QStringLiteral("m2.md"), md)));
+        DocumentTab* second = w.currentDocument();
+        auto allowed = [](DocumentTab* tab) { return tab->markdownView()->mdLayout()->imageStore()->remoteAllowed(); };
+        QVERIFY(!allowed(first) && !allowed(second));
+        for (DocumentTab* tab : {first, second})  // nothing goes to the network
+            tab->markdownView()->mdLayout()->imageStore()->setFetcher([](const QUrl&, std::function<void(QByteArray, QString)>) {});
+        w.commands().action(QStringLiteral("load_remote_images"))->trigger();
+        QVERIFY(allowed(second));
+        QVERIFY(!allowed(first));  // only this document
+        w.commands().action(QStringLiteral("always_load_remote_images"))->trigger();
+        QTRY_VERIFY(allowed(first));
+        QFile f(settings_);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray content = f.readAll();
+        QVERIFY2(content.contains("\"remoteImages\": \"always\"") && content.contains("// mine"), content.constData());
     }
 
     void appearanceFollowsSettingsAndZoom() {

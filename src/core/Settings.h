@@ -17,9 +17,13 @@ namespace plumacode {
 // settings.jsonc on top. Each key is checked on its own: a wrong value is reported and keeps
 // the default, so a mistake never takes the other settings with it.
 struct Settings {
-    enum class ThemeChoice { System, Light, Dark, File };
+    enum class ThemeChoice { System, Light, Dark, Dos, File };
     ThemeChoice theme = ThemeChoice::System;
     QString themeFile;  // with ThemeChoice::File, as written (relative to the settings folder)
+
+    // NF-09: the language of the interface. Applies when PlumaCode starts.
+    enum class Language { System, English, Spanish };
+    Language language = Language::System;
 
     QString fontFamily;  // empty: the system's fixed-width font
     double fontSize = 13;
@@ -42,6 +46,8 @@ struct Settings {
         QString fontFamily;   // empty: the theme's
         double fontSize = 0;  // 0: the theme's
         bool remoteImagesAlways = false;
+        // MD-10: where pasted and dropped images go, relative to the document (or absolute).
+        QString attachmentsFolder = QStringLiteral("attachments");
         bool operator==(const Markdown&) const = default;
     } markdown;
 

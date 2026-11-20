@@ -3,6 +3,7 @@
 
 #include "markdown/MarkdownView.h"
 
+#include <algorithm>
 #include <atomic>
 
 #include "markdown/MdOutline.h"
@@ -13,11 +14,13 @@
 #include <QDir>
 #include <QImageReader>
 #include <QUrl>
+#include <QtMath>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QMimeData>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -34,6 +37,19 @@ namespace plumamd {
 namespace {
 std::atomic<int> createdViews{0};
 std::atomic<bool> preparedFonts{false};
+
+// The pool that warms the fonts. QGuiApplication tears the font database down before
+// QCoreApplication waits for the global pool, so a warm-up still running when the program quits
+// would use it after it is gone: the program waits for it on aboutToQuit instead.
+QThreadPool& fontPool() {
+    static QThreadPool* pool = [] {
+        auto* p = new QThreadPool(qApp);
+        p->setMaxThreadCount(1);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, p, [p] { p->waitForDone(); });
+        return p;
+    }();
+    return *pool;
+}
 }  // namespace
 
 int MarkdownView::instancesCreated() {
@@ -100,7 +116,7 @@ void MarkdownView::prepareFontsInBackground() {
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     if (!m.monoFontFamily.isEmpty()) mono.setFamilies(m.monoFontFamily.split(u',', Qt::SkipEmptyParts));
     mono.setPointSizeF(m.monoFontSize);
-    QThreadPool::globalInstance()->start([text, mono] {
+    fontPool().start([text, mono] {
         // Text layout works on any thread; the font caches it fills are shared. Warms the
         // fallback fonts (CJK, emoji…) and the monospace faces used by code and source mode.
         auto layOut = [](const QString& s, const QFont& f) {
@@ -220,9 +236,21 @@ QString MarkdownView::text() const {
     return raw;
 }
 
+// MD-02: the text at the top of the view stays at the top (the two modes have different
+// heights, so the scroll value itself cannot stay), and a caret on screen stays on screen.
 void MarkdownView::setSourceMode(bool on) {
+    if (on == layout_->sourceMode()) return;
+    const QPointF scroll(horizontalScrollBar()->value(), verticalScrollBar()->value());
+    const QTextBlock top = cursorForPosition(QPoint(0, 0)).block();
+    // The part of the top block above the view, as a fraction: its height changes too.
+    const QRectF before = layout_->blockBoundingRect(top);
+    const qreal hidden = before.height() > 0 ? (scroll.y() - before.top()) / before.height() : 0;
+    const QRect caret = cursorRect();
+    const bool caretShown = viewport()->rect().intersects(caret);
     layout_->setSourceMode(on);
-    ensureCursorVisible();
+    const QRectF after = layout_->blockBoundingRect(top);
+    verticalScrollBar()->setValue(qFloor(after.top() + std::clamp<qreal>(hidden, 0, 0.99) * after.height()));
+    if (caretShown) ensureCursorVisible();
 }
 
 bool MarkdownView::sourceMode() const {
@@ -245,6 +273,8 @@ void MarkdownView::changeEvent(QEvent* event) {
     QTextEdit::changeEvent(event);
 }
 
+void MarkdownView::loadRemoteImages() { layout_->setRemoteImagesAllowed(true); }
+
 void MarkdownView::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && (event->modifiers() & Qt::ControlModifier)) {
         const QString url = linkAt(cursorForPosition(event->position().toPoint()).position());
@@ -258,7 +288,16 @@ void MarkdownView::mousePressEvent(QMouseEvent* event) {
         const QPointF docPos = event->position() + QPointF(horizontalScrollBar()->value(),
                                                            verticalScrollBar()->value());
         if (layout_->remoteImageAt(docPos)) {
-            layout_->setRemoteImagesAllowed(true);  // MD-07: only after the user asks
+            // MD-07: in this document, or always.
+            auto* menu = new QMenu(this);
+            menu->setObjectName(QStringLiteral("remoteImagesMenu"));
+            menu->setAttribute(Qt::WA_DeleteOnClose);
+            menu->addAction(tr("Load Remote Images in This Document"), this, &MarkdownView::loadRemoteImages);
+            menu->addAction(tr("Always Load Remote Images"), this, [this] {
+                loadRemoteImages();
+                emit remoteImagesAlwaysRequested();
+            });
+            menu->popup(event->globalPosition().toPoint());
             event->accept();
             return;
         }

@@ -48,6 +48,8 @@
 #include "remote/RemotePath.h"
 #include "fs/Paths.h"
 #include "search/FileIndexer.h"
+#include "editor/PixelFonts.h"
+#include "ui/Chrome.h"
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
 #include "ui/FindInFilesPanel.h"
@@ -82,6 +84,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Settings before the first document, so that it starts with them.
     settings_ = new SettingsStore(SettingsStore::userPath(), this);
     resolveTheme();
+    applyChrome();
     applyRemoteSettings();
     wordWrapAction_->setChecked(wordWrap());
     connect(settings_, &SettingsStore::changed, this, [this] {
@@ -131,6 +134,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         for (QTabWidget* group : groups_)
             if (group != tabs_ && group->isAncestorOf(now)) setActiveGroup(group);
     });
+    connect(statusBar_, &StatusBar::markdownModeToggleRequested, this, &MainWindow::toggleMarkdownMode);
     connect(statusBar_, &StatusBar::reopenRequested, this, [this](plumacode::Encoding encoding) {
         if (DocumentTab* tab = currentDocument()) reopen(tab, encoding);
     });
@@ -197,14 +201,24 @@ void MainWindow::resolveTheme() {
         forcedColorScheme_ = true;
     }
     theme_ = s.resolveTheme(systemIsDark(), settings_->folder());
-    if (s.theme == Choice::File) {
+    if (s.theme == Choice::File || s.theme == Choice::Dos) {
         hints->setColorScheme(theme_.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
         forcedColorScheme_ = true;
     }
 }
 
+// U-03: the window around the editors, from the theme's "ui" section (the DOS theme's blue
+// panes, cyan status bar and grey dialogs); without one, the system's style.
+void MainWindow::applyChrome() {
+    const QString sheet = chrome::styleSheet(theme_.ui);
+    if (sheet == styleSheet()) return;
+    pixelfonts::ensureLoaded(theme_.ui.fontFamily);
+    setStyleSheet(sheet);
+}
+
 void MainWindow::applySettings() {
     resolveTheme();
+    applyChrome();
     for (DocumentTab* tab : documents()) tab->applySettings(settings_->settings(), theme_, zoom_);
     applyWordWrap();
     indexer_->setFilter(folderFilter());
@@ -500,6 +514,7 @@ QDockWidget* MainWindow::outlinePanel() {
     outline_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     outlineTree_ = new QTreeWidget(outline_);
     outlineTree_->setHeaderHidden(true);
+    outlineTree_->setAccessibleName(tr("Outline"));
     outlineTree_->setUniformRowHeights(true);
     outlineTree_->setFrameShape(QFrame::NoFrame);
     outline_->setWidget(outlineTree_);
@@ -641,6 +656,13 @@ void MainWindow::createMenus() {
         if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
     });
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
+    // B-04: also in the status bar's server menu; here they are in the palette too.
+    command(file, "reconnect", tr("&Reconnect to Server"), [this] {
+        if (plumacode::remote::Connection* server = connectionFor(folder_)) server->open();
+    });
+    command(file, "disconnect", tr("&Disconnect from Server"), [this] {
+        if (plumacode::remote::Connection* server = connectionFor(folder_)) server->close();
+    });
     // F-07: filled when shown.
     recentMenu_ = file->addMenu(tr("Open &Recent"));
     connect(recentMenu_, &QMenu::aboutToShow, this, &MainWindow::fillRecentMenu);
@@ -810,6 +832,11 @@ void MainWindow::createMenus() {
         panel->setVisible(panel->isHidden());
         if (!panel->isHidden()) refreshOutline();
     });
+    // MD-07: the remote images of the current Markdown document, or of every document.
+    command(view, "load_remote_images", tr("Load Remote &Images"), [this] {
+        if (DocumentTab* tab = currentDocument(); tab && tab->markdownView()) tab->markdownView()->loadRemoteImages();
+    });
+    command(view, "always_load_remote_images", tr("Always Load Remote Images"), [this] { alwaysLoadRemoteImages(); });
     // E-08: long lines wrap at the edge of the window.
     wordWrapAction_ = command(view, "toggle_word_wrap", tr("&Word Wrap"), [this] { setWordWrap(!wordWrap()); });
     wordWrapAction_->setCheckable(true);  // checked once the settings are read
@@ -1108,6 +1135,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group) {
         if (tab == currentDocument() && outline_ && !outline_->isHidden()) outlineTimer_->start();
     });
     connect(tab, &DocumentTab::linkActivated, this, [this, tab](const QString& url) { openLink(tab, url); });
+    connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
     connect(tab, &DocumentTab::binaryRefused, this, [this, tab](const QString& path) {
         if (askOpenBinary(path)) tab->load(path, nullptr, true);
         else if (tab->isPristine()) closeTab(tab);
@@ -1552,10 +1580,16 @@ void MainWindow::updateTabTitles() {
         QString title = tab->fileName();
         if (!tab->isUntitled() && names.value(title) > 1)
             title += QStringLiteral(" — ") + QFileInfo(tab->path()).dir().dirName();
-        if (tab->isModified()) title += QStringLiteral(" ●");
+        // NF-07: screen readers say "edited" rather than the dot.
+        const QString shown = tab->isModified() ? title + QStringLiteral(" ●") : title;
+        const QString spoken = tab->isModified() ? tr("%1, edited").arg(title) : title;
+        tab->setAccessibleTitle(spoken);
         QTabWidget* group = groupOf(tab);
         const int index = group->indexOf(tab);
-        if (group->tabText(index) != title) group->setTabText(index, title);
+        if (group->tabText(index) != shown) group->setTabText(index, shown);
+        if (group->tabBar()->accessibleTabName(index) != spoken) group->tabBar()->setAccessibleTabName(index, spoken);
+        for (QTabBar::ButtonPosition side : {QTabBar::LeftSide, QTabBar::RightSide})
+            if (QWidget* close = group->tabBar()->tabButton(index, side)) close->setAccessibleName(tr("Close %1").arg(title));
         group->setTabToolTip(index, tab->isUntitled() ? QString() : QDir::toNativeSeparators(tab->path()));
     }
 }
@@ -1907,4 +1941,11 @@ QString MainWindow::askNewFile(const QString& dir) {
 
 void MainWindow::showError(const QString& title, const QString& text) {
     QMessageBox::warning(this, title, text);
+}
+
+// MD-07: "always" is a setting, so it lasts and every window follows it.
+void MainWindow::alwaysLoadRemoteImages() {
+    QString error;
+    if (!settings_->setValue({QStringLiteral("markdown"), QStringLiteral("remoteImages")}, QStringLiteral("always"), &error))
+        QMessageBox::warning(this, tr("Remote Images"), tr("The setting could not be saved: %1").arg(error));
 }

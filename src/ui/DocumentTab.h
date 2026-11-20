@@ -112,6 +112,9 @@ public:
     // documents created or opened from now on.
     void applySettings(const plumacode::Settings& settings, const plumacode::Theme& theme, int zoom);
 
+    // NF-07: the name screen readers give the text views (the tab's title).
+    void setAccessibleTitle(const QString& title);
+
     // The code editor. A Markdown document shown in the Markdown view keeps it empty: read
     // the text with content(), and edit through textTarget().
     EditorView* editor() const { return editor_; }
@@ -130,12 +133,15 @@ public:
     // Markdown (MD-06). Markdown files of up to markdownSizeLimit() bytes open in the live
     // preview; larger ones in the code editor, with a notice (MD-NF-6).
     bool isMarkdownView() const { return markdownActive_; }
+    // The document is Markdown, in whichever view.
+    bool isMarkdown() const;
     plumamd::MarkdownView* markdownView() const { return markdownActive_ ? markdown_ : nullptr; }
     bool markdownSourceMode() const;
     void setMarkdownSourceMode(bool source);
     // Cmd/Ctrl+E: in the Markdown view, live preview <-> source; in the code editor, a
-    // Markdown document moves to the Markdown view. False if neither applies.
-    bool toggleMarkdownMode();
+    // Markdown document moves to the Markdown view. False if neither applies. A document over
+    // markdownSizeLimit() moves only `evenIfLarge` (MD-NF-6: the user asked for it).
+    bool toggleMarkdownMode(bool evenIfLarge = false);
     static qint64 markdownSizeLimit();
     static void setMarkdownSizeLimit(qint64 bytes);  // tests
     InfoBar* infoBar() const { return infoBar_; }
@@ -155,6 +161,8 @@ signals:
     void saveFinished(const QString& path, const plumacode::FileResult& result);
     // Cmd/Ctrl+click on a link in the Markdown view (MD-08).
     void linkActivated(const QString& url);
+    // MD-07: "Always Load Remote Images" on a remote image's placeholder.
+    void remoteImagesAlwaysRequested();
 
 private:
     struct LoadJob;
@@ -213,6 +221,7 @@ private:
     DiskStamp stamp_;
     std::shared_ptr<LoadJob> job_;
     plumamd::MarkdownView* markdown_ = nullptr;  // created for the first Markdown document
+    QString accessibleTitle_;
     std::unique_ptr<MarkdownTarget> markdownTarget_;
     bool markdownActive_ = false;
     bool viewDirty_ = false;  // the text moved between views with unsaved changes

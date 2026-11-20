@@ -27,8 +27,10 @@ using plumacode::remote::Connection;
 ConnectDialog::ConnectDialog(const QStringList& recent, QWidget* parent) : QDialog(parent) {
     setWindowTitle(tr("Connect to Server"));
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(new QLabel(tr("Server (a host of ~/.ssh/config, or user@host:port):"), this));
+    auto* label = new QLabel(tr("Server (a host of ~/.ssh/config, or user@host:port):"), this);
+    layout->addWidget(label);
     hosts_ = new QComboBox(this);
+    label->setBuddy(hosts_);  // NF-07: the field is named by its label
     hosts_->setEditable(true);
     hosts_->setInsertPolicy(QComboBox::NoInsert);
     QStringList all = recent;
@@ -68,11 +70,14 @@ RemoteFolderDialog::RemoteFolderDialog(const QString& destination, QWidget* pare
     auto* row = new QHBoxLayout;
     up_ = new QPushButton(style()->standardIcon(QStyle::SP_FileDialogToParent), QString(), this);
     up_->setToolTip(tr("Parent folder"));
+    up_->setAccessibleName(tr("Parent folder"));
     pathEdit_ = new QLineEdit(this);
+    pathEdit_->setAccessibleName(tr("Folder"));
     row->addWidget(up_);
     row->addWidget(pathEdit_);
     layout->addLayout(row);
     list_ = new QListWidget(this);
+    list_->setAccessibleName(tr("Folders"));
     layout->addWidget(list_);
     auto* statusRow = new QHBoxLayout;
     status_ = new QLabel(this);

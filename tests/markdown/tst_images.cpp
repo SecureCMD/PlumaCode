@@ -6,6 +6,7 @@
 
 #include <QBuffer>
 #include <QElapsedTimer>
+#include <QMenu>
 #include <QMimeData>
 #include <QPainter>
 #include <QScrollBar>
@@ -13,6 +14,7 @@
 #include <QTest>
 #include <QTextBlock>
 
+#include "BenchFactor.h"
 #include "TestSupport.h"
 #include "markdown/MdImages.h"
 #include "markdown/MdLayout.h"
@@ -188,7 +190,7 @@ void TestImages::layoutDoesNotWaitForDecoding() {
     const QTextBlock imageLine = view.document()->findBlockByNumber(2);
     const qreal before = view.mdLayout()->blockBoundingRect(imageLine).height();
     QCOMPARE(view.mdLayout()->imageStore()->request(QStringLiteral("huge.png")).state, ImageStore::State::Loading);
-    QVERIFY2(paintMs < 100, qPrintable(QStringLiteral("first paint took %1 ms").arg(paintMs)));
+    QVERIFY2(paintMs < 100 * benchFactor(), qPrintable(QStringLiteral("first paint took %1 ms").arg(paintMs)));
     // Typing while the image decodes.
     placeCursor(view, view.document()->lastBlock().position());
     view.insertPlainText(QStringLiteral("typed"));
@@ -217,6 +219,12 @@ void TestImages::clickingTheRemotePlaceholderAllowsRemoteImages() {
     QVERIFY(view.mdLayout()->remoteImageAt(point));
     const QPoint viewportPoint = (point - QPointF(view.horizontalScrollBar()->value(), view.verticalScrollBar()->value())).toPoint();
     QTest::mouseClick(view.viewport(), Qt::LeftButton, {}, viewportPoint);
+    // MD-07: in this document, or always.
+    QMenu* menu = view.findChild<QMenu*>(QStringLiteral("remoteImagesMenu"));
+    QVERIFY(menu);
+    QCOMPARE(menu->actions().size(), 2);
+    QCOMPARE(fetches, 0);
+    menu->actions().first()->trigger();
     QTRY_COMPARE(fetches, 1);
     QTRY_VERIFY(view.mdLayout()->blockBoundingRect(line).height() > 200);
 }
