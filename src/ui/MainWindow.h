@@ -87,6 +87,7 @@ public:
         QString language;
         QByteArray text;  // UTF-8
         DocumentTab::DiskStamp stamp;
+        QString windowFolder;  // WS-08: the folder of the window it was in ("" for none)
     };
     void restoreDocuments(const QList<RecoveredDocument>& recovered);
 
