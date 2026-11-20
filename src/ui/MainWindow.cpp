@@ -386,6 +386,10 @@ bool MainWindow::openFolder(const QString& path) {
         body_->setStretchFactor(1, 1);
         body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
         connect(sideBar_, &SideBar::fileActivated, this, [this](const QString& file) { openFile(file); });
+        connect(sideBar_, &SideBar::openInNewWindowRequested, this, [this](const QString& path, bool folder) {
+            if (folder) openFolderInNewWindow(path);
+            else if (MainWindow* window = openNewWindow()) window->openFiles({path});
+        });
     }
     sideBar_->setRoot(folder_);
     sideBar_->show();
@@ -414,6 +418,27 @@ plumacode::remote::Connection* MainWindow::connectionFor(const QString& path) {
     plumacode::remote::Connection* connection = plumacode::remote::Connection::to(remote->destination);
     connection->open();  // nothing if connected or connecting already
     return connection;
+}
+
+MainWindow* MainWindow::openNewWindow() {
+    if (!manager_) return nullptr;
+    MainWindow* window = manager_->newWindow();
+    window->show();
+    window->raise();
+    window->activateWindow();
+    return window;
+}
+
+void MainWindow::openFolderInNewWindow(const QString& folder) {
+    // WS-03: a folder that has a window already is shown there.
+    if (manager_) {
+        if (MainWindow* window = manager_->windowWithFolder(folder)) {
+            window->raise();
+            window->activateWindow();
+            return;
+        }
+    }
+    if (MainWindow* window = openNewWindow()) window->openFolder(folder);
 }
 
 void MainWindow::connectToServer() {
@@ -740,6 +765,18 @@ void MainWindow::createMenus() {
         if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
     });
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
+    // WS-02: the same, in a window of their own.
+    QMenu* inNewWindow = file->addMenu(tr("Open &in New Window"));
+    command(inNewWindow, "open_file_in_new_window", tr("&File…"), [this] {
+        if (const QStringList paths = askOpenPaths(); !paths.isEmpty())
+            if (MainWindow* w = openNewWindow()) w->openFiles(paths);
+    });
+    command(inNewWindow, "open_folder_in_new_window", tr("F&older…"), [this] {
+        if (const QString path = askOpenFolder(); !path.isEmpty()) openFolderInNewWindow(path);
+    });
+    command(inNewWindow, "connect_to_server_in_new_window", tr("&Server…"), [this] {
+        if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolderInNewWindow(folder);
+    });
     // B-04: also in the status bar's server menu; here they are in the palette too.
     command(file, "reconnect", tr("&Reconnect to Server"), [this] {
         if (plumacode::remote::Connection* server = connectionFor(folder_)) server->open();

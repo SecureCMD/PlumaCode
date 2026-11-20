@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 SecureCMD
 //
-// U-06: several windows. New windows, files from the system to the active one, the same
-// recent files everywhere; quitting keeps every window with its unsaved changes, closing one
+// U-06, WS-01 to WS-08: several windows. New windows, paths from the system to their windows
+// (WS-03), the same recent files everywhere; quitting keeps every window with its unsaved changes, closing one
 // of several asks; and the session brings all of them back.
 
 #include <QAction>
@@ -23,6 +23,7 @@
 #include "macos/MacWindows.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
+#include "ui/SideBar.h"
 
 namespace {
 
@@ -36,8 +37,12 @@ class Window : public MainWindow {
 public:
     int asked = 0;
     Answer answer = Answer::Discard;
+    QString folderToOpen;
+    QStringList filesToOpen;
 
 protected:
+    QString askOpenFolder() override { return folderToOpen; }
+    QStringList askOpenPaths() override { return filesToOpen; }
     Answer askToSave(DocumentTab*) override {
         ++asked;
         return answer;
@@ -118,6 +123,94 @@ private slots:
         qApp->removeEventFilter(&manager);
         w1.setClosingForQuit();
         w2.setClosingForQuit();
+    }
+
+    // WS-03, D2-5: a path from outside goes to its window: the one that has the file open, the
+    // one of the innermost folder that contains it, or one for loose files (a new one if none).
+    void pathsGoToTheirWindows() {
+        QVERIFY(writeFile(files_ + QStringLiteral("/project/inner/deep.txt")));
+        QVERIFY(writeFile(files_ + QStringLiteral("/outside/loose.txt")));
+        WindowManager manager;
+        qApp->installEventFilter(&manager);
+        FileOpenHandler handler;
+        handler.setManager(&manager);
+        MainWindow* project = manager.newWindow();
+        QVERIFY(project->openFolder(files_ + QStringLiteral("/project")));
+        MainWindow* inner = manager.newWindow();
+        QVERIFY(inner->openFolder(files_ + QStringLiteral("/project/inner")));
+        MainWindow* loose = manager.newWindow();
+        auto activate = [](MainWindow* w) {
+            QEvent event(QEvent::WindowActivate);
+            QCoreApplication::sendEvent(w, &event);
+        };
+        auto has = [](MainWindow* w, const QString& name) {
+            for (DocumentTab* tab : w->documents())
+                if (QFileInfo(tab->path()).fileName() == name) return true;
+            return false;
+        };
+        activate(project);
+        // Inside a folder: that folder's window, the innermost.
+        handler.open({files_ + QStringLiteral("/project/main.cpp")});
+        QVERIFY(has(project, QStringLiteral("main.cpp")));
+        handler.open({files_ + QStringLiteral("/project/inner/deep.txt")});
+        QVERIFY(has(inner, QStringLiteral("deep.txt")));
+        QVERIFY(!has(project, QStringLiteral("deep.txt")));
+        // Outside every folder, with a folder window active: the last window without a folder.
+        activate(project);
+        handler.open({files_ + QStringLiteral("/outside/loose.txt")});
+        QVERIFY(has(loose, QStringLiteral("loose.txt")));
+        QCOMPARE(manager.windows().size(), 3);
+        // Open already: where it is, even if another window would take it now.
+        QVERIFY(project->openFile(files_ + QStringLiteral("/a.txt")));
+        activate(loose);
+        handler.open({files_ + QStringLiteral("/a.txt")});
+        QCOMPARE(project->documents().size(), 2);  // main.cpp and a.txt, once
+        QVERIFY(!has(loose, QStringLiteral("a.txt")));
+        // A folder that has its window: that window, no new one.
+        handler.open({files_ + QStringLiteral("/project/inner")});
+        QCOMPARE(manager.windows().size(), 3);
+        QCOMPARE(manager.activeWindow(), loose);  // activation comes from the system
+        // No window without a folder: a new one for the loose file.
+        loose->setClosingForQuit();
+        QVERIFY(loose->close());
+        activate(project);
+        handler.open({files_ + QStringLiteral("/b.txt")});
+        QCOMPARE(manager.windows().size(), 3);
+        MainWindow* made = manager.windows().last();
+        QVERIFY(made != project && made != inner);
+        QVERIFY(has(made, QStringLiteral("b.txt")));
+        qApp->removeEventFilter(&manager);
+        for (MainWindow* w : manager.windows()) w->setClosingForQuit();
+    }
+
+    // WS-02: File > Open in New Window, and the side bar's context menu.
+    void openInNewWindow() {
+        WindowManager manager;
+        Window w;
+        manager.add(&w);
+        w.folderToOpen = files_ + QStringLiteral("/project");
+        w.commands().action(QStringLiteral("open_folder_in_new_window"))->trigger();
+        QCOMPARE(manager.windows().size(), 2);
+        MainWindow* project = manager.windows().last();
+        QCOMPARE(project->folder(), QFileInfo(files_ + QStringLiteral("/project")).canonicalFilePath());
+        QVERIFY(w.folder().isEmpty());
+        // The same folder again: its window, not another.
+        w.commands().action(QStringLiteral("open_folder_in_new_window"))->trigger();
+        QCOMPARE(manager.windows().size(), 2);
+        w.filesToOpen = {files_ + QStringLiteral("/a.txt")};
+        w.commands().action(QStringLiteral("open_file_in_new_window"))->trigger();
+        QCOMPARE(manager.windows().size(), 3);
+        QCOMPARE(QFileInfo(manager.windows().last()->currentDocument()->path()).fileName(), QStringLiteral("a.txt"));
+        QVERIFY(w.currentDocument()->isUntitled());
+        // From the side bar.
+        QVERIFY(writeFile(files_ + QStringLiteral("/project/sub/x.txt")));
+        emit project->sideBar()->openInNewWindowRequested(files_ + QStringLiteral("/project/sub"), true);
+        QCOMPARE(manager.windows().size(), 4);
+        QCOMPARE(manager.windows().last()->folder(), QFileInfo(files_ + QStringLiteral("/project/sub")).canonicalFilePath());
+        emit project->sideBar()->openInNewWindowRequested(files_ + QStringLiteral("/project/main.cpp"), false);
+        QCOMPARE(manager.windows().size(), 5);
+        QCOMPARE(manager.windows().last()->currentDocument()->fileName(), QStringLiteral("main.cpp"));
+        for (MainWindow* window : manager.windows()) window->setClosingForQuit();
     }
 
     // Quitting keeps every window, with its unsaved changes, without asking; the next start

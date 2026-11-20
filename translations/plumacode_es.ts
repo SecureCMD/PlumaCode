@@ -1095,6 +1095,22 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Close Group</source>
         <translation>Cerrar grupo</translation>
     </message>
+    <message>
+        <source>Open &amp;in New Window</source>
+        <translation>Abrir &amp;en ventana nueva</translation>
+    </message>
+    <message>
+        <source>&amp;File…</source>
+        <translation>&amp;Archivo…</translation>
+    </message>
+    <message>
+        <source>F&amp;older…</source>
+        <translation>&amp;Carpeta…</translation>
+    </message>
+    <message>
+        <source>&amp;Server…</source>
+        <translation>&amp;Servidor…</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
@@ -1278,6 +1294,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Folders</source>
         <translation>Carpetas</translation>
+    </message>
+    <message>
+        <source>Open in &amp;New Window</source>
+        <translation>Abrir en ventana &amp;nueva</translation>
     </message>
 </context>
 <context>
