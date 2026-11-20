@@ -410,6 +410,52 @@ private slots:
         doc->editor()->send(SCI_SETSAVEPOINT);
     }
 
+    void draggingTabs() {
+        MainWindow w;
+        w.resize(1200, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(file("a.txt")));
+        QVERIFY(w.openFile(file("b.txt")));
+        GroupGrid* grid = w.grid();
+        QTabWidget* first = w.group(0);
+        const QRect r(first->mapTo(grid->widget(), QPoint(0, 0)), first->size());
+        const int bar = first->tabBar()->height();
+        // G-04: where a drop goes. The middle and the tabs: into the group; near an edge: beside.
+        auto at = [&](int x, int y) { return grid->dropAt(QPoint(x, y)); };
+        QCOMPARE(at(r.center().x(), r.center().y()).group, first);
+        QVERIFY(!at(r.center().x(), r.center().y()).side);
+        QVERIFY(!at(r.center().x(), r.top() + bar / 2).side);
+        QCOMPARE(at(r.right() - 5, r.center().y()).side, std::optional(GroupGrid::Side::Right));
+        QCOMPARE(at(r.left() + 5, r.center().y()).side, std::optional(GroupGrid::Side::Left));
+        QCOMPARE(at(r.center().x(), r.top() + bar + 4).side, std::optional(GroupGrid::Side::Up));
+        QCOMPARE(at(r.center().x(), r.bottom() - 5).side, std::optional(GroupGrid::Side::Down));
+        QVERIFY(!at(-10, -10).group);
+        const GroupGrid::Drop right{first, GroupGrid::Side::Right};
+        QCOMPARE(grid->dropArea(right), r.adjusted(r.width() / 2, 0, 0, 0));
+        // Dropping a tab beside its group moves it to a new group there.
+        DocumentTab* a = qobject_cast<DocumentTab*>(first->widget(0));
+        DocumentTab* b = qobject_cast<DocumentTab*>(first->widget(1));
+        w.dropTab(b, right, false);
+        QCOMPARE(w.groupCount(), 2);
+        QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("b.txt")});
+        // Alone in its group, beside or into it: nothing changes.
+        w.dropTab(b, {w.group(1), GroupGrid::Side::Down}, false);
+        w.dropTab(b, {w.group(1), std::nullopt}, false);
+        QCOMPARE(w.groupCount(), 2);
+        // Copying shows the document in the other group too (G-03), once.
+        w.dropTab(a, {w.group(1), std::nullopt}, true);
+        QCOMPARE(names(w.group(0)), QStringList{QStringLiteral("a.txt")});
+        QCOMPARE(names(w.group(1)), (QStringList{QStringLiteral("b.txt"), QStringLiteral("a.txt")}));
+        QVERIFY(qobject_cast<DocumentTab*>(w.group(1)->widget(1))->isView());
+        w.dropTab(a, {w.group(1), std::nullopt}, true);
+        QCOMPARE(w.group(1)->count(), 2);
+        // Into another group: it moves there.
+        w.dropTab(b, {w.group(0), std::nullopt}, false);
+        QCOMPARE(names(w.group(0)), (QStringList{QStringLiteral("a.txt"), QStringLiteral("b.txt")}));
+        QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("a.txt")});
+    }
+
 private:
     QTemporaryDir dir_;
     QString files_;

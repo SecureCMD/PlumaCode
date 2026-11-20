@@ -258,6 +258,41 @@ QTabWidget* GroupGrid::neighbour(QTabWidget* group, Side side) const {
     return nullptr;
 }
 
+GroupGrid::Drop GroupGrid::dropAt(const QPoint& pos) const {
+    for (QTabWidget* group : groups()) {
+        if (!group->isVisible()) continue;
+        const QRect r(group->mapTo(root_, QPoint(0, 0)), group->size());
+        if (!r.contains(pos)) continue;
+        Drop drop{group, std::nullopt};
+        // Over the tabs, or in the middle: into the group. Within a quarter of an edge: beside.
+        const QWidget* bar = group->findChild<QWidget*>(QStringLiteral("qt_tabwidget_tabbar"));
+        if (bar && pos.y() < r.top() + bar->height()) return drop;
+        const double left = double(pos.x() - r.left()) / std::max(1, r.width());
+        const double top = double(pos.y() - r.top()) / std::max(1, r.height());
+        const double nearest = std::min({left, 1 - left, top, 1 - top});
+        if (nearest >= 0.25) return drop;
+        if (nearest == left) drop.side = Side::Left;
+        else if (nearest == 1 - left) drop.side = Side::Right;
+        else if (nearest == top) drop.side = Side::Up;
+        else drop.side = Side::Down;
+        return drop;
+    }
+    return {};
+}
+
+QRect GroupGrid::dropArea(const Drop& drop) const {
+    if (!drop.group) return {};
+    const QRect r(drop.group->mapTo(root_, QPoint(0, 0)), drop.group->size());
+    if (!drop.side) return r;
+    switch (*drop.side) {
+    case Side::Left: return r.adjusted(0, 0, -r.width() / 2, 0);
+    case Side::Right: return r.adjusted(r.width() / 2, 0, 0, 0);
+    case Side::Up: return r.adjusted(0, 0, 0, -r.height() / 2);
+    case Side::Down: return r.adjusted(0, r.height() / 2, 0, 0);
+    }
+    return r;
+}
+
 void GroupGrid::equalize() {
     setMaximized(nullptr);
     std::function<void(QWidget*)> share = [&](QWidget* w) {

@@ -6,6 +6,8 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDir>
+#include <QDrag>
+#include <QPainter>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
@@ -65,6 +67,78 @@
 #include "ui/StatusBar.h"
 
 namespace {
+
+// G-04: a tab being dragged, by the window it comes from.
+const QString kTabMime = QStringLiteral("application/x-plumacode-tab");
+
+// G-04: laid over the groups while a tab is dragged: it shows where the tab would go and takes
+// the drop (the editors under it would take it as text).
+class TabDropOverlay : public QWidget {
+public:
+    using At = std::function<GroupGrid::Drop(const QPoint&)>;
+    using Area = std::function<QRect(const GroupGrid::Drop&)>;
+    using Dropped = std::function<void(const GroupGrid::Drop&, bool copy)>;
+
+    TabDropOverlay(QWidget* parent, QByteArray source, At at, Area area, Dropped dropped)
+        : QWidget(parent), source_(std::move(source)), at_(std::move(at)), area_(std::move(area)),
+          dropped_(std::move(dropped)) {
+        setAcceptDrops(true);
+        setAttribute(Qt::WA_NoSystemBackground);
+    }
+    void setColour(const QColor& colour) { colour_ = colour; }
+
+protected:
+    void dragEnterEvent(QDragEnterEvent* event) override {
+        if (event->mimeData()->data(kTabMime) != source_) return;
+        event->acceptProposedAction();
+        show(event->position().toPoint());
+    }
+    void dragMoveEvent(QDragMoveEvent* event) override {
+        event->acceptProposedAction();
+        show(event->position().toPoint());
+    }
+    void dragLeaveEvent(QDragLeaveEvent*) override {
+        shown_ = {};
+        update();
+    }
+    void dropEvent(QDropEvent* event) override {
+        shown_ = {};
+        update();
+        // Copying (another view, G-03): Option on macOS, Ctrl elsewhere.
+#ifdef Q_OS_MACOS
+        const bool copy = event->modifiers() & Qt::AltModifier;
+#else
+        const bool copy = event->modifiers() & Qt::ControlModifier;
+#endif
+        event->acceptProposedAction();
+        dropped_(at_(event->position().toPoint()), copy);
+    }
+    void paintEvent(QPaintEvent*) override {
+        if (shown_.isEmpty()) return;
+        QPainter painter(this);
+        QColor fill = colour_;
+        fill.setAlpha(70);
+        painter.fillRect(shown_, fill);
+        painter.setPen(QPen(colour_, 2));
+        painter.drawRect(shown_.adjusted(1, 1, -1, -1));
+    }
+
+private:
+    void show(const QPoint& pos) {
+        const QRect area = area_(at_(pos));
+        if (area != shown_) {
+            shown_ = area;
+            update();
+        }
+    }
+
+    QByteArray source_;
+    At at_;
+    Area area_;
+    Dropped dropped_;
+    QColor colour_ = Qt::cyan;
+    QRect shown_;
+};
 
 QStringList localFiles(const QMimeData* mime) {
     QStringList files;
@@ -1251,6 +1325,71 @@ bool MainWindow::closeGroup(QTabWidget* group) {
     return true;
 }
 
+void MainWindow::dragTab(DocumentTab* tab) {
+    QTabWidget* group = groupOf(tab);
+    if (!group) return;
+    const QByteArray source = QByteArray::number(quintptr(this));
+    QWidget* grid = grid_->widget();
+    auto* overlay = new TabDropOverlay(
+        grid->parentWidget()->parentWidget(), source, [this](const QPoint& pos) { return grid_->dropAt(pos); },
+        [this](const GroupGrid::Drop& drop) { return grid_->dropArea(drop); },
+        [this, tab = QPointer<DocumentTab>(tab)](const GroupGrid::Drop& drop, bool copy) {
+            // After the drag: the drop must not change the widgets under the mouse while Qt is
+            // still delivering it.
+            QTimer::singleShot(0, this, [this, tab, drop, copy] {
+                if (tab && grid_->groups().contains(drop.group)) dropTab(tab, drop, copy);
+            });
+        });
+    overlay->setColour(QColor::fromRgb(theme_.ui.styled ? theme_.ui.highlight : 0x3874d8));
+    // Over the grid exactly (the overlay's coordinates are the grid's).
+    overlay->setGeometry(QRect(grid->mapTo(overlay->parentWidget(), QPoint(0, 0)), grid->size()));
+    overlay->raise();
+    overlay->QWidget::show();
+
+    auto* mime = new QMimeData;
+    mime->setData(kTabMime, source);
+    auto* drag = new QDrag(this);
+    drag->setMimeData(mime);
+    QTabBar* bar = group->tabBar();
+    const int index = group->indexOf(tab);
+    if (index >= 0) drag->setPixmap(bar->grab(bar->tabRect(index)));
+    drag->exec(Qt::MoveAction | Qt::CopyAction, Qt::MoveAction);
+    overlay->deleteLater();
+}
+
+void MainWindow::dropTab(DocumentTab* tab, const GroupGrid::Drop& drop, bool copy) {
+    QTabWidget* from = groupOf(tab);
+    if (!from || !drop.group) return;
+    const bool asView = copy && tab->document()->canHaveViews();
+    QTabWidget* to = drop.group;
+    if (drop.side) {
+        if (!asView && to == from && from->count() == 1) return;  // it would only move along
+        QTabWidget* added = createGroup();
+        grid_->split(to, added, *drop.side);
+        to = added;
+    } else if (to == from) {
+        return;
+    }
+    if (!asView) {
+        moveTab(tab, to);
+        return;
+    }
+    // Another view of the document, unless the group shows it already.
+    for (int i = 0; i < to->count(); ++i) {
+        auto* other = qobject_cast<DocumentTab*>(to->widget(i));
+        if (other && other->document() == tab->document()) {
+            showTab(other);
+            other->setFocus();
+            return;
+        }
+    }
+    DocumentTab* view = addTab(to, tab->document());
+    view->editor()->restoreViewState(tab->editor()->viewState());
+    showTab(view);
+    view->setFocus();
+    updateTabTitles();
+}
+
 void MainWindow::toggleMaximizedGroup() {
     grid_->setMaximized(grid_->maximized() ? nullptr : tabs_);
     // G-06: Esc in the documents shows the other groups again. Only while maximized, and only
@@ -2023,7 +2162,27 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
         if (!group || group->tabBar() != bar) return QMainWindow::eventFilter(watched, event);
         if (event->type() == QEvent::MouseButtonPress) {
             setActiveGroup(group);  // before the tab it shows becomes current
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            if (mouse->button() == Qt::LeftButton) {
+                tabPressPos_ = mouse->position().toPoint();
+                tabPressed_ = qobject_cast<DocumentTab*>(group->widget(bar->tabAt(tabPressPos_)));
+            }
+        } else if (event->type() == QEvent::MouseMove && tabPressed_) {
+            // G-04: a tab pulled out of its bar is dragged to a group, or beside one.
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            const QPoint pos = mouse->position().toPoint();
+            const int margin = QApplication::startDragDistance() * 2;
+            if ((mouse->buttons() & Qt::LeftButton) && !bar->rect().adjusted(-margin, -margin, margin, margin).contains(pos)) {
+                DocumentTab* tab = std::exchange(tabPressed_, nullptr);
+                // The bar ends its own move of the tab first.
+                QMouseEvent release(QEvent::MouseButtonRelease, mouse->position(), mouse->globalPosition(), Qt::LeftButton,
+                                    Qt::NoButton, mouse->modifiers());
+                QCoreApplication::sendEvent(bar, &release);
+                dragTab(tab);
+                return true;
+            }
         } else if (event->type() == QEvent::MouseButtonRelease) {
+            tabPressed_ = nullptr;
             auto* mouse = static_cast<QMouseEvent*>(event);
             if (mouse->button() == Qt::MiddleButton) {
                 const int index = group->tabBar()->tabAt(mouse->position().toPoint());
