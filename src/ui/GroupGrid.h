@@ -15,7 +15,10 @@
 #include <QPointer>
 
 #include <functional>
+#include <optional>
 
+class QPoint;
+class QRect;
 class QSplitter;
 class QTabWidget;
 class QWidget;
@@ -44,6 +47,16 @@ public:
 
     // The group next to `group` on `side`, or nullptr if `group` is at that edge.
     QTabWidget* neighbour(QTabWidget* group, Side side) const;
+
+    // G-04: where a tab dropped at `pos` (in widget() coordinates) goes: into a group, or into a
+    // new group on one side of it (near that edge). No group if `pos` is on none.
+    struct Drop {
+        QTabWidget* group = nullptr;
+        std::optional<Side> side;
+    };
+    Drop dropAt(const QPoint& pos) const;
+    // The area that shows where it goes, in widget() coordinates.
+    QRect dropArea(const Drop& drop) const;
 
     // G-06: every splitter shares its space equally.
     void equalize();

@@ -156,6 +156,9 @@ public:
     bool closeGroup(QTabWidget* group);
     // G-06: only the current group is shown, or all of them again.
     void toggleMaximizedGroup();
+    // G-04: what dropping a dragged tab does: it moves into the group, or into a new group on
+    // that side of it; with `copy`, another view of its document goes there instead (G-03).
+    void dropTab(DocumentTab* tab, const GroupGrid::Drop& drop, bool copy);
 
     struct Workspace {
         QString folder;
@@ -300,7 +303,11 @@ private:
     QTabWidget* tabs_ = nullptr;  // the current group
     GroupGrid* grid_ = nullptr;
     QList<QPointer<QTabWidget>> recentGroups_;
-    QShortcut* restoreGroups_ = nullptr;  // Esc while a group is maximized  // the groups used before the current one, latest first
+    QShortcut* restoreGroups_ = nullptr;  // Esc while a group is maximized
+    // G-04: dragging a tab out of its bar.
+    void dragTab(DocumentTab* tab);
+    QPoint tabPressPos_;
+    QPointer<DocumentTab> tabPressed_;  // the groups used before the current one, latest first
     // Moves `tab` from its group to `to`, next to `to`'s current tab, and shows it there.
     void moveTab(DocumentTab* tab, QTabWidget* to);
     // G-07: a group left without tabs closes, unless it is the only one.
