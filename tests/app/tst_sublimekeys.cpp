@@ -205,7 +205,8 @@ private:
              [](Window& w) { QVERIFY(w.findInFilesPanel()->isVisible()); }},
             {"two columns", "Ctrl+Alt+2", "Alt+Shift+2", nullptr, nullptr, "a.txt", nullptr,
              [](Window& w) { QCOMPARE(w.groupCount(), 2); }},
-            {"move to group 2", "Meta+Shift+2", "Ctrl+Shift+2", nullptr, nullptr, "a.txt", nullptr,
+            {"move to group 2", "Meta+Shift+2", "Ctrl+Shift+2", nullptr, nullptr, "a.txt",
+             [](Window& w) { w.newDocument(); },  // a file alone in its group would only move along
              [](Window& w) {
                  QCOMPARE(w.groupCount(), 2);
                  QCOMPARE(w.group(1)->count(), 1);

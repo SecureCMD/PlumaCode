@@ -18,6 +18,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSplitter>
 #include <QTabBar>
 #include <QTabWidget>
@@ -110,11 +111,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // The documents, and under them the Find in Files panel once it is used.
     docSplit_ = new QSplitter(Qt::Vertical, central);
     docSplit_->setChildrenCollapsible(false);
-    // U-05: one group of tabs, or two side by side or one above the other.
-    groupSplit_ = new QSplitter(Qt::Horizontal, docSplit_);
-    groupSplit_->setChildrenCollapsible(false);
-    docSplit_->addWidget(groupSplit_);
+    // G-01: the groups of tabs, in a grid of columns and rows.
     tabs_ = createGroup();
+    grid_ = new GroupGrid(tabs_, docSplit_);
+    docSplit_->addWidget(grid_->widget());
     central_->addWidget(docSplit_);
     // F-08: the side bar goes at the left of this, when a folder opens.
     body_ = new QSplitter(Qt::Horizontal, this);
@@ -131,7 +131,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // The group with the focus is the current one.
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) {
         if (!now) return;
-        for (QTabWidget* group : groups_)
+        for (QTabWidget* group : grid_->groups())
             if (group != tabs_ && group->isAncestorOf(now)) setActiveGroup(group);
     });
     connect(statusBar_, &StatusBar::markdownModeToggleRequested, this, &MainWindow::toggleMarkdownMode);
@@ -383,7 +383,7 @@ void MainWindow::setSideBarVisible(bool visible) {
 MainWindow::Workspace MainWindow::workspace() const {
     Workspace w;
     w.folder = folder_;
-    w.layout = layout_;
+    if (grid_->count() > 1) w.grid = grid_->save();
     w.wordWrap = wordWrap_;
     if (sideBar_) {
         w.sideBar = !sideBar_->isHidden();
@@ -393,7 +393,7 @@ MainWindow::Workspace MainWindow::workspace() const {
 }
 
 void MainWindow::restoreWorkspace(const Workspace& w) {
-    setGroupLayout(w.layout);
+    if (!w.grid.isEmpty()) applyLayout(w.grid);
     if (w.wordWrap) setWordWrap(*w.wordWrap);
     // A folder given on the command line stays.
     if (folder_.isEmpty() && !w.folder.isEmpty() && (plumacode::paths::isRemote(w.folder) || QFileInfo(w.folder).isDir()))
@@ -847,15 +847,53 @@ void MainWindow::createMenus() {
     command(view, "reset_zoom", tr("&Actual Size"), [this] { setZoom(0); });
     view->addSeparator();
     // U-05.
+    // G-01 to G-08: groups of tabs in columns and rows.
     QMenu* layout = view->addMenu(tr("&Layout"));
-    command(layout, "layout_single", tr("&Single"), [this] { setGroupLayout(GroupLayout::Single); });
-    command(layout, "layout_columns", tr("Two &Columns"), [this] { setGroupLayout(GroupLayout::Columns); });
-    command(layout, "layout_rows", tr("Two &Rows"), [this] { setGroupLayout(GroupLayout::Rows); });
+    command(layout, "layout_single", tr("&Single"), [this] { applyLayout(GroupGrid::columns(1)); });
+    command(layout, "layout_columns", tr("Two &Columns"), [this] { applyLayout(GroupGrid::columns(2)); });
+    command(layout, "layout_three_columns", tr("&Three Columns"), [this] { applyLayout(GroupGrid::columns(3)); });
+    command(layout, "layout_rows", tr("Two &Rows"), [this] { applyLayout(GroupGrid::rows(2)); });
+    command(layout, "layout_grid", tr("&Grid of Four"), [this] { applyLayout(GroupGrid::grid2x2()); });
+    command(layout, "layout_column_and_rows", tr("&One Column and Two Rows"), [this] { applyLayout(GroupGrid::columnAndTwoRows()); });
     layout->addSeparator();
-    command(layout, "focus_group_1", tr("Focus Group &1"), [this] { focusGroup(0); });
-    command(layout, "focus_group_2", tr("Focus Group &2"), [this] { focusGroup(1); });
-    command(layout, "move_to_group_1", tr("Move File to Group 1"), [this] { moveToGroup(currentDocument(), 0); });
-    command(layout, "move_to_group_2", tr("Move File to Group 2"), [this] { moveToGroup(currentDocument(), 1); });
+    command(layout, "split_right", tr("Split R&ight"), [this] { splitGroup(Side::Right); });
+    command(layout, "split_down", tr("Split &Down"), [this] { splitGroup(Side::Down); });
+    command(layout, "split_left", tr("Split &Left"), [this] { splitGroup(Side::Left); });
+    command(layout, "split_up", tr("Split &Up"), [this] { splitGroup(Side::Up); });
+    layout->addSeparator();
+    QMenu* focusMenu = layout->addMenu(tr("&Focus Group"));
+    QMenu* moveMenu = layout->addMenu(tr("&Move File to Group"));
+    for (int n = 1; n <= 9; ++n) {
+        command(focusMenu, QStringLiteral("focus_group_%1").arg(n).toLatin1().constData(), tr("Group &%1").arg(n),
+                [this, n] { focusGroup(n - 1); });
+        command(moveMenu, QStringLiteral("move_to_group_%1").arg(n).toLatin1().constData(), tr("Group &%1").arg(n),
+                [this, n] { moveToGroup(currentDocument(), n - 1); });
+    }
+    focusMenu->addSeparator();
+    moveMenu->addSeparator();
+    const struct {
+        Side side;
+        const char* focusId;
+        QString focusText;
+        const char* moveId;
+        QString moveText;
+    } sides[] = {
+        {Side::Left, "focus_left_group", tr("Group on the &Left"), "move_to_left_group", tr("Group on the &Left")},
+        {Side::Right, "focus_right_group", tr("Group on the &Right"), "move_to_right_group", tr("Group on the &Right")},
+        {Side::Up, "focus_above_group", tr("Group &Above"), "move_to_above_group", tr("Group &Above")},
+        {Side::Down, "focus_below_group", tr("Group &Below"), "move_to_below_group", tr("Group &Below")},
+    };
+    for (const auto& s : sides) {
+        const Side side = s.side;
+        command(focusMenu, s.focusId, s.focusText, [this, side] { focusSide(side); });
+        command(moveMenu, s.moveId, s.moveText, [this, side] { moveToSide(currentDocument(), side); });
+    }
+    layout->addSeparator();
+    command(layout, "grow_group", tr("&Enlarge Group"), [this] { grid_->resize(tabs_, 60); });
+    command(layout, "shrink_group", tr("Shrin&k Group"), [this] { grid_->resize(tabs_, -60); });
+    command(layout, "equalize_groups", tr("E&qual Sizes"), [this] { grid_->equalize(); });
+    command(layout, "toggle_maximize_group", tr("Ma&ximize Group"), [this] { toggleMaximizedGroup(); });
+    command(layout, "close_group", tr("Close Group"), [this] { closeGroup(tabs_); });
     command(view, "next_tab", tr("&Next Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + 1) % tabs_->count());
     });
@@ -1008,15 +1046,13 @@ void MainWindow::applyKeymap() {
 }
 
 QTabWidget* MainWindow::createGroup() {
-    auto* group = new QTabWidget(groupSplit_);
+    auto* group = new QTabWidget;
     group->setDocumentMode(true);
     group->setTabsClosable(true);
     group->setMovable(true);
     group->setElideMode(Qt::ElideMiddle);
     group->setUsesScrollButtons(true);
     group->tabBar()->installEventFilter(this);  // a click makes it current; a middle click closes a tab
-    groupSplit_->addWidget(group);
-    groups_.append(group);
     connect(group, &QTabWidget::tabCloseRequested, this, [this, group](int index) {
         closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
     });
@@ -1027,17 +1063,20 @@ QTabWidget* MainWindow::createGroup() {
 }
 
 QTabWidget* MainWindow::groupOf(const DocumentTab* tab) const {
-    for (QTabWidget* group : groups_)
-        if (group->indexOf(const_cast<DocumentTab*>(tab)) >= 0) return group;
+    for (QWidget* w = tab ? tab->parentWidget() : nullptr; w; w = w->parentWidget())
+        if (auto* group = qobject_cast<QTabWidget*>(w)) return group->indexOf(const_cast<DocumentTab*>(tab)) >= 0 ? group : nullptr;
     return nullptr;
 }
 
 int MainWindow::activeGroup() const {
-    return int(groups_.indexOf(tabs_));
+    return int(grid_->groups().indexOf(tabs_));
 }
 
 void MainWindow::setActiveGroup(QTabWidget* group) {
     if (!group || group == tabs_) return;
+    if (grid_->maximized() && grid_->maximized() != group) grid_->setMaximized(nullptr);
+    recentGroups_.removeAll(tabs_);
+    recentGroups_.prepend(tabs_);
     tabs_ = group;
     currentChanged();
 }
@@ -1049,56 +1088,148 @@ void MainWindow::showTab(DocumentTab* tab) {
     setActiveGroup(group);
 }
 
-void MainWindow::setGroupLayout(GroupLayout layout) {
-    if (layout == GroupLayout::Single) {
-        if (groups_.size() > 1) {
-            // The second group's tabs go after the first's.
-            QTabWidget* second = groups_.takeLast();
-            QTabWidget* first = groups_.first();
-            DocumentTab* current = second == tabs_ ? currentDocument() : nullptr;
-            DocumentTab* firstCurrent = qobject_cast<DocumentTab*>(first->currentWidget());
-            while (second->count() > 0) {
-                QWidget* page = second->widget(0);
-                const QString text = second->tabText(0);
-                second->removeTab(0);
-                first->addTab(page, text);
-            }
-            tabs_ = first;
-            second->hide();
-            second->deleteLater();
-            if (current) first->setCurrentWidget(current);
-            else if (firstCurrent) first->setCurrentWidget(firstCurrent);
-            updateTabTitles();
-            currentChanged();
+void MainWindow::applyLayout(const QJsonObject& tree) {
+    if (!GroupGrid::isValid(tree)) return;
+    const QList<QTabWidget*> existing = grid_->groups();
+    QList<QTabWidget*> left;
+    grid_->restore(tree, [&](int n) { return n < existing.size() ? existing[n] : createGroup(); }, &left);
+    const QList<QTabWidget*> now = grid_->groups();
+    QTabWidget* last = now.last();
+    for (QTabWidget* group : left) {
+        // Its tabs go after the last group's, which keeps its current tab.
+        QWidget* lastCurrent = last->currentWidget();
+        const bool wasActive = group == tabs_;
+        QWidget* current = group->currentWidget();
+        while (group->count() > 0) {
+            QWidget* page = group->widget(0);
+            const QString text = group->tabText(0);
+            group->removeTab(0);
+            last->addTab(page, text);
         }
-    } else {
-        groupSplit_->setOrientation(layout == GroupLayout::Columns ? Qt::Horizontal : Qt::Vertical);
-        if (groups_.size() == 1) createGroup();
-        const int total = layout == GroupLayout::Columns ? groupSplit_->width() : groupSplit_->height();
-        groupSplit_->setSizes({std::max(total, 2) / 2, std::max(total, 2) / 2});
+        if (wasActive && current) {
+            last->setCurrentWidget(current);
+            tabs_ = last;
+        } else if (lastCurrent) {
+            last->setCurrentWidget(lastCurrent);
+        }
+        group->deleteLater();
     }
-    layout_ = layout;
+    if (!now.contains(tabs_)) tabs_ = last;
+    updateTabTitles();
+    currentChanged();
+}
+
+void MainWindow::splitGroup(Side side) {
+    QTabWidget* from = tabs_;
+    DocumentTab* tab = currentDocument();  // before splitting: moving widgets moves the focus
+    QTabWidget* added = createGroup();
+    grid_->split(from, added, side);
+    // Until a document can be shown in two groups (G-03), it moves if its group keeps others.
+    if (tab && from->count() > 1) {
+        moveTab(tab, added);
+    } else {
+        setActiveGroup(added);
+        added->setFocus();
+        updateTitle();
+    }
 }
 
 void MainWindow::focusGroup(int index) {
-    if (index < 0 || index >= groups_.size()) return;
-    QTabWidget* group = groups_[index];
+    QTabWidget* group = grid_->groups().value(index);
+    if (!group) return;
     setActiveGroup(group);
     if (DocumentTab* tab = currentDocument()) tab->setFocus();
+    else group->setFocus();
 }
 
-void MainWindow::moveToGroup(DocumentTab* tab, int index) {
-    if (!tab || index < 0 || index > 1) return;
-    if (index >= groups_.size()) setGroupLayout(GroupLayout::Columns);
+void MainWindow::focusSide(Side side) {
+    if (QTabWidget* group = grid_->neighbour(tabs_, side)) focusGroup(int(grid_->groups().indexOf(group)));
+}
+
+void MainWindow::moveTab(DocumentTab* tab, QTabWidget* to) {
     QTabWidget* from = groupOf(tab);
-    QTabWidget* to = groups_[index];
-    if (!from || from == to) return;
+    if (!from || !to || from == to) return;
     const QString text = from->tabText(from->indexOf(tab));
     from->removeTab(from->indexOf(tab));
     to->insertTab(to->currentIndex() + 1, tab, text);
     showTab(tab);
     tab->setFocus();
+    removeIfEmpty(from);
     updateTabTitles();
+}
+
+void MainWindow::moveToGroup(DocumentTab* tab, int index) {
+    if (!tab || index < 0 || index > 8) return;
+    QList<QTabWidget*> groups = grid_->groups();
+    if (index >= groups.size()) {
+        QTabWidget* from = groupOf(tab);
+        if (from && from->count() == 1 && groups.last() == from) return;  // it would only move along
+        QTabWidget* added = createGroup();
+        grid_->split(groups.last(), added, Side::Right);
+        moveTab(tab, added);
+        return;
+    }
+    moveTab(tab, groups[index]);
+}
+
+void MainWindow::moveToSide(DocumentTab* tab, Side side) {
+    QTabWidget* from = groupOf(tab);
+    if (!from) return;
+    QTabWidget* to = grid_->neighbour(from, side);
+    if (!to) {
+        if (from->count() == 1) return;  // alone in its group, at that edge already
+        to = createGroup();
+        grid_->split(from, to, side);
+    }
+    moveTab(tab, to);
+}
+
+void MainWindow::removeIfEmpty(QTabWidget* group) {
+    if (!group || group->count() > 0 || grid_->count() <= 1) return;
+    // The group used before it becomes current, as in VS Code.
+    recentGroups_.removeAll(group);
+    recentGroups_.removeAll(nullptr);
+    grid_->remove(group);
+    QTabWidget* next = nullptr;
+    for (const QPointer<QTabWidget>& g : std::as_const(recentGroups_))
+        if (g && grid_->groups().contains(g.data())) {
+            next = g;
+            break;
+        }
+    group->deleteLater();
+    if (group == tabs_) {
+        tabs_ = next ? next : grid_->groups().first();
+        currentChanged();
+        if (DocumentTab* tab = currentDocument()) tab->setFocus();
+    }
+}
+
+bool MainWindow::closeGroup(QTabWidget* group) {
+    if (!group) return false;
+    QList<DocumentTab*> tabs;
+    for (int i = 0; i < group->count(); ++i)
+        if (auto* tab = qobject_cast<DocumentTab*>(group->widget(i))) tabs.append(tab);
+    for (DocumentTab* tab : tabs)
+        if (!confirmClose(tab)) return false;
+    if (tabs.isEmpty()) {
+        removeIfEmpty(group);
+        return true;
+    }
+    for (DocumentTab* tab : tabs) discardTab(tab);
+    return true;
+}
+
+void MainWindow::toggleMaximizedGroup() {
+    grid_->setMaximized(grid_->maximized() ? nullptr : tabs_);
+    // G-06: Esc in the documents shows the other groups again. Only while maximized, and only
+    // in the grid: the find bars below it keep their Esc.
+    if (!restoreGroups_) {
+        restoreGroups_ = new QShortcut(QKeySequence(Qt::Key_Escape), grid_->widget(), [this] {
+            if (grid_->maximized()) toggleMaximizedGroup();
+        });
+        restoreGroups_->setContext(Qt::WidgetWithChildrenShortcut);
+    }
+    restoreGroups_->setEnabled(grid_->maximized() != nullptr);
 }
 
 DocumentTab* MainWindow::addTab(QTabWidget* group) {
@@ -1498,9 +1629,8 @@ void MainWindow::discardTab(DocumentTab* tab) {
     tab->deleteLater();
     if (documents().isEmpty()) {
         newDocument();  // the window always keeps a document
-    } else if (group == tabs_ && group->count() == 0) {
-        for (QTabWidget* other : groups_)
-            if (other->count() > 0) setActiveGroup(other);  // the other group's document
+    } else {
+        removeIfEmpty(group);  // G-07
     }
 }
 
@@ -1527,7 +1657,7 @@ DocumentTab* MainWindow::currentDocument() const {
 
 QList<DocumentTab*> MainWindow::documents() const {
     QList<DocumentTab*> list;
-    for (QTabWidget* group : groups_)
+    for (QTabWidget* group : grid_->groups())
         for (int i = 0; i < group->count(); ++i)
             if (auto* tab = qobject_cast<DocumentTab*>(group->widget(i))) list.append(tab);
     return list;
@@ -1640,11 +1770,12 @@ bool MainWindow::acceptClose() {
 QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* current) const {
     QList<SessionTab> list;
     if (current) *current = -1;
+    const QList<QTabWidget*> groups = grid_->groups();
     for (DocumentTab* tab : documents()) {
         if (current && tab == currentDocument()) *current = int(list.size());  // if it is kept
         if (tab->isPristine()) continue;
         QTabWidget* group = groupOf(tab);
-        const int groupIndex = int(groups_.indexOf(group));
+        const int groupIndex = int(groups.indexOf(group));
         const bool selected = group->currentWidget() == tab;
         const bool modified = tab->isModified() && withUnsaved;
         if (tab->isUntitled() && !modified) continue;
@@ -1679,7 +1810,8 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
     const bool keepCurrent = !(documents().size() == 1 && before && before->isPristine());
     DocumentTab* chosen = nullptr;
     QList<DocumentTab*> selected;  // the current tab of each group
-    QList<int> insertAt(groups_.size(), 0);
+    const QList<QTabWidget*> groups = grid_->groups();
+    QList<int> insertAt(groups.size(), 0);
     int placed = 0;
     for (qsizetype i = 0; i < tabs.size(); ++i) {
         const SessionTab& s = tabs[i];
@@ -1689,7 +1821,7 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             // R-21: a server's file is asked for; if the server cannot be reached, its tab waits.
             const bool remote = connectionFor(path) != nullptr;
             if (!s.modified && !remote && !QFileInfo(path).isFile()) continue;  // gone since
-            tab = addTab(groups_[std::clamp(s.group, 0, int(groups_.size()) - 1)]);
+            tab = addTab(groups[std::clamp(s.group, 0, int(groups.size()) - 1)]);
             if (s.modified) {
                 tab->restore(path, s.doc.format, s.doc.language, s.doc.text, s.doc.stamp);
             } else {
@@ -1718,7 +1850,7 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             if (s.modified) checkDisk(tab);
         }
         QTabWidget* group = groupOf(tab);
-        const qsizetype g = groups_.indexOf(group);
+        const qsizetype g = groups.indexOf(group);
         group->tabBar()->moveTab(group->indexOf(tab), insertAt[g]++);
         ++placed;
         if (s.selected) selected.append(tab);
@@ -1784,8 +1916,9 @@ void MainWindow::dropEvent(QDropEvent* event) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
-    for (QTabWidget* group : groups_) {
-        if (watched != group->tabBar()) continue;
+    if (auto* bar = qobject_cast<QTabBar*>(watched)) {
+        auto* group = qobject_cast<QTabWidget*>(bar->parentWidget());
+        if (!group || group->tabBar() != bar) return QMainWindow::eventFilter(watched, event);
         if (event->type() == QEvent::MouseButtonPress) {
             setActiveGroup(group);  // before the tab it shows becomes current
         } else if (event->type() == QEvent::MouseButtonRelease) {
