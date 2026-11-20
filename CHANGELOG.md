@@ -2,6 +2,27 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 1.0.0-beta.1
+
+The first beta of 1.0: a new look, the interface in Spanish, screen readers, and the last gaps before 1.0.
+
+- **The DOS look, by default:** the editor in yellow on blue with the 16 colours of the VGA text mode, and the whole window to match: double-line frames, grey menus and dialogs, and a cyan status bar, as in MS-DOS EDIT. The Markdown preview keeps its modern look. Text is set in PC pixel fonts from the Ultimate Oldschool PC Font Pack (IBM VGA, EGA, MDA, BIOS, Toshiba and Amstrad, in Px437 and PxPlus), "Px437 IBM VGA 8x16" by default; they are drawn only at whole multiples of their size, so they stay sharp. `"theme": "system"` and an empty `"fontFamily"` bring back the previous look.
+- **Spanish:** the whole interface, Qt's own dialogs, the Finder extension, the Windows installer and the Linux menu entry, following the system's language. The `"language"` setting (`"system"`, `"en"`, `"es"`) chooses it.
+- **Screen readers:** the editor now tells screen readers its text, caret, selection and what you type, and every panel, list and button has a name. Not yet tried by hand with VoiceOver, NVDA or Orca: reports are welcome.
+- **Markdown:**
+  - "Preview" / "Source" in the status bar switches modes, and switching keeps the text in view.
+  - `markdown.attachmentsFolder` sets where pasted and dropped images go.
+  - Files over the preview limit offer "Show Preview Anyway".
+  - Large documents take less memory.
+- **Plain text folds by indentation**, as do languages PlumaCode does not colour.
+- **Servers:**
+  - Reconnect, Disconnect and Load Remote Images are in the menus and the command palette.
+  - Remote images can be loaded "always", not just in one document.
+  - The agent is tested on Debian 10 and RHEL 8, on Linux arm64, on macOS 11 or later, and on FreeBSD 14.4 and 15.1.
+- **Linux:** the `.deb` depends on Qt's Wayland plugin, so PlumaCode runs on Wayland and not under XWayland.
+- **macOS:** the Finder extension now watches only the startup disk; external disks keep their own icon in Finder's sidebar.
+- **Windows:** a settings save that fails because another program has the file open for a moment is retried before it is reported.
+
 ## 0.4.1
 
 - **Word wrap:** View > Word Wrap (Alt+Z, Option+Z on macOS) wraps long lines at the edge of the window instead of letting them go on to the right; the file does not change. It applies to every document of the window and the session remembers it. `"wordWrap": true` in the settings turns it on by default.
