@@ -74,7 +74,8 @@ jobs:
       - name: Test
         # Under QEMU, in Alpine (the static binary needs nothing from the system).
         run: |
-          sudo apt-get install -y -qq qemu-user-static >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-user-static >/dev/null
           chmod +x build/agents/*
           docker run --rm --platform linux/arm64 -v "$PWD:/w:ro" -w /w alpine:3.22 \
             sh -c 'uname -m && apk add -q --no-cache python3 && python3 agent/test_agent.py build/agents/plumacode-agent-linux-arm64'
@@ -103,7 +104,8 @@ jobs:
           path: build/agents
       - name: Start the virtual machine
         run: |
-          sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils >/dev/null
           sudo chmod 666 /dev/kvm
           curl -fsSL -o vm.qcow2 "${{ matrix.image }}"
           curl -fsSL -o sums "${{ matrix.sums }}"
