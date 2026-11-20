@@ -4,11 +4,14 @@
 #include "app/WindowManager.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QEvent>
 
 #include "app/RecoveryStore.h"
 #include "app/SessionStore.h"
 #include "app/SettingsStore.h"
+#include "fs/Paths.h"
+#include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
 
 WindowManager::WindowManager(QObject* parent) : QObject(parent) {}
@@ -51,6 +54,7 @@ MainWindow* WindowManager::newWindow() {
 void WindowManager::add(MainWindow* window) {
     windows_.append(window);
     active_ = window;
+    used_.prepend(window);
     window->setManager(this);
     if (session_) {
         window->setSession(session_);
@@ -88,6 +92,59 @@ MainWindow* WindowManager::activeWindow() const {
     return list.isEmpty() ? nullptr : list.last();
 }
 
+namespace {
+
+QString normalized(const QString& path) {
+    return plumacode::paths::isRemote(path) ? plumacode::paths::absolute(path) : QDir::cleanPath(path);
+}
+
+}  // namespace
+
+MainWindow* WindowManager::windowWithFolder(const QString& folder) const {
+    const QString wanted = normalized(folder);
+    for (MainWindow* window : windows())
+        if (!window->folder().isEmpty() && normalized(window->folder()) == wanted) return window;
+    return nullptr;
+}
+
+MainWindow* WindowManager::windowWithFile(const QString& path) const {
+    const QString wanted = normalized(path);
+    for (MainWindow* window : windows())
+        for (DocumentTab* tab : window->documents())
+            if (!tab->isUntitled() && normalized(tab->path()) == wanted) return window;
+    return nullptr;
+}
+
+MainWindow* WindowManager::windowContaining(const QString& path) const {
+    const QString wanted = normalized(path);
+    MainWindow* best = nullptr;
+    qsizetype bestLength = -1;
+    for (MainWindow* window : windows()) {
+        if (window->folder().isEmpty()) continue;
+        const QString folder = normalized(window->folder());
+        const QString prefix = folder.endsWith(u'/') ? folder : folder + u'/';
+        if (wanted.startsWith(prefix) && folder.size() > bestLength) {
+            best = window;
+            bestLength = folder.size();
+        }
+    }
+    return best;
+}
+
+MainWindow* WindowManager::looseFilesWindow() const {
+    if (MainWindow* active = activeWindow(); active && active->folder().isEmpty()) return active;
+    for (const QPointer<MainWindow>& window : used_)
+        if (window && windows_.contains(window) && window->folder().isEmpty()) return window;
+    return nullptr;
+}
+
+MainWindow* WindowManager::windowForFile(const QString& path) {
+    if (MainWindow* window = windowWithFile(path)) return window;
+    if (MainWindow* window = windowContaining(path)) return window;
+    if (MainWindow* window = looseFilesWindow()) return window;
+    return newWindow();
+}
+
 bool WindowManager::quit() {
     if (!prepareQuit()) return false;
     QCoreApplication::quit();  // the windows close without asking
@@ -113,7 +170,11 @@ bool WindowManager::prepareQuit() {
 bool WindowManager::eventFilter(QObject* watched, QEvent* event) {
     switch (event->type()) {
     case QEvent::WindowActivate:
-        if (auto* window = qobject_cast<MainWindow*>(watched); window && windows_.contains(window)) active_ = window;
+        if (auto* window = qobject_cast<MainWindow*>(watched); window && windows_.contains(window)) {
+            active_ = window;
+            used_.removeAll(window);
+            used_.prepend(window);
+        }
         break;
     case QEvent::Quit:
         // Quitting, from File > Quit or from the system (the Dock, logging out): the session

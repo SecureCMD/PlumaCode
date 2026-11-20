@@ -124,6 +124,10 @@ public:
     void closeFolder();
     // R-01: File > Connect to Server…: asks for a server and a folder on it, and opens it.
     void connectToServer();
+    // WS-02: a new window, shown and active (nullptr without a window manager).
+    MainWindow* openNewWindow();
+    // WS-02, WS-03: the folder in a new window, or in the window that has it already.
+    void openFolderInNewWindow(const QString& folder);
     QString folder() const { return folder_; }
     SideBar* sideBar() const { return sideBar_; }
     bool isSideBarVisible() const;

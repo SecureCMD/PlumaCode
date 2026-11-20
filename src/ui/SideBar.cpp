@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMenu>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -41,6 +42,16 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
     tree_->installEventFilter(this);
     layout->addWidget(tree_);
     connect(tree_, &QTreeView::clicked, this, &SideBar::activate);
+    tree_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(tree_, &QTreeView::customContextMenuRequested, this, [this](const QPoint& pos) {
+        const QModelIndex index = tree_->indexAt(pos);
+        if (!index.isValid()) return;
+        const QString path = model_->filePath(index);
+        const bool folder = model_->isDir(index);
+        QMenu menu(tree_);
+        menu.addAction(tr("Open in &New Window"), this, [this, path, folder] { emit openInNewWindowRequested(path, folder); });
+        menu.exec(tree_->viewport()->mapToGlobal(pos));
+    });
     connect(model_, &FileTreeModel::rootLoaded, this, &SideBar::rootLoaded);
     connect(model_, &FileTreeModel::pathLoaded, this, [this](const QString& path) {
         if (path == revealing_) select(std::exchange(revealing_, {}));

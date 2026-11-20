@@ -37,6 +37,8 @@ public:
 
 signals:
     void fileActivated(const QString& path);
+    // WS-02: "Open in New Window" in a file's or folder's context menu.
+    void openInNewWindowRequested(const QString& path, bool folder);
     // The root folder's entries are loaded (after setRoot()).
     void rootLoaded();
 
