@@ -120,6 +120,9 @@ plumacode_add_app_test(tst_windows app/tst_windows.cpp)
 plumacode_add_app_test(tst_sublimekeys app/tst_sublimekeys.cpp)
 # It presses window shortcuts, which need an active window: offscreen, every system has one.
 set_tests_properties(tst_sublimekeys PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+plumacode_add_app_test(tst_dosnav app/tst_dosnav.cpp)
+# F6 and Esc move the focus, which needs an active window: offscreen, as above.
+set_tests_properties(tst_dosnav PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 plumacode_add_app_test(tst_settings app/tst_settings.cpp)
 plumacode_add_app_test(tst_markdowntabs app/tst_markdowntabs.cpp)
 plumacode_add_app_test(tst_fileopen app/tst_fileopen.cpp)

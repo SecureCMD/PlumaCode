@@ -78,6 +78,19 @@
 
     // View
     { "keys": "Ctrl+Shift+P", "command": "show_command_palette" },
+    // K-06, K-07: the function keys, as in MS-DOS programs, on every system and theme. They
+    // live alongside Sublime's keys: F3 is Find Next and F4 Next Result there too.
+    { "keys": "F1", "command": "show_keys" },
+    { "keys": "F2", "command": "save" },
+    { "keys": "F3", "command": "find_next", "platform": "macos" },
+    { "keys": "Shift+F3", "command": "find_prev", "platform": "macos" },
+    { "keys": "F5", "command": "show_open_documents" },
+    { "keys": "F6", "command": "next_zone" },
+    { "keys": "Shift+F6", "command": "prev_zone" },
+    { "keys": "F7", "command": "show_find" },
+    { "keys": "F8", "command": "split_right" },
+    { "keys": "F9", "command": "open_file" },
+    { "keys": "F10", "command": "show_menu_bar" },
     { "keys": "Ctrl+E", "command": "toggle_markdown_preview" },
     { "keys": "Ctrl+Shift+O", "command": "toggle_outline" },
     { "keys": "Alt+Z", "command": "toggle_word_wrap" },

@@ -335,6 +335,13 @@
     </message>
 </context>
 <context>
+    <name>FunctionKeyBar</name>
+    <message>
+        <source>Function keys</source>
+        <translation>Teclas de función</translation>
+    </message>
+</context>
+<context>
     <name>GoToLineBar</name>
     <message>
         <source>Go to Line:</source>
@@ -1111,6 +1118,110 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>&amp;Server…</source>
         <translation>&amp;Servidor…</translation>
     </message>
+    <message>
+        <source>Go to the &amp;Menu Bar</source>
+        <translation>Ir a la barra de &amp;menús</translation>
+    </message>
+    <message>
+        <source>Next &amp;Zone</source>
+        <translation>&amp;Zona siguiente</translation>
+    </message>
+    <message>
+        <source>Previous Zo&amp;ne</source>
+        <translation>Zo&amp;na anterior</translation>
+    </message>
+    <message>
+        <source>Open &amp;Documents…</source>
+        <translation>&amp;Documentos abiertos…</translation>
+    </message>
+    <message>
+        <source>&amp;Help</source>
+        <translation>Ay&amp;uda</translation>
+    </message>
+    <message>
+        <source>&amp;Keys and Commands…</source>
+        <translation>&amp;Teclas y órdenes…</translation>
+    </message>
+    <message>
+        <source>Menu bar</source>
+        <translation>Barra de menús</translation>
+    </message>
+    <message>
+        <source>Side bar</source>
+        <translation>Barra lateral</translation>
+    </message>
+    <message>
+        <source>Panel</source>
+        <translation>Panel</translation>
+    </message>
+    <message>
+        <source>Status bar</source>
+        <translation>Barra de estado</translation>
+    </message>
+    <message>
+        <source>Group %1 of %2</source>
+        <translation>Grupo %1 de %2</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Ayuda</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Siguiente</translation>
+    </message>
+    <message>
+        <source>Documents</source>
+        <translation>Documentos</translation>
+    </message>
+    <message>
+        <source>Zone</source>
+        <translation>Zona</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Split</source>
+        <translation>Dividir</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <translation>Intro</translation>
+    </message>
+    <message>
+        <source>Esc</source>
+        <translation>Esc</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>Go</source>
+        <translation>Ir</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Mover</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Elegir</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Menú</translation>
+    </message>
+    <message>
+        <source>Group %1</source>
+        <translation>Grupo %1</translation>
+    </message>
+    <message>
+        <source>Document</source>
+        <translation>Documento</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
@@ -1276,6 +1387,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>must be &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; or the path to a theme file</source>
         <translation>debe ser &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; o la ruta de un archivo de tema</translation>
+    </message>
+    <message>
+        <source>must be true, false or &quot;auto&quot;</source>
+        <translation>debe ser true, false o &quot;auto&quot;</translation>
     </message>
 </context>
 <context>
