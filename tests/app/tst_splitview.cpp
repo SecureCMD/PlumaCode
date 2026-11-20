@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 SecureCMD
 //
-// U-05: two groups of tabs, side by side or one above the other. Files move between them, the
-// group with the focus is the current one, closing a layout merges the tabs, and the session
-// brings the groups back.
+// U-05, G-01 to G-09: groups of tabs in a grid of columns and rows. Files move between them,
+// the group with the focus is the current one, a group left empty closes, the layouts merge
+// the tabs they have no room for, and the session brings the grid back.
 
 #include <QAction>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QSplitter>
 #include <QTabBar>
 #include <QTabWidget>
@@ -16,7 +18,9 @@
 
 #include "app/SessionStore.h"
 #include "app/SettingsStore.h"
+#include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
+#include "ui/GroupGrid.h"
 #include "ui/MainWindow.h"
 
 namespace {
@@ -62,7 +66,6 @@ private slots:
         QVERIFY(w.openFile(file("b.txt")));
         QCOMPARE(w.groupCount(), 1);
         run(w, "layout_columns");
-        QCOMPARE(w.groupLayout(), MainWindow::GroupLayout::Columns);
         QCOMPARE(w.groupCount(), 2);
         auto* split = qobject_cast<QSplitter*>(w.group(0)->parentWidget());
         QVERIFY(split);
@@ -116,14 +119,14 @@ private slots:
         run(w, "move_to_group_2");
         QCOMPARE(w.groupCount(), 2);
         QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("b.txt")});
-        // Closing the last tab of a group: the other group's document becomes current.
+        // G-07: closing the last tab of a group closes the group; the other's document is current.
         QVERIFY(w.closeTab(w.currentDocument()));
-        QCOMPARE(w.group(1)->count(), 0);
+        QCOMPARE(w.groupCount(), 1);
         QCOMPARE(w.activeGroup(), 0);
         QCOMPARE(QFileInfo(w.currentDocument()->path()).fileName(), QStringLiteral("a.txt"));
-        // Moving the only file away leaves the group empty, not a new document.
+        // Moving the only file of the only group to group 2 would leave group 1 empty: nothing.
         run(w, "move_to_group_2");
-        QCOMPARE(w.group(0)->count(), 0);
+        QCOMPARE(w.groupCount(), 1);
         QCOMPARE(w.documents().size(), 1);
         // The last document of the window: an empty one takes its place.
         QVERIFY(w.closeTab(w.currentDocument()));
@@ -132,8 +135,9 @@ private slots:
         // Two files with the same name in different groups show their folders.
         QVERIFY(w.openFile(files_ + QStringLiteral("/one/same.txt")));
         QVERIFY(w.openFile(files_ + QStringLiteral("/two/same.txt")));
-        run(w, "move_to_group_1");
-        QCOMPARE(w.groupOf(w.currentDocument()), w.group(0));
+        run(w, "move_to_group_2");
+        QCOMPARE(w.groupCount(), 2);
+        QCOMPARE(w.groupOf(w.currentDocument()), w.group(1));
         QStringList titles;
         for (int g = 0; g < 2; ++g)
             for (int i = 0; i < w.group(g)->count(); ++i) titles << w.group(g)->tabText(i);
@@ -158,7 +162,7 @@ private slots:
         }
         const auto saved = store.load();
         QVERIFY(saved);
-        QCOMPARE(saved->workspace.layout, MainWindow::GroupLayout::Rows);
+        QCOMPARE(saved->workspace.grid.value(QStringLiteral("split")).toString(), QStringLiteral("v"));
         MainWindow w;
         w.restoreWorkspace(saved->workspace);
         w.restoreSession(saved->tabs, saved->current);
@@ -175,6 +179,146 @@ private slots:
         w2.restoreSession({old}, 0);
         QCOMPARE(w2.groupCount(), 1);
         QCOMPARE(names(w2.group(0)), QStringList{QStringLiteral("a.txt")});
+    }
+
+    void gridSplitsAndNeighbours() {
+        MainWindow w;
+        w.resize(1200, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        for (const char* name : {"a.txt", "b.txt", "c.txt", "d.txt"}) QVERIFY(w.openFile(file(name)));
+        // G-02: Split Right takes the current file to a new group at the right.
+        run(w, "split_right");
+        QCOMPARE(w.groupCount(), 2);
+        QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("d.txt")});
+        QCOMPARE(w.activeGroup(), 1);
+        // Split Down in the first group nests a column of two groups there.
+        run(w, "focus_group_1");
+        QCOMPARE(QFileInfo(w.currentDocument()->path()).fileName(), QStringLiteral("c.txt"));
+        run(w, "split_down");
+        QCOMPARE(w.groupCount(), 3);
+        QCOMPARE(names(w.group(0)), (QStringList{QStringLiteral("a.txt"), QStringLiteral("b.txt")}));
+        QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("c.txt")});
+        QCOMPARE(names(w.group(2)), QStringList{QStringLiteral("d.txt")});
+        QCOMPARE(w.activeGroup(), 1);
+        const QJsonObject tree = w.grid()->save();
+        QCOMPARE(tree.value(QStringLiteral("split")).toString(), QStringLiteral("h"));
+        QCOMPARE(tree.value(QStringLiteral("children")).toArray()[0].toObject().value(QStringLiteral("split")).toString(),
+                 QStringLiteral("v"));
+        // Neighbours.
+        GroupGrid* grid = w.grid();
+        QCOMPARE(grid->neighbour(w.group(1), GroupGrid::Side::Up), w.group(0));
+        QCOMPARE(grid->neighbour(w.group(1), GroupGrid::Side::Right), w.group(2));
+        QCOMPARE(grid->neighbour(w.group(1), GroupGrid::Side::Left), nullptr);
+        QCOMPARE(grid->neighbour(w.group(1), GroupGrid::Side::Down), nullptr);
+        QCOMPARE(grid->neighbour(w.group(0), GroupGrid::Side::Down), w.group(1));
+        QTabWidget* left = grid->neighbour(w.group(2), GroupGrid::Side::Left);
+        QVERIFY(left == w.group(0) || left == w.group(1));
+        // G-05: focus and move by side.
+        run(w, "focus_above_group");
+        QCOMPARE(w.activeGroup(), 0);
+        QCOMPARE(QFileInfo(w.currentDocument()->path()).fileName(), QStringLiteral("b.txt"));
+        run(w, "move_to_right_group");
+        QCOMPARE(names(w.group(0)), QStringList{QStringLiteral("a.txt")});
+        QCOMPARE(names(w.group(2)), (QStringList{QStringLiteral("d.txt"), QStringLiteral("b.txt")}));
+        QCOMPARE(w.activeGroup(), 2);
+        // Nothing below: a group is made there.
+        run(w, "move_to_below_group");
+        QCOMPARE(w.groupCount(), 4);
+        QCOMPARE(names(w.group(2)), QStringList{QStringLiteral("d.txt")});
+        QCOMPARE(names(w.group(3)), QStringList{QStringLiteral("b.txt")});
+        QCOMPARE(w.activeGroup(), 3);
+        // G-06: equal sizes.
+        auto* root = qobject_cast<QSplitter*>(grid->widget());
+        root->setSizes({900, 300});
+        run(w, "equalize_groups");
+        QVERIFY2(std::abs(root->sizes()[0] - root->sizes()[1]) <= 2, qPrintable(QString::number(root->sizes()[0])));
+        // Enlarging the group takes from its neighbour in its column.
+        auto* column = qobject_cast<QSplitter*>(w.group(3)->parentWidget());
+        QVERIFY(column && column != root);
+        run(w, "grow_group");
+        QVERIFY(column->sizes()[1] > column->sizes()[0]);
+        run(w, "shrink_group");
+        QVERIFY(std::abs(column->sizes()[1] - column->sizes()[0]) <= 2);
+        // Maximize: only the current group is shown, until asked again or another is focused.
+        run(w, "toggle_maximize_group");
+        QVERIFY(w.group(3)->isVisible());
+        QVERIFY(!w.group(0)->isVisible());
+        QVERIFY(!w.group(2)->isVisible());
+        // Esc in the document shows them all again (a shortcut: where the window can be active).
+        if (w.isActiveWindow()) {
+            QTest::keyClick(w.currentDocument()->editor(), Qt::Key_Escape);
+            for (int i = 0; i < 4; ++i) QVERIFY(w.group(i)->isVisible());
+            run(w, "toggle_maximize_group");
+        }
+        run(w, "toggle_maximize_group");
+        for (int i = 0; i < 4; ++i) QVERIFY(w.group(i)->isVisible());
+        run(w, "toggle_maximize_group");
+        run(w, "focus_group_1");
+        QVERIFY(w.group(3)->isVisible());
+        QVERIFY(!w.grid()->maximized());
+        // G-07: Close Group closes its files and the group.
+        run(w, "focus_group_4");
+        run(w, "close_group");
+        QCOMPARE(w.groupCount(), 3);
+        QCOMPARE(w.documents().size(), 3);
+        QCOMPARE(w.activeGroup(), 0);  // the group used before it
+        // G-08: the layouts. Single gathers every file in one group.
+        run(w, "layout_grid");
+        QCOMPARE(w.groupCount(), 4);
+        QCOMPARE(w.group(3)->count(), 0);
+        run(w, "layout_three_columns");
+        QCOMPARE(w.groupCount(), 3);
+        run(w, "layout_column_and_rows");
+        QCOMPARE(w.groupCount(), 3);
+        run(w, "layout_single");
+        QCOMPARE(w.groupCount(), 1);
+        QCOMPARE(w.documents().size(), 3);
+        QCOMPARE(w.group(0)->count(), 3);
+    }
+
+    void sessionKeepsANestedGrid() {
+        SessionStore store(dir_.filePath(QStringLiteral("session-%1").arg(count_)));
+        {
+            MainWindow w;
+            w.setSession(&store);
+            QVERIFY(w.openFile(file("a.txt")));
+            QVERIFY(w.openFile(file("b.txt")));
+            QVERIFY(w.openFile(file("c.txt")));
+            run(w, "split_right");  // c
+            run(w, "focus_group_1");
+            run(w, "split_down");  // b, under a
+            QVERIFY(store.save(&w, true));
+        }
+        const auto saved = store.load();
+        QVERIFY(saved);
+        MainWindow w;
+        w.restoreWorkspace(saved->workspace);
+        w.restoreSession(saved->tabs, saved->current);
+        QCOMPARE(w.groupCount(), 3);
+        QCOMPARE(names(w.group(0)), QStringList{QStringLiteral("a.txt")});
+        QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("b.txt")});
+        QCOMPARE(names(w.group(2)), QStringList{QStringLiteral("c.txt")});
+        QCOMPARE(w.activeGroup(), 1);
+        QCOMPARE(w.grid()->neighbour(w.group(1), GroupGrid::Side::Up), w.group(0));
+
+        // A session of version 1.0, with "layout" instead of "grid": two columns.
+        const QString old = dir_.filePath(QStringLiteral("old-session-%1").arg(count_));
+        QVERIFY(QDir().mkpath(old));
+        const QJsonObject tab{{QStringLiteral("path"), file("a.txt")}, {QStringLiteral("group"), 1}};
+        const QJsonObject window{{QStringLiteral("workspace"), QJsonObject{{QStringLiteral("layout"), 1}}},
+                                 {QStringLiteral("tabs"), QJsonArray{tab}},
+                                 {QStringLiteral("current"), 0}};
+        const QJsonObject json{{QStringLiteral("version"), 1}, {QStringLiteral("windows"), QJsonArray{window}}};
+        QVERIFY(writeFile(old + QStringLiteral("/session.json"), QJsonDocument(json).toJson()));
+        const auto migrated = SessionStore(old).load();
+        QVERIFY(migrated);
+        QCOMPARE(migrated->workspace.grid, GroupGrid::columns(2));
+        MainWindow w2;
+        w2.restoreWorkspace(migrated->workspace);
+        w2.restoreSession(migrated->tabs, migrated->current);
+        QCOMPARE(w2.groupCount(), 2);
+        QCOMPARE(names(w2.group(1)), QStringList{QStringLiteral("a.txt")});
     }
 
 private:

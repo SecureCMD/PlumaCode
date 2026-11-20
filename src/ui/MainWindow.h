@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonObject>
 #include <QMainWindow>
 #include <QPointer>
 #include <QSet>
@@ -17,6 +18,7 @@
 #include "markdown/MdOutline.h"
 #include "ui/CommandRegistry.h"
 #include "ui/DocumentTab.h"
+#include "ui/GroupGrid.h"
 #include "ui/QuickPanel.h"
 #include "editor/TextTarget.h"
 
@@ -35,6 +37,7 @@ class SettingsStore;
 class SessionStore;
 class WindowManager;
 class InfoBar;
+class QShortcut;
 class QSplitter;
 class SideBar;
 class FindInFilesPanel;
@@ -129,23 +132,35 @@ public:
     plumacode::FolderFilter folderFilter() const;
 
     // What the session keeps of the window besides its tabs.
-    // U-05: one group of tabs, or two side by side (columns) or one above the other (rows).
-    enum class GroupLayout { Single, Columns, Rows };
-    void setGroupLayout(GroupLayout layout);
-    GroupLayout groupLayout() const { return layout_; }
-    int groupCount() const { return int(groups_.size()); }
-    QTabWidget* group(int index) const { return groups_.value(index); }
+    // G-01: groups of tabs in a grid of columns and rows, numbered in the grid's order.
+    using Side = GroupGrid::Side;
+    GroupGrid* grid() const { return grid_; }
+    int groupCount() const { return grid_->count(); }
+    QTabWidget* group(int index) const { return grid_->groups().value(index); }
     int activeGroup() const;
     QTabWidget* groupOf(const DocumentTab* tab) const;
     void focusGroup(int index);
-    // Moves the tab to the group (making two columns first if there is one group).
+    // G-05: the group next to the current one on `side`, if any.
+    void focusSide(Side side);
+    // Moves the tab to the group `index`; the one after the last is made at the right.
     void moveToGroup(DocumentTab* tab, int index);
+    // Moves the tab to the group on `side`, making one there if there is none.
+    void moveToSide(DocumentTab* tab, Side side);
+    // G-02: a new group on `side` of the current one, with the current document.
+    void splitGroup(Side side);
+    // G-08: lays the groups out as `tree` (GroupGrid::save()'s format). The groups keep their
+    // order; those the layout has no room for give their tabs to its last group.
+    void applyLayout(const QJsonObject& tree);
+    // G-07: closes the group's tabs (asking about unsaved changes) and the group.
+    bool closeGroup(QTabWidget* group);
+    // G-06: only the current group is shown, or all of them again.
+    void toggleMaximizedGroup();
 
     struct Workspace {
         QString folder;
         bool sideBar = true;
         int sideBarWidth = 0;
-        GroupLayout layout = GroupLayout::Single;
+        QJsonObject grid;  // G-09: GroupGrid::save(); empty for one group
         std::optional<bool> wordWrap = std::nullopt;  // turned on or off in the window; none: the setting
     };
     Workspace workspace() const;
@@ -278,9 +293,13 @@ private:
     bool systemIsDark() const;
 
     QTabWidget* tabs_ = nullptr;  // the current group
-    QList<QTabWidget*> groups_;
-    QSplitter* groupSplit_ = nullptr;
-    GroupLayout layout_ = GroupLayout::Single;
+    GroupGrid* grid_ = nullptr;
+    QList<QPointer<QTabWidget>> recentGroups_;
+    QShortcut* restoreGroups_ = nullptr;  // Esc while a group is maximized  // the groups used before the current one, latest first
+    // Moves `tab` from its group to `to`, next to `to`'s current tab, and shows it there.
+    void moveTab(DocumentTab* tab, QTabWidget* to);
+    // G-07: a group left without tabs closes, unless it is the only one.
+    void removeIfEmpty(QTabWidget* group);
     QSplitter* body_ = nullptr;  // the side bar and the documents
     QSplitter* docSplit_ = nullptr;  // the documents and the Find in Files panel
     FindInFilesPanel* findInFiles_ = nullptr;
