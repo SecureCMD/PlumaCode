@@ -29,7 +29,10 @@ QMenu::item:disabled { color: #555555; }
 QMenu::separator { height: 1px; background: ${menuText}; margin: 3px 6px; }
 
 QTabWidget { background: ${background}; }
-QTabWidget::pane { border: 3px double ${border}; top: -1px; }
+QTabWidget::pane { border: none; top: -1px; }
+/* G-14: the groups' frames; the current one apart when the window is split. */
+QTabWidget > QStackedWidget { border: 3px double ${border}; background: ${background}; }
+QTabWidget[activeGroup="true"] > QStackedWidget { border-color: ${activeBorder}; }
 QTabBar { background: ${background}; qproperty-drawBase: 0; }
 QTabBar::tab { background: ${background}; color: ${text}; border: none; padding: 2px 12px; margin: 0px; }
 QTabBar::tab:selected { background: ${activeTab}; color: ${activeTabText}; }
@@ -115,6 +118,7 @@ QString styleSheet(const plumacode::Theme::Ui& ui) {
         {QStringLiteral("menu"), hex(ui.menu)},
         {QStringLiteral("menuText"), hex(ui.menuText)},
         {QStringLiteral("border"), hex(ui.border)},
+        {QStringLiteral("activeBorder"), hex(ui.activeBorder)},
     };
     QString sheet = QString::fromLatin1(kSheet);
     static const QRegularExpression placeholder(QStringLiteral(R"(\$\{(\w+)\})"));

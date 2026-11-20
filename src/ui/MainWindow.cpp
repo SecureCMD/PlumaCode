@@ -34,6 +34,8 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QPointer>
+#include <QStackedWidget>
+#include <QStyle>
 #include <QStyleHints>
 #include <QThreadPool>
 #include <QTreeWidget>
@@ -1308,6 +1310,7 @@ void MainWindow::removeIfEmpty(QTabWidget* group) {
         currentChanged();
         if (DocumentTab* tab = currentDocument()) tab->setFocus();
     }
+    markActiveGroup();
 }
 
 bool MainWindow::closeGroup(QTabWidget* group) {
@@ -1894,7 +1897,26 @@ QWidget* MainWindow::editorViewport() const {
     return tab ? tab->viewport() : nullptr;
 }
 
+void MainWindow::markActiveGroup() {
+    // G-14: with several groups, the style sheet frames the current one apart (activeBorder).
+    const QList<QTabWidget*> groups = grid_->groups();
+    for (QTabWidget* group : groups) {
+        const bool active = group == tabs_ && groups.size() > 1;
+        if (group->property("activeGroup").toBool() == active) continue;
+        group->setProperty("activeGroup", active);
+        // The frame is the pages' (`QTabWidget[activeGroup] > QStackedWidget`): they are
+        // polished again too.
+        for (QWidget* w : {static_cast<QWidget*>(group), static_cast<QWidget*>(group->findChild<QStackedWidget*>(QString(), Qt::FindDirectChildrenOnly))}) {
+            if (!w) continue;
+            w->style()->unpolish(w);
+            w->style()->polish(w);
+            w->update();
+        }
+    }
+}
+
 void MainWindow::currentChanged() {
+    markActiveGroup();
     DocumentTab* tab = currentDocument();
     if (tab) checkDisk(tab);
     statusBar_->setDocument(tab);
