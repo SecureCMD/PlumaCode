@@ -34,6 +34,10 @@ public:
     QString pathOf(const QModelIndex& index) const;
     // Expands the folders down to `path` and selects it, once they are listed.
     void reveal(const QString& path);
+    // WS-04: the expanded folders, relative to the root, parents first; and expanding them
+    // again (each once it is listed; those that are gone are skipped).
+    QStringList expandedFolders() const;
+    void expandFolders(const QStringList& relative);
 
 signals:
     void fileActivated(const QString& path);
@@ -54,4 +58,6 @@ private:
     QTreeView* tree_ = nullptr;
     FileTreeModel* model_ = nullptr;
     QString revealing_;  // the path given to reveal(), until its folders are listed
+    QStringList expanding_;  // expandFolders(): absolute paths still to expand, in order
+    void expandNext();
 };

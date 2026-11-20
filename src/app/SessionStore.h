@@ -28,6 +28,9 @@ public:
     // <user data>/PlumaCode/Session, next to the crash recovery folder.
     static QString defaultRoot();
     QString root() const { return root_; }
+    // WS-04: where a window's state is kept with its folder when the window closes:
+    // <root>/Folders/<hash of the folder>, a session of its own.
+    QString folderRoot(const QString& folder) const;
 
     struct Session {
         QByteArray geometry;  // QWidget::saveGeometry()
