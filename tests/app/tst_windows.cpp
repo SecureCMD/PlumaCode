@@ -12,6 +12,7 @@
 #include <QGuiApplication>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTreeView>
 
 #include <Scintilla.h>
 
@@ -284,6 +285,64 @@ private slots:
         const QList<SessionStore::Session> saved = store.loadAll();
         QCOMPARE(saved.size(), 1);
         QCOMPARE(saved[0].tabs.value(0).doc.text, QByteArray("two"));
+    }
+
+    // WS-04, WS-06: closing a window with a folder (others stay) keeps its state with the
+    // folder, unsaved changes included with hot exit, without asking; opening the folder again
+    // in a window of its own brings it back, once.
+    void folderKeepsItsState() {
+        QVERIFY(writeFile(files_ + QStringLiteral("/project/sub/x.txt")));
+        SessionStore store(dir_.filePath(QStringLiteral("session-%1").arg(count_)));
+        WindowManager manager;
+        manager.setSession(&store);
+        Window other;  // stays open: closing the next one is closing one of several
+        manager.add(&other);
+        const QString project = QFileInfo(files_ + QStringLiteral("/project")).canonicalFilePath();
+        auto* w = new Window;
+        w->setAttribute(Qt::WA_DeleteOnClose);
+        manager.add(w);
+        w->resize(900, 600);
+        w->show();
+        QVERIFY(QTest::qWaitForWindowExposed(w));
+        QVERIFY(w->openFolder(project));
+        QVERIFY(w->openFile(project + QStringLiteral("/main.cpp")));
+        w->newDocument();
+        type(w->currentDocument(), "draft");
+        w->commands().action(QStringLiteral("split_right"))->trigger();
+        QTRY_VERIFY(w->sideBar()->indexOf(project + QStringLiteral("/sub")).isValid());
+        w->sideBar()->tree()->expand(w->sideBar()->indexOf(project + QStringLiteral("/sub")));
+        QCOMPARE(w->sideBar()->expandedFolders(), QStringList{QStringLiteral("sub")});
+        QVERIFY(w->close());
+        QCOMPARE(w->asked, 0);
+        QVERIFY(QFileInfo::exists(store.folderRoot(project) + QStringLiteral("/session.json")));
+
+        auto* again = new Window;
+        again->setAttribute(Qt::WA_DeleteOnClose);
+        manager.add(again);
+        again->show();
+        QVERIFY(QTest::qWaitForWindowExposed(again));
+        QVERIFY(again->openFolder(project));
+        QCOMPARE(again->groupCount(), 2);
+        QCOMPARE(again->documents().size(), 2);
+        bool draft = false;
+        for (DocumentTab* tab : again->documents())
+            if (tab->isUntitled() && tab->content() == "draft") draft = tab->isModified();
+        QVERIFY(draft);
+        QTRY_VERIFY(again->sideBar()->indexOf(project + QStringLiteral("/sub")).isValid() &&
+                    again->sideBar()->tree()->isExpanded(again->sideBar()->indexOf(project + QStringLiteral("/sub"))));
+        // Once: the state is forgotten until the window closes again.
+        QVERIFY(!QFileInfo::exists(store.folderRoot(project)));
+
+        // Without hot exit: it asks, and keeps the files (not the unsaved text).
+        QVERIFY(writeFile(settings_, R"({"hotExit": false})"));
+        again->settings()->reload();
+        again->answer = MainWindow::Answer::Discard;
+        QVERIFY(again->close());
+        QCOMPARE(again->asked, 1);
+        const auto kept = SessionStore(store.folderRoot(project)).load();
+        QVERIFY(kept);
+        QCOMPARE(kept->tabs.size(), 1);  // main.cpp: the draft was discarded
+        other.setClosingForQuit();
     }
 
     // Without hot exit, quitting asks in each window, and cancelling keeps them all open, also

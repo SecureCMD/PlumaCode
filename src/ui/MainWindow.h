@@ -117,6 +117,12 @@ public:
     bool confirmCloseAll();
     // From now on closes without asking: the session already has everything (quitting).
     void setClosingForQuit() { closingForQuit_ = true; }
+    // WS-04: keeps the window's state (tabs, groups, side bar, size; with `withUnsaved` its
+    // unsaved changes) with its folder, for the next time the folder opens in a window of its
+    // own. False without a folder or a session, or if it cannot be written.
+    bool saveFolderState(bool withUnsaved);
+    // Brings back the state kept with the folder, once (it is then forgotten). False if none.
+    bool restoreFolderState();
 
     // F-08: the open folder, shown in the side bar; Goto Anything and Find in Files search it.
     // Opening another folder replaces it (each window has one).
@@ -170,6 +176,7 @@ public:
         int sideBarWidth = 0;
         QJsonObject grid;  // G-09: GroupGrid::save(); empty for one group
         std::optional<bool> wordWrap = std::nullopt;  // turned on or off in the window; none: the setting
+        QStringList expanded;  // WS-04: the folders open in the side bar, relative to `folder`
     };
     Workspace workspace() const;
     void restoreWorkspace(const Workspace& workspace);
@@ -338,6 +345,7 @@ private:
     QStringList recentFiles_;
     SessionStore* session_ = nullptr;
     WindowManager* manager_ = nullptr;
+    bool restoringWorkspace_ = false;  // opening the session's folder: not the folder's own state
     bool closingForQuit_ = false;
     bool acceptClose();
     QMenu* windowMenu_ = nullptr;
