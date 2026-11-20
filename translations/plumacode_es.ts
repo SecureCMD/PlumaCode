@@ -1461,6 +1461,17 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     </message>
 </context>
 <context>
+    <name>main</name>
+    <message>
+        <source>New Window</source>
+        <translation>Nueva ventana</translation>
+    </message>
+    <message>
+        <source>Recent Folders</source>
+        <translation>Carpetas recientes</translation>
+    </message>
+</context>
+<context>
     <name>newfile</name>
     <message>
         <source>Type a name.</source>
