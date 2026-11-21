@@ -19,6 +19,10 @@
         "currentLine": "#0000AA",
         "lineNumber": "#00AAAA",
         "lineNumberBackground": "#0000AA",
+        // The changed lines: light green, light cyan and light red.
+        "diffAdded": "#55FF55",
+        "diffModified": "#55FFFF",
+        "diffDeleted": "#FF5555",
     },
 
     // The window, as the text-mode programs drew it: blue panes with double frames, a cyan

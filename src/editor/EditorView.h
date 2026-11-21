@@ -40,6 +40,14 @@ public:
     // released with ILoader::Release().
     Scintilla::ILoader* createLoader(qsizetype expectedBytes);
     void adoptDocument(void* document);
+    // DG-01: the change marks, in margin 1 (between the line numbers and the folding arrows).
+    // The marks belong to the document, so every view of it shows them; the margin to each view.
+    static constexpr int kChangeAdded = 20;
+    static constexpr int kChangeModified = 21;
+    static constexpr int kChangeDeleted = 22;
+    static constexpr int kChangeMask = (1 << kChangeAdded) | (1 << kChangeModified) | (1 << kChangeDeleted);
+    void setChangeMarginVisible(bool visible);
+    bool changeMarginVisible() const { return changeMargin_; }
     // G-03: shows `document`, another view's, which the caller has referenced
     // (SCI_ADDREFDOCUMENT): this view keeps the reference. Its text, undo history and save
     // point stay as they are.
@@ -146,6 +154,7 @@ protected:
     void highlightBraces();
 
 private:
+    bool changeMargin_ = false;
     void applyDefaults();
     void applyDocumentSettings();
     void applyStyles();

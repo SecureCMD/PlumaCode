@@ -162,6 +162,12 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.boolean("detectIndentation", s.detectIndentation);
     r.boolean("autoCloseBrackets", s.autoCloseBrackets);
     r.boolean("wordWrap", s.wordWrap);
+    r.boolean("gutterDiff", s.gutterDiff);
+    r.integer("gutterDiffMaxSize", s.gutterDiffMaxSize, 1, 2000);
+    if (const QJsonValue git = r.take("git"); git.toString() == QLatin1String("builtin")) s.git = plumacode::Settings::Git::Builtin;
+    else if (git.toString() == QLatin1String("system")) s.git = plumacode::Settings::Git::System;
+    else if (!git.isUndefined()) r.problem("git", QCoreApplication::translate("Settings", "must be \"builtin\" or \"system\""));
+    r.string("gitPath", s.gitPath);
     if (const QJsonValue bar = r.take("functionKeyBar"); bar.isBool()) s.functionKeyBar = bar.toBool();
     else if (!bar.isUndefined() && bar.toString() != QLatin1String("auto"))
         r.problem("functionKeyBar", QCoreApplication::translate("Settings", "must be true, false or \"auto\""));

@@ -103,6 +103,17 @@ opened files are in **File → Open Recent**.
 **View → Command Palette…** (Cmd/Ctrl+Shift+P) runs any menu command by typing part of its
 name: `dupl` for Line: Duplicate Line, `py` for Language: Python.
 
+### Changed lines
+
+A narrow bar next to the line numbers marks the lines you changed, as in VS Code: green for
+added lines, blue for modified ones, and a red triangle where lines were deleted. In a git
+repository they are compared with the file's version in git (what `git add` left: once you add
+a change, its mark goes); outside git, and for files on servers, with the file as saved. A new
+file git does not follow has no marks. **Find → Next Change** (Alt+F5) and **Previous Change**
+(Alt+Shift+F5) go from one to the next. `"gutterDiff": false` turns them off;
+`"gutterDiffMaxSize"` (20 MB) is the largest document they are worked out for. Git is read by
+libgit2, inside PlumaCode; `"git": "system"` uses the git of the PATH (or `"gitPath"`) instead.
+
 ## Folders
 
 **File → Open Folder…**, `plumacode some/folder` or dropping a folder on the window shows it
@@ -319,6 +330,8 @@ for macOS next to it; commit the results.
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
+| `tst_linediff` | The changed lines between two versions of a text: added, modified, deleted, several changes, too different, 10 MB quickly |
+| `tst_changemarks` | The change marks: against the saved file and against git (libgit2 and the system's git), `git add` moves them, untracked files have none, every view shows them, Next/Previous Change, a git that cannot run, the size limit |
 | `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents |
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
 | `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, and the session (including 1.0's) |

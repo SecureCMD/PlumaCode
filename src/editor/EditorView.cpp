@@ -151,9 +151,15 @@ void EditorView::applyDefaults() {
     send(SCI_SETWRAPINDENTMODE, SC_WRAPINDENT_SAME);
     send(SCI_SETWRAPVISUALFLAGS, SC_WRAPVISUALFLAG_END);
 
-    // Margins: 0 = line numbers, 1 = unused (symbols), 2 = folding (E-07).
+    // Margins: 0 = line numbers, 1 = the change marks (DG-01), 2 = folding (E-07).
     send(SCI_SETMARGINTYPEN, 0, SC_MARGIN_NUMBER);
-    send(SCI_SETMARGINWIDTHN, 1, 0);
+    send(SCI_SETMARGINTYPEN, 1, SC_MARGIN_SYMBOL);
+    send(SCI_SETMARGINMASKN, 1, kChangeMask);
+    send(SCI_SETMARGINWIDTHN, 1, 0);  // shown with setChangeMarginVisible()
+    // A bar for added and modified lines; a triangle where lines were deleted.
+    send(SCI_MARKERDEFINE, kChangeAdded, SC_MARK_FULLRECT);
+    send(SCI_MARKERDEFINE, kChangeModified, SC_MARK_FULLRECT);
+    send(SCI_MARKERDEFINE, kChangeDeleted, SC_MARK_ARROW);
     send(SCI_SETMARGINLEFT, 0, 4);
     send(SCI_SETMARGINTYPEN, kFoldMargin, SC_MARGIN_SYMBOL);
     send(SCI_SETMARGINMASKN, kFoldMargin, SC_MASK_FOLDERS);
@@ -205,6 +211,13 @@ void EditorView::applyStyles() {
     // The bracket pair (E-06): underlined in the caret colour.
     send(SCI_INDICSETSTYLE, kBraceIndicator, INDIC_COMPOSITIONTHICK);
     send(SCI_INDICSETFORE, kBraceIndicator, bgr(e.caret));
+    // DG-01: the change marks.
+    send(SCI_SETMARGINBACKN, 1, bgr(e.lineNumberBackground));
+    for (const auto& [marker, colour] : {std::pair{kChangeAdded, e.diffAdded}, std::pair{kChangeModified, e.diffModified},
+                                         std::pair{kChangeDeleted, e.diffDeleted}}) {
+        send(SCI_MARKERSETFORE, marker, bgr(colour));
+        send(SCI_MARKERSETBACK, marker, bgr(colour));
+    }
     // The folding margin (E-07) blends with the line numbers.
     send(SCI_SETFOLDMARGINCOLOUR, 1, bgr(e.lineNumberBackground));
     send(SCI_SETFOLDMARGINHICOLOUR, 1, bgr(e.lineNumberBackground));
@@ -405,6 +418,14 @@ void EditorView::updateLineNumberMargin() {
     send(SCI_SETMARGINWIDTHN, 0, width + 8);
     // The folding margin: as wide as a line is high (every document folds, E-07).
     send(SCI_SETMARGINWIDTHN, kFoldMargin, send(SCI_TEXTHEIGHT, 0));
+    // The change marks: a narrow bar, a fifth of a line's height (DG-01).
+    send(SCI_SETMARGINWIDTHN, 1, changeMargin_ ? std::max<sptr_t>(4, send(SCI_TEXTHEIGHT, 0) / 5) : 0);
+}
+
+void EditorView::setChangeMarginVisible(bool visible) {
+    if (visible == changeMargin_) return;
+    changeMargin_ = visible;
+    updateLineNumberMargin();
 }
 
 bool EditorView::detectIndentation() {
