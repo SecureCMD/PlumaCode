@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QAccessible>
 #include <QCloseEvent>
+#include <QCursor>
 #include <QDir>
 #include <QDrag>
 #include <QPainter>
@@ -1157,6 +1158,8 @@ void MainWindow::createMenus() {
     command(windowMenu, "next_window", tr("&Next Window"), [this] { switchWindow(1); });
     command(windowMenu, "prev_window", tr("&Previous Window"), [this] { switchWindow(-1); });
     command(windowMenu, "switch_window", tr("&Switch Window…"), [this] { showWindowList(); });
+    // WS-11: the current file to another window, or to a new one.
+    command(windowMenu, "move_to_window", tr("Move File to &Window…"), [this] { showMoveToWindow(); });
     command(windowMenu, "zoom_window", tr("&Zoom"), [this] { isMaximized() ? showNormal() : showMaximized(); });
 #ifdef Q_OS_MACOS
     windowMenu->addSeparator();
@@ -1630,6 +1633,65 @@ void MainWindow::switchWindow(int step) {
     if (next->isMinimized()) next->showNormal();
     next->raise();
     next->activateWindow();
+}
+
+bool MainWindow::moveToWindow(DocumentTab* tab, MainWindow* target) {
+    if (!tab || target == this || !groupOf(tab)) return false;
+    if (!target && !(target = openNewWindow())) return false;
+    DocumentTab* doc = tab->document();
+    const std::optional<TextTarget::ViewState> state =
+        tab->textTarget() ? std::optional(tab->textTarget()->viewState()) : std::nullopt;
+    DocumentTab* moved = nullptr;
+    if (doc->isModified() || doc->isUntitled()) {
+        // Its text goes as it is, unsaved changes included (the undo history stays behind).
+        DocumentTab* current = target->currentDocument();
+        DocumentTab* open = doc->isUntitled() ? nullptr : target->findTab(doc->path());
+        moved = open ? open : current && current->isPristine() ? current : target->addTab();
+        moved->restore(doc->path(), doc->format(), doc->language().name, doc->content(), doc->diskStamp());
+        target->showTab(moved);
+    } else {
+        if (!target->openFile(doc->path())) return false;
+        moved = target->currentDocument();
+    }
+    if (moved && state && moved->textTarget()) moved->textTarget()->restoreViewState(*state);
+    target->updateTabTitles();
+    target->updateTitle();
+    // Gone from here, its other views too, without asking: it is open in the other window.
+    if (tab->isView()) {
+        discardTab(tab);
+    } else {
+        for (DocumentTab* view : doc->views()) discardTab(view);
+        discardTab(doc);
+    }
+    target->raise();
+    target->activateWindow();
+    return true;
+}
+
+void MainWindow::showMoveToWindow() {
+    if (!moveToWindowPanel_) {
+        moveToWindowPanel_ = new QuickPanel(this);
+        connect(moveToWindowPanel_, &QuickPanel::accepted, this, [this](int id) {
+            const QList<MainWindow*> others = otherWindows();
+            moveToWindow(currentDocument(), id >= 0 && id < others.size() ? others[id] : nullptr);
+        });
+    }
+    QList<QuickPanel::Item> items;
+    const QList<MainWindow*> others = otherWindows();
+    for (int i = 0; i < others.size(); ++i) {
+        MainWindow* w = others[i];
+        items.append({w->folder().isEmpty() ? (w->currentDocument() ? w->currentDocument()->fileName() : tr("Untitled"))
+                                            : plumacode::paths::fileName(w->folder()),
+                      w->folder().isEmpty() ? QString() : plumacode::paths::display(w->folder()), i, 0, 0});
+    }
+    items.append({tr("New Window"), QString(), int(others.size()), 0, 0});
+    moveToWindowPanel_->open(items, tr("Window"));
+}
+
+QList<MainWindow*> MainWindow::otherWindows() const {
+    QList<MainWindow*> list = allWindows();
+    list.removeAll(const_cast<MainWindow*>(this));
+    return list;
 }
 
 void MainWindow::showWindowList() {
@@ -2119,13 +2181,21 @@ void MainWindow::dragTab(DocumentTab* tab) {
 
     auto* mime = new QMimeData;
     mime->setData(kTabMime, source);
+    mime->setData(kTabMime + QStringLiteral("-tab"), QByteArray::number(quintptr(tab)));
     auto* drag = new QDrag(this);
     drag->setMimeData(mime);
     QTabBar* bar = group->tabBar();
     const int index = group->indexOf(tab);
     if (index >= 0) drag->setPixmap(bar->grab(bar->tabRect(index)));
-    drag->exec(Qt::MoveAction | Qt::CopyAction, Qt::MoveAction);
+    const Qt::DropAction done = drag->exec(Qt::MoveAction | Qt::CopyAction, Qt::MoveAction);
     overlay->deleteLater();
+    // WS-11: let go outside every window of PlumaCode, the tab goes to a new window.
+    if (done == Qt::IgnoreAction && !QApplication::widgetAt(QCursor::pos()) && manager_) {
+        const QPointer<DocumentTab> moving(tab);
+        QTimer::singleShot(0, this, [this, moving] {
+            if (moving) moveToWindow(moving, nullptr);
+        });
+    }
 }
 
 void MainWindow::dropTab(DocumentTab* tab, const GroupGrid::Drop& drop, bool copy) {
@@ -3069,10 +3139,30 @@ void MainWindow::fillRecentMenu() {
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
-    if (!localFiles(event->mimeData()).isEmpty()) event->acceptProposedAction();
+    if (!localFiles(event->mimeData()).isEmpty() || tabFromOtherWindow(event->mimeData()).first) event->acceptProposedAction();
+}
+
+std::pair<MainWindow*, DocumentTab*> MainWindow::tabFromOtherWindow(const QMimeData* mime) const {
+    // WS-11: a tab dragged from another window of PlumaCode (still open, still there).
+    if (!mime || !mime->hasFormat(kTabMime) || !manager_) return {};
+    const quintptr window = mime->data(kTabMime).toULongLong();
+    const quintptr tab = mime->data(kTabMime + QStringLiteral("-tab")).toULongLong();
+    for (MainWindow* w : manager_->windows()) {
+        if (quintptr(w) != window || w == this) continue;
+        for (DocumentTab* t : w->allTabs())
+            if (quintptr(t) == tab) return {w, t};
+    }
+    return {};
 }
 
 void MainWindow::dropEvent(QDropEvent* event) {
+    if (const auto [from, tab] = tabFromOtherWindow(event->mimeData()); from) {
+        event->acceptProposedAction();
+        QTimer::singleShot(0, from, [from = QPointer<MainWindow>(from), tab = QPointer<DocumentTab>(tab), to = QPointer<MainWindow>(this)] {
+            if (from && tab && to) from->moveToWindow(tab, to);
+        });
+        return;
+    }
     const QStringList files = localFiles(event->mimeData());
     if (files.isEmpty()) return;
     event->acceptProposedAction();

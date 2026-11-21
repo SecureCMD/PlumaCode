@@ -1517,6 +1517,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>&amp;Compare With…</source>
         <translation>Comparar con otro archi&amp;vo…</translation>
     </message>
+    <message>
+        <source>Move File to &amp;Window…</source>
+        <translation>Mover el archivo a &amp;otra ventana…</translation>
+    </message>
+    <message>
+        <source>New Window</source>
+        <translation>Nueva ventana</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
