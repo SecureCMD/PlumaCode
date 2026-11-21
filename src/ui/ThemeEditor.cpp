@@ -271,6 +271,12 @@ void ThemeEditor::buildEntries() {
 #undef PC_UI
 
     const QString fonts = tr("Fonts");
+    entries_.append({fonts, tr("Editor font"), {QStringLiteral("editor"), QStringLiteral("fontFamily")}, K::Font,
+                     [](const Theme& t) { return QVariant(t.editor.fontFamily); },
+                     [](Theme& t, const QVariant& v) { t.editor.fontFamily = v.toString(); }});
+    entries_.append({fonts, tr("Editor font size"), {QStringLiteral("editor"), QStringLiteral("fontSize")}, K::Number,
+                     [](const Theme& t) { return QVariant(t.editor.fontSize); },
+                     [](Theme& t, const QVariant& v) { t.editor.fontSize = v.toDouble() >= 4 ? v.toDouble() : 0; }});
     entries_.append({fonts, tr("Window font"), {QStringLiteral("ui"), QStringLiteral("fontFamily")}, K::Font,
                      [](const Theme& t) { return QVariant(t.ui.fontFamily); },
                      [](Theme& t, const QVariant& v) {

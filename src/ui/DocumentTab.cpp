@@ -874,7 +874,9 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     settings_ = settings;
     theme_ = theme;
     zoom_ = zoom;
-    editor_->setAppearance(theme, settings.fontFamily, settings.fontSize);
+    // T-02: the theme's editor font, if it has one, else the settings'.
+    editor_->setAppearance(theme, theme.editor.fontFamily.isEmpty() ? settings.fontFamily : theme.editor.fontFamily,
+                           theme.editor.fontSize > 0 ? theme.editor.fontSize : settings.fontSize);
     editor_->setAutoCloseBrackets(settings.autoCloseBrackets);
     editor_->setZoom(zoom);
     // DG-01, DG-07, DG-14: the change marks (the document's; a view shows them in its margin).

@@ -2253,6 +2253,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>&amp;Fix Contrast</source>
         <translation>Me&amp;jorar el contraste</translation>
     </message>
+    <message>
+        <source>Editor font</source>
+        <translation>Fuente del editor</translation>
+    </message>
+    <message>
+        <source>Editor font size</source>
+        <translation>Tamaño de la fuente del editor</translation>
+    </message>
 </context>
 <context>
     <name>UrlRequest</name>
