@@ -1143,6 +1143,10 @@ void MainWindow::createMenus() {
     QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
     windowMenu_ = windowMenu;
     command(windowMenu, "minimize", tr("&Minimize"), [this] { showMinimized(); });
+    // WS-09: from window to window with the keyboard, or from a list of them.
+    command(windowMenu, "next_window", tr("&Next Window"), [this] { switchWindow(1); });
+    command(windowMenu, "prev_window", tr("&Previous Window"), [this] { switchWindow(-1); });
+    command(windowMenu, "switch_window", tr("&Switch Window…"), [this] { showWindowList(); });
     command(windowMenu, "zoom_window", tr("&Zoom"), [this] { isMaximized() ? showNormal() : showMaximized(); });
 #ifdef Q_OS_MACOS
     windowMenu->addSeparator();
@@ -1471,6 +1475,50 @@ void MainWindow::goToChange(bool forward) {
     if (target < 0) return;
     editor->send(SCI_ENSUREVISIBLEENFORCEPOLICY, target);
     editor->send(SCI_GOTOLINE, target);
+}
+
+QList<MainWindow*> MainWindow::allWindows() const {
+    QList<MainWindow*> list = manager_ ? manager_->windows() : QList<MainWindow*>{const_cast<MainWindow*>(this)};
+    list.removeIf([](MainWindow* w) { return !w || !w->isVisible(); });
+    return list;
+}
+
+void MainWindow::switchWindow(int step) {
+    const QList<MainWindow*> list = allWindows();
+    if (list.size() < 2) return;
+    const qsizetype at = std::max<qsizetype>(0, list.indexOf(this));
+    MainWindow* next = list[(at + step + list.size()) % list.size()];
+    if (next->isMinimized()) next->showNormal();
+    next->raise();
+    next->activateWindow();
+}
+
+void MainWindow::showWindowList() {
+    if (!windowsPanel_) {
+        windowsPanel_ = new QuickPanel(this);
+        connect(windowsPanel_, &QuickPanel::accepted, this, [this](int id) {
+            const QList<MainWindow*> list = allWindows();
+            if (id < 0 || id >= list.size()) return;
+            MainWindow* w = list[id];
+            if (w->isMinimized()) w->showNormal();
+            w->raise();
+            w->activateWindow();
+        });
+    }
+    QList<QuickPanel::Item> items;
+    const QList<MainWindow*> list = allWindows();
+    for (int i = 0; i < list.size(); ++i) {
+        MainWindow* w = list[i];
+        // Its folder (or its document, for a window of loose files) and where it is.
+        const QString name = w->folder().isEmpty() ? (w->currentDocument() ? w->currentDocument()->fileName() : tr("Untitled"))
+                                                  : plumacode::paths::fileName(w->folder());
+        const qsizetype files = w->documents().size();
+        const QString detail = !w->folder().isEmpty() ? plumacode::paths::display(w->folder())
+                               : files == 1           ? tr("1 file")
+                                                      : tr("%1 files").arg(files);
+        items.append({name, detail, i, w == this ? 1 : 0, 0});
+    }
+    windowsPanel_->open(items, tr("Window"));
 }
 
 void MainWindow::showOpenDocuments() {

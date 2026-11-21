@@ -17,6 +17,10 @@
     { "keys": "Ctrl+,", "command": "edit_settings" },
     { "keys": "Ctrl+Q", "command": "exit", "platform": ["macos", "linux"] },
     { "keys": "Ctrl+M", "command": "minimize", "platform": "macos" },
+    // WS-09: Ctrl+` goes to the next window (on macOS the system does it with Command+`).
+    { "keys": "Ctrl+`", "command": "next_window", "platform": ["windows", "linux"] },
+    { "keys": "Ctrl+Shift+`", "command": "prev_window", "platform": ["windows", "linux"] },
+    { "keys": "Ctrl+K, Ctrl+W", "command": "switch_window" },
 
     // Edit
     { "keys": "Ctrl+Z", "command": "undo" },

@@ -90,6 +90,10 @@ private slots:
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
             if (c.id == QLatin1String("focus_side_bar") && Keymap::currentPlatform() != QLatin1String("macos")) continue;
             if (c.id == QLatin1String("minimize") && Keymap::currentPlatform() != QLatin1String("macos")) continue;
+            // WS-09: on macOS the system goes from window to window (Command+`).
+            if ((c.id == QLatin1String("next_window") || c.id == QLatin1String("prev_window")) &&
+                Keymap::currentPlatform() == QLatin1String("macos"))
+                continue;
             QVERIFY2(!Keymap::defaults().keysFor(c.id).isEmpty(), qPrintable(c.id));
         }
     }

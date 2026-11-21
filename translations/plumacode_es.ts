@@ -1365,6 +1365,34 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>A name for your theme:</source>
         <translation>Un nombre para tu tema:</translation>
     </message>
+    <message>
+        <source>&amp;Next Window</source>
+        <translation>Ventana &amp;siguiente</translation>
+    </message>
+    <message>
+        <source>&amp;Previous Window</source>
+        <translation>Ventana &amp;anterior</translation>
+    </message>
+    <message>
+        <source>&amp;Switch Window…</source>
+        <translation>&amp;Cambiar de ventana…</translation>
+    </message>
+    <message>
+        <source>Untitled</source>
+        <translation>Sin título</translation>
+    </message>
+    <message>
+        <source>1 file</source>
+        <translation>1 archivo</translation>
+    </message>
+    <message>
+        <source>%1 files</source>
+        <translation>%1 archivos</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Ventana</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
