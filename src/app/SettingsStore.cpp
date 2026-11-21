@@ -206,6 +206,11 @@ void SettingsStore::setWorkspaceFolder(const QString& folder) {
                                                                                  : folder + QStringLiteral("/.plumacode/settings.jsonc");
     if (path == workspacePath_) return;
     workspacePath_ = path;
+    // Most folders have no settings of their own: nothing to read again, only to watch for.
+    if (workspaceContent_.isEmpty() && (path.isEmpty() || !QFileInfo::exists(path))) {
+        watch();
+        return;
+    }
     reload();
 }
 
