@@ -62,6 +62,11 @@ public:
     // The views of this document.
     QList<DocumentTab*> views() const;
     bool canHaveViews() const { return !isView() && !markdownActive_; }
+    // G-10: a read-only preview of a Markdown `document`, for the group beside it: it follows
+    // the text as it is typed and the caret. It is not one of views().
+    static DocumentTab* previewOf(DocumentTab* document, QWidget* parent = nullptr);
+    bool isPreview() const { return preview_; }
+    QList<DocumentTab*> previews() const;
     // A view about to be deleted stops counting as one of its document's views.
     void detachView();
 
@@ -232,6 +237,10 @@ private:
     ChangeMarkers* changes_ = nullptr;   // DG-01, the document's (not a view's)
     qint64 announcedLine_ = -1;          // DG-09: the line whose change was last told
     QList<QPointer<DocumentTab>> views_;  // and the views of this one
+    QList<QPointer<DocumentTab>> previews_;  // G-10
+    bool preview_ = false;
+    QTimer* previewTimer_ = nullptr;
+    void refreshPreview();
     InfoBar* infoBar_ = nullptr;
     QProgressBar* progress_ = nullptr;
     QTimer* progressTimer_ = nullptr;
