@@ -8,6 +8,7 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QColorDialog>
+#include <QDir>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
@@ -20,6 +21,8 @@
 #include "ui/FindInFilesPanel.h"
 #include "ui/GoToLineBar.h"
 #include "ui/MainWindow.h"
+#include "ui/NewFileDialog.h"
+#include "ui/RemoteDialogs.h"
 #include "ui/ThemeEditor.h"
 
 namespace {
@@ -87,6 +90,15 @@ QStringList windowProblems() {
         for (QAbstractButton* button : panel->findChildren<QAbstractButton*>()) (isQts(button) ? qts : texts) << button->text();
         for (QLabel* label : panel->findChildren<QLabel*>()) (isQts(label) ? qts : texts) << label->text();
         problems << clashes(QString::fromLatin1(panel->metaObject()->className()), texts, qts);
+    }
+    // The dialogs of PlumaCode's own (the system's open and save dialogs are not ours).
+    ConnectDialog connect({QStringLiteral("server")});
+    NewFileDialog newFile(QDir::tempPath());
+    for (QWidget* dialog : {static_cast<QWidget*>(&connect), static_cast<QWidget*>(&newFile)}) {
+        QStringList texts;
+        for (QAbstractButton* button : dialog->findChildren<QAbstractButton*>()) texts << button->text();
+        for (QLabel* label : dialog->findChildren<QLabel*>()) texts << label->text();
+        problems << clashes(QString::fromLatin1(dialog->metaObject()->className()), texts);
     }
     return problems;
 }
