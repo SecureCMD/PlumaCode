@@ -66,6 +66,10 @@ to use another one. The defaults are in
 The interface is in English and Spanish: it follows the language of the system, or
 `"language": "en"` / `"es"` in the settings (when PlumaCode starts again).
 
+A folder can have settings of its own: `.plumacode/settings.jsonc` in it, with the same keys,
+applies on top of yours in the window of that folder (an indentation, excluded files, the
+change marks…).
+
 ## Key bindings
 
 The keys are Sublime Text's defaults on each system. **File → Key Bindings…** opens your

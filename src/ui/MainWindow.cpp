@@ -436,6 +436,7 @@ bool MainWindow::openFolder(const QString& path) {
         findInFiles_->setListing(true);
     }
     addRecentFile(folder_);
+    settings_->setWorkspaceFolder(folder_);  // WS-12: its own settings, if it has them
     hideStartScreen();
     updateTitle();
     // WS-04: a window that had nothing open yet takes the state kept with the folder.
@@ -512,6 +513,7 @@ QString MainWindow::askRemoteFolder() {
 void MainWindow::closeFolder() {
     statusBar_->setConnection(nullptr);
     folder_.clear();
+    settings_->setWorkspaceFolder(QString());
     indexer_->setRoot(QString());
     if (findInFiles_) findInFiles_->setSource(QString(), {});
     if (sideBar_) {

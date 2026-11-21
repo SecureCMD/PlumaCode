@@ -41,6 +41,10 @@ public:
     bool ensureFile(QString* error = nullptr);
     // Reads the files again now (changed() or keymapChanged() follow if anything changed).
     void reload();
+    // WS-12: the open folder's own settings, .plumacode/settings.jsonc in it, go on top of the
+    // user's for this window ("" for none, and for a folder on a server).
+    void setWorkspaceFolder(const QString& folder);
+    QString workspacePath() const { return workspacePath_; }
     // Sets one setting in the file (creating it if needed), keeping the rest of it and its
     // comments, and reads it again. `path`: the keys, e.g. {"markdown", "remoteImages"}.
     bool setValue(const QStringList& path, const QJsonValue& value, QString* error = nullptr);
@@ -66,6 +70,8 @@ private:
     void reloadKeymap();
 
     QString path_;
+    QString workspacePath_;  // WS-12
+    QByteArray workspaceContent_;
     plumacode::Settings settings_;
     QStringList problems_;
     QByteArray themeContent_;  // a theme file's text, to notice when only it changed
