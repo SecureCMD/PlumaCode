@@ -383,12 +383,15 @@ QList<ThemeEditor::LowContrast> ThemeEditor::lowContrast() const {
             {{"markdown", "colors", "text"}, {"markdown", "colors", "background"}},
         };
         for (const char* token : kTokens)
-            if (qstrcmp(token, "default") != 0) list.append({{"syntax", QString::fromLatin1(token), "color"}, {"editor", "background"}});
+            if (qstrcmp(token, "default") != 0)
+                list.append(std::pair{QStringList{QStringLiteral("syntax"), QString::fromLatin1(token), QStringLiteral("color")},
+                                      QStringList{QStringLiteral("editor"), QStringLiteral("background")}});
         for (const auto& [text, background] : {std::pair{"text", "background"}, std::pair{"highlightText", "highlight"},
                                                std::pair{"panelText", "panel"}, std::pair{"fieldText", "field"},
                                                std::pair{"buttonText", "button"}, std::pair{"activeTabText", "activeTab"},
                                                std::pair{"statusBarText", "statusBar"}, std::pair{"menuText", "menu"}})
-            list.append({{"ui", QString::fromLatin1(text)}, {"ui", QString::fromLatin1(background)}});
+            list.append(std::pair{QStringList{QStringLiteral("ui"), QString::fromLatin1(text)},
+                                  QStringList{QStringLiteral("ui"), QString::fromLatin1(background)}});
         return list;
     }();
     QList<LowContrast> out;
