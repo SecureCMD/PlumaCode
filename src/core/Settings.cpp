@@ -218,7 +218,7 @@ Theme Settings::resolveTheme(bool systemDark, const QString& settingsDir, QStrin
     case ThemeChoice::File: {
         const QString path = QDir(settingsDir).absoluteFilePath(QDir::fromNativeSeparators(themeFile));
         QString error;
-        const std::optional<Theme> loaded = Theme::load(path, &error);
+        const std::optional<Theme> loaded = Theme::load(path, &error, systemDark);
         if (loaded) {
             theme = *loaded;
         } else {

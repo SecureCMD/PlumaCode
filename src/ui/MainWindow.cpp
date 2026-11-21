@@ -1434,7 +1434,7 @@ void MainWindow::editTheme() {
         const QString builtin = s.theme == Choice::Dos    ? QStringLiteral("dos")
                                 : theme_.dark             ? QStringLiteral("dark")
                                                           : QStringLiteral("light");
-        editor->start(theme_, file, builtin);
+        editor->start(theme_, file, builtin, systemIsDark());
     }
     themeDock_->show();
     themeDock_->raise();
