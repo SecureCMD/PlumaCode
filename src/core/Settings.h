@@ -43,6 +43,8 @@ struct Settings {
     enum class Git { Builtin, System };
     Git git = Git::Builtin;
     QString gitPath;  // the system's git; empty: "git" from the PATH
+    // K-13: the open and save dialogs: the system's, or PlumaCode's own in the DOS way.
+    bool dosFileDialog = false;
 
     // F-08, B-03, B-05: left out of the side bar, Goto Anything and Find in Files. Globs: one
     // without "/" matches a name at any depth, one with "/" a path from the folder.

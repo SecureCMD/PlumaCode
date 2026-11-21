@@ -21,6 +21,7 @@
 #include "ui/FindInFilesPanel.h"
 #include "ui/GoToLineBar.h"
 #include "ui/MainWindow.h"
+#include "ui/DosFileDialog.h"
 #include "ui/NewFileDialog.h"
 #include "ui/RemoteDialogs.h"
 #include "ui/ThemeEditor.h"
@@ -94,7 +95,10 @@ QStringList windowProblems() {
     // The dialogs of PlumaCode's own (the system's open and save dialogs are not ours).
     ConnectDialog connect({QStringLiteral("server")});
     NewFileDialog newFile(QDir::tempPath());
-    for (QWidget* dialog : {static_cast<QWidget*>(&connect), static_cast<QWidget*>(&newFile)}) {
+    DosFileDialog dosOpen(DosFileDialog::Mode::OpenFiles, QString(), QDir::tempPath());
+    DosFileDialog dosFolder(DosFileDialog::Mode::OpenFolder, QString(), QDir::tempPath());
+    for (QWidget* dialog : {static_cast<QWidget*>(&connect), static_cast<QWidget*>(&newFile), static_cast<QWidget*>(&dosOpen),
+                            static_cast<QWidget*>(&dosFolder)}) {
         QStringList texts;
         for (QAbstractButton* button : dialog->findChildren<QAbstractButton*>()) texts << button->text();
         for (QLabel* label : dialog->findChildren<QLabel*>()) texts << label->text();

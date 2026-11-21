@@ -52,6 +52,10 @@
     "git": "builtin",
     "gitPath": "",
 
+    // The open and save dialogs: "system" (the system's) or "dos" (PlumaCode's own: a list of
+    // folders and files worked with the arrows, Enter and Backspace, as in MS-DOS programs).
+    "fileDialog": "system",
+
     // Left out of the side bar, Goto Anything (Cmd/Ctrl+P) and Find in Files. A pattern without
     // "/" matches a name at any depth; one with "/" a path from the open folder. Goto Anything
     // and Find in Files also leave out what .gitignore files say.

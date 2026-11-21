@@ -65,6 +65,7 @@
 #include "ui/ChangeMarkers.h"
 #include "ui/Chrome.h"
 #include "ui/DocumentTab.h"
+#include "ui/DosFileDialog.h"
 #include "ui/FindBar.h"
 #include "ui/FindInFilesPanel.h"
 #include "ui/FinderIntegrationDialog.h"
@@ -3555,6 +3556,7 @@ QString MainWindow::askSavePath(DocumentTab* tab) {
         return plumacode::remote::join(remote->destination, path);
     }
     const QString start = tab->isUntitled() ? QDir::homePath() + QLatin1Char('/') + tab->fileName() : tab->path();
+    if (settings_->settings().dosFileDialog) return DosFileDialog::getSaveFile(this, tr("Save As"), start);  // K-13
     return QFileDialog::getSaveFileName(this, tr("Save As"), start);
 }
 
@@ -3563,10 +3565,13 @@ QStringList MainWindow::askOpenPaths() {
     if (DocumentTab* tab = currentDocument(); tab && !tab->isUntitled()) dir = QFileInfo(tab->path()).absolutePath();
     else dir = folder_;
     if (plumacode::paths::isRemote(dir)) dir = QDir::homePath();  // the system's dialog only knows this machine
+    if (settings_->settings().dosFileDialog) return DosFileDialog::getOpenFiles(this, tr("Open File"), dir);  // K-13
     return QFileDialog::getOpenFileNames(this, tr("Open File"), dir);
 }
 
 QString MainWindow::askOpenFolder() {
+    if (settings_->settings().dosFileDialog)  // K-13
+        return DosFileDialog::getFolder(this, tr("Open Folder"), folder_.isEmpty() ? QDir::homePath() : folder_);
     return QFileDialog::getExistingDirectory(this, tr("Open Folder"), folder_.isEmpty() ? QDir::homePath() : folder_);
 }
 
