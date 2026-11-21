@@ -39,6 +39,10 @@ struct Theme {
         Rgb currentLine = 0xF5F5F5;
         Rgb lineNumber = 0x888888;
         Rgb lineNumberBackground = 0xFFFFFF;
+        // DG-01: the change marks in the margin.
+        Rgb diffAdded = 0x2EA043;
+        Rgb diffModified = 0x1F6FEB;
+        Rgb diffDeleted = 0xF85149;
     } editor;
 
     std::array<TextStyle, kTokenKinds> syntax{};

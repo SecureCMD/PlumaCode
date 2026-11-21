@@ -56,9 +56,9 @@ namespace jumplist {
 void update(const QStringList& folders, const QString& newWindow, const QString& category) {
     ComPtr<ICustomDestinationList> list;
     if (FAILED(CoCreateInstance(CLSID_DestinationList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&list)))) return;
-    UINT slots = 0;
+    UINT maxSlots = 0;  // not "slots": a Qt keyword
     ComPtr<IObjectArray> removed;  // items the user took off the list: not added again
-    if (FAILED(list->BeginList(&slots, IID_PPV_ARGS(&removed)))) return;
+    if (FAILED(list->BeginList(&maxSlots, IID_PPV_ARGS(&removed)))) return;
     wchar_t path[MAX_PATH];
     const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
     const QString exe = QString::fromWCharArray(path, int(length));
@@ -78,7 +78,7 @@ void update(const QStringList& folders, const QString& newWindow, const QString&
     if (SUCCEEDED(CoCreateInstance(CLSID_EnumerableObjectCollection, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&recent)))) {
         UINT added = 0;
         for (const QString& folder : folders) {
-            if (added >= slots) break;
+            if (added >= maxSlots) break;
             const QString arguments = QStringLiteral("\"%1\"").arg(QDir::toNativeSeparators(folder));
             if (removedArguments.contains(arguments)) continue;
             const QString name = QFileInfo(folder).fileName().isEmpty() ? QDir::toNativeSeparators(folder) : QFileInfo(folder).fileName();
