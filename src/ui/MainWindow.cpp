@@ -47,6 +47,7 @@
 #include <QUrl>
 
 #include "app/CommandLine.h"
+#include "core/LineDiff.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
 #include "fs/FileSystem.h"
@@ -1611,6 +1612,34 @@ bool MainWindow::compareWith(const QString& path) {
     connect(a, &ScintillaEditBase::updateUi, b, follow(a, b));
     connect(b, &ScintillaEditBase::updateUi, a, follow(b, a));
     b->send(SCI_SETFIRSTVISIBLELINE, a->send(SCI_GETFIRSTVISIBLELINE));
+    // G-13: the lines only one side has, tinted (the left's in the deleted colour, the right's
+    // in the added one), again after each pause in typing on either side.
+    auto* timer = new QTimer(b);
+    timer->setSingleShot(true);
+    timer->setInterval(300);
+    auto mark = [a = QPointer<EditorView>(a), b = QPointer<EditorView>(b)] {
+        if (!a || !b) return;
+        for (EditorView* e : {a.data(), b.data()}) {
+            e->send(SCI_MARKERDELETEALL, EditorView::kCompareRemoved);
+            e->send(SCI_MARKERDELETEALL, EditorView::kCompareAdded);
+        }
+        const QByteArray left = a->content();
+        const QByteArray right = b->content();
+        if (left.size() > 8 * 1024 * 1024 || right.size() > 8 * 1024 * 1024) return;
+        const auto changes = plumacode::diffLines(left, right);
+        if (!changes) return;
+        for (const plumacode::LineChange& c : *changes) {
+            for (qsizetype l = c.baseLine; l < c.baseLine + c.baseCount; ++l) a->send(SCI_MARKERADD, l, EditorView::kCompareRemoved);
+            for (qsizetype l = c.line; l < c.line + (c.kind == plumacode::LineChange::Kind::Deleted ? 0 : c.count); ++l)
+                b->send(SCI_MARKERADD, l, EditorView::kCompareAdded);
+        }
+    };
+    connect(timer, &QTimer::timeout, b, mark);
+    connect(left, &DocumentTab::contentChanged, timer, qOverload<>(&QTimer::start));
+    connect(other, &DocumentTab::contentChanged, timer, qOverload<>(&QTimer::start));
+    // Ended when one of them closes (discardTab()): the other's tint goes.
+    comparisons_.append(std::pair{QPointer<DocumentTab>(left), QPointer<DocumentTab>(other)});
+    mark();
     return true;
 }
 
@@ -2717,6 +2746,16 @@ void MainWindow::reactToDisk(DocumentTab* tab, DocumentTab::DiskState state) {
 
 void MainWindow::discardTab(DocumentTab* tab) {
     QTabWidget* group = groupOf(tab);
+    // G-13: a comparison it was in ends; the other side's tint goes.
+    for (qsizetype i = comparisons_.size() - 1; i >= 0; --i) {
+        const auto& [one, two] = comparisons_[i];
+        if (one != tab && two != tab) continue;
+        if (DocumentTab* partner = one == tab ? two.data() : one.data()) {
+            partner->editor()->send(SCI_MARKERDELETEALL, EditorView::kCompareRemoved);
+            partner->editor()->send(SCI_MARKERDELETEALL, EditorView::kCompareAdded);
+        }
+        comparisons_.removeAt(i);
+    }
     if (!tab->isView()) {
         // G-10: its previews show nothing without it (when it goes for good).
         if (tab->views().isEmpty())

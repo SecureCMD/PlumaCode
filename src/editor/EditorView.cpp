@@ -118,10 +118,10 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
     });
     // DG-06: the marks on the scroll bar follow the document's marks.
     scrollMarks_ = new ScrollMarks(this, verticalScrollBar());
-    static_cast<ScrollMarks*>(scrollMarks_)->setColours(QColor::fromRgb(theme_.editor.diffAdded), QColor::fromRgb(theme_.editor.diffModified),
+    static_cast<ScrollMarks*>(scrollMarks_.data())->setColours(QColor::fromRgb(theme_.editor.diffAdded), QColor::fromRgb(theme_.editor.diffModified),
                                                        QColor::fromRgb(theme_.editor.diffDeleted));
     connect(this, &ScintillaEditBase::modified, this, [this](Scintilla::ModificationFlags type, auto...) {
-        if (int(type) & (SC_MOD_CHANGEMARKER | SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) scrollMarks_->update();
+        if (scrollMarks_ && (int(type) & (SC_MOD_CHANGEMARKER | SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT))) scrollMarks_->update();
     });
     // E-06: the bracket next to the caret and its pair.
     connect(this, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update updated) {
@@ -223,6 +223,10 @@ void EditorView::applyDefaults() {
     send(SCI_MARKERDEFINE, kChangeAdded, SC_MARK_FULLRECT);
     send(SCI_MARKERDEFINE, kChangeModified, SC_MARK_FULLRECT);
     send(SCI_MARKERDEFINE, kChangeDeleted, SC_MARK_ARROW);
+    for (const int marker : {kCompareRemoved, kCompareAdded}) {
+        send(SCI_MARKERDEFINE, marker, SC_MARK_BACKGROUND);
+        send(SCI_MARKERSETALPHA, marker, 70);
+    }
     send(SCI_SETMARGINLEFT, 0, 4);
     send(SCI_SETMARGINTYPEN, kFoldMargin, SC_MARGIN_SYMBOL);
     send(SCI_SETMARGINMASKN, kFoldMargin, SC_MASK_FOLDERS);
@@ -276,10 +280,12 @@ void EditorView::applyStyles() {
     send(SCI_INDICSETFORE, kBraceIndicator, bgr(e.caret));
     // DG-01: the change marks.
     send(SCI_SETMARGINBACKN, 1, bgr(e.lineNumberBackground));
+    send(SCI_MARKERSETBACK, kCompareRemoved, bgr(e.diffDeleted));
+    send(SCI_MARKERSETBACK, kCompareAdded, bgr(e.diffAdded));
     // DG-05: the original lines of a change, in the deleted lines' colour on the margin's.
     send(SCI_STYLESETFORE, kPeekStyle, bgr(e.diffDeleted));
     if (scrollMarks_)
-        static_cast<ScrollMarks*>(scrollMarks_)->setColours(QColor::fromRgb(e.diffAdded), QColor::fromRgb(e.diffModified),
+        static_cast<ScrollMarks*>(scrollMarks_.data())->setColours(QColor::fromRgb(e.diffAdded), QColor::fromRgb(e.diffModified),
                                                            QColor::fromRgb(e.diffDeleted));
     send(SCI_STYLESETBACK, kPeekStyle, bgr(e.lineNumberBackground));
     for (const auto& [marker, colour] : {std::pair{kChangeAdded, e.diffAdded}, std::pair{kChangeModified, e.diffModified},
