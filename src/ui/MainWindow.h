@@ -396,6 +396,7 @@ private:
     QList<MainWindow*> allWindows() const;
     QList<MainWindow*> otherWindows() const;
     QuickPanel* moveToWindowPanel_ = nullptr;
+    QList<std::pair<QPointer<DocumentTab>, QPointer<DocumentTab>>> comparisons_;  // G-13
     std::pair<MainWindow*, DocumentTab*> tabFromOtherWindow(const QMimeData* mime) const;
     ThemeEditor* themeEditor_ = nullptr;
     QDockWidget* themeDock_ = nullptr;

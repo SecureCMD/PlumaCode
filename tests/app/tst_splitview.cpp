@@ -527,6 +527,35 @@ private slots:
     // The Markdown views' fonts warm up in the background: done before the application goes.
     void cleanupTestCase() { plumamd::MarkdownView::waitForBackgroundWork(); }
 
+    // G-13: the lines only one side of a comparison has are tinted, and follow the edits.
+    void compareMarksDifferences() {
+        QVERIFY(writeFile(file("old.txt"), "same\nold line\nsame too\n"));
+        QVERIFY(writeFile(file("new.txt"), "same\nnew line\nadded\nsame too\n"));
+        MainWindow w;
+        QVERIFY(w.openFile(file("old.txt")));
+        DocumentTab* left = w.currentDocument();
+        QVERIFY(w.compareWith(file("new.txt")));
+        DocumentTab* right = w.currentDocument();
+        auto marked = [](DocumentTab* tab, int marker) {
+            QList<int> lines;
+            for (sptr_t l = tab->editor()->send(SCI_MARKERNEXT, 0, 1 << marker); l >= 0;
+                 l = tab->editor()->send(SCI_MARKERNEXT, l + 1, 1 << marker))
+                lines << int(l);
+            return lines;
+        };
+        QCOMPARE(marked(left, EditorView::kCompareRemoved), QList<int>{1});
+        QCOMPARE(marked(right, EditorView::kCompareAdded), (QList<int>{1, 2}));
+        // Made the same: no tint left.
+        right->editor()->setContent("same\nold line\nsame too\n");
+        QTRY_VERIFY(marked(right, EditorView::kCompareAdded).isEmpty() && marked(left, EditorView::kCompareRemoved).isEmpty());
+        // Closing one side ends the comparison: the other's tint goes.
+        right->editor()->setContent("same\nchanged\n");
+        QTRY_VERIFY(!marked(left, EditorView::kCompareRemoved).isEmpty());
+        right->editor()->send(SCI_SETSAVEPOINT);
+        QVERIFY(w.closeTab(right));
+        QVERIFY(marked(left, EditorView::kCompareRemoved).isEmpty());
+    }
+
 private:
     QTemporaryDir dir_;
     QString files_;
