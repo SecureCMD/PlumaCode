@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <QColor>
+#include <QHash>
 #include <QModelIndex>
 #include <QString>
 #include <QWidget>
@@ -38,6 +40,8 @@ public:
     // again (each once it is listed; those that are gone are skipped).
     QStringList expandedFolders() const;
     void expandFolders(const QStringList& relative);
+    // DG-12: the git status of the folder's files (FileTreeModel::setStatus()).
+    void setStatus(const QHash<QString, QChar>& status, const QColor& modified, const QColor& added);
 
 signals:
     void fileActivated(const QString& path);

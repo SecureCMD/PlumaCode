@@ -11,7 +11,9 @@
 #include <QProgressBar>
 #include <QTextDocument>
 #include <QLayout>
+#include <QScrollBar>
 #include <QSemaphore>
+#include <QSignalBlocker>
 #include <QThread>
 #include <QThreadPool>
 #include <QTimeZone>
@@ -188,7 +190,56 @@ void DocumentTab::shareDocument() {
 }
 
 void DocumentTab::detachView() {
-    if (primary_) primary_->views_.removeAll(this);
+    if (primary_) {
+        primary_->views_.removeAll(this);
+        primary_->previews_.removeAll(this);
+    }
+}
+
+DocumentTab* DocumentTab::previewOf(DocumentTab* document, QWidget* parent) {
+    if (!document || document->isView() || !document->isMarkdown()) return nullptr;
+    auto* preview = new DocumentTab(parent);
+    preview->primary_ = document;
+    preview->preview_ = true;
+    document->previews_.append(preview);
+    preview->settings_ = document->settings_;
+    preview->theme_ = document->theme_;
+    preview->zoom_ = document->zoom_;
+    preview->ensureMarkdownView();
+    preview->markdown_->setReadOnly(true);
+    preview->showMarkdown(QString::fromUtf8(document->content()));
+    preview->markdown_->setSourceMode(false);
+    preview->previewTimer_ = new QTimer(preview);
+    preview->previewTimer_->setSingleShot(true);
+    preview->previewTimer_->setInterval(300);
+    connect(preview->previewTimer_, &QTimer::timeout, preview, &DocumentTab::refreshPreview);
+    connect(document, &DocumentTab::contentChanged, preview->previewTimer_, qOverload<>(&QTimer::start));
+    connect(document, &DocumentTab::documentReplaced, preview, &DocumentTab::refreshPreview);
+    connect(document, &DocumentTab::modifiedChanged, preview, &DocumentTab::modifiedChanged);
+    connect(document, &DocumentTab::formatChanged, preview, &DocumentTab::formatChanged);
+    // The caret's line in the document is shown in the preview.
+    connect(document, &DocumentTab::caretMoved, preview, [preview, document] {
+        if (!preview->markdownTarget_ || preview->hasFocus()) return;
+        const QSignalBlocker block(preview->markdown_);
+        preview->markdownTarget_->goToLine(document->caretLine(), 1);
+    });
+    return preview;
+}
+
+QList<DocumentTab*> DocumentTab::previews() const {
+    QList<DocumentTab*> list;
+    for (const QPointer<DocumentTab>& p : previews_)
+        if (p) list.append(p);
+    return list;
+}
+
+void DocumentTab::refreshPreview() {
+    if (!preview_ || !primary_) return;
+    QScrollBar* bar = markdown_->verticalScrollBar();
+    const int at = bar->value();
+    markdown_->setMarkdown(QString::fromUtf8(primary_->content()), markdownBase());
+    markdown_->setSourceMode(false);
+    bar->setValue(at);
 }
 
 QList<DocumentTab*> DocumentTab::views() const {
@@ -807,6 +858,7 @@ void DocumentTab::written(const QString& absolute, const DiskStamp& stamp) {
 }
 
 QString DocumentTab::markdownBase() const {
+    if (primary_) return primary_->markdownBase();  // a preview's images are its document's
     // R-20: a file on a server has its images there; the image store reads them through it.
     if (isUntitled()) return {};
     return plumacode::paths::isRemote(path_) ? plumacode::paths::parent(path_) : QFileInfo(path_).absolutePath();
@@ -822,7 +874,9 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     settings_ = settings;
     theme_ = theme;
     zoom_ = zoom;
-    editor_->setAppearance(theme, settings.fontFamily, settings.fontSize);
+    // T-02: the theme's editor font, if it has one, else the settings'.
+    editor_->setAppearance(theme, theme.editor.fontFamily.isEmpty() ? settings.fontFamily : theme.editor.fontFamily,
+                           theme.editor.fontSize > 0 ? theme.editor.fontSize : settings.fontSize);
     editor_->setAutoCloseBrackets(settings.autoCloseBrackets);
     editor_->setZoom(zoom);
     // DG-01, DG-07, DG-14: the change marks (the document's; a view shows them in its margin).

@@ -10,6 +10,8 @@ qt_add_library(plumacore STATIC
     core/Jsonc.h
     core/LanguageRegistry.cpp
     core/LineDiff.cpp
+    core/ThemeImport.cpp
+    core/ThemeImport.h
     core/LineDiff.h
     core/LanguageRegistry.h
     core/Settings.cpp
@@ -144,6 +146,8 @@ qt_add_library(plumaapp STATIC
     ui/FinderIntegrationDialog.cpp
     ui/FinderIntegrationDialog.h
     ui/FindBar.h
+    ui/DosFileDialog.cpp
+    ui/DosFileDialog.h
     ui/FunctionKeyBar.cpp
     ui/FunctionKeyBar.h
     ui/GoToLineBar.cpp
@@ -171,6 +175,8 @@ qt_add_library(plumaapp STATIC
     ui/Chrome.cpp
     ui/Chrome.h
     ui/StatusBar.cpp
+    ui/ThemeEditor.cpp
+    ui/ThemeEditor.h
     ui/StatusBar.h
 )
 # The pixel fonts (editor/PixelFonts.h), loaded only when chosen.

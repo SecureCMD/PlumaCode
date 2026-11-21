@@ -26,8 +26,63 @@
 #include "core/SyntaxHighlighter.h"
 #include "core/Theme.h"
 #include <QPalette>
+#include <QStyleOptionSlider>
+#include <QScrollBar>
+#include <QPainter>
 
 namespace {
+
+// DG-06: the change marks of the whole document, small, on the vertical scroll bar.
+class ScrollMarks : public QWidget {
+public:
+    ScrollMarks(EditorView* editor, QScrollBar* bar) : QWidget(bar), editor_(editor), bar_(bar) {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_NoSystemBackground);
+        bar->installEventFilter(this);
+        setGeometry(bar->rect());
+    }
+    void setColours(QColor added, QColor modified, QColor deleted) {
+        added_ = added;
+        modified_ = modified;
+        deleted_ = deleted;
+        update();
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == bar_ && event->type() == QEvent::Resize) setGeometry(bar_->rect());
+        return false;
+    }
+    void paintEvent(QPaintEvent*) override {
+        if (!editor_->changeMarginVisible()) return;
+        QStyleOptionSlider option;
+        option.initFrom(bar_);
+        option.orientation = Qt::Vertical;
+        option.minimum = bar_->minimum();
+        option.maximum = bar_->maximum();
+        option.sliderPosition = bar_->sliderPosition();
+        option.pageStep = bar_->pageStep();
+        QRect track = bar_->style()->subControlRect(QStyle::CC_ScrollBar, &option, QStyle::SC_ScrollBarGroove, bar_);
+        if (track.height() <= 0) track = rect();
+        const double visual = std::max<double>(1, double(editor_->send(SCI_VISIBLEFROMDOCLINE, editor_->send(SCI_GETLINECOUNT))));
+        const int width = std::max(3, track.width() / 3);
+        QPainter painter(this);
+        for (sptr_t line = editor_->send(SCI_MARKERNEXT, 0, EditorView::kChangeMask); line >= 0;
+             line = editor_->send(SCI_MARKERNEXT, line + 1, EditorView::kChangeMask)) {
+            const sptr_t bits = editor_->send(SCI_MARKERGET, line);
+            const QColor colour = (bits & (1 << EditorView::kChangeDeleted))    ? deleted_
+                                  : (bits & (1 << EditorView::kChangeModified)) ? modified_
+                                                                                : added_;
+            const int y = track.top() + int(double(editor_->send(SCI_VISIBLEFROMDOCLINE, line)) / visual * track.height());
+            painter.fillRect(track.right() - width + 1, y, width, std::max(2, int(track.height() / visual)), colour);
+        }
+    }
+
+private:
+    EditorView* editor_;
+    QScrollBar* bar_;
+    QColor added_, modified_, deleted_;
+};
 
 constexpr int kFindIndicator = INDICATOR_CONTAINER;
 constexpr int kBraceIndicator = INDICATOR_CONTAINER + 1;
@@ -60,6 +115,13 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
     connect(this, &ScintillaEditBase::charAdded, this, [this](int ch) {
         if (ch == '\n') autoIndentNewLines();
         else if (ch == '}' || ch == ']' || ch == ')') outdentClosingBracket();
+    });
+    // DG-06: the marks on the scroll bar follow the document's marks.
+    scrollMarks_ = new ScrollMarks(this, verticalScrollBar());
+    static_cast<ScrollMarks*>(scrollMarks_.data())->setColours(QColor::fromRgb(theme_.editor.diffAdded), QColor::fromRgb(theme_.editor.diffModified),
+                                                       QColor::fromRgb(theme_.editor.diffDeleted));
+    connect(this, &ScintillaEditBase::modified, this, [this](Scintilla::ModificationFlags type, auto...) {
+        if (scrollMarks_ && (int(type) & (SC_MOD_CHANGEMARKER | SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT))) scrollMarks_->update();
     });
     // E-06: the bracket next to the caret and its pair.
     connect(this, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update updated) {
@@ -156,10 +218,15 @@ void EditorView::applyDefaults() {
     send(SCI_SETMARGINTYPEN, 1, SC_MARGIN_SYMBOL);
     send(SCI_SETMARGINMASKN, 1, kChangeMask);
     send(SCI_SETMARGINWIDTHN, 1, 0);  // shown with setChangeMarginVisible()
+    send(SCI_SETMARGINSENSITIVEN, 1, 1);  // DG-05: a click on a mark shows the change
     // A bar for added and modified lines; a triangle where lines were deleted.
     send(SCI_MARKERDEFINE, kChangeAdded, SC_MARK_FULLRECT);
     send(SCI_MARKERDEFINE, kChangeModified, SC_MARK_FULLRECT);
     send(SCI_MARKERDEFINE, kChangeDeleted, SC_MARK_ARROW);
+    for (const int marker : {kCompareRemoved, kCompareAdded}) {
+        send(SCI_MARKERDEFINE, marker, SC_MARK_BACKGROUND);
+        send(SCI_MARKERSETALPHA, marker, 70);
+    }
     send(SCI_SETMARGINLEFT, 0, 4);
     send(SCI_SETMARGINTYPEN, kFoldMargin, SC_MARGIN_SYMBOL);
     send(SCI_SETMARGINMASKN, kFoldMargin, SC_MASK_FOLDERS);
@@ -213,6 +280,14 @@ void EditorView::applyStyles() {
     send(SCI_INDICSETFORE, kBraceIndicator, bgr(e.caret));
     // DG-01: the change marks.
     send(SCI_SETMARGINBACKN, 1, bgr(e.lineNumberBackground));
+    send(SCI_MARKERSETBACK, kCompareRemoved, bgr(e.diffDeleted));
+    send(SCI_MARKERSETBACK, kCompareAdded, bgr(e.diffAdded));
+    // DG-05: the original lines of a change, in the deleted lines' colour on the margin's.
+    send(SCI_STYLESETFORE, kPeekStyle, bgr(e.diffDeleted));
+    if (scrollMarks_)
+        static_cast<ScrollMarks*>(scrollMarks_.data())->setColours(QColor::fromRgb(e.diffAdded), QColor::fromRgb(e.diffModified),
+                                                           QColor::fromRgb(e.diffDeleted));
+    send(SCI_STYLESETBACK, kPeekStyle, bgr(e.lineNumberBackground));
     for (const auto& [marker, colour] : {std::pair{kChangeAdded, e.diffAdded}, std::pair{kChangeModified, e.diffModified},
                                          std::pair{kChangeDeleted, e.diffDeleted}}) {
         send(SCI_MARKERSETFORE, marker, bgr(colour));
@@ -422,10 +497,17 @@ void EditorView::updateLineNumberMargin() {
     send(SCI_SETMARGINWIDTHN, 1, changeMargin_ ? std::max<sptr_t>(4, send(SCI_TEXTHEIGHT, 0) / 5) : 0);
 }
 
+plumacode::Token EditorView::tokenAt(sptr_t position) const {
+    if (language_.lexer == nullptr) return plumacode::Token::Default;
+    const int style = int(const_cast<EditorView*>(this)->send(SCI_GETSTYLEINDEXAT, position));
+    return plumacode::tokenForStyle(language_.lexer, style);
+}
+
 void EditorView::setChangeMarginVisible(bool visible) {
     if (visible == changeMargin_) return;
     changeMargin_ = visible;
     updateLineNumberMargin();
+    if (scrollMarks_) scrollMarks_->update();
 }
 
 bool EditorView::detectIndentation() {

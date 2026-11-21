@@ -15,6 +15,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextCursor>
 
 #include <Scintilla.h>
 
@@ -23,6 +24,7 @@
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/GroupGrid.h"
+#include "markdown/MarkdownView.h"
 #include "ui/MainWindow.h"
 
 namespace {
@@ -459,6 +461,99 @@ private slots:
         w.dropTab(b, {w.group(0), std::nullopt}, false);
         QCOMPARE(names(w.group(0)), (QStringList{QStringLiteral("a.txt"), QStringLiteral("b.txt")}));
         QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("a.txt")});
+    }
+
+    // G-12: Compare With… puts the other file at the right; the two scroll together.
+    void compareWith() {
+        QByteArray one;
+        QByteArray two;
+        for (int i = 0; i < 300; ++i) {
+            one += "one " + QByteArray::number(i) + '\n';
+            two += "two " + QByteArray::number(i) + '\n';
+        }
+        QVERIFY(writeFile(file("left.txt"), one));
+        QVERIFY(writeFile(file("right.txt"), two));
+        MainWindow w;
+        w.resize(1000, 500);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(file("left.txt")));
+        DocumentTab* left = w.currentDocument();
+        QVERIFY(w.compareWith(file("right.txt")));
+        QCOMPARE(w.groupCount(), 2);
+        DocumentTab* right = w.currentDocument();
+        QCOMPARE(QFileInfo(right->path()).fileName(), QStringLiteral("right.txt"));
+        QCOMPARE(w.groupOf(right), w.group(1));
+        left->editor()->send(SCI_SETFIRSTVISIBLELINE, 120);
+        QTRY_COMPARE(right->editor()->send(SCI_GETFIRSTVISIBLELINE), sptr_t(120));
+        right->editor()->send(SCI_SETFIRSTVISIBLELINE, 40);
+        QTRY_COMPARE(left->editor()->send(SCI_GETFIRSTVISIBLELINE), sptr_t(40));
+    }
+
+    // G-10: the Markdown preview beside the document, read-only, following what is typed;
+    // it goes with the document.
+    void previewToTheSide() {
+        QVERIFY(writeFile(file("notes.md"), "# Title\n\nFirst paragraph.\n"));
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(file("notes.md")));
+        DocumentTab* doc = w.currentDocument();
+        w.commands().action(QStringLiteral("markdown_preview_side"))->trigger();
+        QCOMPARE(w.groupCount(), 2);
+        auto* preview = qobject_cast<DocumentTab*>(w.group(1)->currentWidget());
+        QVERIFY(preview && preview->isPreview());
+        QVERIFY(preview->isMarkdownView());
+        QVERIFY(preview->markdownView()->isReadOnly());
+        QCOMPARE(w.currentDocument(), doc);  // the focus stays in the document
+        QVERIFY(w.group(1)->tabText(0).startsWith(QStringLiteral("Preview: notes.md")));
+        // Typing in the document: the preview follows.
+        QTextCursor cursor = doc->markdownView()->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        doc->markdownView()->setTextCursor(cursor);
+        QTest::keyClicks(doc->markdownView(), QStringLiteral(" More."));
+        QTRY_VERIFY(preview->content().contains("More."));
+        // Asked again: the same preview, not a second one.
+        w.commands().action(QStringLiteral("focus_group_1"))->trigger();
+        w.commands().action(QStringLiteral("markdown_preview_side"))->trigger();
+        QCOMPARE(w.group(1)->count(), 1);
+        // Closing the document closes its preview.
+        doc->markdownView()->document()->setModified(false);
+        QVERIFY(w.closeTab(doc));
+        QCOMPARE(w.groupCount(), 1);
+        for (DocumentTab* tab : w.allTabs()) QVERIFY(!tab->isPreview());
+    }
+
+    // The Markdown views' fonts warm up in the background: done before the application goes.
+    void cleanupTestCase() { plumamd::MarkdownView::waitForBackgroundWork(); }
+
+    // G-13: the lines only one side of a comparison has are tinted, and follow the edits.
+    void compareMarksDifferences() {
+        QVERIFY(writeFile(file("old.txt"), "same\nold line\nsame too\n"));
+        QVERIFY(writeFile(file("new.txt"), "same\nnew line\nadded\nsame too\n"));
+        MainWindow w;
+        QVERIFY(w.openFile(file("old.txt")));
+        DocumentTab* left = w.currentDocument();
+        QVERIFY(w.compareWith(file("new.txt")));
+        DocumentTab* right = w.currentDocument();
+        auto marked = [](DocumentTab* tab, int marker) {
+            QList<int> lines;
+            for (sptr_t l = tab->editor()->send(SCI_MARKERNEXT, 0, 1 << marker); l >= 0;
+                 l = tab->editor()->send(SCI_MARKERNEXT, l + 1, 1 << marker))
+                lines << int(l);
+            return lines;
+        };
+        QCOMPARE(marked(left, EditorView::kCompareRemoved), QList<int>{1});
+        QCOMPARE(marked(right, EditorView::kCompareAdded), (QList<int>{1, 2}));
+        // Made the same: no tint left.
+        right->editor()->setContent("same\nold line\nsame too\n");
+        QTRY_VERIFY(marked(right, EditorView::kCompareAdded).isEmpty() && marked(left, EditorView::kCompareRemoved).isEmpty());
+        // Closing one side ends the comparison: the other's tint goes.
+        right->editor()->setContent("same\nchanged\n");
+        QTRY_VERIFY(!marked(left, EditorView::kCompareRemoved).isEmpty());
+        right->editor()->send(SCI_SETSAVEPOINT);
+        QVERIFY(w.closeTab(right));
+        QVERIFY(marked(left, EditorView::kCompareRemoved).isEmpty());
     }
 
 private:

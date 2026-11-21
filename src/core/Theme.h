@@ -2,8 +2,9 @@
 // Copyright (c) 2026 SecureCMD
 //
 // Colours and typography of the editors, loaded from themes/*.jsonc (MD-05, U-03). The built-in
-// light and dark themes are compiled into the binary. A user theme only lists what it changes;
-// the rest comes from the built-in theme of the same kind.
+// light, dark and DOS themes are compiled into the binary. A user theme only lists what it
+// changes; the rest comes from the built-in theme it names with "base", or else from the
+// built-in theme of the same kind ("dark").
 
 #pragma once
 
@@ -43,6 +44,10 @@ struct Theme {
         Rgb diffAdded = 0x2EA043;
         Rgb diffModified = 0x1F6FEB;
         Rgb diffDeleted = 0xF85149;
+        // T-02: a theme may choose the editor's font; empty (0): the settings' "fontFamily"
+        // ("fontSize").
+        QString fontFamily;
+        double fontSize = 0;
     } editor;
 
     std::array<TextStyle, kTokenKinds> syntax{};
@@ -106,9 +111,13 @@ struct Theme {
     static const Theme& dos();
     // Parses a theme. Keys that are not set come from `base` (by default the built-in theme of
     // the kind the file declares with "dark").
+    // T-11: a theme can have a variant for each appearance of the system: "light": {…} and
+    // "dark": {…} change, for that appearance, what the rest of the file says. `systemDark`
+    // chooses one (none: the file without them).
     static std::optional<Theme> fromJsonc(const QByteArray& jsonc, QString* error = nullptr,
-                                          const Theme* base = nullptr);
-    static std::optional<Theme> load(const QString& path, QString* error = nullptr);
+                                          const Theme* base = nullptr, std::optional<bool> systemDark = std::nullopt);
+    static std::optional<Theme> load(const QString& path, QString* error = nullptr,
+                                     std::optional<bool> systemDark = std::nullopt);
 };
 
 }  // namespace plumacode

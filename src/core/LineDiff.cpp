@@ -114,6 +114,7 @@ std::optional<QList<LineChange>> diffLines(QByteArrayView base, QByteArrayView c
         qsizetype gone = 0;
         qsizetype added = 0;
         const qsizetype at = j;
+        const qsizetype from = i;
         while (i < n && deleted[size_t(i)]) {
             ++i;
             ++gone;
@@ -127,9 +128,9 @@ std::optional<QList<LineChange>> diffLines(QByteArrayView base, QByteArrayView c
             ++gone;
         }
         if (gone == 0 && added == 0) break;  // cannot happen: the walk covers both texts
-        if (added == 0) changes.append({LineChange::Kind::Deleted, head + at, gone});
-        else if (gone == 0) changes.append({LineChange::Kind::Added, head + at, added});
-        else changes.append({LineChange::Kind::Modified, head + at, added});
+        if (added == 0) changes.append({LineChange::Kind::Deleted, head + at, gone, head + from, gone});
+        else if (gone == 0) changes.append({LineChange::Kind::Added, head + at, added, head + from, 0});
+        else changes.append({LineChange::Kind::Modified, head + at, added, head + from, gone});
     }
     return changes;
 }

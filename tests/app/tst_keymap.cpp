@@ -84,12 +84,18 @@ private slots:
                                   QStringLiteral("layout_column_and_rows"),
                                   // WS-02: Sublime and VS Code have no keys for these either.
                                   QStringLiteral("open_file_in_new_window"), QStringLiteral("open_folder_in_new_window"),
-                                  QStringLiteral("connect_to_server_in_new_window")};
+                                  QStringLiteral("connect_to_server_in_new_window"),
+                                  QStringLiteral("compare_with"), QStringLiteral("move_to_window"),
+                                  QStringLiteral("theme_sample"), QStringLiteral("compare_with_base")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
             if (c.id == QLatin1String("focus_side_bar") && Keymap::currentPlatform() != QLatin1String("macos")) continue;
             if (c.id == QLatin1String("minimize") && Keymap::currentPlatform() != QLatin1String("macos")) continue;
+            // WS-09: on macOS the system goes from window to window (Command+`).
+            if ((c.id == QLatin1String("next_window") || c.id == QLatin1String("prev_window")) &&
+                Keymap::currentPlatform() == QLatin1String("macos"))
+                continue;
             QVERIFY2(!Keymap::defaults().keysFor(c.id).isEmpty(), qPrintable(c.id));
         }
     }

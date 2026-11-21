@@ -297,7 +297,21 @@ int FileTreeModel::columnCount(const QModelIndex&) const {
 QVariant FileTreeModel::data(const QModelIndex& index, int role) const {
     const Node* node = nodeOf(index);
     if (!node) return {};
-    if (role == Qt::DisplayRole) return node->name;
+    if (role == Qt::DisplayRole || role == Qt::ForegroundRole || role == Qt::ToolTipRole) {
+        const QString path = pathOf(node);
+        const QString relative = path.size() > root_.size() ? path.mid(root_.size() + 1) : QString();
+        const QChar status = node->isDir ? QChar() : status_.value(relative);
+        if (role == Qt::DisplayRole) return status.isNull() ? node->name : node->name + QStringLiteral("  ") + status;
+        if (role == Qt::ToolTipRole) {
+            if (status == u'M') return tr("Modified");
+            if (status == u'A') return tr("Added");
+            if (status == u'U') return tr("Untracked");
+            return {};
+        }
+        if (!status.isNull()) return status == u'M' ? modified_ : added_;
+        if (node->isDir && changedDirs_.contains(relative)) return modified_;
+        return {};
+    }
     if (role == Qt::DecorationRole) {
         // The style's plain icons: asking the system for each file's own icon is slow with
         // thousands of files.
@@ -306,6 +320,28 @@ QVariant FileTreeModel::data(const QModelIndex& index, int role) const {
         return node->isDir ? folder : file;
     }
     return {};
+}
+
+void FileTreeModel::setStatus(const QHash<QString, QChar>& status, const QColor& modified, const QColor& added) {
+    if (status == status_ && modified == modified_ && added == added_) return;
+    status_ = status;
+    modified_ = modified;
+    added_ = added;
+    changedDirs_.clear();
+    for (auto it = status_.cbegin(); it != status_.cend(); ++it)
+        for (qsizetype slash = it.key().lastIndexOf(u'/'); slash > 0; slash = it.key().lastIndexOf(u'/', slash - 1))
+            changedDirs_.insert(it.key().left(slash));
+    statusChanged(top_.get());
+}
+
+void FileTreeModel::statusChanged(Node* node) {
+    // The rows listed so far show it again.
+    if (!node || node->children.empty()) return;
+    const QModelIndex parent = indexOf(node);
+    emit dataChanged(index(0, 0, parent), index(int(node->children.size()) - 1, 0, parent),
+                     {Qt::DisplayRole, Qt::ForegroundRole, Qt::ToolTipRole});
+    for (const auto& child : node->children)
+        if (child->isDir) statusChanged(child.get());
 }
 
 bool FileTreeModel::hasChildren(const QModelIndex& parent) const {
