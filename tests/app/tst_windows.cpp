@@ -12,6 +12,7 @@
 #include <QApplication>
 #include <QGuiApplication>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeView>
@@ -211,6 +212,44 @@ private slots:
             QTRY_COMPARE(QApplication::activeWindow(), two);
         one->commands().action(QStringLiteral("next_window"))->trigger();  // nothing to check where windows cannot be activated
         for (MainWindow* w : manager.windows()) w->setClosingForQuit();
+    }
+
+    // WS-10: an empty window starts with what to open: new file, open, the recent folders and
+    // files; the recent menu lists the folders first; a recent folder goes to its window.
+    void startScreenAndRecentFolders() {
+        WindowManager manager;
+        MainWindow* w = manager.newWindow();
+        const QString project = QFileInfo(files_ + QStringLiteral("/project")).canonicalFilePath();
+        const QString a = QFileInfo(files_ + QStringLiteral("/a.txt")).absoluteFilePath();
+        w->setRecentFiles({a, project});
+        w->show();
+        QVERIFY(QTest::qWaitForWindowExposed(w));
+        w->showStartScreen();
+        QWidget* start = w->startScreen();
+        QVERIFY(start && start->isVisible());
+        auto* list = start->findChild<QListWidget*>();
+        QStringList texts;
+        for (int i = 0; i < list->count(); ++i) texts << list->item(i)->text().trimmed();
+        const qsizetype folders = texts.indexOf(QStringLiteral("Recent folders"));
+        const qsizetype filesAt = texts.indexOf(QStringLiteral("Recent files"));
+        QVERIFY2(folders > 0 && filesAt > folders, qPrintable(texts.join(u'|')));
+        // Choosing the recent folder opens it here (this window has none), and the list goes.
+        for (int i = 0; i < list->count(); ++i)
+            if (list->item(i)->data(Qt::UserRole).toString() == project) list->setCurrentRow(i);
+        emit list->itemActivated(list->currentItem());
+        QCOMPARE(w->folder(), project);
+        QVERIFY(!start->isVisible());
+        // Another window: the same recent folder brings this one to the front, no second one.
+        MainWindow* other = manager.newWindow();
+        other->openRecent(project);
+        QVERIFY(other->folder().isEmpty());
+        // Esc: to the empty document.
+        other->show();
+        QVERIFY(QTest::qWaitForWindowExposed(other));
+        other->showStartScreen();
+        QTest::keyClick(other->startScreen()->findChild<QListWidget*>(), Qt::Key_Escape);
+        QVERIFY(!other->startScreen()->isVisible());
+        for (MainWindow* window : manager.windows()) window->setClosingForQuit();
     }
 
     // WS-02: File > Open in New Window, and the side bar's context menu.
