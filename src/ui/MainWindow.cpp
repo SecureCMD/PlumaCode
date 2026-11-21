@@ -1162,7 +1162,7 @@ void MainWindow::createMenus() {
     // K-10: the keys (for now, the command palette: every command with its keys). Last, as
     // macOS puts it.
     QMenu* help = menuBar()->addMenu(tr("&Help"));
-    command(help, "show_keys", tr("&Keys and Commands…"), [this] { showCommandPalette(); });
+    command(help, "show_keys", tr("&Keys and Commands…"), [this] { showKeysHelp(); });
 }
 
 QMenuBar* MainWindow::windowMenuBar() {
@@ -1569,6 +1569,58 @@ void MainWindow::showWindowList() {
         items.append({name, detail, i, w == this ? 1 : 0, 0});
     }
     windowsPanel_->open(items, tr("Window"));
+}
+
+void MainWindow::showKeysHelp() {
+    // K-10: the keys of the zone with the focus first, then every command with its keys (those
+    // the system keeps marked). Enter runs a command; Esc closes it.
+    if (!keysPanel_) {
+        keysPanel_ = new QuickPanel(this);
+        connect(keysPanel_, &QuickPanel::accepted, this, [this](int id) {
+            if (id >= 0 && id < keysActions_.size() && keysActions_[id] && keysActions_[id]->isEnabled()) keysActions_[id]->trigger();
+        });
+    }
+    const Zone zone = zoneOf(QApplication::focusWidget());
+    QList<QuickPanel::Item> items;
+    keysActions_.clear();
+    auto tell = [&](const QString& keys, const QString& what) {
+        items.append({what, keys, -1, 1000 - int(items.size()), 0});  // first, in this order
+    };
+    switch (zone) {
+    case Zone::SideBar:
+        tell(tr("↑ ↓"), tr("Side bar: move through the files"));
+        tell(tr("→ ←"), tr("Side bar: open or close a folder"));
+        tell(tr("Enter"), tr("Side bar: open the file"));
+        tell(tr("Esc"), tr("Side bar: back to the document"));
+        break;
+    case Zone::StatusBar:
+        tell(tr("← →"), tr("Status bar: from button to button"));
+        tell(tr("Enter"), tr("Status bar: choose"));
+        tell(tr("Esc"), tr("Status bar: back to the document"));
+        break;
+    case Zone::Panel:
+        tell(tr("Enter"), tr("Panel: go to the result"));
+        tell(tr("Esc"), tr("Panel: close it"));
+        break;
+    case Zone::Editors:
+        break;
+    }
+    const QStringList reserved = keymapWarnings();
+    for (const CommandRegistry::Command& c : commands_.commands()) {
+        QAction* action = c.action;
+        if (!action || action->shortcuts().isEmpty()) continue;
+        QStringList keys;
+        for (const QKeySequence& k : action->shortcuts()) keys << k.toString(QKeySequence::NativeText);
+        QString name = action->text().remove(u'&');
+        if (name.endsWith(u'…')) name.chop(1);
+        const QString text = c.category + QStringLiteral(": ") + name;
+        QString detail = keys.join(QStringLiteral("  "));
+        for (const QString& w : reserved)
+            if (w.contains(QStringLiteral("\"%1\"").arg(c.id))) detail += QStringLiteral(" ⚠");
+        items.append({text, detail, int(keysActions_.size()), 0, int(c.category.size() + 2)});
+        keysActions_.append(action);
+    }
+    keysPanel_->open(items, tr("Key or command"));
 }
 
 void MainWindow::showOpenDocuments() {

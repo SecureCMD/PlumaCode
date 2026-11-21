@@ -253,6 +253,9 @@ public:
     // DG-04: the caret to the next (or previous) changed lines.
     void goToChange(bool forward);
     QuickPanel* openDocumentsPanel() const { return documentsPanel_; }
+    // K-10: the keys of the zone with the focus and of every command (F1).
+    void showKeysHelp();
+    QuickPanel* keysHelpPanel() const { return keysPanel_; }
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();
     QuickPanel* commandPalette() const { return palette_; }
@@ -362,6 +365,8 @@ private:
     FunctionKeyBar* functionKeys_ = nullptr;
     QuickPanel* documentsPanel_ = nullptr;
     QuickPanel* windowsPanel_ = nullptr;
+    QuickPanel* keysPanel_ = nullptr;
+    QList<QPointer<QAction>> keysActions_;
     QList<MainWindow*> allWindows() const;
     ThemeEditor* themeEditor_ = nullptr;
     QDockWidget* themeDock_ = nullptr;

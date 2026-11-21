@@ -1421,6 +1421,58 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Themes (*.jsonc *.json)</source>
         <translation>Temas (*.jsonc *.json)</translation>
     </message>
+    <message>
+        <source>↑ ↓</source>
+        <translation>↑ ↓</translation>
+    </message>
+    <message>
+        <source>Side bar: move through the files</source>
+        <translation>Barra lateral: moverse por los archivos</translation>
+    </message>
+    <message>
+        <source>→ ←</source>
+        <translation>→ ←</translation>
+    </message>
+    <message>
+        <source>Side bar: open or close a folder</source>
+        <translation>Barra lateral: abrir o cerrar una carpeta</translation>
+    </message>
+    <message>
+        <source>Side bar: open the file</source>
+        <translation>Barra lateral: abrir el archivo</translation>
+    </message>
+    <message>
+        <source>Side bar: back to the document</source>
+        <translation>Barra lateral: volver al documento</translation>
+    </message>
+    <message>
+        <source>← →</source>
+        <translation>← →</translation>
+    </message>
+    <message>
+        <source>Status bar: from button to button</source>
+        <translation>Barra de estado: de botón en botón</translation>
+    </message>
+    <message>
+        <source>Status bar: choose</source>
+        <translation>Barra de estado: elegir</translation>
+    </message>
+    <message>
+        <source>Status bar: back to the document</source>
+        <translation>Barra de estado: volver al documento</translation>
+    </message>
+    <message>
+        <source>Panel: go to the result</source>
+        <translation>Panel: ir al resultado</translation>
+    </message>
+    <message>
+        <source>Panel: close it</source>
+        <translation>Panel: cerrarlo</translation>
+    </message>
+    <message>
+        <source>Key or command</source>
+        <translation>Tecla u orden</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
