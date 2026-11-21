@@ -91,6 +91,7 @@ struct Theme {
         Rgb menu = 0xAAAAAA;  // menu bar and menus (where the system does not draw them)
         Rgb menuText = 0x000000;
         Rgb border = 0xAAAAAA;  // frames (drawn double, like box-drawing lines)
+        Rgb activeBorder = 0xFFFFFF;  // G-14: the frame of the current group, when there are several
     } ui;
 
     const TextStyle& style(Token token) const { return syntax[size_t(token)]; }

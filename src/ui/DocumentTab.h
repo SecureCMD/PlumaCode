@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 
@@ -48,6 +49,21 @@ public:
     explicit DocumentTab(QWidget* parent = nullptr);
     ~DocumentTab() override;
 
+    // G-03: another view of `document` (for another group). It shares the text, the undo history
+    // and the file (path, format, state on disk, saving) with it, and has its own caret,
+    // selection, scrolling and folding. What concerns the file goes to the document. Only a
+    // document in the code editor has views (canHaveViews()).
+    static DocumentTab* viewOf(DocumentTab* document, QWidget* parent = nullptr);
+    bool isView() const { return primary_ != nullptr; }
+    // The document a view shows; the tab itself if it is not a view.
+    DocumentTab* document() { return primary_ ? primary_.data() : this; }
+    const DocumentTab* document() const { return primary_ ? primary_.data() : this; }
+    // The views of this document.
+    QList<DocumentTab*> views() const;
+    bool canHaveViews() const { return !isView() && !markdownActive_; }
+    // A view about to be deleted stops counting as one of its document's views.
+    void detachView();
+
     // Loads `path`. Binary files are refused unless `allowBinary` (F-10); with it they are
     // loaded verbatim. With `encoding`, the file is decoded as that encoding instead of
     // detecting it. Files of backgroundLoadThreshold() bytes or more load on another thread
@@ -58,7 +74,7 @@ public:
     // Loads the file again as it was opened (same forced encoding or binary mode), keeping
     // the caret line and scroll position.
     LoadResult reload(QString* error = nullptr);
-    bool isLoading() const { return job_ != nullptr; }
+    bool isLoading() const { return document()->job_ != nullptr; }
     // Fraction of the file read so far, while loading.
     double loadProgress() const;
     static qint64 backgroundLoadThreshold();
@@ -73,14 +89,14 @@ public:
     // in the background (Saving), and only if it has not changed there since it was opened,
     // unless `overwrite`: saveFinished() says how it went (Conflict if it had changed).
     SaveResult save(const QString& path, QString* error = nullptr, bool overwrite = false);
-    bool isSaving() const { return saving_; }
+    bool isSaving() const { return document()->saving_; }
     // A file of a server that could not be reached: it loads when the connection is back.
-    bool isWaitingForServer() const { return waiting_; }
+    bool isWaitingForServer() const { return document()->waiting_; }
 
-    QString path() const { return path_; }
+    QString path() const { return document()->path_; }
     // The file being loaded in the background, if any (it becomes path() when it finishes).
-    QString loadingPath() const { return loadingPath_; }
-    bool isUntitled() const { return path_.isEmpty(); }
+    QString loadingPath() const { return document()->loadingPath_; }
+    bool isUntitled() const { return document()->path_.isEmpty(); }
     QString fileName() const;
     // An untitled, empty and unmodified document, which opening a file replaces.
     bool isPristine() const;
@@ -95,10 +111,10 @@ public:
     void acknowledgeDisk();
     // A document whose file was deleted counts as modified: closing it asks to save it.
     void setMissingOnDisk(bool missing);
-    bool isMissingOnDisk() const { return missing_; }
-    DiskStamp diskStamp() const { return stamp_; }
+    bool isMissingOnDisk() const { return document()->missing_; }
+    DiskStamp diskStamp() const { return document()->stamp_; }
 
-    const plumacode::TextFormat& format() const { return format_; }
+    const plumacode::TextFormat& format() const { return document()->format_; }
     // Both mark the document modified: the file changes when it is saved.
     void setEncoding(plumacode::Encoding encoding);
     void setLineEnding(plumacode::LineEnding ending);
@@ -163,6 +179,8 @@ signals:
     void linkActivated(const QString& url);
     // MD-07: "Always Load Remote Images" on a remote image's placeholder.
     void remoteImagesAlwaysRequested();
+    // The code editor was given another Scintilla document (a file was loaded): views follow.
+    void documentReplaced();
 
 private:
     struct LoadJob;
@@ -203,7 +221,11 @@ private:
     // The indentation of a document that does not tell (or of every one, without detection).
     void applyIndentation(bool detect);
 
+    void shareDocument();  // a view takes its document's Scintilla document
+
     EditorView* editor_ = nullptr;
+    QPointer<DocumentTab> primary_;      // G-03: the document this tab is a view of
+    QList<QPointer<DocumentTab>> views_;  // and the views of this one
     InfoBar* infoBar_ = nullptr;
     QProgressBar* progress_ = nullptr;
     QTimer* progressTimer_ = nullptr;
