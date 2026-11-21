@@ -330,6 +330,7 @@ private:
     void showSettingsProblems();
     void applyKeymap();
     QStringList keymapProblems() const;
+    QStringList keymapWarnings() const;
     bool systemIsDark() const;
 
     QTabWidget* tabs_ = nullptr;  // the current group
