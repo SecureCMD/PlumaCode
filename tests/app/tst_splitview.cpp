@@ -524,6 +524,9 @@ private slots:
         for (DocumentTab* tab : w.allTabs()) QVERIFY(!tab->isPreview());
     }
 
+    // The Markdown views' fonts warm up in the background: done before the application goes.
+    void cleanupTestCase() { plumamd::MarkdownView::waitForBackgroundWork(); }
+
 private:
     QTemporaryDir dir_;
     QString files_;

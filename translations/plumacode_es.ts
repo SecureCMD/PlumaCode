@@ -1533,6 +1533,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Preview: %1</source>
         <translation>Vista previa: %1</translation>
     </message>
+    <message>
+        <source>Theme &amp;Sample</source>
+        <translation>&amp;Muestra del tema</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
