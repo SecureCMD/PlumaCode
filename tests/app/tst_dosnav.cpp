@@ -184,6 +184,30 @@ private slots:
         QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("a.txt"));
     }
 
+    // K-10: F1 shows the keys of the zone with the focus first, then every command's.
+    void keysHelp() {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        if (!w.isActiveWindow()) QSKIP("needs an active window (run offscreen)");
+        QVERIFY(w.openFolder(folder_));
+        w.sideBar()->tree()->setFocus();
+        run(w, "show_keys");
+        QuickPanel* panel = w.keysHelpPanel();
+        QVERIFY(panel && panel->isOpen());
+        const QList<QuickPanel::Item> shown = panel->shown();
+        QVERIFY(shown.size() > 50);
+        QVERIFY2(shown.first().text.startsWith(QStringLiteral("Side bar:")), qPrintable(shown.first().text));
+        bool save = false;
+        for (const QuickPanel::Item& item : shown)
+            if (item.text == QLatin1String("File: Save") && item.detail.contains(QStringLiteral("F2"))) save = true;
+        QVERIFY(save);
+        // Enter runs the command.
+        QTest::keyClicks(panel->field(), QStringLiteral("Split Right"));
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        QCOMPARE(w.groupCount(), 2);
+    }
+
 private:
     QTemporaryDir dir_;
     QString folder_;
