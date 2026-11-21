@@ -10,6 +10,9 @@ case "$dest" in
     fi ;;
   unknown-*)
     echo "ssh: Could not resolve hostname $dest: nodename nor servname provided, or not known" >&2; exit 255 ;;
+  hang-*)
+    # WS-08: a server that never answers.
+    exec sleep 600 ;;
   changed-*)
     echo "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@" >&2
     echo "@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @" >&2

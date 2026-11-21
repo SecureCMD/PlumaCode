@@ -18,6 +18,8 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
+#include <QElapsedTimer>
 #include <QTreeView>
 #include <QTreeWidget>
 
@@ -420,6 +422,35 @@ private slots:
         QCOMPARE(connect.hosts()->itemText(0), QStringLiteral("recent-one"));
         connect.hosts()->setEditText(QStringLiteral("me@host:2222"));
         QCOMPARE(connect.destination(), QStringLiteral("me@host:2222"));
+    }
+
+    // WS-08: a window whose server never answers blocks no other window: the event loop keeps
+    // going, and another window opens, edits and saves.
+    void aServerThatDoesNotAnswerBlocksNothing() {
+        Window hung;
+        const QString folder = plumacode::remote::join(QStringLiteral("hang-server"), root_);
+        QVERIFY(hung.openFolder(folder));
+        hung.openFile(plumacode::remote::join(QStringLiteral("hang-server"), root_ + QStringLiteral("/notes.txt")));
+        int ticks = 0;
+        QTimer timer;
+        timer.setInterval(20);
+        connect(&timer, &QTimer::timeout, this, [&ticks] { ++ticks; });
+        timer.start();
+        QElapsedTimer clock;
+        clock.start();
+        Window other;
+        const QString local = tmp_.filePath(QStringLiteral("local.txt"));
+        QVERIFY(writeFile(local, "local\n"));
+        QVERIFY(other.openFile(local));
+        other.currentDocument()->editor()->send(SCI_DOCUMENTEND);
+        QTest::keyClicks(other.currentDocument()->editor(), QStringLiteral("more"));
+        QVERIFY(other.save(other.currentDocument()));
+        QCOMPARE(readFile(local), QByteArray("local\nmore"));
+        QVERIFY2(clock.elapsed() < 1000, qPrintable(QString::number(clock.elapsed())));
+        QTest::qWait(500);
+        QVERIFY2(ticks >= 15, qPrintable(QString::number(ticks)));  // ~25 in 500 ms
+        // The hung window is still waiting, and closes without waiting for the server.
+        QVERIFY(hung.close());
     }
 
     void cleanupTestCase() {

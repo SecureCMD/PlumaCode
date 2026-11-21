@@ -7,6 +7,8 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QFileInfo>
+#include <QMenu>
 #include <QIcon>
 #include <QSettings>
 #include <QTimer>
@@ -21,6 +23,7 @@
 #include "app/SettingsStore.h"
 #include "app/FileOpenHandler.h"
 #include "app/FinderIntegration.h"
+#include "app/JumpList.h"
 #include "app/RecoveryStore.h"
 #include "app/SessionStore.h"
 #include "app/SingleInstance.h"
@@ -154,16 +157,72 @@ int main(int argc, char* argv[]) {
     window.activateWindow();
     if (bench) bench->mark("shown");
 
+    // WS-14: New Window and the recent folders outside the windows: the Dock menu on macOS, the
+    // Jump List on Windows. Kept up to date with the recent folders, after the first paint.
+#ifdef Q_OS_MACOS
+    QMenu dockMenu;
+    dockMenu.setAsDockMenu();
+#endif
+    auto updateSystemMenus = [&windows
+#ifdef Q_OS_MACOS
+                              , &dockMenu
+#endif
+    ] {
+        QStringList folders;
+        if (MainWindow* active = windows.activeWindow())
+            for (const QString& path : active->recentFiles())
+                if (!plumacode::paths::isRemote(path) && QFileInfo(path).isDir() && folders.size() < 10) folders.append(path);
+        const QString newWindow = QCoreApplication::translate("main", "New Window");
+#ifdef Q_OS_MACOS
+        dockMenu.clear();
+        dockMenu.addAction(newWindow, &windows, [&windows] {
+            MainWindow* window = windows.newWindow();
+            window->show();
+            window->raise();
+            window->activateWindow();
+        });
+        if (!folders.isEmpty()) dockMenu.addSeparator();
+        for (const QString& folder : std::as_const(folders)) {
+            dockMenu.addAction(QFileInfo(folder).fileName(), &windows, [&windows, folder] {
+                MainWindow* window = windows.windowWithFolder(folder);
+                if (!window) {
+                    window = windows.newWindow();
+                    window->openFolder(folder);
+                }
+                window->show();
+                window->raise();
+                window->activateWindow();
+            });
+        }
+#else
+        jumplist::update(folders, newWindow, QCoreApplication::translate("main", "Recent Folders"));
+#endif
+    };
+    auto watchRecent = [&updateSystemMenus](MainWindow* window) {
+        QObject::connect(window, &MainWindow::recentChanged, window, updateSystemMenus);
+    };
+    for (MainWindow* w : windows.windows()) watchRecent(w);
+    QObject::connect(&windows, &WindowManager::windowAdded, &windows, watchRecent);
+
     // NF-05: after the first paint, back up unsaved work from now on and bring back what a
     // previous instance left when it ended unexpectedly.
     if (!clean) {
-        QTimer::singleShot(0, &window, [&recovery, &windows, &saved, opened] {
+        QTimer::singleShot(0, &window, [&recovery, &windows, &saved, opened, &updateSystemMenus] {
             for (qsizetype i = 0; i < saved.size() && i < opened.size(); ++i)
                 opened[i]->restoreSession(saved[i].tabs, saved[i].current);
             saved.clear();
+            updateSystemMenus();
             if (!recovery.open()) return;
             windows.setRecovery(&recovery);
-            if (MainWindow* active = windows.activeWindow()) recovery.recoverInto(active);
+            // WS-08: each document to the window of its folder (opened again if it is not).
+            recovery.recoverInto([&windows](const QString& folder) -> MainWindow* {
+                if (folder.isEmpty()) return windows.activeWindow();
+                if (MainWindow* window = windows.windowWithFolder(folder)) return window;
+                MainWindow* window = windows.newWindow();
+                window->openFolder(folder);
+                window->show();
+                return window;
+            });
         });
     }
 

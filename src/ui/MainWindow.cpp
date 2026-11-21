@@ -386,6 +386,10 @@ bool MainWindow::openFolder(const QString& path) {
         body_->setStretchFactor(1, 1);
         body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
         connect(sideBar_, &SideBar::fileActivated, this, [this](const QString& file) { openFile(file); });
+        connect(sideBar_, &SideBar::openInNewWindowRequested, this, [this](const QString& path, bool folder) {
+            if (folder) openFolderInNewWindow(path);
+            else if (MainWindow* window = openNewWindow()) window->openFiles({path});
+        });
     }
     sideBar_->setRoot(folder_);
     sideBar_->show();
@@ -405,6 +409,30 @@ bool MainWindow::openFolder(const QString& path) {
     }
     addRecentFile(folder_);
     updateTitle();
+    // WS-04: a window that had nothing open yet takes the state kept with the folder.
+    const QList<DocumentTab*> docs = documents();
+    if (!restoringWorkspace_ && session_ && grid_->count() == 1 && docs.size() == 1 && docs.first()->isPristine())
+        restoreFolderState();
+    return true;
+}
+
+bool MainWindow::saveFolderState(bool withUnsaved) {
+    if (folder_.isEmpty() || !session_) return false;
+    SessionStore store(session_->folderRoot(folder_));
+    return store.save(this, withUnsaved);
+}
+
+bool MainWindow::restoreFolderState() {
+    if (folder_.isEmpty() || !session_) return false;
+    const QString root = session_->folderRoot(folder_);
+    const std::optional<SessionStore::Session> saved = SessionStore(root).load();
+    if (!saved) return false;
+    QDir(root).removeRecursively();  // once: a later close keeps a newer state
+    if (!isVisible() && !saved->geometry.isEmpty()) restoreGeometry(saved->geometry);
+    Workspace w = saved->workspace;
+    w.folder = folder_;
+    restoreWorkspace(w);
+    restoreSession(saved->tabs, saved->current);
     return true;
 }
 
@@ -414,6 +442,27 @@ plumacode::remote::Connection* MainWindow::connectionFor(const QString& path) {
     plumacode::remote::Connection* connection = plumacode::remote::Connection::to(remote->destination);
     connection->open();  // nothing if connected or connecting already
     return connection;
+}
+
+MainWindow* MainWindow::openNewWindow() {
+    if (!manager_) return nullptr;
+    MainWindow* window = manager_->newWindow();
+    window->show();
+    window->raise();
+    window->activateWindow();
+    return window;
+}
+
+void MainWindow::openFolderInNewWindow(const QString& folder) {
+    // WS-03: a folder that has a window already is shown there.
+    if (manager_) {
+        if (MainWindow* window = manager_->windowWithFolder(folder)) {
+            window->raise();
+            window->activateWindow();
+            return;
+        }
+    }
+    if (MainWindow* window = openNewWindow()) window->openFolder(folder);
 }
 
 void MainWindow::connectToServer() {
@@ -460,6 +509,7 @@ MainWindow::Workspace MainWindow::workspace() const {
     Workspace w;
     w.folder = folder_;
     if (grid_->count() > 1) w.grid = grid_->save();
+    if (sideBar_ && !folder_.isEmpty()) w.expanded = sideBar_->expandedFolders();
     w.wordWrap = wordWrap_;
     if (sideBar_) {
         w.sideBar = !sideBar_->isHidden();
@@ -472,8 +522,12 @@ void MainWindow::restoreWorkspace(const Workspace& w) {
     if (!w.grid.isEmpty()) applyLayout(w.grid);
     if (w.wordWrap) setWordWrap(*w.wordWrap);
     // A folder given on the command line stays.
-    if (folder_.isEmpty() && !w.folder.isEmpty() && (plumacode::paths::isRemote(w.folder) || QFileInfo(w.folder).isDir()))
+    if (folder_.isEmpty() && !w.folder.isEmpty() && (plumacode::paths::isRemote(w.folder) || QFileInfo(w.folder).isDir())) {
+        restoringWorkspace_ = true;
         openFolder(w.folder);  // R-21: a server's folder reconnects
+        restoringWorkspace_ = false;
+    }
+    if (sideBar_ && !folder_.isEmpty() && folder_ == w.folder) sideBar_->expandFolders(w.expanded);
     if (!sideBar_ || folder_.isEmpty()) return;
     if (w.sideBarWidth > 0) sideBarWidth_ = w.sideBarWidth;
     body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
@@ -740,6 +794,18 @@ void MainWindow::createMenus() {
         if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
     });
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
+    // WS-02: the same, in a window of their own.
+    QMenu* inNewWindow = file->addMenu(tr("Open &in New Window"));
+    command(inNewWindow, "open_file_in_new_window", tr("&File…"), [this] {
+        if (const QStringList paths = askOpenPaths(); !paths.isEmpty())
+            if (MainWindow* w = openNewWindow()) w->openFiles(paths);
+    });
+    command(inNewWindow, "open_folder_in_new_window", tr("F&older…"), [this] {
+        if (const QString path = askOpenFolder(); !path.isEmpty()) openFolderInNewWindow(path);
+    });
+    command(inNewWindow, "connect_to_server_in_new_window", tr("&Server…"), [this] {
+        if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolderInNewWindow(folder);
+    });
     // B-04: also in the status bar's server menu; here they are in the palette too.
     command(file, "reconnect", tr("&Reconnect to Server"), [this] {
         if (plumacode::remote::Connection* server = connectionFor(folder_)) server->open();
@@ -1986,7 +2052,17 @@ bool MainWindow::acceptClose() {
     if (closingForQuit_) return true;  // quitting: the window manager saved the session
     // U-06: another window stays open, so this one is not part of the next session: its
     // unsaved changes are asked about.
-    if (manager_ && manager_->windows().size() > 1) return confirmCloseAll();
+    if (manager_ && manager_->windows().size() > 1) {
+        // WS-04, WS-06: a window with a folder keeps its state with the folder; with hot exit
+        // also its unsaved changes, without asking.
+        if (!folder_.isEmpty() && session_) {
+            if (settings_->settings().hotExit && saveFolderState(true)) return true;
+            if (!confirmCloseAll()) return false;
+            saveFolderState(false);
+            return true;
+        }
+        return confirmCloseAll();
+    }
     // F-06, hot exit: the session keeps the unsaved changes; nothing to ask.
     if (session_ && settings_->settings().hotExit && session_->save(this, true)) return true;
     if (!confirmCloseAll()) return false;
