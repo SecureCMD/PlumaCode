@@ -99,10 +99,12 @@ void ChangeMarkers::savePoint() {
 
 void ChangeMarkers::refreshBase() {
     ++generation_;
+    reading_ = false;
     if (!options_.enabled) {
         base_ = Base::None;
         baseKnown_ = true;
         clear({});
+        emit baseReady();
         return;
     }
     const QString path = tab_->path();
@@ -110,6 +112,7 @@ void ChangeMarkers::refreshBase() {
         base_ = Base::None;
         baseKnown_ = true;
         clear({});
+        emit baseReady();
         return;
     }
     if (plumacode::paths::isRemote(path)) {  // D2-9: a server's file, against the file as saved
@@ -118,8 +121,10 @@ void ChangeMarkers::refreshBase() {
         gitNote_.clear();
         baseKnown_ = true;
         schedule();
+        emit baseReady();
         return;
     }
+    reading_ = true;
     const quint64 generation = generation_;
     const git::Backend backend = options_.backend;
     const QString program = options_.program;
@@ -138,6 +143,7 @@ void ChangeMarkers::baseRead(quint64 generation, const git::Base& read, const QS
     if (generation != generation_ || path != tab_->path()) return;  // asked again since
     watch(read.gitDir);
     baseKnown_ = true;
+    reading_ = false;
     switch (read.state) {
     case git::Base::State::Tracked:
         base_ = Base::Git;
@@ -148,6 +154,7 @@ void ChangeMarkers::baseRead(quint64 generation, const git::Base& read, const QS
         base_ = Base::None;
         gitNote_.clear();
         clear({});
+        emit baseReady();
         return;
     case git::Base::State::NoRepository:
         base_ = Base::Saved;
@@ -161,6 +168,7 @@ void ChangeMarkers::baseRead(quint64 generation, const git::Base& read, const QS
         break;
     }
     timer_->start(0);
+    emit baseReady();
 }
 
 void ChangeMarkers::watch(const QString& gitDir) {
