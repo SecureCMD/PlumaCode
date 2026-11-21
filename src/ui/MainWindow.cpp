@@ -284,6 +284,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 MainWindow::~MainWindow() {
     // Destroying the tabs moves the focus: the window must not hear about it half destroyed.
     disconnect(qApp, nullptr, this, nullptr);
+    // Nor when its docks are hidden as it closes (the theme editor's would act on it).
+    if (themeDock_) disconnect(themeDock_, nullptr, this, nullptr);
+    if (themeEditor_) disconnect(themeEditor_, nullptr, this, nullptr);
 }
 
 bool MainWindow::systemIsDark() const {
