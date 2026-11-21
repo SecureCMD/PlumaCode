@@ -4,6 +4,7 @@
 #include "ui/MainWindow.h"
 
 #include <QApplication>
+#include <QAccessible>
 #include <QCloseEvent>
 #include <QDir>
 #include <QDrag>
@@ -24,6 +25,7 @@
 #include <QSplitter>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QToolButton>
 #include <QLineEdit>
 #include <QVBoxLayout>
 
@@ -59,6 +61,7 @@
 #include "ui/FindBar.h"
 #include "ui/FindInFilesPanel.h"
 #include "ui/FinderIntegrationDialog.h"
+#include "ui/FunctionKeyBar.h"
 #include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
 #include "ui/NewFileDialog.h"
@@ -158,6 +161,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // created afterwards initializes the style and waits for the fonts (~40 ms if it comes
     // before the menus).
     createMenus();
+#ifdef Q_OS_MACOS
+    qApp->installEventFilter(this);  // K-08: Option on its own
+#endif
     // Settings before the first document, so that it starts with them.
     settings_ = new SettingsStore(SettingsStore::userPath(), this);
     resolveTheme();
@@ -197,7 +203,21 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     body_->setChildrenCollapsible(false);
     body_->setHandleWidth(1);
     body_->addWidget(central);
-    setCentralWidget(body_);
+    auto* frame = new QWidget(this);
+    auto* frameLayout = new QVBoxLayout(frame);
+    frameLayout->setContentsMargins(0, 0, 0, 0);
+    frameLayout->setSpacing(0);
+#ifdef Q_OS_MACOS
+    // K-09: a menu bar inside the window too, as on Windows and Linux, above everything else.
+    frameLayout->addWidget(windowMenuBar());
+#endif
+    frameLayout->addWidget(body_, 1);
+    // K-06: the function keys, at the bottom.
+    functionKeys_ = new FunctionKeyBar(frame);
+    functionKeys_->hide();
+    frameLayout->addWidget(functionKeys_);
+    applyFunctionKeyBar();
+    setCentralWidget(frame);
     indexer_ = new plumacode::FileIndexer(this);
     indexer_->setFilter(folderFilter());
     setStatusBar(statusBar_);
@@ -207,6 +227,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // The group with the focus is the current one.
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) {
         if (!now) return;
+        if (isAncestorOf(now)) zoneChanged();
         for (QTabWidget* group : grid_->groups())
             if (group != tabs_ && group->isAncestorOf(now)) setActiveGroup(group);
     });
@@ -295,6 +316,7 @@ void MainWindow::applyChrome() {
 void MainWindow::applySettings() {
     resolveTheme();
     applyChrome();
+    applyFunctionKeyBar();
     for (DocumentTab* tab : allTabs()) tab->applySettings(settings_->settings(), theme_, zoom_);
     applyWordWrap();
     indexer_->setFilter(folderFilter());
@@ -386,6 +408,7 @@ bool MainWindow::openFolder(const QString& path) {
         body_->setStretchFactor(1, 1);
         body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
         connect(sideBar_, &SideBar::fileActivated, this, [this](const QString& file) { openFile(file); });
+        sideBar_->tree()->installEventFilter(this);  // K-05: Esc goes back to the document
         connect(sideBar_, &SideBar::openInNewWindowRequested, this, [this](const QString& path, bool folder) {
             if (folder) openFolderInNewWindow(path);
             else if (MainWindow* window = openNewWindow()) window->openFiles({path});
@@ -750,15 +773,62 @@ QStringList MainWindow::keymapProblems() const {
     return problems;
 }
 
+QStringList MainWindow::keymapWarnings() const {
+    // K-07b: keys that take another's place. Not mistakes (the binding applies), but the user
+    // should know what they lose.
+    QStringList warnings;
+    auto name = [](const QKeySequence& keys) { return keys.toString(QKeySequence::NativeText); };
+    // Keys the system keeps for itself: PlumaCode may never see them.
+    struct Reserved {
+        const char* keys;
+        const char* what;
+    };
+#if defined(Q_OS_MACOS)
+    // On macOS, Qt's "Ctrl" is the Command key and "Meta" the Control key.
+    static const Reserved reserved[] = {{"F11", QT_TR_NOOP("show the desktop")}, {"Meta+F2", QT_TR_NOOP("the menu bar")}, {"Meta+F3", QT_TR_NOOP("the Dock")},
+                                        {"Ctrl+Space", QT_TR_NOOP("Spotlight")}, {"Ctrl+Tab", QT_TR_NOOP("switching applications")},
+                                        {"Ctrl+H", QT_TR_NOOP("hiding PlumaCode")}};
+#elif defined(Q_OS_WIN)
+    static const Reserved reserved[] = {{"Alt+F4", QT_TR_NOOP("closing the window")}, {"Alt+Tab", QT_TR_NOOP("switching windows")},
+                                        {"Ctrl+Esc", QT_TR_NOOP("the Start menu")}, {"Ctrl+Alt+Del", QT_TR_NOOP("the security screen")}};
+#else
+    static const Reserved reserved[] = {{"Alt+Tab", QT_TR_NOOP("switching windows")}, {"Ctrl+Alt+Del", QT_TR_NOOP("the session")},
+                                        {"Ctrl+Alt+Backspace", QT_TR_NOOP("the session")}};
+#endif
+    const QList<Keymap::Binding>& user = settings_->userBindings();
+    QHash<QKeySequence, int> seen;  // the user's keys, to the binding that used them first
+    for (const Keymap::Binding& b : user) {
+        if (const auto first = seen.constFind(b.keys); first != seen.cend())
+            warnings << tr("bindings %1 and %2 both use %3: %2 applies").arg(first.value()).arg(b.index).arg(name(b.keys));
+        else
+            seen.insert(b.keys, b.index);
+        if (b.command.isEmpty()) continue;  // the user took the keys away on purpose
+        const QString before = Keymap::defaults().commandFor(b.keys);
+        if (!before.isEmpty() && before != b.command)
+            warnings << tr("binding %1: %2 runs \"%3\" instead of \"%4\"").arg(b.index).arg(name(b.keys), b.command, before);
+    }
+    for (const Reserved& r : reserved) {
+        const QKeySequence keys(QString::fromLatin1(r.keys), QKeySequence::PortableText);
+        const QString command = settings_->keymap().commandFor(keys);
+        if (!command.isEmpty())
+            warnings << tr("%1 (\"%2\") is the system's (%3): it may never reach PlumaCode")
+                            .arg(name(keys), command, tr(r.what));
+    }
+    return warnings;
+}
+
 // Problems in the settings or key bindings files show in a bar: on that file's tab when it is
 // open, else on the current document. Fixing them hides it.
 void MainWindow::showSettingsProblems() {
     const QStringList& problems = settings_->problems();
     const QStringList bindingProblems = keymapProblems();
+    const QStringList bindingWarnings = keymapWarnings();
     if (settingsMessage_) settingsMessage_->dismiss();
-    if (problems.isEmpty() && bindingProblems.isEmpty()) return;
+    if (problems.isEmpty() && bindingProblems.isEmpty() && bindingWarnings.isEmpty()) return;
     DocumentTab* settingsTab = problems.isEmpty() ? nullptr : findTab(QFileInfo(settings_->path()).absoluteFilePath());
-    DocumentTab* bindingsTab = bindingProblems.isEmpty() ? nullptr : findTab(QFileInfo(settings_->keybindingsPath()).absoluteFilePath());
+    DocumentTab* bindingsTab = bindingProblems.isEmpty() && bindingWarnings.isEmpty()
+                                   ? nullptr
+                                   : findTab(QFileInfo(settings_->keybindingsPath()).absoluteFilePath());
     DocumentTab* tab = settingsTab ? settingsTab : bindingsTab ? bindingsTab : currentDocument();
     if (!tab) return;
     QStringList text;
@@ -770,6 +840,10 @@ void MainWindow::showSettingsProblems() {
     if (!bindingProblems.isEmpty()) {
         text << tr("Problems in keybindings.jsonc (the other bindings apply): %1").arg(bindingProblems.join(QStringLiteral("; ")));
         if (!bindingsTab) actions.append({tr("Open Key Bindings"), [this] { openKeybindings(); }});
+    }
+    if (!bindingWarnings.isEmpty()) {
+        text << tr("Keys in keybindings.jsonc that take another's place: %1").arg(bindingWarnings.join(QStringLiteral("; ")));
+        if (!bindingsTab && bindingProblems.isEmpty()) actions.append({tr("Open Key Bindings"), [this] { openKeybindings(); }});
     }
     actions.append({tr("OK"), nullptr});
     tab->infoBar()->showMessage(text.join(u'\n'), actions);
@@ -795,7 +869,7 @@ void MainWindow::createMenus() {
     });
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
     // WS-02: the same, in a window of their own.
-    QMenu* inNewWindow = file->addMenu(tr("Open &in New Window"));
+    QMenu* inNewWindow = file->addMenu(tr("O&pen in New Window"));
     command(inNewWindow, "open_file_in_new_window", tr("&File…"), [this] {
         if (const QStringList paths = askOpenPaths(); !paths.isEmpty())
             if (MainWindow* w = openNewWindow()) w->openFiles(paths);
@@ -807,10 +881,10 @@ void MainWindow::createMenus() {
         if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolderInNewWindow(folder);
     });
     // B-04: also in the status bar's server menu; here they are in the palette too.
-    command(file, "reconnect", tr("&Reconnect to Server"), [this] {
+    command(file, "reconnect", tr("R&econnect to Server"), [this] {
         if (plumacode::remote::Connection* server = connectionFor(folder_)) server->open();
     });
-    command(file, "disconnect", tr("&Disconnect from Server"), [this] {
+    command(file, "disconnect", tr("Disconnect fro&m Server"), [this] {
         if (plumacode::remote::Connection* server = connectionFor(folder_)) server->close();
     });
     // F-07: filled when shown.
@@ -828,8 +902,8 @@ void MainWindow::createMenus() {
     command(file, "close_file", tr("&Close Tab"), [this] {
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
     });
-    command(file, "close_folder", tr("Close F&older"), [this] { closeFolder(); });
-    command(file, "close_window", tr("Close Win&dow"), [this] { close(); });
+    command(file, "close_folder", tr("Close Fol&der"), [this] { closeFolder(); });
+    command(file, "close_window", tr("Close W&indow"), [this] { close(); });
     file->addSeparator();
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
     command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
@@ -884,7 +958,7 @@ void MainWindow::createMenus() {
             if (tab && !tab->isMarkdownView()) fn(tab->editor());
         });
     };
-    codeCommand(edit, "toggle_comment", tr("Toggle &Comment"), &EditorView::toggleComment);
+    codeCommand(edit, "toggle_comment", tr("Toggle Comme&nt"), &EditorView::toggleComment);
 
     // E-05.
     QMenu* line = edit->addMenu(tr("&Line"));
@@ -895,7 +969,7 @@ void MainWindow::createMenus() {
     codeCommand(line, "delete_line", tr("D&elete Line"), &EditorView::deleteLines);
     codeCommand(line, "join_lines", tr("&Join Lines"), &EditorView::joinLines);
     line->addSeparator();
-    codeCommand(line, "swap_line_up", tr("Move Line &Up"), [](EditorView* e) { e->moveLines(-1); });
+    codeCommand(line, "swap_line_up", tr("Move Line U&p"), [](EditorView* e) { e->moveLines(-1); });
     codeCommand(line, "swap_line_down", tr("Move Line Do&wn"), [](EditorView* e) { e->moveLines(1); });
     line->addSeparator();
     codeCommand(line, "insert_line_before", tr("Insert Line &Before"), [](EditorView* e) { e->insertLine(true); });
@@ -919,7 +993,7 @@ void MainWindow::createMenus() {
     codeCommand(selection, "add_caret_above", tr("Add Caret &Above"), [](EditorView* e) { e->addCaret(-1); });
     codeCommand(selection, "add_caret_below", tr("Add Caret &Below"), [](EditorView* e) { e->addCaret(1); });
     selection->addSeparator();
-    codeCommand(selection, "expand_selection_to_line", tr("Expand to Li&ne"), &EditorView::expandSelectionToLine);
+    codeCommand(selection, "expand_selection_to_line", tr("Expand to Lin&e"), &EditorView::expandSelectionToLine);
 
     QMenu* find = menuBar()->addMenu(tr("F&ind"));
     command(find, "show_find", tr("&Find…"), [this] { findBar()->showFind(); });
@@ -960,6 +1034,11 @@ void MainWindow::createMenus() {
     view->addSeparator();
     // F-08.
     command(view, "toggle_side_bar", tr("Toggle Side &Bar"), [this] { setSideBarVisible(!isSideBarVisible()); });
+    // K-01, K-03, K-11: the menus, the zones and the open documents from the keyboard.
+    command(view, "show_menu_bar", tr("Go to the &Menu Bar"), [this] { openMenuBar(); });
+    command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
+    command(view, "prev_zone", tr("Pre&vious Zone"), [this] { focusZone(-1); });
+    command(view, "show_open_documents", tr("Open &Documents…"), [this] { showOpenDocuments(); });
     command(view, "focus_side_bar", tr("Focus Side Bar"), [this] {
         if (!sideBar_ || folder_.isEmpty()) return;
         setSideBarVisible(true);
@@ -976,14 +1055,14 @@ void MainWindow::createMenus() {
     view->addSeparator();
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
     // MD-06, MD-11.
-    command(view, "toggle_markdown_preview", tr("Toggle &Markdown Preview"), [this] { toggleMarkdownMode(); });
+    command(view, "toggle_markdown_preview", tr("Toggle Mar&kdown Preview"), [this] { toggleMarkdownMode(); });
     command(view, "toggle_outline", tr("&Outline"), [this] {
         QDockWidget* panel = outlinePanel();
         panel->setVisible(panel->isHidden());
         if (!panel->isHidden()) refreshOutline();
     });
     // MD-07: the remote images of the current Markdown document, or of every document.
-    command(view, "load_remote_images", tr("Load Remote &Images"), [this] {
+    command(view, "load_remote_images", tr("Load &Remote Images"), [this] {
         if (DocumentTab* tab = currentDocument(); tab && tab->markdownView()) tab->markdownView()->loadRemoteImages();
     });
     command(view, "always_load_remote_images", tr("Always Load Remote Images"), [this] { alwaysLoadRemoteImages(); });
@@ -992,13 +1071,13 @@ void MainWindow::createMenus() {
     wordWrapAction_->setCheckable(true);  // checked once the settings are read
     view->addSeparator();
     // U-04: zoom, for every document, until the window closes (the size itself is a setting).
-    command(view, "zoom_in", tr("Zoom &In"), [this] { setZoom(zoom_ + 1); });
-    command(view, "zoom_out", tr("Zoom &Out"), [this] { setZoom(zoom_ - 1); });
+    command(view, "zoom_in", tr("Zoom I&n"), [this] { setZoom(zoom_ + 1); });
+    command(view, "zoom_out", tr("Zoom O&ut"), [this] { setZoom(zoom_ - 1); });
     command(view, "reset_zoom", tr("&Actual Size"), [this] { setZoom(0); });
     view->addSeparator();
     // U-05.
     // G-01 to G-08: groups of tabs in columns and rows.
-    QMenu* layout = view->addMenu(tr("&Layout"));
+    QMenu* layout = view->addMenu(tr("La&yout"));
     command(layout, "layout_single", tr("&Single"), [this] { applyLayout(GroupGrid::columns(1)); });
     command(layout, "layout_columns", tr("Two &Columns"), [this] { applyLayout(GroupGrid::columns(2)); });
     command(layout, "layout_three_columns", tr("&Three Columns"), [this] { applyLayout(GroupGrid::columns(3)); });
@@ -1044,10 +1123,10 @@ void MainWindow::createMenus() {
     command(layout, "equalize_groups", tr("E&qual Sizes"), [this] { grid_->equalize(); });
     command(layout, "toggle_maximize_group", tr("Ma&ximize Group"), [this] { toggleMaximizedGroup(); });
     command(layout, "close_group", tr("Close Group"), [this] { closeGroup(tabs_); });
-    command(view, "next_tab", tr("&Next Tab"), [this] {
+    command(view, "next_tab", tr("Ne&xt Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + 1) % tabs_->count());
     });
-    command(view, "prev_tab", tr("&Previous Tab"), [this] {
+    command(view, "prev_tab", tr("Previous &Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + tabs_->count() - 1) % tabs_->count());
     });
 
@@ -1067,6 +1146,262 @@ void MainWindow::createMenus() {
         activateWindow();
     });
 #endif
+
+    // K-10: the keys (for now, the command palette: every command with its keys). Last, as
+    // macOS puts it.
+    QMenu* help = menuBar()->addMenu(tr("&Help"));
+    command(help, "show_keys", tr("&Keys and Commands…"), [this] { showCommandPalette(); });
+}
+
+QMenuBar* MainWindow::windowMenuBar() {
+#ifdef Q_OS_MACOS
+    if (!windowMenuBar_) {
+        windowMenuBar_ = new QMenuBar(this);
+        windowMenuBar_->setNativeMenuBar(false);
+        windowMenuBar_->setAccessibleName(tr("Menu bar"));
+        for (QAction* top : menuBar()->actions())
+            if (QMenu* menu = top->menu()) windowMenuBar_->addMenu(mirrorMenu(menu, windowMenuBar_));
+    }
+    return windowMenuBar_;
+#else
+    return menuBar();
+#endif
+}
+
+QMenu* MainWindow::mirrorMenu(QMenu* source, QWidget* parent) {
+    // The same actions as `source`, gathered each time it opens: menus that change (Open Recent,
+    // the Window menu) are shown as they are now.
+    auto* mirror = new QMenu(source->title(), parent);
+    mirror->installEventFilter(this);  // K-01: letters choose without Alt (menuMnemonic())
+    connect(mirror, &QMenu::aboutToShow, this, [this, mirror, source = QPointer<QMenu>(source)] {
+        if (!source) return;
+        mirror->clear();
+        emit source->aboutToShow();
+        for (QAction* action : source->actions()) {
+            if (QMenu* sub = action->menu()) mirror->addMenu(mirrorMenu(sub, mirror));
+            else mirror->addAction(action);
+        }
+    });
+    return mirror;
+}
+
+MainWindow::Zone MainWindow::zoneOf(const QWidget* w) const {
+    if (!w) return Zone::Editors;
+    if (sideBar_ && sideBar_->isAncestorOf(w)) return Zone::SideBar;
+    if (statusBar_->isAncestorOf(w) || w == statusBar_) return Zone::StatusBar;
+    for (QWidget* panel : {static_cast<QWidget*>(findInFiles_), static_cast<QWidget*>(findBar_), static_cast<QWidget*>(goToLineBar_)})
+        if (panel && (panel == w || panel->isAncestorOf(w))) return Zone::Panel;
+    return Zone::Editors;
+}
+
+QList<MainWindow::Zone> MainWindow::zones() const {
+    QList<Zone> list;
+    if (isSideBarVisible()) list << Zone::SideBar;
+    list << Zone::Editors;
+    if ((findInFiles_ && findInFiles_->isVisible()) || (findBar_ && findBar_->isVisible()) ||
+        (goToLineBar_ && goToLineBar_->isVisible()))
+        list << Zone::Panel;
+    if (statusBar_->isVisible()) list << Zone::StatusBar;
+    return list;
+}
+
+void MainWindow::focusZone(int step) {
+    // K-03: F6 goes zone by zone (side bar, the groups one by one, the panel, the status bar),
+    // Shift+F6 back.
+    const Zone current = zoneOf(QApplication::focusWidget());
+    const QList<QTabWidget*> groups = grid_->groups();
+    if (current == Zone::Editors) {
+        const int next = activeGroup() + step;
+        if (next >= 0 && next < groups.size()) {
+            focusGroup(next);
+            announceZone();
+            return;
+        }
+    }
+    const QList<Zone> list = zones();
+    const qsizetype at = std::max<qsizetype>(0, list.indexOf(current));
+    const Zone target = list[(at + step + list.size()) % list.size()];
+    switch (target) {
+    case Zone::SideBar: {
+        QTreeView* tree = sideBar_->tree();
+        if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
+        tree->setFocus();
+        break;
+    }
+    case Zone::Editors:
+        focusGroup(step > 0 ? 0 : int(groups.size()) - 1);
+        break;
+    case Zone::Panel:
+        if (findInFiles_ && findInFiles_->isVisible()) findInFiles_->setFocus();
+        else if (findBar_ && findBar_->isVisible()) findBar_->setFocus();
+        else if (goToLineBar_) goToLineBar_->setFocus();
+        break;
+    case Zone::StatusBar:
+        for (QToolButton* button : statusBar_->findChildren<QToolButton*>()) {
+            if (!button->isVisible()) continue;
+            button->installEventFilter(this);  // K-04, K-05: arrows and Esc
+            button->setFocus();
+            break;
+        }
+        break;
+    }
+    announceZone();
+}
+
+void MainWindow::announceZone() {
+    // K-14: the zone's name, for screen readers.
+    QString name;
+    switch (zoneOf(QApplication::focusWidget())) {
+    case Zone::SideBar: name = tr("Side bar"); break;
+    case Zone::Panel: name = tr("Panel"); break;
+    case Zone::StatusBar: name = tr("Status bar"); break;
+    case Zone::Editors: {
+        const DocumentTab* tab = currentDocument();
+        name = tr("Group %1 of %2").arg(activeGroup() + 1).arg(groupCount());
+        if (tab) name += QStringLiteral(": ") + tab->fileName();
+        break;
+    }
+    }
+    QAccessibleAnnouncementEvent event(this, name);
+    QAccessible::updateAccessibility(&event);
+}
+
+void MainWindow::zoneChanged() {
+    // K-03: the zone with the focus is framed apart (the style sheet's zoneFocus).
+    const Zone zone = zoneOf(QApplication::focusWidget());
+    for (QWidget* w : {static_cast<QWidget*>(sideBar_), static_cast<QWidget*>(statusBar_), static_cast<QWidget*>(findInFiles_)}) {
+        if (!w) continue;
+        const bool focused = zoneOf(QApplication::focusWidget()) != Zone::Editors && w->isAncestorOf(QApplication::focusWidget());
+        if (w->property("zoneFocus").toBool() == focused) continue;
+        w->setProperty("zoneFocus", focused);
+        w->style()->unpolish(w);
+        w->style()->polish(w);
+        w->update();
+    }
+    if (zone != zone_) {
+        zone_ = zone;
+        markActiveGroup();
+        updateFunctionKeys();
+    }
+}
+
+void MainWindow::applyFunctionKeyBar() {
+    const plumacode::Settings& s = settings_->settings();
+    const bool shown = s.functionKeyBar.value_or(s.theme == plumacode::Settings::ThemeChoice::Dos);
+    functionKeys_->setVisible(shown);
+    updateFunctionKeys();
+}
+
+void MainWindow::updateFunctionKeys() {
+    if (!functionKeys_ || functionKeys_->isHidden()) return;
+    // A command's function key if it has one (Save has Cmd/Ctrl+S and F2: F2), else its first.
+    auto key = [this](const char* id, const QString& label) -> std::optional<FunctionKeyBar::Key> {
+        QAction* action = commands_.action(QString::fromLatin1(id));
+        if (!action || action->shortcuts().isEmpty()) return std::nullopt;
+        QKeySequence chosen = action->shortcuts().first();
+        for (const QKeySequence& k : action->shortcuts())
+            if (k.count() == 1 && k[0].keyboardModifiers() == Qt::NoModifier && k[0].key() >= Qt::Key_F1 && k[0].key() <= Qt::Key_F35) {
+                chosen = k;
+                break;
+            }
+        return FunctionKeyBar::Key{chosen.toString(QKeySequence::NativeText), label, action};
+    };
+    QList<FunctionKeyBar::Key> keys;
+    auto add = [&](const char* id, const QString& label) {
+        if (auto k = key(id, label)) keys.append(*k);
+    };
+    auto tell = [&](const QString& k, const QString& label) { keys.append({k, label, nullptr}); };
+    add("show_keys", tr("Help"));
+    switch (zone_) {
+    case Zone::Editors:
+        add("save", tr("Save"));
+        add("find_next", tr("Next"));
+        add("show_open_documents", tr("Documents"));
+        add("next_zone", tr("Zone"));
+        add("show_find", tr("Find"));
+        add("split_right", tr("Split"));
+        add("open_file", tr("Open"));
+        break;
+    case Zone::SideBar:
+        tell(tr("Enter"), tr("Open"));
+        add("show_open_documents", tr("Documents"));
+        add("next_zone", tr("Zone"));
+        add("show_find_in_files", tr("Find"));
+        tell(tr("Esc"), tr("Editor"));
+        break;
+    case Zone::Panel:
+        tell(tr("Enter"), tr("Go"));
+        add("next_result", tr("Next"));
+        add("next_zone", tr("Zone"));
+        tell(tr("Esc"), tr("Close"));
+        break;
+    case Zone::StatusBar:
+        tell(QStringLiteral("← →"), tr("Move"));
+        tell(tr("Enter"), tr("Choose"));
+        add("next_zone", tr("Zone"));
+        tell(tr("Esc"), tr("Editor"));
+        break;
+    }
+    add("show_menu_bar", tr("Menu"));
+    functionKeys_->setKeys(keys);
+}
+
+void MainWindow::showOpenDocuments() {
+    // K-11: the window's open documents, as Turbo Pascal's window list: arrows, Enter, letters.
+    if (!documentsPanel_) {
+        documentsPanel_ = new QuickPanel(this);
+        connect(documentsPanel_, &QuickPanel::accepted, this, [this](int id) {
+            const QList<DocumentTab*> tabs = allTabs();
+            if (id < 0 || id >= tabs.size()) return;
+            showTab(tabs[id]);
+            tabs[id]->setFocus();
+        });
+    }
+    QList<QuickPanel::Item> items;
+    const QList<DocumentTab*> tabs = allTabs();
+    for (int i = 0; i < tabs.size(); ++i) {
+        DocumentTab* tab = tabs[i];
+        QString detail = tab->isUntitled() ? QString() : plumacode::paths::display(tab->path());
+        if (groupCount() > 1) detail = tr("Group %1").arg(grid_->groups().indexOf(groupOf(tab)) + 1) + QStringLiteral("  ") + detail;
+        items.append({tab->fileName() + (tab->isModified() ? QStringLiteral(" ●") : QString()), detail, i,
+                      tab == currentDocument() ? 1 : 0, 0});
+    }
+    documentsPanel_->open(items, tr("Document"));
+}
+
+void MainWindow::openMenuBar() {
+    // K-01: F10, and Alt or Option on their own, open the first menu; the arrows go on from it.
+    QMenuBar* bar = windowMenuBar();
+    for (QAction* top : bar->actions()) {
+        if (!top->isVisible() || !top->menu()) continue;
+        bar->setActiveAction(top);
+        return;
+    }
+}
+
+bool MainWindow::menuMnemonic(QMenu* menu, QKeyEvent* key) {
+    // A letter in an open menu runs the item it marks, without Alt, as in Windows (where Qt
+    // does it already; macOS's menus have no marked letters otherwise).
+    if (key->modifiers() & ~(Qt::ShiftModifier | Qt::KeypadModifier)) return false;
+    const QString typed = key->text().toLower();
+    if (typed.size() != 1 || !typed.at(0).isLetterOrNumber()) return false;
+    for (QAction* action : menu->actions()) {
+        if (action->isSeparator() || !action->isVisible() || !action->isEnabled()) continue;
+        const QString text = action->text();
+        const qsizetype amp = text.indexOf(u'&');
+        if (amp < 0 || amp + 1 >= text.size() || text.at(amp + 1).toLower() != typed.at(0)) continue;
+        if (action->menu()) {
+            menu->setActiveAction(action);
+            QKeyEvent right(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+            QCoreApplication::sendEvent(menu, &right);  // opens the submenu
+        } else {
+            menu->setActiveAction(action);
+            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QCoreApplication::sendEvent(menu, &enter);
+        }
+        return true;
+    }
+    return false;
 }
 
 void MainWindow::showCommandPalette() {
@@ -1192,6 +1527,7 @@ void MainWindow::acceptGotoAnything(int id) {
 // C-02: the keys of every command, from the default bindings and the user's.
 void MainWindow::applyKeymap() {
     commands_.applyKeymap(settings_->keymap());
+    updateFunctionKeys();  // the keys may have changed
     showSettingsProblems();
 }
 
@@ -1967,7 +2303,7 @@ void MainWindow::markActiveGroup() {
     // G-14: with several groups, the style sheet frames the current one apart (activeBorder).
     const QList<QTabWidget*> groups = grid_->groups();
     for (QTabWidget* group : groups) {
-        const bool active = group == tabs_ && groups.size() > 1;
+        const bool active = group == tabs_ && groups.size() > 1 && zone_ == Zone::Editors;
         if (group->property("activeGroup").toBool() == active) continue;
         group->setProperty("activeGroup", active);
         // The frame is the pages' (`QTabWidget[activeGroup] > QStackedWidget`): they are
@@ -2255,6 +2591,56 @@ void MainWindow::dropEvent(QDropEvent* event) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::KeyPress) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (auto* menu = qobject_cast<QMenu*>(watched); menu && menuMnemonic(menu, key)) return true;
+        // K-04, K-05: in the status bar the arrows go from button to button, Enter chooses; Esc
+        // goes back to the document from there and from the side bar.
+        auto* widget = qobject_cast<QWidget*>(watched);
+        const bool inStatusBar = widget && statusBar_->isAncestorOf(widget);
+        const bool inSideBar = sideBar_ && watched == sideBar_->tree();
+        if ((inStatusBar || inSideBar) && key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
+            if (DocumentTab* tab = currentDocument()) tab->setFocus();
+            return true;
+        }
+        if (inStatusBar && key->modifiers() == Qt::NoModifier) {
+            if (key->key() == Qt::Key_Left || key->key() == Qt::Key_Right) {
+                QList<QToolButton*> buttons;
+                for (QToolButton* b : statusBar_->findChildren<QToolButton*>())
+                    if (b->isVisible()) buttons << b;
+                std::sort(buttons.begin(), buttons.end(), [](QWidget* a, QWidget* b) {
+                    return a->mapToGlobal(QPoint()).x() < b->mapToGlobal(QPoint()).x();
+                });
+                const qsizetype at = buttons.indexOf(qobject_cast<QToolButton*>(widget));
+                const qsizetype next = at + (key->key() == Qt::Key_Right ? 1 : -1);
+                if (at >= 0 && next >= 0 && next < buttons.size()) {
+                    buttons[next]->installEventFilter(this);
+                    buttons[next]->setFocus();
+                }
+                return true;
+            }
+            if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+                if (auto* button = qobject_cast<QToolButton*>(widget)) button->click();
+                return true;
+            }
+        }
+    }
+#ifdef Q_OS_MACOS
+    // K-08: Option pressed and released on its own opens the menu, as Alt does elsewhere.
+    if (watched == qApp && isActiveWindow()) {
+        if (event->type() == QEvent::KeyPress) {
+            auto* key = static_cast<QKeyEvent*>(event);
+            optionAlone_ = key->key() == Qt::Key_Alt && key->modifiers() == Qt::AltModifier;
+        } else if (event->type() == QEvent::KeyRelease) {
+            auto* key = static_cast<QKeyEvent*>(event);
+            if (key->key() == Qt::Key_Alt && std::exchange(optionAlone_, false) && !QApplication::activePopupWidget())
+                openMenuBar();
+        } else if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::Wheel) {
+            optionAlone_ = false;
+        }
+        return false;
+    }
+#endif
     if (auto* bar = qobject_cast<QTabBar*>(watched)) {
         auto* group = qobject_cast<QTabWidget*>(bar->parentWidget());
         if (!group || group->tabBar() != bar) return QMainWindow::eventFilter(watched, event);

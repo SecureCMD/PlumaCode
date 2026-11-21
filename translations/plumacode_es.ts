@@ -335,6 +335,13 @@
     </message>
 </context>
 <context>
+    <name>FunctionKeyBar</name>
+    <message>
+        <source>Function keys</source>
+        <translation>Teclas de función</translation>
+    </message>
+</context>
+<context>
     <name>GoToLineBar</name>
     <message>
         <source>Go to Line:</source>
@@ -477,7 +484,7 @@
     </message>
     <message>
         <source>New &amp;Window</source>
-        <translation>Nueva &amp;ventana</translation>
+        <translation>N&amp;ueva ventana</translation>
     </message>
     <message>
         <source>&amp;Open…</source>
@@ -489,11 +496,11 @@
     </message>
     <message>
         <source>Connect to Ser&amp;ver…</source>
-        <translation>Conectar a un ser&amp;vidor…</translation>
+        <translation>Conec&amp;tar a un servidor…</translation>
     </message>
     <message>
         <source>Open &amp;Recent</source>
-        <translation>Abrir &amp;recientes</translation>
+        <translation>A&amp;brir recientes</translation>
     </message>
     <message>
         <source>&amp;Save</source>
@@ -501,23 +508,23 @@
     </message>
     <message>
         <source>Save &amp;As…</source>
-        <translation>Guardar &amp;como…</translation>
+        <translation>Guardar co&amp;mo…</translation>
     </message>
     <message>
         <source>Save A&amp;ll</source>
-        <translation>Guardar t&amp;odo</translation>
+        <translation>Guardar to&amp;do</translation>
     </message>
     <message>
         <source>&amp;Close Tab</source>
         <translation>Cerrar &amp;pestaña</translation>
     </message>
     <message>
-        <source>Close F&amp;older</source>
+        <source>Close Fol&amp;der</source>
         <translation>Cerrar carp&amp;eta</translation>
     </message>
     <message>
-        <source>Close Win&amp;dow</source>
-        <translation>Cerrar ve&amp;ntana</translation>
+        <source>Close W&amp;indow</source>
+        <translation>Cerrar &amp;ventana</translation>
     </message>
     <message>
         <source>Se&amp;ttings…</source>
@@ -525,7 +532,7 @@
     </message>
     <message>
         <source>&amp;Key Bindings…</source>
-        <translation>A&amp;tajos de teclado…</translation>
+        <translation>Ataj&amp;os de teclado…</translation>
     </message>
     <message>
         <source>Finder Integration…</source>
@@ -568,8 +575,8 @@
         <translation>Seleccionar t&amp;odo</translation>
     </message>
     <message>
-        <source>Toggle &amp;Comment</source>
-        <translation>&amp;Comentar o descomentar</translation>
+        <source>Toggle Comme&amp;nt</source>
+        <translation>Co&amp;mentar o descomentar</translation>
     </message>
     <message>
         <source>&amp;Line</source>
@@ -596,8 +603,8 @@
         <translation>&amp;Unir líneas</translation>
     </message>
     <message>
-        <source>Move Line &amp;Up</source>
-        <translation>&amp;Subir línea</translation>
+        <source>Move Line U&amp;p</source>
+        <translation>Sub&amp;ir línea</translation>
     </message>
     <message>
         <source>Move Line Do&amp;wn</source>
@@ -605,15 +612,15 @@
     </message>
     <message>
         <source>Insert Line &amp;Before</source>
-        <translation>Insertar línea &amp;antes</translation>
+        <translation>Insertar línea an&amp;tes</translation>
     </message>
     <message>
         <source>Insert Line &amp;After</source>
-        <translation>Insertar línea &amp;después</translation>
+        <translation>Insertar línea des&amp;pués</translation>
     </message>
     <message>
         <source>Code &amp;Folding</source>
-        <translation>&amp;Plegado de código</translation>
+        <translation>Pl&amp;egado de código</translation>
     </message>
     <message>
         <source>&amp;Fold</source>
@@ -633,7 +640,7 @@
     </message>
     <message>
         <source>Go to &amp;Matching Bracket</source>
-        <translation>Ir al paréntesis &amp;correspondiente</translation>
+        <translation>&amp;Ir al paréntesis correspondiente</translation>
     </message>
     <message>
         <source>&amp;Selection</source>
@@ -664,7 +671,7 @@
         <translation>Añadir cursor &amp;debajo</translation>
     </message>
     <message>
-        <source>Expand to Li&amp;ne</source>
+        <source>Expand to Lin&amp;e</source>
         <translation>Ampliar a la lí&amp;nea</translation>
     </message>
     <message>
@@ -705,7 +712,7 @@
     </message>
     <message>
         <source>&amp;Go to Line…</source>
-        <translation>&amp;Ir a la línea…</translation>
+        <translation>Ir a la &amp;línea…</translation>
     </message>
     <message>
         <source>&amp;View</source>
@@ -728,8 +735,8 @@
         <translation>Mostrar en la barra lateral</translation>
     </message>
     <message>
-        <source>Toggle &amp;Markdown Preview</source>
-        <translation>Alternar vista previa de &amp;Markdown</translation>
+        <source>Toggle Mar&amp;kdown Preview</source>
+        <translation>Alternar vista previa de Mar&amp;kdown</translation>
     </message>
     <message>
         <source>&amp;Outline</source>
@@ -737,14 +744,14 @@
     </message>
     <message>
         <source>&amp;Word Wrap</source>
-        <translation>&amp;Ajuste de línea</translation>
+        <translation>A&amp;juste de línea</translation>
     </message>
     <message>
-        <source>Zoom &amp;In</source>
-        <translation>&amp;Ampliar</translation>
+        <source>Zoom I&amp;n</source>
+        <translation>Amp&amp;liar</translation>
     </message>
     <message>
-        <source>Zoom &amp;Out</source>
+        <source>Zoom O&amp;ut</source>
         <translation>&amp;Reducir</translation>
     </message>
     <message>
@@ -752,8 +759,8 @@
         <translation>&amp;Tamaño real</translation>
     </message>
     <message>
-        <source>&amp;Layout</source>
-        <translation>&amp;Disposición</translation>
+        <source>La&amp;yout</source>
+        <translation>Disp&amp;osición</translation>
     </message>
     <message>
         <source>&amp;Single</source>
@@ -768,11 +775,11 @@
         <translation>Dos &amp;filas</translation>
     </message>
     <message>
-        <source>&amp;Next Tab</source>
-        <translation>Pestaña &amp;siguiente</translation>
+        <source>Ne&amp;xt Tab</source>
+        <translation>Pestaña sig&amp;uiente</translation>
     </message>
     <message>
-        <source>&amp;Previous Tab</source>
+        <source>Previous &amp;Tab</source>
         <translation>Pestaña &amp;anterior</translation>
     </message>
     <message>
@@ -996,15 +1003,15 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Cerrar %1</translation>
     </message>
     <message>
-        <source>&amp;Reconnect to Server</source>
+        <source>R&amp;econnect to Server</source>
         <translation>&amp;Reconectar al servidor</translation>
     </message>
     <message>
-        <source>&amp;Disconnect from Server</source>
-        <translation>&amp;Desconectar del servidor</translation>
+        <source>Disconnect fro&amp;m Server</source>
+        <translation>Desconectar de&amp;l servidor</translation>
     </message>
     <message>
-        <source>Load Remote &amp;Images</source>
+        <source>Load &amp;Remote Images</source>
         <translation>Cargar &amp;imágenes remotas</translation>
     </message>
     <message>
@@ -1096,8 +1103,8 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Cerrar grupo</translation>
     </message>
     <message>
-        <source>Open &amp;in New Window</source>
-        <translation>Abrir &amp;en ventana nueva</translation>
+        <source>O&amp;pen in New Window</source>
+        <translation>Abr&amp;ir en ventana nueva</translation>
     </message>
     <message>
         <source>&amp;File…</source>
@@ -1110,6 +1117,170 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>&amp;Server…</source>
         <translation>&amp;Servidor…</translation>
+    </message>
+    <message>
+        <source>Go to the &amp;Menu Bar</source>
+        <translation>Ir a la barra de &amp;menús</translation>
+    </message>
+    <message>
+        <source>Next &amp;Zone</source>
+        <translation>&amp;Zona siguiente</translation>
+    </message>
+    <message>
+        <source>Pre&amp;vious Zone</source>
+        <translation>Zo&amp;na anterior</translation>
+    </message>
+    <message>
+        <source>Open &amp;Documents…</source>
+        <translation>&amp;Documentos abiertos…</translation>
+    </message>
+    <message>
+        <source>&amp;Help</source>
+        <translation>Ay&amp;uda</translation>
+    </message>
+    <message>
+        <source>&amp;Keys and Commands…</source>
+        <translation>&amp;Teclas y órdenes…</translation>
+    </message>
+    <message>
+        <source>Menu bar</source>
+        <translation>Barra de menús</translation>
+    </message>
+    <message>
+        <source>Side bar</source>
+        <translation>Barra lateral</translation>
+    </message>
+    <message>
+        <source>Panel</source>
+        <translation>Panel</translation>
+    </message>
+    <message>
+        <source>Status bar</source>
+        <translation>Barra de estado</translation>
+    </message>
+    <message>
+        <source>Group %1 of %2</source>
+        <translation>Grupo %1 de %2</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Ayuda</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Siguiente</translation>
+    </message>
+    <message>
+        <source>Documents</source>
+        <translation>Documentos</translation>
+    </message>
+    <message>
+        <source>Zone</source>
+        <translation>Zona</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Split</source>
+        <translation>Dividir</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <translation>Intro</translation>
+    </message>
+    <message>
+        <source>Esc</source>
+        <translation>Esc</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>Go</source>
+        <translation>Ir</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Mover</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Elegir</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Menú</translation>
+    </message>
+    <message>
+        <source>Group %1</source>
+        <translation>Grupo %1</translation>
+    </message>
+    <message>
+        <source>Document</source>
+        <translation>Documento</translation>
+    </message>
+    <message>
+        <source>show the desktop</source>
+        <translation>mostrar el escritorio</translation>
+    </message>
+    <message>
+        <source>the menu bar</source>
+        <translation>la barra de menús</translation>
+    </message>
+    <message>
+        <source>the Dock</source>
+        <translation>el Dock</translation>
+    </message>
+    <message>
+        <source>Spotlight</source>
+        <translation>Spotlight</translation>
+    </message>
+    <message>
+        <source>switching applications</source>
+        <translation>cambiar de aplicación</translation>
+    </message>
+    <message>
+        <source>hiding PlumaCode</source>
+        <translation>ocultar PlumaCode</translation>
+    </message>
+    <message>
+        <source>closing the window</source>
+        <translation>cerrar la ventana</translation>
+    </message>
+    <message>
+        <source>switching windows</source>
+        <translation>cambiar de ventana</translation>
+    </message>
+    <message>
+        <source>the Start menu</source>
+        <translation>el menú Inicio</translation>
+    </message>
+    <message>
+        <source>the security screen</source>
+        <translation>la pantalla de seguridad</translation>
+    </message>
+    <message>
+        <source>the session</source>
+        <translation>la sesión</translation>
+    </message>
+    <message>
+        <source>bindings %1 and %2 both use %3: %2 applies</source>
+        <translation>los atajos %1 y %2 usan los dos %3: vale el %2</translation>
+    </message>
+    <message>
+        <source>binding %1: %2 runs &quot;%3&quot; instead of &quot;%4&quot;</source>
+        <translation>atajo %1: %2 hace &quot;%3&quot; en vez de &quot;%4&quot;</translation>
+    </message>
+    <message>
+        <source>%1 (&quot;%2&quot;) is the system&apos;s (%3): it may never reach PlumaCode</source>
+        <translation>%1 (&quot;%2&quot;) es del sistema (%3): puede que nunca llegue a PlumaCode</translation>
+    </message>
+    <message>
+        <source>Keys in keybindings.jsonc that take another&apos;s place: %1</source>
+        <translation>Atajos de keybindings.jsonc que ocupan el sitio de otros: %1</translation>
     </message>
 </context>
 <context>
@@ -1276,6 +1447,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>must be &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; or the path to a theme file</source>
         <translation>debe ser &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; o la ruta de un archivo de tema</translation>
+    </message>
+    <message>
+        <source>must be true, false or &quot;auto&quot;</source>
+        <translation>debe ser true, false o &quot;auto&quot;</translation>
     </message>
 </context>
 <context>

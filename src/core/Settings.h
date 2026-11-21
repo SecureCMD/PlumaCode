@@ -34,6 +34,8 @@ struct Settings {
     bool autoCloseBrackets = true;
     bool wordWrap = false;  // E-08: long lines wrap at the window's edge
     bool hotExit = true;
+    // K-06: the line of function keys at the bottom. None ("auto"): shown with the DOS theme.
+    std::optional<bool> functionKeyBar;
 
     // F-08, B-03, B-05: left out of the side bar, Goto Anything and Find in Files. Globs: one
     // without "/" matches a name at any depth, one with "/" a path from the folder.

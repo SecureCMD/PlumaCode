@@ -195,6 +195,35 @@ private slots:
         QCOMPARE(w.commands().action(QStringLiteral("join_lines"))->shortcut(), keys("Ctrl+J"));
     }
 
+    // K-07b: keys that take another's place are told: a user binding over a default one, two
+    // user bindings with the same keys, keys the system keeps for itself.
+    void keysThatTakeAnothersPlace() {
+        MainWindow w;
+        const QString file = w.settings()->keybindingsPath();
+#ifdef Q_OS_MACOS
+        const char* reserved = "F11";
+#else
+        const char* reserved = "Alt+Tab";
+#endif
+        QVERIFY(writeFile(file, QStringLiteral(R"([{ "keys": "Ctrl+S", "command": "new_file" },
+                                                   { "keys": "Ctrl+Alt+Shift+T", "command": "undo" },
+                                                   { "keys": "Ctrl+Alt+Shift+T", "command": "redo" },
+                                                   { "keys": "%1", "command": "save_all" }])")
+                                    .arg(QLatin1String(reserved))
+                                    .toUtf8()));
+        QTRY_VERIFY_WITH_TIMEOUT(!w.currentDocument()->infoBar()->text().isEmpty(), 5000);
+        const QString message = w.currentDocument()->infoBar()->text();
+        QVERIFY2(message.contains(QStringLiteral("binding 1:")) && message.contains(QStringLiteral("runs \"new_file\" instead of \"save\"")),
+                 qPrintable(message));
+        QVERIFY2(message.contains(QStringLiteral("bindings 2 and 3 both use")), qPrintable(message));
+        QVERIFY2(message.contains(QStringLiteral("(\"save_all\") is the system's")), qPrintable(message));
+        // The bindings apply all the same.
+        QCOMPARE(w.commands().action(QStringLiteral("new_file"))->shortcut(), keys("Ctrl+S"));
+        // Taking keys away on purpose is not told.
+        QVERIFY(writeFile(file, R"([{ "keys": "Ctrl+S", "command": "" }])"));
+        QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument()->infoBar()->text().isEmpty(), 5000);
+    }
+
     // File → Key Bindings… creates the file with every default commented out: nothing changes.
     void openKeybindingsCreatesTheTemplate() {
         MainWindow w;
