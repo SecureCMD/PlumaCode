@@ -15,6 +15,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextCursor>
 
 #include <Scintilla.h>
 
@@ -23,6 +24,7 @@
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/GroupGrid.h"
+#include "markdown/MarkdownView.h"
 #include "ui/MainWindow.h"
 
 namespace {
@@ -486,6 +488,40 @@ private slots:
         QTRY_COMPARE(right->editor()->send(SCI_GETFIRSTVISIBLELINE), sptr_t(120));
         right->editor()->send(SCI_SETFIRSTVISIBLELINE, 40);
         QTRY_COMPARE(left->editor()->send(SCI_GETFIRSTVISIBLELINE), sptr_t(40));
+    }
+
+    // G-10: the Markdown preview beside the document, read-only, following what is typed;
+    // it goes with the document.
+    void previewToTheSide() {
+        QVERIFY(writeFile(file("notes.md"), "# Title\n\nFirst paragraph.\n"));
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(file("notes.md")));
+        DocumentTab* doc = w.currentDocument();
+        w.commands().action(QStringLiteral("markdown_preview_side"))->trigger();
+        QCOMPARE(w.groupCount(), 2);
+        auto* preview = qobject_cast<DocumentTab*>(w.group(1)->currentWidget());
+        QVERIFY(preview && preview->isPreview());
+        QVERIFY(preview->isMarkdownView());
+        QVERIFY(preview->markdownView()->isReadOnly());
+        QCOMPARE(w.currentDocument(), doc);  // the focus stays in the document
+        QVERIFY(w.group(1)->tabText(0).startsWith(QStringLiteral("Preview: notes.md")));
+        // Typing in the document: the preview follows.
+        QTextCursor cursor = doc->markdownView()->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        doc->markdownView()->setTextCursor(cursor);
+        QTest::keyClicks(doc->markdownView(), QStringLiteral(" More."));
+        QTRY_VERIFY(preview->content().contains("More."));
+        // Asked again: the same preview, not a second one.
+        w.commands().action(QStringLiteral("focus_group_1"))->trigger();
+        w.commands().action(QStringLiteral("markdown_preview_side"))->trigger();
+        QCOMPARE(w.group(1)->count(), 1);
+        // Closing the document closes its preview.
+        doc->markdownView()->document()->setModified(false);
+        QVERIFY(w.closeTab(doc));
+        QCOMPARE(w.groupCount(), 1);
+        for (DocumentTab* tab : w.allTabs()) QVERIFY(!tab->isPreview());
     }
 
 private:

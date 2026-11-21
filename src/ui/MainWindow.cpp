@@ -1049,6 +1049,8 @@ void MainWindow::createMenus() {
     command(view, "toggle_side_bar", tr("Toggle Side &Bar"), [this] { setSideBarVisible(!isSideBarVisible()); });
     // K-01, K-03, K-11: the menus, the zones and the open documents from the keyboard.
     command(view, "show_menu_bar", tr("Go to the &Menu Bar"), [this] { openMenuBar(); });
+    // G-10: the Markdown preview beside the document, following it.
+    command(view, "markdown_preview_side", tr("Open Preview to the &Side"), [this] { openPreviewToSide(); });
     // G-12: another file beside this one, scrolling together.
     command(view, "compare_with", tr("&Compare With…"), [this] {
         if (const QStringList paths = askOpenPaths(); !paths.isEmpty()) compareWith(paths.first());
@@ -1527,6 +1529,30 @@ QStringList MainWindow::themePathAt(QWidget* widget, const QPoint& global) const
         if (w == findBar_ || w == goToLineBar_ || w == findInFiles_) return {QStringLiteral("ui"), QStringLiteral("panel")};
     }
     return {QStringLiteral("ui"), QStringLiteral("background")};
+}
+
+DocumentTab* MainWindow::openPreviewToSide() {
+    DocumentTab* current = currentDocument();
+    if (!current || !current->document()->isMarkdown()) return nullptr;
+    DocumentTab* doc = current->document();
+    QTabWidget* from = groupOf(current);
+    // One preview per document: shown again if there is one.
+    for (DocumentTab* p : doc->previews()) {
+        showTab(p);
+        return p;
+    }
+    QTabWidget* right = grid_->neighbour(from, Side::Right);
+    if (!right) {
+        right = createGroup();
+        grid_->split(from, right, Side::Right);
+    }
+    DocumentTab* preview = addTab(right, doc, true);
+    if (!preview) return nullptr;
+    right->setCurrentWidget(preview);
+    showTab(current);  // the focus stays in the document
+    current->setFocus();
+    updateTabTitles();
+    return preview;
 }
 
 bool MainWindow::compareWith(const QString& path) {
@@ -2073,7 +2099,7 @@ void MainWindow::moveTab(DocumentTab* tab, QTabWidget* to) {
     // G-03: a group shows a document once. Moving one there shows the tab it already has.
     for (int i = 0; i < to->count(); ++i) {
         auto* other = qobject_cast<DocumentTab*>(to->widget(i));
-        if (!other || other->document() != tab->document()) continue;
+        if (!other || other->document() != tab->document() || other->isPreview() || tab->isPreview()) continue;
         if (tab->isView()) {
             discardTab(tab);
             showTab(other);
@@ -2244,9 +2270,11 @@ void MainWindow::toggleMaximizedGroup() {
     restoreGroups_->setEnabled(grid_->maximized() != nullptr);
 }
 
-DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf) {
+DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool preview) {
     if (!group) group = tabs_;
-    DocumentTab* tab = viewOf ? DocumentTab::viewOf(viewOf, group) : new DocumentTab(group);
+    DocumentTab* tab = preview  ? DocumentTab::previewOf(viewOf, group)
+                       : viewOf ? DocumentTab::viewOf(viewOf, group)
+                                : new DocumentTab(group);
     if (!tab) return nullptr;
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->setWordWrap(wordWrap());
@@ -2659,6 +2687,17 @@ void MainWindow::reactToDisk(DocumentTab* tab, DocumentTab::DiskState state) {
 
 void MainWindow::discardTab(DocumentTab* tab) {
     QTabWidget* group = groupOf(tab);
+    if (!tab->isView()) {
+        // G-10: its previews show nothing without it (when it goes for good).
+        if (tab->views().isEmpty())
+            for (DocumentTab* preview : tab->previews())
+                if (QTabWidget* g = groupOf(preview)) {
+                    g->removeTab(g->indexOf(preview));
+                    preview->detachView();
+                    preview->deleteLater();
+                    if (g != group) removeIfEmpty(g);
+                }
+    }
     if (const QList<DocumentTab*> views = tab->views(); !views.isEmpty()) {
         // G-03: the document stays open in its other view; it takes that view's place.
         DocumentTab* view = views.first();
@@ -2794,7 +2833,7 @@ void MainWindow::updateTabTitles() {
     QHash<QString, int> names;
     for (DocumentTab* tab : documents()) ++names[tab->fileName()];
     for (DocumentTab* tab : allTabs()) {  // a document's views have its title (G-03)
-        QString title = tab->fileName();
+        QString title = tab->isPreview() ? tr("Preview: %1").arg(tab->fileName()) : tab->fileName();
         if (!tab->isUntitled() && names.value(title) > 1)
             title += QStringLiteral(" — ") + QFileInfo(tab->path()).dir().dirName();
         // NF-07: screen readers say "edited" rather than the dot.
@@ -2875,8 +2914,9 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
         const int groupIndex = int(groups.indexOf(group));
         const bool selected = group->currentWidget() == tab;
         if (tab->isView()) {
-            // G-03: another view of a document; one without a file cannot be found again.
-            if (tab->isUntitled() || tab->isLoading()) continue;
+            // G-03: another view of a document; one without a file cannot be found again. A
+            // preview (G-10) is not kept.
+            if (tab->isUntitled() || tab->isLoading() || tab->isPreview()) continue;
             SessionTab s;
             s.doc.path = tab->path();
             s.isView = true;

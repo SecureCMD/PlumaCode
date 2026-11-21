@@ -1525,6 +1525,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>New Window</source>
         <translation>Nueva ventana</translation>
     </message>
+    <message>
+        <source>Open Preview to the &amp;Side</source>
+        <translation>Vista previa a la derec&amp;ha</translation>
+    </message>
+    <message>
+        <source>Preview: %1</source>
+        <translation>Vista previa: %1</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>

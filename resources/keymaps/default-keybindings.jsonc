@@ -102,6 +102,8 @@
     // T-01: VS Code's key for its colour themes.
     { "keys": "Ctrl+K, Ctrl+T", "command": "edit_theme" },
     { "keys": "Ctrl+E", "command": "toggle_markdown_preview" },
+    // G-10: VS Code's key for the preview to the side.
+    { "keys": "Ctrl+K, V", "command": "markdown_preview_side" },
     { "keys": "Ctrl+Shift+O", "command": "toggle_outline" },
     { "keys": "Alt+Z", "command": "toggle_word_wrap" },
     { "keys": "Ctrl++", "command": "zoom_in" },

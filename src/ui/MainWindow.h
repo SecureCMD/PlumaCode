@@ -265,6 +265,9 @@ public:
     void showOpenDocuments();
     // DG-04: the caret to the next (or previous) changed lines.
     void goToChange(bool forward);
+    // G-10: a preview of the current Markdown document in the group at the right (made if
+    // needed), following it; the one it has, if any.
+    DocumentTab* openPreviewToSide();
     // G-12: `path` in the group at the right (made if needed), and the two scrolling together.
     bool compareWith(const QString& path);
     // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
@@ -343,7 +346,7 @@ protected:
 private:
     void createMenus();
     // A new tab in `group`; with `viewOf`, another view of that document (G-03).
-    DocumentTab* addTab(QTabWidget* group = nullptr, DocumentTab* viewOf = nullptr);
+    DocumentTab* addTab(QTabWidget* group = nullptr, DocumentTab* viewOf = nullptr, bool preview = false);
     QTabWidget* createGroup();
     void setActiveGroup(QTabWidget* group);
     void showTab(DocumentTab* tab);  // makes it current in its group, and that group current
