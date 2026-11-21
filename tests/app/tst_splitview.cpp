@@ -461,6 +461,33 @@ private slots:
         QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("a.txt")});
     }
 
+    // G-12: Compare With… puts the other file at the right; the two scroll together.
+    void compareWith() {
+        QByteArray one;
+        QByteArray two;
+        for (int i = 0; i < 300; ++i) {
+            one += "one " + QByteArray::number(i) + '\n';
+            two += "two " + QByteArray::number(i) + '\n';
+        }
+        QVERIFY(writeFile(file("left.txt"), one));
+        QVERIFY(writeFile(file("right.txt"), two));
+        MainWindow w;
+        w.resize(1000, 500);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(file("left.txt")));
+        DocumentTab* left = w.currentDocument();
+        QVERIFY(w.compareWith(file("right.txt")));
+        QCOMPARE(w.groupCount(), 2);
+        DocumentTab* right = w.currentDocument();
+        QCOMPARE(QFileInfo(right->path()).fileName(), QStringLiteral("right.txt"));
+        QCOMPARE(w.groupOf(right), w.group(1));
+        left->editor()->send(SCI_SETFIRSTVISIBLELINE, 120);
+        QTRY_COMPARE(right->editor()->send(SCI_GETFIRSTVISIBLELINE), sptr_t(120));
+        right->editor()->send(SCI_SETFIRSTVISIBLELINE, 40);
+        QTRY_COMPARE(left->editor()->send(SCI_GETFIRSTVISIBLELINE), sptr_t(40));
+    }
+
 private:
     QTemporaryDir dir_;
     QString files_;

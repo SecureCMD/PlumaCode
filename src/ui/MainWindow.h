@@ -259,6 +259,8 @@ public:
     void showOpenDocuments();
     // DG-04: the caret to the next (or previous) changed lines.
     void goToChange(bool forward);
+    // G-12: `path` in the group at the right (made if needed), and the two scrolling together.
+    bool compareWith(const QString& path);
     // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
     void showChange();
     void closeChange();
