@@ -42,6 +42,15 @@ pixel size, where they stay sharp, and the zoom goes one multiple at a time. `"t
 (or `"light"`, `"dark"`) and `"fontFamily": ""` go back to a modern look. The Markdown preview
 keeps its proportional fonts.
 
+**View → Theme Editor…** (Cmd/Ctrl+K, Cmd/Ctrl+T) changes the colours and fonts while you see
+them: every part of the theme is in a list (the editor, the syntax colours, the window, the
+fonts, the Markdown preview), each with a colour picker that has the 16 VGA colours, the
+theme's own and a screen colour picker. Changes show at once in every window; **What Is
+This?** and a click on anything finds what colours it. **Save Theme…** writes your own theme
+in `themes/` next to the settings, with only what you changed, and chooses it; a theme of your
+own is changed in place, keeping your comments. Closing without saving goes back to the theme
+you had. A theme file starts from a built-in one with `"base": "dos"` (or `"light"`, `"dark"`).
+
 ## Settings
 
 **PlumaCode → Settings…** (Cmd+, on macOS, Ctrl+, elsewhere) opens your `settings.jsonc`, JSON
@@ -332,6 +341,7 @@ for macOS next to it; commit the results.
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
 | `tst_linediff` | The changed lines between two versions of a text: added, modified, deleted, several changes, too different, 10 MB quickly |
 | `tst_changemarks` | The change marks: against the saved file and against git (libgit2 and the system's git), `git add` moves them, untracked files have none, every view shows them, Next/Previous Change, a git that cannot run, the size limit |
+| `tst_themeeditor` | The theme editor: changes in every window at once, undo, redo, discard, saving a built-in theme as a new file with only the changes (and choosing it), changing a theme of your own in place with its comments, What Is This?, closing without saving |
 | `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents |
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
 | `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, and the session (including 1.0's) |

@@ -171,6 +171,8 @@ qt_add_library(plumaapp STATIC
     ui/Chrome.cpp
     ui/Chrome.h
     ui/StatusBar.cpp
+    ui/ThemeEditor.cpp
+    ui/ThemeEditor.h
     ui/StatusBar.h
 )
 # The pixel fonts (editor/PixelFonts.h), loaded only when chosen.

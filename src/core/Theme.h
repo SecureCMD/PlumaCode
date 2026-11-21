@@ -2,8 +2,9 @@
 // Copyright (c) 2026 SecureCMD
 //
 // Colours and typography of the editors, loaded from themes/*.jsonc (MD-05, U-03). The built-in
-// light and dark themes are compiled into the binary. A user theme only lists what it changes;
-// the rest comes from the built-in theme of the same kind.
+// light, dark and DOS themes are compiled into the binary. A user theme only lists what it
+// changes; the rest comes from the built-in theme it names with "base", or else from the
+// built-in theme of the same kind ("dark").
 
 #pragma once
 

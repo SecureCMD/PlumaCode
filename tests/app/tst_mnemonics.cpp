@@ -7,6 +7,7 @@
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QColorDialog>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
@@ -19,6 +20,7 @@
 #include "ui/FindInFilesPanel.h"
 #include "ui/GoToLineBar.h"
 #include "ui/MainWindow.h"
+#include "ui/ThemeEditor.h"
 
 namespace {
 
@@ -35,9 +37,12 @@ QString mnemonic(const QString& text) {
     return {};
 }
 
-// "menu: letter shared by A and B" for each letter used twice among `texts`.
-QStringList clashes(const QString& where, const QStringList& texts) {
+// "menu: letter shared by A and B" for each letter used twice among `texts`, or used by one of
+// `taken` (letters of Qt's own widgets in the panel, which it chose itself).
+QStringList clashes(const QString& where, const QStringList& texts, const QStringList& taken = {}) {
     QHash<QString, QString> seen;
+    for (const QString& text : taken)
+        if (const QString letter = mnemonic(text); !letter.isEmpty()) seen.insert(letter, text);
     QStringList out;
     for (const QString& text : texts) {
         const QString letter = mnemonic(text);
@@ -70,11 +75,18 @@ QStringList windowProblems() {
     problems << clashes(QStringLiteral("menu bar"), top);
     // The panels: their buttons and the labels of their fields.
     for (QWidget* panel : {static_cast<QWidget*>(w.findBar()), static_cast<QWidget*>(w.goToLineBar()),
-                           static_cast<QWidget*>(w.findInFilesPanel())}) {
+                           static_cast<QWidget*>(w.findInFilesPanel()), static_cast<QWidget*>(w.themeEditor())}) {
+        // Qt's colour picker (in the theme editor) has its own letters: ours must not take them.
         QStringList texts;
-        for (QAbstractButton* button : panel->findChildren<QAbstractButton*>()) texts << button->text();
-        for (QLabel* label : panel->findChildren<QLabel*>()) texts << label->text();
-        problems << clashes(QString::fromLatin1(panel->metaObject()->className()), texts);
+        QStringList qts;
+        auto isQts = [](const QWidget* w) {
+            for (; w; w = w->parentWidget())
+                if (qobject_cast<const QColorDialog*>(w)) return true;
+            return false;
+        };
+        for (QAbstractButton* button : panel->findChildren<QAbstractButton*>()) (isQts(button) ? qts : texts) << button->text();
+        for (QLabel* label : panel->findChildren<QLabel*>()) (isQts(label) ? qts : texts) << label->text();
+        problems << clashes(QString::fromLatin1(panel->metaObject()->className()), texts, qts);
     }
     return problems;
 }

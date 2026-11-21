@@ -94,6 +94,8 @@
     { "keys": "F8", "command": "split_right" },
     { "keys": "F9", "command": "open_file" },
     { "keys": "F10", "command": "show_menu_bar" },
+    // T-01: VS Code's key for its colour themes.
+    { "keys": "Ctrl+K, Ctrl+T", "command": "edit_theme" },
     { "keys": "Ctrl+E", "command": "toggle_markdown_preview" },
     { "keys": "Ctrl+Shift+O", "command": "toggle_outline" },
     { "keys": "Alt+Z", "command": "toggle_word_wrap" },

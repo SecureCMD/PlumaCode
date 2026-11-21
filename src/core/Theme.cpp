@@ -116,6 +116,14 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
         return std::nullopt;
     }
     const QJsonObject root = doc.object();
+    // T-07: "base" names the built-in theme the file changes ("dos", "light", "dark"); without
+    // it, the built-in theme of the kind "dark" says.
+    const QString baseName = root.value(QLatin1StringView("base")).toString();
+    const Theme* named = baseName == QLatin1String("dos")     ? &dos()
+                         : baseName == QLatin1String("dark")  ? &builtin(true)
+                         : baseName == QLatin1String("light") ? &builtin(false)
+                                                              : nullptr;
+    if (!base) base = named;
     const bool dark = root.value(QLatin1StringView("dark")).toBool(base ? base->dark : false);
     Theme theme = base ? *base : builtin(dark);
     theme.dark = dark;

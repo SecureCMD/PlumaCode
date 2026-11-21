@@ -38,6 +38,7 @@ class SessionStore;
 class WindowManager;
 class InfoBar;
 class FunctionKeyBar;
+class ThemeEditor;
 class QKeyEvent;
 class QMenuBar;
 class QShortcut;
@@ -233,6 +234,14 @@ public:
     void focusZone(int step);
     // K-06: the line of function keys (shown or not by "functionKeyBar").
     FunctionKeyBar* functionKeyBar() const { return functionKeys_; }
+    // T-01 to T-08: the theme editor panel (created when first used), and editing the theme in
+    // use with it. While it is open every window shows its theme (setThemePreview()).
+    ThemeEditor* themeEditor();
+    void editTheme();
+    QDockWidget* themeEditorPanel() const { return themeDock_; }
+    static void setThemePreview(const std::optional<plumacode::Theme>& theme);
+    // T-05: the theme entry that paints what is at `global` in `widget`.
+    QStringList themePathAt(QWidget* widget, const QPoint& global) const;
     // K-11: the window's open documents in a list (F5).
     void showOpenDocuments();
     // DG-04: the caret to the next (or previous) changed lines.
@@ -294,6 +303,8 @@ protected:
     virtual void showError(const QString& title, const QString& text);
     // Opens a URL or file in its application (the browser, an image viewer…).
     virtual void openExternal(const QUrl& url);
+    // T-07: the name of a new theme ("" if cancelled).
+    virtual QString askThemeName(const QString& suggested);
 
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -342,6 +353,11 @@ private:
     QMenuBar* windowMenuBar_ = nullptr;   // K-09, macOS
     FunctionKeyBar* functionKeys_ = nullptr;
     QuickPanel* documentsPanel_ = nullptr;
+    ThemeEditor* themeEditor_ = nullptr;
+    QDockWidget* themeDock_ = nullptr;
+    bool whatIsThis_ = false;
+    static std::optional<plumacode::Theme>& themePreview();
+    void saveTheme();
     Zone zone_ = Zone::Editors;
     void zoneChanged();
     void announceZone();

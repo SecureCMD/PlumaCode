@@ -71,6 +71,7 @@
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
 #include "ui/StatusBar.h"
+#include "ui/ThemeEditor.h"
 
 namespace {
 
@@ -299,6 +300,7 @@ void MainWindow::resolveTheme() {
         forcedColorScheme_ = true;
     }
     theme_ = s.resolveTheme(systemIsDark(), settings_->folder());
+    if (const std::optional<plumacode::Theme>& preview = themePreview()) theme_ = *preview;  // T-03
     if (s.theme == Choice::File || s.theme == Choice::Dos) {
         hints->setColorScheme(theme_.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
         forcedColorScheme_ = true;
@@ -1040,6 +1042,8 @@ void MainWindow::createMenus() {
     command(view, "toggle_side_bar", tr("Toggle Side &Bar"), [this] { setSideBarVisible(!isSideBarVisible()); });
     // K-01, K-03, K-11: the menus, the zones and the open documents from the keyboard.
     command(view, "show_menu_bar", tr("Go to the &Menu Bar"), [this] { openMenuBar(); });
+    // T-01: the theme editor, at the right of the window.
+    command(view, "edit_theme", tr("T&heme Editor…"), [this] { editTheme(); });
     command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
     command(view, "prev_zone", tr("Pre&vious Zone"), [this] { focusZone(-1); });
     command(view, "show_open_documents", tr("Open &Documents…"), [this] { showOpenDocuments(); });
@@ -1348,6 +1352,114 @@ void MainWindow::updateFunctionKeys() {
     }
     add("show_menu_bar", tr("Menu"));
     functionKeys_->setKeys(keys);
+}
+
+std::optional<plumacode::Theme>& MainWindow::themePreview() {
+    static std::optional<plumacode::Theme> preview;
+    return preview;
+}
+
+void MainWindow::setThemePreview(const std::optional<plumacode::Theme>& theme) {
+    // T-03: every window shows the theme being edited, at once.
+    themePreview() = theme;
+    for (QWidget* w : QApplication::topLevelWidgets())
+        if (auto* window = qobject_cast<MainWindow*>(w)) window->applySettings();
+}
+
+ThemeEditor* MainWindow::themeEditor() {
+    if (themeEditor_) return themeEditor_;
+    // D2-3: a panel at the right that can be taken out of the window.
+    themeDock_ = new QDockWidget(tr("Theme"), this);
+    themeDock_->setObjectName(QStringLiteral("themeEditor"));
+    themeDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    themeEditor_ = new ThemeEditor(themeDock_);
+    themeDock_->setWidget(themeEditor_);
+    addDockWidget(Qt::RightDockWidgetArea, themeDock_);
+    themeDock_->hide();
+    connect(themeEditor_, &ThemeEditor::previewChanged, this, [](const plumacode::Theme& theme) { setThemePreview(theme); });
+    connect(themeEditor_, &ThemeEditor::closeRequested, themeDock_, &QDockWidget::close);
+    connect(themeEditor_, &ThemeEditor::saveRequested, this, &MainWindow::saveTheme);
+    connect(themeEditor_, &ThemeEditor::whatIsThisRequested, this, [this] {
+        whatIsThis_ = true;
+        qApp->installEventFilter(this);
+        statusBar_->showMessage(tr("Click what you want to change."), 5000);
+    });
+    // Closed without saving: the theme in use comes back (T-06).
+    connect(themeDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+        if (!visible && !themeDock_->isVisible() && themePreview()) setThemePreview(std::nullopt);
+    });
+    return themeEditor_;
+}
+
+void MainWindow::editTheme() {
+    using Choice = plumacode::Settings::ThemeChoice;
+    const plumacode::Settings& s = settings_->settings();
+    ThemeEditor* editor = themeEditor();
+    if (!themeDock_->isVisible()) {
+        setThemePreview(std::nullopt);  // the theme in use, not an earlier preview
+        const QString file = s.theme == Choice::File ? QDir(settings_->folder()).absoluteFilePath(s.themeFile) : QString();
+        const QString builtin = s.theme == Choice::Dos    ? QStringLiteral("dos")
+                                : theme_.dark             ? QStringLiteral("dark")
+                                                          : QStringLiteral("light");
+        editor->start(theme_, file, builtin);
+    }
+    themeDock_->show();
+    themeDock_->raise();
+    editor->list()->setFocus();
+}
+
+void MainWindow::saveTheme() {
+    ThemeEditor* editor = themeEditor();
+    QString name;
+    if (editor->file().isEmpty()) {
+        name = askThemeName(editor->theme().name + QStringLiteral(" ") + tr("(mine)"));
+        if (name.isEmpty()) return;
+    }
+    const bool newFile = editor->file().isEmpty();
+    QString error;
+    const QString path = editor->save(settings_->folder(), name, &error);
+    if (path.isEmpty()) {
+        showError(tr("Save Theme"), tr("The theme could not be saved: %1").arg(error));
+        return;
+    }
+    // T-07: a new theme is chosen in the settings, by its path from there.
+    if (newFile && !settings_->setValue({QStringLiteral("theme")}, QDir(settings_->folder()).relativeFilePath(path), &error)) {
+        showError(tr("Save Theme"), tr("The theme was saved as %1, but the settings could not be changed: %2")
+                                        .arg(QDir::toNativeSeparators(path), error));
+        return;
+    }
+    settings_->reload();
+    setThemePreview(std::nullopt);  // the file is the theme now
+    statusBar_->showMessage(tr("Theme saved: %1").arg(QDir::toNativeSeparators(path)), 5000);
+}
+
+QString MainWindow::askThemeName(const QString& suggested) {
+    return QInputDialog::getText(this, tr("Save Theme"), tr("A name for your theme:"), QLineEdit::Normal, suggested).trimmed();
+}
+
+QStringList MainWindow::themePathAt(QWidget* widget, const QPoint& global) const {
+    // T-05: what part of the theme paints what is under the mouse.
+    for (QWidget* w = widget; w; w = w->parentWidget()) {
+        if (auto* editor = qobject_cast<EditorView*>(w)) {
+            const QPoint at = editor->viewport()->mapFromGlobal(global);
+            if (at.x() < 0) return {QStringLiteral("editor"), QStringLiteral("lineNumber")};
+            const sptr_t pos = editor->send(SCI_POSITIONFROMPOINTCLOSE, at.x(), at.y());
+            if (pos < 0) return {QStringLiteral("editor"), QStringLiteral("background")};
+            const plumacode::Token token = editor->tokenAt(pos);
+            static const char* const names[] = {"default", "comment",      "keyword", "string",   "number",
+                                                "operator", "preprocessor", "heading", "emphasis", "link"};
+            if (token == plumacode::Token::Default) return {QStringLiteral("editor"), QStringLiteral("foreground")};
+            return {QStringLiteral("syntax"), QString::fromLatin1(names[int(token)]), QStringLiteral("color")};
+        }
+        if (qobject_cast<QMenuBar*>(w) || qobject_cast<QMenu*>(w)) return {QStringLiteral("ui"), QStringLiteral("menu")};
+        if (qobject_cast<QTabBar*>(w)) return {QStringLiteral("ui"), QStringLiteral("activeTab")};
+        if (qobject_cast<FunctionKeyBar*>(w)) return {QStringLiteral("ui"), QStringLiteral("highlight")};
+        if (w == statusBar_) return {QStringLiteral("ui"), QStringLiteral("statusBar")};
+        if (w == sideBar_) return {QStringLiteral("ui"), QStringLiteral("background")};
+        if (qobject_cast<plumamd::MarkdownView*>(w)) return {QStringLiteral("markdown"), QStringLiteral("colors"), QStringLiteral("text")};
+        if (w == findBar_ || w == goToLineBar_ || w == findInFiles_) return {QStringLiteral("ui"), QStringLiteral("panel")};
+    }
+    return {QStringLiteral("ui"), QStringLiteral("background")};
 }
 
 void MainWindow::goToChange(bool forward) {
@@ -2615,6 +2727,19 @@ void MainWindow::dropEvent(QDropEvent* event) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    // T-05: after "What Is This?", the next click chooses what it is on in the theme editor.
+    if (whatIsThis_ && event->type() == QEvent::MouseButtonPress) {
+        if (auto* widget = qobject_cast<QWidget*>(watched); widget && widget->window() == this && themeEditor_ &&
+                                                             !themeDock_->isAncestorOf(widget)) {
+            whatIsThis_ = false;
+            qApp->removeEventFilter(this);
+#ifdef Q_OS_MACOS
+            qApp->installEventFilter(this);  // K-08 still needs it
+#endif
+            themeEditor_->selectEntry(themePathAt(widget, static_cast<QMouseEvent*>(event)->globalPosition().toPoint()));
+            return true;
+        }
+    }
     if (event->type() == QEvent::KeyPress) {
         auto* key = static_cast<QKeyEvent*>(event);
         if (auto* menu = qobject_cast<QMenu*>(watched); menu && menuMnemonic(menu, key)) return true;
