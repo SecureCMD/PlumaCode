@@ -773,15 +773,62 @@ QStringList MainWindow::keymapProblems() const {
     return problems;
 }
 
+QStringList MainWindow::keymapWarnings() const {
+    // K-07b: keys that take another's place. Not mistakes (the binding applies), but the user
+    // should know what they lose.
+    QStringList warnings;
+    auto name = [](const QKeySequence& keys) { return keys.toString(QKeySequence::NativeText); };
+    // Keys the system keeps for itself: PlumaCode may never see them.
+    struct Reserved {
+        const char* keys;
+        const char* what;
+    };
+#if defined(Q_OS_MACOS)
+    // On macOS, Qt's "Ctrl" is the Command key and "Meta" the Control key.
+    static const Reserved reserved[] = {{"F11", QT_TR_NOOP("show the desktop")}, {"Meta+F2", QT_TR_NOOP("the menu bar")}, {"Meta+F3", QT_TR_NOOP("the Dock")},
+                                        {"Ctrl+Space", QT_TR_NOOP("Spotlight")}, {"Ctrl+Tab", QT_TR_NOOP("switching applications")},
+                                        {"Ctrl+H", QT_TR_NOOP("hiding PlumaCode")}};
+#elif defined(Q_OS_WIN)
+    static const Reserved reserved[] = {{"Alt+F4", QT_TR_NOOP("closing the window")}, {"Alt+Tab", QT_TR_NOOP("switching windows")},
+                                        {"Ctrl+Esc", QT_TR_NOOP("the Start menu")}, {"Ctrl+Alt+Del", QT_TR_NOOP("the security screen")}};
+#else
+    static const Reserved reserved[] = {{"Alt+Tab", QT_TR_NOOP("switching windows")}, {"Ctrl+Alt+Del", QT_TR_NOOP("the session")},
+                                        {"Ctrl+Alt+Backspace", QT_TR_NOOP("the session")}};
+#endif
+    const QList<Keymap::Binding>& user = settings_->userBindings();
+    QHash<QKeySequence, int> seen;  // the user's keys, to the binding that used them first
+    for (const Keymap::Binding& b : user) {
+        if (const auto first = seen.constFind(b.keys); first != seen.cend())
+            warnings << tr("bindings %1 and %2 both use %3: %2 applies").arg(first.value()).arg(b.index).arg(name(b.keys));
+        else
+            seen.insert(b.keys, b.index);
+        if (b.command.isEmpty()) continue;  // the user took the keys away on purpose
+        const QString before = Keymap::defaults().commandFor(b.keys);
+        if (!before.isEmpty() && before != b.command)
+            warnings << tr("binding %1: %2 runs \"%3\" instead of \"%4\"").arg(b.index).arg(name(b.keys), b.command, before);
+    }
+    for (const Reserved& r : reserved) {
+        const QKeySequence keys(QString::fromLatin1(r.keys), QKeySequence::PortableText);
+        const QString command = settings_->keymap().commandFor(keys);
+        if (!command.isEmpty())
+            warnings << tr("%1 (\"%2\") is the system's (%3): it may never reach PlumaCode")
+                            .arg(name(keys), command, tr(r.what));
+    }
+    return warnings;
+}
+
 // Problems in the settings or key bindings files show in a bar: on that file's tab when it is
 // open, else on the current document. Fixing them hides it.
 void MainWindow::showSettingsProblems() {
     const QStringList& problems = settings_->problems();
     const QStringList bindingProblems = keymapProblems();
+    const QStringList bindingWarnings = keymapWarnings();
     if (settingsMessage_) settingsMessage_->dismiss();
-    if (problems.isEmpty() && bindingProblems.isEmpty()) return;
+    if (problems.isEmpty() && bindingProblems.isEmpty() && bindingWarnings.isEmpty()) return;
     DocumentTab* settingsTab = problems.isEmpty() ? nullptr : findTab(QFileInfo(settings_->path()).absoluteFilePath());
-    DocumentTab* bindingsTab = bindingProblems.isEmpty() ? nullptr : findTab(QFileInfo(settings_->keybindingsPath()).absoluteFilePath());
+    DocumentTab* bindingsTab = bindingProblems.isEmpty() && bindingWarnings.isEmpty()
+                                   ? nullptr
+                                   : findTab(QFileInfo(settings_->keybindingsPath()).absoluteFilePath());
     DocumentTab* tab = settingsTab ? settingsTab : bindingsTab ? bindingsTab : currentDocument();
     if (!tab) return;
     QStringList text;
@@ -793,6 +840,10 @@ void MainWindow::showSettingsProblems() {
     if (!bindingProblems.isEmpty()) {
         text << tr("Problems in keybindings.jsonc (the other bindings apply): %1").arg(bindingProblems.join(QStringLiteral("; ")));
         if (!bindingsTab) actions.append({tr("Open Key Bindings"), [this] { openKeybindings(); }});
+    }
+    if (!bindingWarnings.isEmpty()) {
+        text << tr("Keys in keybindings.jsonc that take another's place: %1").arg(bindingWarnings.join(QStringLiteral("; ")));
+        if (!bindingsTab && bindingProblems.isEmpty()) actions.append({tr("Open Key Bindings"), [this] { openKeybindings(); }});
     }
     actions.append({tr("OK"), nullptr});
     tab->infoBar()->showMessage(text.join(u'\n'), actions);
@@ -818,7 +869,7 @@ void MainWindow::createMenus() {
     });
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
     // WS-02: the same, in a window of their own.
-    QMenu* inNewWindow = file->addMenu(tr("Open &in New Window"));
+    QMenu* inNewWindow = file->addMenu(tr("O&pen in New Window"));
     command(inNewWindow, "open_file_in_new_window", tr("&File…"), [this] {
         if (const QStringList paths = askOpenPaths(); !paths.isEmpty())
             if (MainWindow* w = openNewWindow()) w->openFiles(paths);
@@ -830,10 +881,10 @@ void MainWindow::createMenus() {
         if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolderInNewWindow(folder);
     });
     // B-04: also in the status bar's server menu; here they are in the palette too.
-    command(file, "reconnect", tr("&Reconnect to Server"), [this] {
+    command(file, "reconnect", tr("R&econnect to Server"), [this] {
         if (plumacode::remote::Connection* server = connectionFor(folder_)) server->open();
     });
-    command(file, "disconnect", tr("&Disconnect from Server"), [this] {
+    command(file, "disconnect", tr("Disconnect fro&m Server"), [this] {
         if (plumacode::remote::Connection* server = connectionFor(folder_)) server->close();
     });
     // F-07: filled when shown.
@@ -851,8 +902,8 @@ void MainWindow::createMenus() {
     command(file, "close_file", tr("&Close Tab"), [this] {
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
     });
-    command(file, "close_folder", tr("Close F&older"), [this] { closeFolder(); });
-    command(file, "close_window", tr("Close Win&dow"), [this] { close(); });
+    command(file, "close_folder", tr("Close Fol&der"), [this] { closeFolder(); });
+    command(file, "close_window", tr("Close W&indow"), [this] { close(); });
     file->addSeparator();
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
     command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
@@ -907,7 +958,7 @@ void MainWindow::createMenus() {
             if (tab && !tab->isMarkdownView()) fn(tab->editor());
         });
     };
-    codeCommand(edit, "toggle_comment", tr("Toggle &Comment"), &EditorView::toggleComment);
+    codeCommand(edit, "toggle_comment", tr("Toggle Comme&nt"), &EditorView::toggleComment);
 
     // E-05.
     QMenu* line = edit->addMenu(tr("&Line"));
@@ -918,7 +969,7 @@ void MainWindow::createMenus() {
     codeCommand(line, "delete_line", tr("D&elete Line"), &EditorView::deleteLines);
     codeCommand(line, "join_lines", tr("&Join Lines"), &EditorView::joinLines);
     line->addSeparator();
-    codeCommand(line, "swap_line_up", tr("Move Line &Up"), [](EditorView* e) { e->moveLines(-1); });
+    codeCommand(line, "swap_line_up", tr("Move Line U&p"), [](EditorView* e) { e->moveLines(-1); });
     codeCommand(line, "swap_line_down", tr("Move Line Do&wn"), [](EditorView* e) { e->moveLines(1); });
     line->addSeparator();
     codeCommand(line, "insert_line_before", tr("Insert Line &Before"), [](EditorView* e) { e->insertLine(true); });
@@ -942,7 +993,7 @@ void MainWindow::createMenus() {
     codeCommand(selection, "add_caret_above", tr("Add Caret &Above"), [](EditorView* e) { e->addCaret(-1); });
     codeCommand(selection, "add_caret_below", tr("Add Caret &Below"), [](EditorView* e) { e->addCaret(1); });
     selection->addSeparator();
-    codeCommand(selection, "expand_selection_to_line", tr("Expand to Li&ne"), &EditorView::expandSelectionToLine);
+    codeCommand(selection, "expand_selection_to_line", tr("Expand to Lin&e"), &EditorView::expandSelectionToLine);
 
     QMenu* find = menuBar()->addMenu(tr("F&ind"));
     command(find, "show_find", tr("&Find…"), [this] { findBar()->showFind(); });
@@ -986,7 +1037,7 @@ void MainWindow::createMenus() {
     // K-01, K-03, K-11: the menus, the zones and the open documents from the keyboard.
     command(view, "show_menu_bar", tr("Go to the &Menu Bar"), [this] { openMenuBar(); });
     command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
-    command(view, "prev_zone", tr("Previous Zo&ne"), [this] { focusZone(-1); });
+    command(view, "prev_zone", tr("Pre&vious Zone"), [this] { focusZone(-1); });
     command(view, "show_open_documents", tr("Open &Documents…"), [this] { showOpenDocuments(); });
     command(view, "focus_side_bar", tr("Focus Side Bar"), [this] {
         if (!sideBar_ || folder_.isEmpty()) return;
@@ -1004,14 +1055,14 @@ void MainWindow::createMenus() {
     view->addSeparator();
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
     // MD-06, MD-11.
-    command(view, "toggle_markdown_preview", tr("Toggle &Markdown Preview"), [this] { toggleMarkdownMode(); });
+    command(view, "toggle_markdown_preview", tr("Toggle Mar&kdown Preview"), [this] { toggleMarkdownMode(); });
     command(view, "toggle_outline", tr("&Outline"), [this] {
         QDockWidget* panel = outlinePanel();
         panel->setVisible(panel->isHidden());
         if (!panel->isHidden()) refreshOutline();
     });
     // MD-07: the remote images of the current Markdown document, or of every document.
-    command(view, "load_remote_images", tr("Load Remote &Images"), [this] {
+    command(view, "load_remote_images", tr("Load &Remote Images"), [this] {
         if (DocumentTab* tab = currentDocument(); tab && tab->markdownView()) tab->markdownView()->loadRemoteImages();
     });
     command(view, "always_load_remote_images", tr("Always Load Remote Images"), [this] { alwaysLoadRemoteImages(); });
@@ -1020,13 +1071,13 @@ void MainWindow::createMenus() {
     wordWrapAction_->setCheckable(true);  // checked once the settings are read
     view->addSeparator();
     // U-04: zoom, for every document, until the window closes (the size itself is a setting).
-    command(view, "zoom_in", tr("Zoom &In"), [this] { setZoom(zoom_ + 1); });
-    command(view, "zoom_out", tr("Zoom &Out"), [this] { setZoom(zoom_ - 1); });
+    command(view, "zoom_in", tr("Zoom I&n"), [this] { setZoom(zoom_ + 1); });
+    command(view, "zoom_out", tr("Zoom O&ut"), [this] { setZoom(zoom_ - 1); });
     command(view, "reset_zoom", tr("&Actual Size"), [this] { setZoom(0); });
     view->addSeparator();
     // U-05.
     // G-01 to G-08: groups of tabs in columns and rows.
-    QMenu* layout = view->addMenu(tr("&Layout"));
+    QMenu* layout = view->addMenu(tr("La&yout"));
     command(layout, "layout_single", tr("&Single"), [this] { applyLayout(GroupGrid::columns(1)); });
     command(layout, "layout_columns", tr("Two &Columns"), [this] { applyLayout(GroupGrid::columns(2)); });
     command(layout, "layout_three_columns", tr("&Three Columns"), [this] { applyLayout(GroupGrid::columns(3)); });
@@ -1072,10 +1123,10 @@ void MainWindow::createMenus() {
     command(layout, "equalize_groups", tr("E&qual Sizes"), [this] { grid_->equalize(); });
     command(layout, "toggle_maximize_group", tr("Ma&ximize Group"), [this] { toggleMaximizedGroup(); });
     command(layout, "close_group", tr("Close Group"), [this] { closeGroup(tabs_); });
-    command(view, "next_tab", tr("&Next Tab"), [this] {
+    command(view, "next_tab", tr("Ne&xt Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + 1) % tabs_->count());
     });
-    command(view, "prev_tab", tr("&Previous Tab"), [this] {
+    command(view, "prev_tab", tr("Previous &Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + tabs_->count() - 1) % tabs_->count());
     });
 
