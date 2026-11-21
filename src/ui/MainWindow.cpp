@@ -1034,6 +1034,7 @@ void MainWindow::createMenus() {
     // DG-04: from change to change (the marks in the margin).
     command(find, "next_change", tr("Next &Change"), [this] { goToChange(true); });
     command(find, "show_change", tr("&Show Change"), [this] { showChange(); });
+    command(find, "compare_with_base", tr("Compare &with the Original"), [this] { compareWithBase(); });
     command(find, "prev_change", tr("Previous C&hange"), [this] { goToChange(false); });
     command(find, "next_result", tr("Next Resul&t"), [this] {
         if (findInFiles_) findInFiles_->showResult(1);
@@ -1602,6 +1603,40 @@ bool MainWindow::compareWith(const QString& path) {
     if (!openFile(path)) return false;
     DocumentTab* other = currentDocument();
     if (!other || other == left || other->isMarkdownView()) return false;
+    linkComparison(left, other);
+    return true;
+}
+
+bool MainWindow::compareWithBase() {
+    // DG-13: the document's base (its version in git, or as saved) at the left, read-only, and
+    // the document at the right, compared as Compare With… does.
+    DocumentTab* doc = currentDocument();
+    if (!doc || doc->isMarkdownView() || !doc->changeMarkers()) return false;
+    const QByteArray base = doc->changeMarkers()->baseText();
+    if (doc->changeMarkers()->base() == ChangeMarkers::Base::None) {
+        statusBar_->showMessage(tr("There is no version to compare with: the file is new or git does not follow it."), 6000);
+        return false;
+    }
+    QTabWidget* from = groupOf(doc);
+    QTabWidget* left = grid_->neighbour(from, Side::Left);
+    if (!left) {
+        left = createGroup();
+        grid_->split(from, left, Side::Left);
+    }
+    DocumentTab* original = addTab(left);
+    original->startNew();
+    original->setLanguage(doc->language());
+    original->editor()->setContent(base);
+    original->editor()->send(SCI_SETREADONLY, 1);
+    const QString what = doc->changeMarkers()->base() == ChangeMarkers::Base::Git ? tr("in git") : tr("saved");
+    original->setAccessibleTitle(tr("%1 (%2)").arg(doc->fileName(), what));
+    left->setTabText(left->indexOf(original), tr("%1 (%2)").arg(doc->fileName(), what));
+    showTab(doc);
+    linkComparison(original, doc);
+    return true;
+}
+
+void MainWindow::linkComparison(DocumentTab* left, DocumentTab* other) {
     // The two scroll together, line for line, until one of them closes.
     EditorView* a = left->editor();
     EditorView* b = other->editor();
@@ -1643,7 +1678,6 @@ bool MainWindow::compareWith(const QString& path) {
     // Ended when one of them closes (discardTab()): the other's tint goes.
     comparisons_.append(std::pair{QPointer<DocumentTab>(left), QPointer<DocumentTab>(other)});
     mark();
-    return true;
 }
 
 void MainWindow::refreshTreeStatus() {

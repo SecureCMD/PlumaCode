@@ -1552,6 +1552,26 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Theme &amp;Sample</source>
         <translation>&amp;Muestra del tema</translation>
     </message>
+    <message>
+        <source>Compare &amp;with the Original</source>
+        <translation>Com&amp;parar con el original</translation>
+    </message>
+    <message>
+        <source>There is no version to compare with: the file is new or git does not follow it.</source>
+        <translation>No hay versión con la que comparar: el archivo es nuevo o git no lo sigue.</translation>
+    </message>
+    <message>
+        <source>in git</source>
+        <translation>en git</translation>
+    </message>
+    <message>
+        <source>saved</source>
+        <translation>guardado</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
