@@ -23,21 +23,25 @@ set(BUILD_TESTS OFF)
 set(BUILD_CLI OFF)
 set(BUILD_EXAMPLES OFF)
 set(BUILD_FUZZERS OFF)
-set(USE_SSH OFF)
-set(USE_HTTPS OFF)
+set(USE_SSH OFF CACHE STRING "" FORCE)  # a cache string upstream: a plain variable would not stick
+set(USE_HTTPS OFF CACHE STRING "" FORCE)  # a cache string upstream: a plain variable would not stick
 set(USE_NTLMCLIENT OFF)
 set(USE_GSSAPI OFF)
 set(USE_ICONV OFF)
 set(USE_BUNDLED_ZLIB ON)
-set(USE_SHA1 CollisionDetection)
-set(USE_SHA256 Builtin)
-set(REGEX_BACKEND builtin)
-set(USE_HTTP_PARSER builtin)
+set(USE_SHA1 CollisionDetection CACHE STRING "" FORCE)  # a cache string upstream: a plain variable would not stick
+set(USE_SHA256 Builtin CACHE STRING "" FORCE)  # a cache string upstream: a plain variable would not stick
+set(REGEX_BACKEND builtin CACHE STRING "" FORCE)  # a cache string upstream: a plain variable would not stick
+set(USE_HTTP_PARSER builtin CACHE STRING "" FORCE)  # a cache string upstream: a plain variable would not stick
 set(STATIC_CRT OFF)  # Qt and PlumaCode use the DLL runtime (/MD)
 set(SONAME OFF)
 # Its cmake_minimum_required() is older than CMake still supports without a warning.
 set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+# Not Qt code: no moc for its targets (MSVC would also mix moc's file with its precompiled header).
+set(_plumacode_automoc ${CMAKE_AUTOMOC})
+set(CMAKE_AUTOMOC OFF)
 FetchContent_MakeAvailable(libgit2)
+set(CMAKE_AUTOMOC ${_plumacode_automoc})
 unset(CMAKE_POLICY_VERSION_MINIMUM)
 set(BUILD_SHARED_LIBS ${_plumacode_shared})
 
