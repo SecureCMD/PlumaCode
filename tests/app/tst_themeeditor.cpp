@@ -21,6 +21,7 @@
 #include "app/SettingsStore.h"
 #include "core/Jsonc.h"
 #include "editor/EditorView.h"
+#include "markdown/MarkdownView.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
 #include "ui/StatusBar.h"
@@ -209,6 +210,21 @@ private slots:
         QVERIFY(writeFile(broken, "[1, 2"));
         QVERIFY(!w.importTheme(broken));
     }
+
+    // T-10: Help > Theme Sample opens code and Markdown with every colour of the theme.
+    void sample() {
+        Window w;
+        w.commands().action(QStringLiteral("theme_sample"))->trigger();
+        QList<DocumentTab*> docs = w.documents();
+        QCOMPARE(docs.size(), 2);  // the empty first document gave its place
+        QVERIFY(docs[0]->content().contains("a string"));
+        QCOMPARE(docs[0]->language().name, QStringLiteral("C++"));
+        QVERIFY(docs[1]->isMarkdownView());
+        QVERIFY(!docs[0]->isModified());
+    }
+
+    // The Markdown views' fonts warm up in the background: done before the application goes.
+    void cleanupTestCase() { plumamd::MarkdownView::waitForBackgroundWork(); }
 
 private:
     QTemporaryDir dir_;

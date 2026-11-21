@@ -1178,6 +1178,8 @@ void MainWindow::createMenus() {
     // macOS puts it.
     QMenu* help = menuBar()->addMenu(tr("&Help"));
     command(help, "show_keys", tr("&Keys and Commands…"), [this] { showKeysHelp(); });
+    // T-10: every colour of the theme at once, to see it while editing it.
+    command(help, "theme_sample", tr("Theme &Sample"), [this] { openThemeSample(); });
 }
 
 QMenuBar* MainWindow::windowMenuBar() {
@@ -1529,6 +1531,34 @@ QStringList MainWindow::themePathAt(QWidget* widget, const QPoint& global) const
         if (w == findBar_ || w == goToLineBar_ || w == findInFiles_) return {QStringLiteral("ui"), QStringLiteral("panel")};
     }
     return {QStringLiteral("ui"), QStringLiteral("background")};
+}
+
+void MainWindow::openThemeSample() {
+    // Code with every syntax category, and Markdown with every element of the preview.
+    static const char* const code =
+        "// Theme sample: a comment, and below each kind of text the editor colours.\n"
+        "#include <cstdio>\n"
+        "\n"
+        "/* A block comment. */\n"
+        "int main(int argc, char** argv) {\n"
+        "    const char* text = \"a string\";\n"
+        "    double ratio = 4.5 * argc + 0x2A;\n"
+        "    if (argc > 1 && ratio != 0) return 1;\n"
+        "    std::printf(\"%s %f\\n\", text, ratio);\n"
+        "    return 0;\n"
+        "}\n";
+    static const char* const markdown =
+        "# A heading\n\nText with *emphasis*, **strong** words, `code` and a [link](https://example.com).\n\n"
+        "> A quote.\n\n- [x] A task done\n- [ ] One to do\n\n| Table | Header |\n|---|---|\n| a | b |\n\n"
+        "```cpp\nint shown = 1;\n```\n";
+    for (const auto& [name, text] : {std::pair{"sample.cpp", code}, std::pair{"sample.md", markdown}}) {
+        DocumentTab* current = currentDocument();
+        DocumentTab* tab = current && current->isPristine() && documents().size() == 1 ? current : newDocument();
+        tab->setLanguage(LanguageRegistry::forPath(QString::fromLatin1(name)));
+        tab->editor()->setContent(QByteArray(text));
+        if (tab->isMarkdown()) tab->toggleMarkdownMode();
+    }
+    updateTabTitles();
 }
 
 DocumentTab* MainWindow::openPreviewToSide() {

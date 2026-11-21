@@ -268,6 +268,8 @@ public:
     // G-10: a preview of the current Markdown document in the group at the right (made if
     // needed), following it; the one it has, if any.
     DocumentTab* openPreviewToSide();
+    // T-10: two new documents with every colour of the theme in use: code and Markdown.
+    void openThemeSample();
     // G-12: `path` in the group at the right (made if needed), and the two scrolling together.
     bool compareWith(const QString& path);
     // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
