@@ -8,6 +8,8 @@
 #pragma once
 
 #include <QByteArray>
+#include <QChar>
+#include <QHash>
 #include <QString>
 
 namespace git {
@@ -29,5 +31,10 @@ struct Base {
 
 // `program`: the system's git (Backend::System); empty for "git" from the PATH.
 Base indexVersion(const QString& file, Backend backend, const QString& program = {});
+
+// DG-12: the files of the repository of `folder` that differ from the last commit, by their
+// path from `folder`: 'M' modified (in the index or not), 'A' added, 'U' untracked. Empty if
+// `folder` is in no repository or git cannot tell. `gitDir` receives the .git folder.
+QHash<QString, QChar> status(const QString& folder, Backend backend, const QString& program = {}, QString* gitDir = nullptr);
 
 }  // namespace git

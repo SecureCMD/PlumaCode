@@ -137,6 +137,21 @@
     </message>
 </context>
 <context>
+    <name>FileTreeModel</name>
+    <message>
+        <source>Modified</source>
+        <translation>Modificado</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Añadido</translation>
+    </message>
+    <message>
+        <source>Untracked</source>
+        <translation>Sin seguir</translation>
+    </message>
+</context>
+<context>
     <name>FindBar</name>
     <message>
         <source>Regular Expression</source>

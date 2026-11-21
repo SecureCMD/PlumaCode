@@ -38,6 +38,7 @@ class SessionStore;
 class WindowManager;
 class InfoBar;
 class FunctionKeyBar;
+class QFileSystemWatcher;
 class QMimeData;
 class ThemeEditor;
 class QKeyEvent;
@@ -270,6 +271,8 @@ public:
     DocumentTab* openPreviewToSide();
     // T-10: two new documents with every colour of the theme in use: code and Markdown.
     void openThemeSample();
+    // DG-12: reads the folder's git status again and marks it in the side bar.
+    void refreshTreeStatus();
     // G-12: `path` in the group at the right (made if needed), and the two scrolling together.
     bool compareWith(const QString& path);
     // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
@@ -397,6 +400,8 @@ private:
     QList<MainWindow*> otherWindows() const;
     QuickPanel* moveToWindowPanel_ = nullptr;
     QList<std::pair<QPointer<DocumentTab>, QPointer<DocumentTab>>> comparisons_;  // G-13
+    QTimer* statusTimer_ = nullptr;             // DG-12
+    QFileSystemWatcher* gitWatcher_ = nullptr;
     std::pair<MainWindow*, DocumentTab*> tabFromOtherWindow(const QMimeData* mime) const;
     ThemeEditor* themeEditor_ = nullptr;
     QDockWidget* themeDock_ = nullptr;
