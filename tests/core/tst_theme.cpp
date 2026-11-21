@@ -25,6 +25,7 @@ private slots:
     void userThemeInheritsItsKind();
     void invalidValuesAreRejected();
     void shortColours();
+    void lightAndDarkVariants();
 };
 
 void TestTheme::jsoncCommentsAndTrailingCommas() {
@@ -121,6 +122,28 @@ void TestTheme::shortColours() {
     const auto theme = Theme::fromJsonc(R"({"editor": {"background": "#abc"}})");
     QVERIFY(theme);
     QCOMPARE(theme->editor.background, 0xAABBCCu);
+}
+
+
+// T-11: a variant for each appearance of the system, on top of the rest of the file.
+void TestTheme::lightAndDarkVariants() {
+    const QByteArray jsonc = R"({
+        "base": "light",
+        "editor": { "background": "#111111" },
+        "dark": { "dark": true, "editor": { "background": "#222222" } },
+        "light": { "editor": { "caret": "#333333" } },
+    })";
+    const auto plain = Theme::fromJsonc(jsonc);
+    QVERIFY(plain);
+    QCOMPARE(plain->editor.background, plumacode::Rgb(0x111111));
+    const auto dark = Theme::fromJsonc(jsonc, nullptr, nullptr, true);
+    QVERIFY(dark);
+    QVERIFY(dark->dark);
+    QCOMPARE(dark->editor.background, plumacode::Rgb(0x222222));
+    const auto light = Theme::fromJsonc(jsonc, nullptr, nullptr, false);
+    QVERIFY(light);
+    QCOMPARE(light->editor.background, plumacode::Rgb(0x111111));
+    QCOMPARE(light->editor.caret, plumacode::Rgb(0x333333));
 }
 
 QTEST_APPLESS_MAIN(TestTheme)

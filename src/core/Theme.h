@@ -111,9 +111,13 @@ struct Theme {
     static const Theme& dos();
     // Parses a theme. Keys that are not set come from `base` (by default the built-in theme of
     // the kind the file declares with "dark").
+    // T-11: a theme can have a variant for each appearance of the system: "light": {…} and
+    // "dark": {…} change, for that appearance, what the rest of the file says. `systemDark`
+    // chooses one (none: the file without them).
     static std::optional<Theme> fromJsonc(const QByteArray& jsonc, QString* error = nullptr,
-                                          const Theme* base = nullptr);
-    static std::optional<Theme> load(const QString& path, QString* error = nullptr);
+                                          const Theme* base = nullptr, std::optional<bool> systemDark = std::nullopt);
+    static std::optional<Theme> load(const QString& path, QString* error = nullptr,
+                                     std::optional<bool> systemDark = std::nullopt);
 };
 
 }  // namespace plumacode

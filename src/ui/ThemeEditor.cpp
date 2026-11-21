@@ -317,7 +317,8 @@ void ThemeEditor::buildEntries() {
 #undef PC_COLOUR
 }
 
-void ThemeEditor::start(const Theme& theme, const QString& file, const QString& builtinName) {
+void ThemeEditor::start(const Theme& theme, const QString& file, const QString& builtinName, std::optional<bool> systemDark) {
+    systemDark_ = systemDark;
     history_ = {theme};
     at_ = 0;
     file_ = file;
@@ -615,7 +616,7 @@ QString ThemeEditor::save(const QString& folder, const QString& name, QString* e
             return {};
         }
         text = in.readAll();
-        const std::optional<Theme> before = Theme::fromJsonc(text, error);
+        const std::optional<Theme> before = Theme::fromJsonc(text, error, nullptr, systemDark_);
         if (!before) return {};
         compared = *before;
     } else {
@@ -648,7 +649,15 @@ QString ThemeEditor::save(const QString& folder, const QString& name, QString* e
         const QVariant now = e.get(theme());
         const bool windowPart = e.path.first() == QLatin1String("ui");
         if (now == e.get(compared) && !(styleWindow && windowPart)) continue;
-        const std::optional<QByteArray> edited = plumacode::setJsoncValue(text, e.path, toJson(e, now));
+        // T-11: a value the file's variant for this appearance sets is changed there.
+        QStringList where = e.path;
+        if (systemDark_) {
+            const QString variant = *systemDark_ ? QStringLiteral("dark") : QStringLiteral("light");
+            QJsonValue node = plumacode::parseJsonc(text).object().value(variant);
+            for (const QString& key : e.path) node = node.toObject().value(key);
+            if (!node.isUndefined()) where.prepend(variant);
+        }
+        const std::optional<QByteArray> edited = plumacode::setJsoncValue(text, where, toJson(e, now));
         if (!edited) {
             if (error) *error = tr("%1 is not a JSON object").arg(QDir::toNativeSeparators(path));
             return {};

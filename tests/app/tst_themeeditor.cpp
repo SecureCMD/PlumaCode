@@ -8,6 +8,9 @@
 
 #include <QAction>
 #include <QDir>
+#include <QStyleHints>
+#include <QJsonObject>
+#include <QGuiApplication>
 #include <QDockWidget>
 #include <QElapsedTimer>
 #include <QFile>
@@ -209,6 +212,24 @@ private slots:
         const QString broken = dir_.filePath(QStringLiteral("broken.jsonc"));
         QVERIFY(writeFile(broken, "[1, 2"));
         QVERIFY(!w.importTheme(broken));
+    }
+
+    // T-11: a value the file's variant for this appearance sets is changed in that variant.
+    void savedIntoTheVariant() {
+        const QString file = config_ + QStringLiteral("/themes/both.jsonc");
+        QVERIFY(writeFile(file, R"({ "name": "Both", "base": "dos",
+                                     "light": { "editor": { "caret": "#FFFFFF" } },
+                                     "dark": { "editor": { "caret": "#FFFFFF" } } })"));
+        QVERIFY(writeFile(config_ + QStringLiteral("/settings.jsonc"), R"({ "theme": "themes/both.jsonc" })"));
+        Window w;
+        w.editTheme();
+        w.themeEditor()->setValue({QStringLiteral("editor"), QStringLiteral("caret")}, QVariant::fromValue<plumacode::Rgb>(0xFF5555));
+        emit w.themeEditor()->saveRequested();
+        const QJsonObject root = plumacode::parseJsonc(readFile(file)).object();
+        const QString variant = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark ? QStringLiteral("dark") : QStringLiteral("light");
+        QCOMPARE(root.value(variant).toObject().value(QStringLiteral("editor")).toObject().value(QStringLiteral("caret")).toString(),
+                 QStringLiteral("#FF5555"));
+        QVERIFY(!root.contains(QStringLiteral("editor")));
     }
 
     // T-02: the editor's font from the theme, live.

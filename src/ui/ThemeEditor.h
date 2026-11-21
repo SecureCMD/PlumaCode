@@ -17,6 +17,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <optional>
 
 #include "core/Theme.h"
 
@@ -50,7 +51,8 @@ public:
 
     // Starts editing `theme`, the one in use: from `file` (a user theme), or built in (`file`
     // empty; `builtinName` "dos", "light" or "dark").
-    void start(const plumacode::Theme& theme, const QString& file, const QString& builtinName);
+    void start(const plumacode::Theme& theme, const QString& file, const QString& builtinName,
+               std::optional<bool> systemDark = std::nullopt);
     const plumacode::Theme& theme() const { return history_[at_]; }
     const plumacode::Theme& original() const { return history_.first(); }
     bool isModified() const;
@@ -127,6 +129,7 @@ private:
     qsizetype at_ = 0;
     QString file_;
     QString builtinName_;
+    std::optional<bool> systemDark_;  // T-11: the variant of the file being shown
     bool updating_ = false;
 
     QLabel* title_ = nullptr;

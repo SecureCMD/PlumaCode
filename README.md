@@ -49,7 +49,9 @@ theme's own and a screen colour picker. Changes show at once in every window; **
 This?** and a click on anything finds what colours it. **Save Theme…** writes your own theme
 in `themes/` next to the settings, with only what you changed, and chooses it; a theme of your
 own is changed in place, keeping your comments. Closing without saving goes back to the theme
-you had. A theme file starts from a built-in one with `"base": "dos"` (or `"light"`, `"dark"`).
+you had. A theme file starts from a built-in one with `"base": "dos"` (or `"light"`, `"dark"`). It can
+also have a `"light": {…}` and a `"dark": {…}` part, each with what changes when the system is in
+that appearance; it may also set the editor's font (`"editor": {"fontFamily": …, "fontSize": …}`).
 
 ## Settings
 
