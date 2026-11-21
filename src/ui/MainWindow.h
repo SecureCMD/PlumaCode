@@ -38,6 +38,7 @@ class SessionStore;
 class WindowManager;
 class InfoBar;
 class FunctionKeyBar;
+class QMimeData;
 class ThemeEditor;
 class QKeyEvent;
 class QMenuBar;
@@ -251,6 +252,11 @@ public:
     bool importTheme(const QString& path);
     // T-05: the theme entry that paints what is at `global` in `widget`.
     QStringList themePathAt(QWidget* widget, const QPoint& global) const;
+    // WS-11: moves the tab's document to `target` (a new window if nullptr), unsaved changes
+    // included, and closes it here without asking.
+    bool moveToWindow(DocumentTab* tab, MainWindow* target);
+    void showMoveToWindow();
+    QuickPanel* moveToWindowPanel() const { return moveToWindowPanel_; }
     // WS-09: the next (1) or previous (-1) window, and a list of them all.
     void switchWindow(int step);
     void showWindowList();
@@ -383,6 +389,9 @@ private:
     QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
     QList<QPointer<QAction>> keysActions_;
     QList<MainWindow*> allWindows() const;
+    QList<MainWindow*> otherWindows() const;
+    QuickPanel* moveToWindowPanel_ = nullptr;
+    std::pair<MainWindow*, DocumentTab*> tabFromOtherWindow(const QMimeData* mime) const;
     ThemeEditor* themeEditor_ = nullptr;
     QDockWidget* themeDock_ = nullptr;
     bool whatIsThis_ = false;

@@ -252,6 +252,31 @@ private slots:
         for (MainWindow* window : manager.windows()) window->setClosingForQuit();
     }
 
+    // WS-11: a tab to another window, or to a new one, unsaved changes included.
+    void movingTabsBetweenWindows() {
+        WindowManager manager;
+        MainWindow* one = manager.newWindow();
+        MainWindow* two = manager.newWindow();
+        QVERIFY(one->openFile(files_ + QStringLiteral("/a.txt")));
+        DocumentTab* a = one->currentDocument();
+        a->editor()->send(SCI_GOTOLINE, 0);
+        QVERIFY(one->moveToWindow(a, two));
+        QCOMPARE(two->currentDocument()->fileName(), QStringLiteral("a.txt"));
+        QVERIFY(!two->currentDocument()->isModified());
+        for (DocumentTab* tab : one->documents()) QVERIFY(tab->fileName() != QLatin1String("a.txt"));
+        // An unsaved draft: to a new window, as it is, still unsaved.
+        DocumentTab* draft = one->newDocument();
+        type(draft, "a draft");
+        QVERIFY(one->moveToWindow(draft, nullptr));
+        QCOMPARE(manager.windows().size(), 3);
+        MainWindow* made = manager.windows().last();
+        QCOMPARE(made->currentDocument()->content(), QByteArray("a draft"));
+        QVERIFY(made->currentDocument()->isModified());
+        for (DocumentTab* tab : one->documents()) QVERIFY(tab->content() != QByteArray("a draft"));
+        made->currentDocument()->editor()->send(SCI_SETSAVEPOINT);
+        for (MainWindow* window : manager.windows()) window->setClosingForQuit();
+    }
+
     // WS-02: File > Open in New Window, and the side bar's context menu.
     void openInNewWindow() {
         WindowManager manager;
