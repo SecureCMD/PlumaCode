@@ -3,6 +3,7 @@
 
 #include "app/SessionStore.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -83,6 +84,11 @@ QStringList strings(const QJsonValue& value) {
 
 SessionStore::SessionStore(const QString& root, QObject* parent) : QObject(parent), root_(root) {}
 
+QString SessionStore::folderRoot(const QString& folder) const {
+    const QByteArray hash = QCryptographicHash::hash(folder.toUtf8(), QCryptographicHash::Sha1).toHex().left(20);
+    return root_ + QStringLiteral("/Folders/") + QString::fromLatin1(hash);
+}
+
 QString SessionStore::defaultRoot() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/PlumaCode/Session");
 }
@@ -103,6 +109,7 @@ SessionStore::Session readWindow(const QJsonObject& o, const QDir& dir) {
     else if (const int layout = workspace.value(QStringLiteral("layout")).toInt(); layout == 1 || layout == 2)
         session.workspace.grid = layout == 1 ? GroupGrid::columns(2) : GroupGrid::rows(2);
     if (const QJsonValue wrap = workspace.value(QStringLiteral("wordWrap")); wrap.isBool()) session.workspace.wordWrap = wrap.toBool();
+    session.workspace.expanded = strings(workspace.value(QStringLiteral("expanded")));
     const QJsonArray tabs = o.value(QStringLiteral("tabs")).toArray();
     for (const QJsonValue& value : tabs) {
         const QJsonObject t = value.toObject();
@@ -182,6 +189,7 @@ bool SessionStore::save(const QList<MainWindow*>& windows, bool withUnsaved) {
             {QStringLiteral("sideBarWidth"), w.sideBarWidth},
         };
         if (!w.grid.isEmpty()) workspace.insert(QStringLiteral("grid"), w.grid);
+        if (!w.expanded.isEmpty()) workspace.insert(QStringLiteral("expanded"), QJsonArray::fromStringList(w.expanded));
         if (w.wordWrap) workspace.insert(QStringLiteral("wordWrap"), *w.wordWrap);
         windowList.append(QJsonObject{
             {QStringLiteral("geometry"), QString::fromLatin1(window->saveGeometry().toBase64())},

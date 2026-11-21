@@ -9,6 +9,8 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -92,10 +94,48 @@ private slots:
     void backupsFollowTheDocumentState();
     void normalExitLeavesNothing();
     void largeBackupIsWrittenOffTheGuiThread();
+    void documentsGoBackToTheirWindows();
 
 private:
     QTemporaryDir dir_;
 };
+
+// WS-08: each recovered document goes to the window of the folder it was in.
+void TestRecovery::documentsGoBackToTheirWindows() {
+    const QString root = dir_.filePath(QStringLiteral("windows/Recovery"));
+    const QString old = root + QStringLiteral("/crashed");
+    QVERIFY(QDir().mkpath(old));
+    auto entry = [&](int id, const QString& folder, const QByteArray& text) {
+        const QJsonObject meta{{QStringLiteral("path"), QString()}, {QStringLiteral("windowFolder"), folder}};
+        QVERIFY(writeFile(old + QStringLiteral("/%1.txt").arg(id), text));
+        QVERIFY(writeFile(old + QStringLiteral("/%1.json").arg(id), QJsonDocument(meta).toJson()));
+    };
+    entry(1, QStringLiteral("/projects/one"), "in one");
+    entry(2, QString(), "loose");
+    entry(3, QStringLiteral("/projects/two"), "in two");
+    entry(4, QStringLiteral("/projects/one"), "in one too");
+    RecoveryStore store(root);
+    QVERIFY(store.open());
+    QuietWindow one;
+    QuietWindow loose;
+    QuietWindow two;
+    QStringList asked;
+    const int count = store.recoverInto([&](const QString& folder) -> MainWindow* {
+        asked << folder;
+        if (folder == QLatin1String("/projects/one")) return &one;
+        if (folder == QLatin1String("/projects/two")) return &two;
+        return &loose;
+    });
+    QCOMPARE(count, 4);
+    auto texts = [](MainWindow& w) {
+        QList<QByteArray> out;
+        for (DocumentTab* tab : w.documents()) out << tab->content();
+        return out;
+    };
+    QCOMPARE(texts(one), (QList<QByteArray>{"in one", "in one too"}));
+    QCOMPARE(texts(two), QList<QByteArray>{"in two"});
+    QCOMPARE(texts(loose), QList<QByteArray>{"loose"});
+}
 
 void TestRecovery::killedInstanceIsRecovered() {
     const QString root = dir_.filePath(QStringLiteral("kill/Recovery"));

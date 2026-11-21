@@ -5,6 +5,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 ## Unreleased
 
 - **Groups of tabs in a grid, as in VS Code:** split in any direction and nest the splits; the same document in two groups (one text and undo history, a caret each); drag a tab to another group or beside one; move the focus and files by group number or by side; enlarge, shrink, equal sizes and maximize; ready layouts. A group left without tabs closes. In the DOS look the current group is framed in white.
+- **Independent windows:** each window is a folder or loose files. Files and folders from Finder, Explorer, the Dock or the `plumacode` command go to their window; File → Open in New Window and the side bar's context menu open in a new one. Closing a window with a folder keeps its state (and, with hot exit, its unsaved changes) with the folder, without asking, until the folder is opened again. After a crash each document comes back in its window. New Window and the recent folders in the Dock menu and the Windows Jump List.
 
 ## 1.0.0-beta.1
 

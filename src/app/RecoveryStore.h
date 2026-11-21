@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QThreadPool>
 
+#include <functional>
 #include <memory>
 
 #include "ui/MainWindow.h"
@@ -46,6 +47,9 @@ public:
     // backs them up again in this session and only then deletes the old copies. Returns the
     // number of documents recovered.
     int recoverInto(MainWindow* window);
+    // WS-08: each document into the window `windowFor` gives for the folder of the window it
+    // was in ("" if it had none); none: left out.
+    int recoverInto(const std::function<MainWindow*(const QString& windowFolder)>& windowFor);
 
     // Writes pending backups now and waits for the disk (tests, and before recovering).
     void flush();

@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QTimer>
+#include <algorithm>
 #include <utility>
 
 #include "app/SingleInstance.h"
@@ -91,28 +92,53 @@ void FileOpenHandler::open(const QStringList& paths) {
         bringToFront(window);
         return;
     }
-    QStringList files;
+    if (!manager_) {  // one window: everything goes there
+        for (const QString& path : paths) {
+            if (QFileInfo(path).isDir()) window->openFolder(path);
+            else window->openFiles({path});
+        }
+        bringToFront(window);
+        return;
+    }
+    // WS-03: each path to its window.
+    MainWindow* last = nullptr;
+    QList<std::pair<MainWindow*, QStringList>> files;  // in order, by window
     for (const QString& path : paths) {
-        if (!QFileInfo(path).isDir()) {
-            files.append(path);
+        if (QFileInfo(path).isDir()) {
+            // A folder: its window if it has one; else the active window if it has no folder,
+            // or a new one (as Sublime).
+            const QString folder = QFileInfo(path).absoluteFilePath();
+            MainWindow* folderWindow = manager_->windowWithFolder(folder);
+            if (!folderWindow) {
+                MainWindow* active = manager_->activeWindow();
+                folderWindow = active && active->folder().isEmpty() ? active : manager_->newWindow();
+                folderWindow->openFolder(path);
+            }
+            last = folderWindow;
             continue;
         }
-        // A folder: in the active window if it has none, otherwise in a new one (as Sublime).
-        MainWindow* folderWindow = window;
-        const QString folder = QFileInfo(path).absoluteFilePath();
-        if (manager_ && !window->folder().isEmpty() && window->folder() != QDir::cleanPath(folder))
-            folderWindow = manager_->newWindow();
-        folderWindow->openFolder(path);
-        bringToFront(folderWindow);
+        MainWindow* fileWindow = manager_->windowForFile(path);
+        auto it = std::find_if(files.begin(), files.end(), [fileWindow](const auto& e) { return e.first == fileWindow; });
+        if (it == files.end()) files.append({fileWindow, {path}});
+        else it->second.append(path);
+        last = fileWindow;
     }
-    if (files.isEmpty()) return;
-    window->openFiles(files);
-    bringToFront(window);
+    for (const auto& [fileWindow, list] : files) fileWindow->openFiles(list);
+    if (last) bringToFront(last);
 }
 
 QList<QPointer<QObject>> FileOpenHandler::openRequest(const OpenRequest& request) {
-    if (manager_ && (request.newWindow || !manager_->activeWindow())) manager_->newWindow();
-    open(request.paths);
+    if (manager_ && (request.newWindow || !manager_->activeWindow())) {
+        // `plumacode -n`: everything in the new window.
+        MainWindow* window = manager_->newWindow();
+        for (const QString& path : request.paths) {
+            if (QFileInfo(path).isDir()) window->openFolder(path);
+            else window->openFiles({path});
+        }
+        bringToFront(window);
+    } else {
+        open(request.paths);
+    }
     QList<QPointer<QObject>> tabs;
     const QList<MainWindow*> windows = manager_ ? manager_->windows() : QList<MainWindow*>{window_.data()};
     for (MainWindow* window : windows) {

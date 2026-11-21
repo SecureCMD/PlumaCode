@@ -87,6 +87,7 @@ public:
         QString language;
         QByteArray text;  // UTF-8
         DocumentTab::DiskStamp stamp;
+        QString windowFolder;  // WS-08: the folder of the window it was in ("" for none)
     };
     void restoreDocuments(const QList<RecoveredDocument>& recovered);
 
@@ -117,6 +118,12 @@ public:
     bool confirmCloseAll();
     // From now on closes without asking: the session already has everything (quitting).
     void setClosingForQuit() { closingForQuit_ = true; }
+    // WS-04: keeps the window's state (tabs, groups, side bar, size; with `withUnsaved` its
+    // unsaved changes) with its folder, for the next time the folder opens in a window of its
+    // own. False without a folder or a session, or if it cannot be written.
+    bool saveFolderState(bool withUnsaved);
+    // Brings back the state kept with the folder, once (it is then forgotten). False if none.
+    bool restoreFolderState();
 
     // F-08: the open folder, shown in the side bar; Goto Anything and Find in Files search it.
     // Opening another folder replaces it (each window has one).
@@ -124,6 +131,10 @@ public:
     void closeFolder();
     // R-01: File > Connect to Server…: asks for a server and a folder on it, and opens it.
     void connectToServer();
+    // WS-02: a new window, shown and active (nullptr without a window manager).
+    MainWindow* openNewWindow();
+    // WS-02, WS-03: the folder in a new window, or in the window that has it already.
+    void openFolderInNewWindow(const QString& folder);
     QString folder() const { return folder_; }
     SideBar* sideBar() const { return sideBar_; }
     bool isSideBarVisible() const;
@@ -166,6 +177,7 @@ public:
         int sideBarWidth = 0;
         QJsonObject grid;  // G-09: GroupGrid::save(); empty for one group
         std::optional<bool> wordWrap = std::nullopt;  // turned on or off in the window; none: the setting
+        QStringList expanded;  // WS-04: the folders open in the side bar, relative to `folder`
     };
     Workspace workspace() const;
     void restoreWorkspace(const Workspace& workspace);
@@ -334,6 +346,7 @@ private:
     QStringList recentFiles_;
     SessionStore* session_ = nullptr;
     WindowManager* manager_ = nullptr;
+    bool restoringWorkspace_ = false;  // opening the session's folder: not the folder's own state
     bool closingForQuit_ = false;
     bool acceptClose();
     QMenu* windowMenu_ = nullptr;
