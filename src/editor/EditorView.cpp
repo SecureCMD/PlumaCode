@@ -216,7 +216,9 @@ void EditorView::applyDefaults() {
     // Margins: 0 = line numbers, 1 = the change marks (DG-01), 2 = folding (E-07).
     send(SCI_SETMARGINTYPEN, 0, SC_MARGIN_NUMBER);
     send(SCI_SETMARGINTYPEN, 1, SC_MARGIN_SYMBOL);
-    send(SCI_SETMARGINMASKN, 1, kChangeMask);
+    // The comparison tints (G-13) are line backgrounds, which Scintilla only paints for markers
+    // that some margin's mask includes; this margin draws nothing for them.
+    send(SCI_SETMARGINMASKN, 1, kChangeMask | (1 << kCompareRemoved) | (1 << kCompareAdded));
     send(SCI_SETMARGINWIDTHN, 1, 0);  // shown with setChangeMarginVisible()
     send(SCI_SETMARGINSENSITIVEN, 1, 1);  // DG-05: a click on a mark shows the change
     // A bar for added and modified lines; a triangle where lines were deleted.
