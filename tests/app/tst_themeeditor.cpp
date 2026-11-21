@@ -211,6 +211,17 @@ private slots:
         QVERIFY(!w.importTheme(broken));
     }
 
+    // T-02: the editor's font from the theme, live.
+    void editorFont() {
+        Window w;
+        w.editTheme();
+        w.themeEditor()->setValue({QStringLiteral("editor"), QStringLiteral("fontFamily")}, QStringLiteral("Px437 IBM EGA 8x14"));
+        QByteArray font(256, '\0');
+        w.currentDocument()->editor()->send(SCI_STYLEGETFONT, STYLE_DEFAULT, reinterpret_cast<sptr_t>(font.data()));
+        QCOMPARE(QByteArray(font.constData()), QByteArray("Px437 IBM EGA 8x14"));
+        w.themeEditorPanel()->close();
+    }
+
     // T-10: Help > Theme Sample opens code and Markdown with every colour of the theme.
     void sample() {
         Window w;

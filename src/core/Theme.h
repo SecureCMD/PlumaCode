@@ -44,6 +44,10 @@ struct Theme {
         Rgb diffAdded = 0x2EA043;
         Rgb diffModified = 0x1F6FEB;
         Rgb diffDeleted = 0xF85149;
+        // T-02: a theme may choose the editor's font; empty (0): the settings' "fontFamily"
+        // ("fontSize").
+        QString fontFamily;
+        double fontSize = 0;
     } editor;
 
     std::array<TextStyle, kTokenKinds> syntax{};
