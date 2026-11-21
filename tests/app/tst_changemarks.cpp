@@ -8,6 +8,8 @@
 // run, says why.
 
 #include <QAction>
+#include <QTreeView>
+#include <QAbstractItemModel>
 #include <QDir>
 #include <QFile>
 #include <QProcess>
@@ -25,6 +27,7 @@
 #include "ui/DocumentTab.h"
 #include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
+#include "ui/SideBar.h"
 
 namespace {
 
@@ -268,6 +271,54 @@ private slots:
         QTRY_VERIFY(markAt() >= 0);
         QVERIFY2(markAt() > 0.6 && markAt() < 0.85, qPrintable(QString::number(markAt())));  // line 300 of 401
         tab->editor()->send(SCI_SETSAVEPOINT);
+    }
+
+    // DG-12: the side bar marks the files git sees changed: M modified, U untracked; a folder
+    // with such files is tinted. A commit clears them.
+    void treeStatus_data() {
+        QTest::addColumn<QString>("backend");
+        QTest::newRow("builtin") << QStringLiteral("builtin");
+        QTest::newRow("system") << QStringLiteral("system");
+    }
+
+    void treeStatus() {
+        QFETCH(QString, backend);
+        const QString git = QStandardPaths::findExecutable(QStringLiteral("git"));
+        if (git.isEmpty()) QSKIP("git is not installed");
+        const QString repo = root_ + QStringLiteral("/tree");
+        QVERIFY(writeFile(repo + QStringLiteral("/src/main.c"), "int a;\n"));
+        QVERIFY(writeFile(repo + QStringLiteral("/same.txt"), "same\n"));
+        auto run = [&](const QStringList& args) {
+            QProcess p;
+            p.setWorkingDirectory(repo);
+            p.start(git, QStringList{QStringLiteral("-c"), QStringLiteral("user.name=t"), QStringLiteral("-c"),
+                                     QStringLiteral("user.email=t@example.com")} + args);
+            return p.waitForFinished(20000) && p.exitCode() == 0;
+        };
+        QVERIFY(run({QStringLiteral("init"), QStringLiteral("-q")}));
+        QVERIFY(run({QStringLiteral("add"), QStringLiteral(".")}));
+        QVERIFY(run({QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"), QStringLiteral("first")}));
+        QVERIFY(writeFile(repo + QStringLiteral("/src/main.c"), "int b;\n"));
+        QVERIFY(writeFile(repo + QStringLiteral("/new.txt"), "new\n"));
+        QVERIFY(writeFile(settings_, QStringLiteral(R"({"git": "%1"})").arg(backend).toUtf8()));
+        MainWindow w;
+        QVERIFY(w.openFolder(repo));
+        QAbstractItemModel* model = w.sideBar()->tree()->model();
+        const QString root = QFileInfo(repo).canonicalFilePath();
+        auto shown = [&](const QString& relative) {
+            const QModelIndex index = w.sideBar()->indexOf(QFileInfo(repo).canonicalFilePath() + u'/' + relative);
+            return index.isValid() ? model->data(index).toString() : QString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(shown(QStringLiteral("new.txt")), QStringLiteral("new.txt  U"), kTimeout);
+        QCOMPARE(shown(QStringLiteral("same.txt")), QStringLiteral("same.txt"));
+        QVERIFY(model->data(w.sideBar()->indexOf(root + QStringLiteral("/src")), Qt::ForegroundRole).isValid());
+        w.sideBar()->reveal(root + QStringLiteral("/src/main.c"));  // lists src
+        QTRY_COMPARE_WITH_TIMEOUT(shown(QStringLiteral("src/main.c")), QStringLiteral("main.c  M"), kTimeout);
+        // Committed: nothing changed any more.
+        QVERIFY(run({QStringLiteral("add"), QStringLiteral(".")}));
+        QVERIFY(run({QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"), QStringLiteral("second")}));
+        QTRY_COMPARE_WITH_TIMEOUT(shown(QStringLiteral("new.txt")), QStringLiteral("new.txt"), kTimeout);
+        QCOMPARE(shown(QStringLiteral("src/main.c")), QStringLiteral("main.c"));
     }
 
 private:

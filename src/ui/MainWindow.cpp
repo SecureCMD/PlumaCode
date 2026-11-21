@@ -14,6 +14,7 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QGuiApplication>
 #include <QTimer>
 #include <QHash>
@@ -47,6 +48,7 @@
 #include <QUrl>
 
 #include "app/CommandLine.h"
+#include "app/GitBase.h"
 #include "core/LineDiff.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
@@ -439,6 +441,7 @@ bool MainWindow::openFolder(const QString& path) {
     }
     addRecentFile(folder_);
     settings_->setWorkspaceFolder(folder_);  // WS-12: its own settings, if it has them
+    refreshTreeStatus();  // DG-12
     hideStartScreen();
     updateTitle();
     // WS-04: a window that had nothing open yet takes the state kept with the folder.
@@ -1641,6 +1644,47 @@ bool MainWindow::compareWith(const QString& path) {
     comparisons_.append(std::pair{QPointer<DocumentTab>(left), QPointer<DocumentTab>(other)});
     mark();
     return true;
+}
+
+void MainWindow::refreshTreeStatus() {
+    // DG-12: the files git sees changed, marked in the side bar; read off the GUI thread, again
+    // when the repository or the folder's files change, and after saving.
+    if (!sideBar_) return;
+    const plumacode::Settings& s = settings_->settings();
+    if (folder_.isEmpty() || plumacode::paths::isRemote(folder_) || !s.gutterDiff) {
+        sideBar_->setStatus({}, {}, {});
+        return;
+    }
+    if (!statusTimer_) {
+        statusTimer_ = new QTimer(this);
+        statusTimer_->setSingleShot(true);
+        statusTimer_->setInterval(400);
+        connect(statusTimer_, &QTimer::timeout, this, &MainWindow::refreshTreeStatus);
+        connect(indexer_, &plumacode::FileIndexer::filesChanged, statusTimer_, qOverload<>(&QTimer::start));
+    }
+    const git::Backend backend = s.git == plumacode::Settings::Git::System ? git::Backend::System : git::Backend::Builtin;
+    const QString folder = folder_;
+    const QString program = s.gitPath;
+    const QPointer<MainWindow> self(this);
+    QThreadPool::globalInstance()->start([self, folder, backend, program] {
+        QString gitDir;
+        const QHash<QString, QChar> status = git::status(folder, backend, program, &gitDir);
+        QMetaObject::invokeMethod(qApp, [self, folder, status, gitDir] {
+            if (!self || self->folder_ != folder || !self->sideBar_) return;
+            self->sideBar_->setStatus(status, QColor::fromRgb(self->theme_.editor.diffModified), QColor::fromRgb(self->theme_.editor.diffAdded));
+            // The repository's index and HEAD change with git add, commits and checkouts.
+            if (gitDir.isEmpty()) return;
+            if (!self->gitWatcher_) {
+                self->gitWatcher_ = new QFileSystemWatcher(self);
+                connect(self->gitWatcher_, &QFileSystemWatcher::fileChanged, self->statusTimer_, qOverload<>(&QTimer::start));
+                connect(self->gitWatcher_, &QFileSystemWatcher::directoryChanged, self->statusTimer_, qOverload<>(&QTimer::start));
+            }
+            const QStringList wanted{gitDir, gitDir + QStringLiteral("/index"), gitDir + QStringLiteral("/HEAD")};
+            for (const QString& path : wanted)
+                if (QFileInfo::exists(path) && !self->gitWatcher_->files().contains(path) && !self->gitWatcher_->directories().contains(path))
+                    self->gitWatcher_->addPath(path);
+        }, Qt::QueuedConnection);
+    });
 }
 
 void MainWindow::showChange() {

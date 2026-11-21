@@ -126,7 +126,8 @@ repository they are compared with the file's version in git (what `git add` left
 a change, its mark goes); outside git, and for files on servers, with the file as saved. A new
 file git does not follow has no marks. **Find → Next Change** (Alt+F5) and **Previous Change**
 (Alt+Shift+F5) go from one to the next; a click on a mark (or **Find → Show Change**) shows the
-original lines under it, with **Revert** to put them back. The marks show on the scroll bar too. `"gutterDiff": false` turns them off;
+original lines under it, with **Revert** to put them back. The marks show on the scroll bar too. In the side bar, a file git sees changed has an M after its
+name (an untracked one a U), and a folder with changes is tinted. `"gutterDiff": false` turns them off;
 `"gutterDiffMaxSize"` (20 MB) is the largest document they are worked out for. Git is read by
 libgit2, inside PlumaCode; `"git": "system"` uses the git of the PATH (or `"gitPath"`) instead.
 

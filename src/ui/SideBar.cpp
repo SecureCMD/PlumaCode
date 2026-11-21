@@ -124,6 +124,10 @@ void SideBar::expandNext() {
     if (!expanding_.isEmpty() && revealing_.isEmpty()) model_->load(expanding_.first());
 }
 
+void SideBar::setStatus(const QHash<QString, QChar>& status, const QColor& modified, const QColor& added) {
+    model_->setStatus(status, modified, added);
+}
+
 void SideBar::select(const QString& path) {
     const QModelIndex index = indexOf(path);
     if (!index.isValid()) return;
