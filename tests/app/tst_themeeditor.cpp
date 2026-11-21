@@ -163,6 +163,53 @@ private slots:
                  (QStringList{QStringLiteral("ui"), QStringLiteral("statusBar")}));
     }
 
+    // T-09: low contrast is told, with the nearest colour that reads well.
+    void contrast() {
+        QCOMPARE(qRound(ThemeEditor::contrast(0xFFFFFF, 0x000000)), 21);
+        Window w;
+        w.editTheme();
+        ThemeEditor* editor = w.themeEditor();
+        const QStringList comment{QStringLiteral("syntax"), QStringLiteral("comment"), QStringLiteral("color")};
+        auto lowFor = [&] {
+            for (const ThemeEditor::LowContrast& l : editor->lowContrast())
+                if (l.text == comment) return std::optional(l);
+            return std::optional<ThemeEditor::LowContrast>();
+        };
+        QVERIFY(!lowFor());
+        editor->setValue(comment, QVariant::fromValue<plumacode::Rgb>(0x0000FF));  // blue on blue
+        const auto low = lowFor();
+        QVERIFY(low);
+        QVERIFY(low->ratio < 4.5);
+        QVERIFY(ThemeEditor::contrast(low->suggestion, 0x0000AA) >= 4.5);
+        editor->selectEntry(comment);
+        editor->improveContrast();
+        QCOMPARE(editor->value(comment).value<plumacode::Rgb>(), low->suggestion);
+        QVERIFY(!lowFor());
+    }
+
+    // T-12: a theme as one file: exported with only what changes, imported and chosen.
+    void exportAndImport() {
+        Window w;
+        w.editTheme();
+        ThemeEditor* editor = w.themeEditor();
+        editor->setValue(kBackground, QVariant::fromValue<plumacode::Rgb>(0x112233));
+        const QString exported = dir_.filePath(QStringLiteral("shared-%1.jsonc").arg(count_));
+        QString error;
+        QVERIFY2(editor->exportTo(exported, &error), qPrintable(error));
+        const QByteArray text = readFile(exported);
+        QVERIFY2(text.contains("\"base\": \"dos\"") && text.contains("\"background\": \"#112233\""), text.constData());
+        w.themeEditorPanel()->close();
+        // Someone else's file: copied next to the settings and chosen.
+        QVERIFY(w.importTheme(exported));
+        QVERIFY(QFileInfo::exists(config_ + QStringLiteral("/themes/shared-%1.jsonc").arg(count_)));
+        QCOMPARE(w.theme().editor.background, plumacode::Rgb(0x112233));
+        QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("themes/shared-"));
+        // Not a theme: refused.
+        const QString broken = dir_.filePath(QStringLiteral("broken.jsonc"));
+        QVERIFY(writeFile(broken, "[1, 2"));
+        QVERIFY(!w.importTheme(broken));
+    }
+
 private:
     QTemporaryDir dir_;
     QString config_;

@@ -11,6 +11,7 @@
 #include <QFontComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QJsonObject>
 #include <QJsonValue>
 #include <QLabel>
 #include <QPainter>
@@ -20,6 +21,8 @@
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+
+#include <cmath>
 
 #include "core/Jsonc.h"
 
@@ -128,6 +131,16 @@ ThemeEditor::ThemeEditor(QWidget* parent) : QWidget(parent) {
     number_->setAccessibleName(tr("Size"));
     editors_->addWidget(number_);
     layout->addWidget(editors_);
+    // T-09: the chosen colour's contrast with its background, when it is low.
+    auto* contrastRow = new QHBoxLayout;
+    warning_ = new QLabel(this);
+    warning_->setWordWrap(true);
+    improve_ = new QPushButton(tr("&Fix Contrast"), this);
+    improve_->setToolTip(tr("The nearest colour that reads well on its background (4.5:1)"));
+    contrastRow->addWidget(warning_, 1);
+    contrastRow->addWidget(improve_);
+    layout->addLayout(contrastRow);
+    connect(improve_, &QPushButton::clicked, this, &ThemeEditor::improveContrast);
 
     auto* buttons = new QHBoxLayout;
     undo_ = new QPushButton(tr("U&ndo"), this);
@@ -140,6 +153,15 @@ ThemeEditor::ThemeEditor(QWidget* parent) : QWidget(parent) {
     for (QPushButton* b : {undo_, redo_, whatIsThis, discard, save_, close}) buttons->addWidget(b);
     buttons->addStretch(1);
     layout->addLayout(buttons);
+    auto* sharing = new QHBoxLayout;
+    auto* exportButton = new QPushButton(tr("E&xport…"), this);
+    auto* importButton = new QPushButton(tr("I&mport…"), this);
+    sharing->addWidget(exportButton);
+    sharing->addWidget(importButton);
+    sharing->addStretch(1);
+    layout->addLayout(sharing);
+    connect(exportButton, &QPushButton::clicked, this, &ThemeEditor::exportRequested);
+    connect(importButton, &QPushButton::clicked, this, &ThemeEditor::importRequested);
 
     connect(undo_, &QPushButton::clicked, this, &ThemeEditor::undo);
     connect(redo_, &QPushButton::clicked, this, &ThemeEditor::redo);
@@ -148,7 +170,7 @@ ThemeEditor::ThemeEditor(QWidget* parent) : QWidget(parent) {
     connect(save_, &QPushButton::clicked, this, &ThemeEditor::saveRequested);
     connect(close, &QPushButton::clicked, this, &ThemeEditor::closeRequested);
     connect(list_, &QTreeWidget::currentItemChanged, this, [this] {
-        showEditor();
+        if (!updating_) refreshItems();
         if (const Entry* e = currentEntry()) flash(*e);
     });
     connect(colour_, &QColorDialog::currentColorChanged, this, [this](const QColor& c) {
@@ -294,6 +316,11 @@ void ThemeEditor::start(const Theme& theme, const QString& file, const QString& 
     at_ = 0;
     file_ = file;
     builtinName_ = builtinName;
+    // A theme of the user's own says which built-in theme it changes ("base").
+    if (QFile in(file); !file.isEmpty() && in.open(QIODevice::ReadOnly)) {
+        const QString base = plumacode::parseJsonc(in.readAll()).object().value(QStringLiteral("base")).toString();
+        if (base == QLatin1String("dos") || base == QLatin1String("light") || base == QLatin1String("dark")) builtinName_ = base;
+    }
     title_->setText(file.isEmpty() ? tr("Theme: %1 (built in: saving makes a theme of your own)").arg(theme.name)
                                    : tr("Theme: %1 (%2)").arg(theme.name, QDir::toNativeSeparators(file)));
     // T-04: the 16 VGA colours in the picker's own colours, the theme's in its basic ones.
@@ -326,14 +353,93 @@ void ThemeEditor::fillList() {
     if (QTreeWidgetItem* first = list_->topLevelItem(0); first && first->childCount() > 0) list_->setCurrentItem(first->child(0));
 }
 
+double ThemeEditor::contrast(Rgb a, Rgb b) {
+    // WCAG 2's contrast ratio, from the relative luminance of each colour.
+    auto luminance = [](Rgb rgb) {
+        auto channel = [](int c) {
+            const double v = c / 255.0;
+            return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * channel(int(rgb >> 16) & 0xFF) + 0.7152 * channel(int(rgb >> 8) & 0xFF) + 0.0722 * channel(int(rgb) & 0xFF);
+    };
+    const double la = luminance(a);
+    const double lb = luminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+QList<ThemeEditor::LowContrast> ThemeEditor::lowContrast() const {
+    // Which text goes on which background.
+    static const QList<std::pair<QStringList, QStringList>> pairs = [] {
+        QList<std::pair<QStringList, QStringList>> list{
+            {{"editor", "foreground"}, {"editor", "background"}},
+            {{"editor", "lineNumber"}, {"editor", "lineNumberBackground"}},
+            {{"markdown", "colors", "text"}, {"markdown", "colors", "background"}},
+        };
+        for (const char* token : kTokens)
+            if (qstrcmp(token, "default") != 0) list.append({{"syntax", QString::fromLatin1(token), "color"}, {"editor", "background"}});
+        for (const auto& [text, background] : {std::pair{"text", "background"}, std::pair{"highlightText", "highlight"},
+                                               std::pair{"panelText", "panel"}, std::pair{"fieldText", "field"},
+                                               std::pair{"buttonText", "button"}, std::pair{"activeTabText", "activeTab"},
+                                               std::pair{"statusBarText", "statusBar"}, std::pair{"menuText", "menu"}})
+            list.append({{"ui", QString::fromLatin1(text)}, {"ui", QString::fromLatin1(background)}});
+        return list;
+    }();
+    QList<LowContrast> out;
+    for (const auto& [textPath, backgroundPath] : pairs) {
+        if (textPath.first() == QLatin1String("ui") && !theme().ui.styled) continue;  // the system's window
+        const Rgb text = value(textPath).value<Rgb>();
+        const Rgb background = value(backgroundPath).value<Rgb>();
+        const double ratio = contrast(text, background);
+        if (ratio >= 4.5) continue;
+        // The nearest that reaches 4.5:1: the text made lighter or darker, step by step.
+        Rgb best = 0;
+        double bestDistance = 1e9;
+        const QColor start = QColor::fromRgb(text);
+        for (int towards : {0, 255}) {
+            for (int step = 1; step <= 40; ++step) {
+                const double t = step / 40.0;
+                const QColor c = QColor::fromRgbF(start.redF() + (towards / 255.0 - start.redF()) * t,
+                                                  start.greenF() + (towards / 255.0 - start.greenF()) * t,
+                                                  start.blueF() + (towards / 255.0 - start.blueF()) * t);
+                const Rgb candidate = c.rgb() & 0xFFFFFF;
+                if (contrast(candidate, background) < 4.5) continue;
+                if (t < bestDistance) {
+                    bestDistance = t;
+                    best = candidate;
+                }
+                break;
+            }
+        }
+        out.append({textPath, backgroundPath, ratio, best});
+    }
+    return out;
+}
+
+void ThemeEditor::improveContrast() {
+    const QStringList path = selectedPath();
+    for (const LowContrast& low : lowContrast())
+        if (low.text == path) setValue(path, QVariant::fromValue<Rgb>(low.suggestion));
+}
+
 void ThemeEditor::refreshItems() {
+    // T-09: low contrast is told, not refused: some VGA pairs are classics under 4.5:1.
+    QHash<QStringList, LowContrast> low;
+    for (const LowContrast& l : lowContrast()) low.insert(l.text, l);
     for (int g = 0; g < list_->topLevelItemCount(); ++g) {
         QTreeWidgetItem* group = list_->topLevelItem(g);
         for (int c = 0; c < group->childCount(); ++c) {
             QTreeWidgetItem* item = group->child(c);
             const Entry& e = entries_[item->data(0, Qt::UserRole).toInt()];
             const QVariant v = e.get(theme());
-            item->setText(1, describe(e, v));
+            QString shown = describe(e, v);
+            item->setToolTip(1, QString());
+            if (const auto it = low.constFind(e.path); it != low.cend()) {
+                shown += QStringLiteral("  ⚠ %1:1").arg(it->ratio, 0, 'f', 1);
+                item->setToolTip(1, tr("Low contrast with its background (%1:1; 4.5:1 reads well). Try %2.")
+                                        .arg(it->ratio, 0, 'f', 1)
+                                        .arg(hex(it->suggestion)));
+            }
+            item->setText(1, shown);
             if (e.kind == Entry::Kind::Colour) item->setIcon(1, swatch(v.value<Rgb>()));
             // T-14: what a screen reader says for the row.
             item->setData(0, Qt::AccessibleTextRole, QStringLiteral("%1: %2").arg(e.label, describe(e, v)));
@@ -341,6 +447,11 @@ void ThemeEditor::refreshItems() {
     }
     undo_->setEnabled(canUndo());
     redo_->setEnabled(canRedo());
+    const auto chosen = low.constFind(selectedPath());
+    improve_->setEnabled(chosen != low.cend());
+    warning_->setText(chosen == low.cend() ? QString()
+                                           : tr("⚠ Low contrast with its background: %1:1 (4.5:1 reads well).")
+                                                 .arg(chosen->ratio, 0, 'f', 1));
     showEditor();
 }
 
@@ -457,6 +568,35 @@ void ThemeEditor::flash(const Entry& entry) {
     flashTimer_->start();
 }
 
+QByteArray ThemeEditor::standaloneText(const QString& name) const {
+    const Theme& base = builtinName_ == QLatin1String("dos")    ? Theme::dos()
+                        : builtinName_ == QLatin1String("dark") ? Theme::builtin(true)
+                                                                : Theme::builtin(false);
+    QByteArray text = QStringLiteral("// %1: a PlumaCode theme, made with the theme editor from the built-in \"%2\" theme.\n"
+                                     "// It lists only what it changes; the rest comes from \"%2\".\n{\n}\n")
+                          .arg(name.trimmed(), builtinName_)
+                          .toUtf8();
+    for (const auto& [key, v] : {std::pair{QStringLiteral("dark"), QJsonValue(theme().dark)},
+                                 std::pair{QStringLiteral("base"), QJsonValue(builtinName_)},
+                                 std::pair{QStringLiteral("name"), QJsonValue(name.trimmed())}})
+        if (const auto edited = plumacode::setJsoncValue(text, {key}, v)) text = *edited;
+    const bool styleWindow = theme().ui.styled && !base.ui.styled;
+    for (const Entry& e : entries_) {
+        const QVariant now = e.get(theme());
+        if (now == e.get(base) && !(styleWindow && e.path.first() == QLatin1String("ui"))) continue;
+        if (const auto edited = plumacode::setJsoncValue(text, e.path, toJson(e, now))) text = *edited;
+    }
+    return text;
+}
+
+bool ThemeEditor::exportTo(const QString& path, QString* error) {
+    const QByteArray text = standaloneText(theme().name);
+    QSaveFile out(path);
+    if (out.open(QIODevice::WriteOnly) && out.write(text) == text.size() && out.commit()) return true;
+    if (error) *error = out.errorString();
+    return false;
+}
+
 QString ThemeEditor::save(const QString& folder, const QString& name, QString* error) {
     QString path = file_;
     QByteArray text;
@@ -484,18 +624,18 @@ QString ThemeEditor::save(const QString& folder, const QString& name, QString* e
         QDir().mkpath(dir);
         path = dir + u'/' + slug + QStringLiteral(".jsonc");
         for (int n = 2; QFileInfo::exists(path); ++n) path = dir + u'/' + slug + QStringLiteral("-%1.jsonc").arg(n);
-        compared = builtinName_ == QLatin1String("dos")    ? Theme::dos()
-                   : builtinName_ == QLatin1String("dark") ? Theme::builtin(true)
-                                                           : Theme::builtin(false);
-        text = QStringLiteral("// %1: a PlumaCode theme, made with the theme editor from the built-in \"%2\" theme.\n"
-                              "// It lists only what it changes; the rest comes from \"%2\".\n{\n}\n")
-                   .arg(name.trimmed(), builtinName_)
-                   .toUtf8();
-        for (const auto& [key, value] : {std::pair{QStringLiteral("dark"), QJsonValue(theme().dark)},
-                                         std::pair{QStringLiteral("base"), QJsonValue(builtinName_)},
-                                         std::pair{QStringLiteral("name"), QJsonValue(name.trimmed())}}) {
-            if (const auto edited = plumacode::setJsoncValue(text, {key}, value)) text = *edited;
+        QSaveFile out(path);
+        const QByteArray whole = standaloneText(name);
+        if (!out.open(QIODevice::WriteOnly) || out.write(whole) != whole.size() || !out.commit()) {
+            if (error) *error = out.errorString();
+            return {};
         }
+        file_ = path;
+        history_ = {theme()};
+        at_ = 0;
+        title_->setText(tr("Theme: %1 (%2)").arg(theme().name, QDir::toNativeSeparators(path)));
+        refreshItems();
+        return path;
     }
     const bool styleWindow = theme().ui.styled && !compared.ui.styled;
     for (const Entry& e : std::as_const(entries_)) {
