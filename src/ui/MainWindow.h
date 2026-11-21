@@ -242,6 +242,10 @@ public:
     static void setThemePreview(const std::optional<plumacode::Theme>& theme);
     // T-05: the theme entry that paints what is at `global` in `widget`.
     QStringList themePathAt(QWidget* widget, const QPoint& global) const;
+    // WS-09: the next (1) or previous (-1) window, and a list of them all.
+    void switchWindow(int step);
+    void showWindowList();
+    QuickPanel* windowListPanel() const { return windowsPanel_; }
     // K-11: the window's open documents in a list (F5).
     void showOpenDocuments();
     // DG-04: the caret to the next (or previous) changed lines.
@@ -353,6 +357,8 @@ private:
     QMenuBar* windowMenuBar_ = nullptr;   // K-09, macOS
     FunctionKeyBar* functionKeys_ = nullptr;
     QuickPanel* documentsPanel_ = nullptr;
+    QuickPanel* windowsPanel_ = nullptr;
+    QList<MainWindow*> allWindows() const;
     ThemeEditor* themeEditor_ = nullptr;
     QDockWidget* themeDock_ = nullptr;
     bool whatIsThis_ = false;

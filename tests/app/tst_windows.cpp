@@ -9,7 +9,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileOpenEvent>
+#include <QApplication>
 #include <QGuiApplication>
+#include <QLineEdit>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeView>
@@ -24,6 +26,7 @@
 #include "macos/MacWindows.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
+#include "ui/QuickPanel.h"
 #include "ui/SideBar.h"
 
 namespace {
@@ -181,6 +184,32 @@ private slots:
         QVERIFY(made != project && made != inner);
         QVERIFY(has(made, QStringLiteral("b.txt")));
         qApp->removeEventFilter(&manager);
+        for (MainWindow* w : manager.windows()) w->setClosingForQuit();
+    }
+
+    // WS-09: from window to window, and a list of them.
+    void switchingWindows() {
+        WindowManager manager;
+        MainWindow* one = manager.newWindow();
+        MainWindow* two = manager.newWindow();
+        QVERIFY(two->openFolder(files_ + QStringLiteral("/project")));
+        for (MainWindow* w : {one, two}) {
+            w->show();
+            QVERIFY(QTest::qWaitForWindowExposed(w));
+        }
+        one->activateWindow();
+        one->commands().action(QStringLiteral("switch_window"))->trigger();
+        QuickPanel* panel = one->windowListPanel();
+        QVERIFY(panel && panel->isOpen());
+        QCOMPARE(panel->shown().size(), 2);
+        QStringList names;
+        for (const QuickPanel::Item& item : panel->shown()) names << item.text;
+        QVERIFY2(names.contains(QStringLiteral("project")), qPrintable(names.join(u'|')));
+        QTest::keyClicks(panel->field(), QStringLiteral("project"));
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        if (one->isActiveWindow() || QGuiApplication::platformName() == QLatin1String("offscreen"))
+            QTRY_COMPARE(QApplication::activeWindow(), two);
+        one->commands().action(QStringLiteral("next_window"))->trigger();  // nothing to check where windows cannot be activated
         for (MainWindow* w : manager.windows()) w->setClosingForQuit();
     }
 
