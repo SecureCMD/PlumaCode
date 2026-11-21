@@ -140,6 +140,8 @@ qt_add_library(plumaapp STATIC
     ui/FinderIntegrationDialog.cpp
     ui/FinderIntegrationDialog.h
     ui/FindBar.h
+    ui/FunctionKeyBar.cpp
+    ui/FunctionKeyBar.h
     ui/GoToLineBar.cpp
     ui/GroupGrid.cpp
     ui/GroupGrid.h

@@ -77,6 +77,20 @@ QStatusBar { background: ${statusBar}; color: ${statusBarText}; border: none; }
 QStatusBar::item { border: none; }
 QStatusBar QLabel, QStatusBar QToolButton { color: ${statusBarText}; }
 
+/* K-03: the zone with the focus, framed apart (the groups have activeGroup). */
+SideBar[zoneFocus="true"] { border: 3px double ${activeBorder}; }
+StatusBar[zoneFocus="true"] { border-top: 1px solid ${activeBorder}; }
+StatusBar QToolButton:focus { background: ${highlight}; color: ${highlightText}; }
+FindInFilesPanel[zoneFocus="true"] { border: 3px double ${panelText}; }
+
+/* K-06: the function keys, as in Norton Commander: the key in white, what it does in black
+   on cyan. */
+FunctionKeyBar { background: ${background}; }
+FunctionKeyBar QLabel#functionKeyName { color: ${fieldText}; background: transparent; padding: 0px 2px; }
+FunctionKeyBar QToolButton#functionKeyLabel { background: ${highlight}; color: ${highlightText}; border: none;
+                                              border-radius: 0px; padding: 0px 6px; }
+FunctionKeyBar QToolButton#functionKeyLabel:hover { background: ${highlightText}; color: ${highlight}; }
+
 QSplitter::handle { background: ${border}; }
 QSplitter::handle:horizontal { width: 1px; }
 QSplitter::handle:vertical { height: 1px; }

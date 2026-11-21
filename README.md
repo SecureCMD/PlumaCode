@@ -76,6 +76,25 @@ some systems with `"platform": "macos"` (or `"windows"`, `"linux"`, or a list). 
 replace the default ones with the same keys and apply when you save. The command names and
 their default keys are in
 [`resources/keymaps/default-keybindings.jsonc`](resources/keymaps/default-keybindings.jsonc).
+If one of your bindings takes the place of a default one, two of them use the same keys, or a
+key is one the system keeps for itself (F11 on macOS, Alt+Tab…), a bar says so.
+
+### Without key combinations, as in MS-DOS
+
+Alongside Sublime's keys, the whole window works as in an MS-DOS program:
+
+- **F10**, or Alt (Option on macOS) pressed and released on its own, opens the menus; the arrows
+  move through them, the underlined letter chooses an item without Alt, Enter runs it and Esc
+  goes back. On macOS the menus are also inside the window, as on Windows and Linux.
+- **F6** and Shift+F6 go zone by zone: the side bar, each group of tabs, the panel below them
+  and the status bar; the zone with the focus is framed. Esc goes back to the document. In the
+  status bar the arrows go from button to button and Enter chooses.
+- **F1** Keys and Commands, **F2** Save, **F3** Find Next, **F5** the open documents, **F7**
+  Find, **F8** Split, **F9** Open. On many Mac keyboards the F keys need `fn`, unless they are
+  set as standard function keys in System Settings → Keyboard.
+- With the DOS theme a line at the bottom shows what each key does where the focus is, as in
+  Norton Commander; a click does it too. `"functionKeyBar": true` or `false` shows or hides it
+  with any theme.
 
 Closing PlumaCode never asks about unsaved changes: they are kept, with the open tabs, and
 come back the next time it starts (set `"hotExit": false` to be asked instead). Recently
@@ -300,6 +319,8 @@ for macOS next to it; commit the results.
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
+| `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents |
+| `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
 | `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, and the session (including 1.0's) |
 | `tst_windows` | Several windows: new windows, open in a new window, each path from the system to its window, shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
