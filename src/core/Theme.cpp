@@ -159,6 +159,7 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
         r.color(ui, "menu", u.menu);
         r.color(ui, "menuText", u.menuText);
         r.color(ui, "border", u.border);
+        r.color(ui, "activeBorder", u.activeBorder);
     }
 
     const QJsonObject md = root.value(QLatin1StringView("markdown")).toObject();

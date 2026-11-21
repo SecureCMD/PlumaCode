@@ -40,6 +40,10 @@ public:
     // released with ILoader::Release().
     Scintilla::ILoader* createLoader(qsizetype expectedBytes);
     void adoptDocument(void* document);
+    // G-03: shows `document`, another view's, which the caller has referenced
+    // (SCI_ADDREFDOCUMENT): this view keeps the reference. Its text, undo history and save
+    // point stay as they are.
+    void adoptSharedDocument(void* document);
     // Returns the buffer content as UTF-8 without copying it twice.
     QByteArray content() const;
     // The buffer itself, valid until the next change (Scintilla makes it contiguous).

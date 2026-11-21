@@ -70,7 +70,7 @@ private slots:
         }
         // Every command has keys, except those without keys in Sublime either (and Connect to
         // Server and its commands, and remote images, which Sublime does not have, like Open
-        // Folder); on Windows Quit
+        // Folder; and the layouts and splits VS Code has no keys for either); on Windows Quit
         // (Alt+F4 is the system's), and Focus Side Bar outside macOS (Ctrl+0 resets the zoom).
         const QStringList keyless{QStringLiteral("edit_keybindings"), QStringLiteral("prompt_open_folder"),
                                   QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar"),
@@ -78,7 +78,10 @@ private slots:
                                   QStringLiteral("zoom_window"), QStringLiteral("bring_all_to_front"),
                                   QStringLiteral("connect_to_server"), QStringLiteral("reconnect"),
                                   QStringLiteral("disconnect"), QStringLiteral("load_remote_images"),
-                                  QStringLiteral("always_load_remote_images")};
+                                  QStringLiteral("always_load_remote_images"),
+                                  // G-02, G-08: neither Sublime nor VS Code has keys for these.
+                                  QStringLiteral("split_left"), QStringLiteral("split_up"),
+                                  QStringLiteral("layout_column_and_rows")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;

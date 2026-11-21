@@ -107,10 +107,17 @@ instead of letting them go on to the right; the file does not change. It applies
 document of the window, and the session remembers it. `"wordWrap": true` in the settings
 turns it on by default.
 
-**View → Layout** splits the window into two groups of tabs, side by side (Cmd+Option+2 on
-macOS, Alt+Shift+2 elsewhere) or one above the other (Cmd+Option+Shift+2, Alt+Shift+8).
-Ctrl+1 and Ctrl+2 move the focus between them, Ctrl+Shift+1 and Ctrl+Shift+2 move the current
-file (on macOS, Control). The session remembers the layout and which group each file is in.
+**View → Layout** splits the window into groups of tabs, in columns and rows as in VS Code.
+**Split Right** (Cmd/Ctrl+\\) and **Split Down** (Cmd/Ctrl+K, Cmd/Ctrl+\\) show the current
+document in a new group beside it: both groups show the same text and undo history, each with
+its own caret and scrolling. Splits nest, so any grid can be made; the menu also has ready
+layouts (one, two or three columns, two rows, a grid of four). Drag a tab to another group, or
+near the edge of one to make a new group there (hold Option on macOS, Ctrl elsewhere, to show
+the document there too instead of moving it). Ctrl+1 to Ctrl+9 move the focus to a group and
+Ctrl+Shift+1 to 9 move the current file there (on macOS, Control); Cmd/Ctrl+K and an arrow
+moves the focus to the group on that side, adding Shift moves the file. **Maximize Group**
+(Cmd/Ctrl+K, Cmd/Ctrl+M) shows only the current group until Esc. A group left without tabs
+closes. The session remembers the groups, their sizes and their tabs.
 
 **File → New Window** (Cmd/Ctrl+Shift+N) opens another window, with its own folder and tabs.
 Quitting keeps every window, with its unsaved changes, for next time; closing one window while
@@ -286,7 +293,7 @@ for macOS next to it; commit the results.
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
-| `tst_splitview` | Two groups of tabs (columns or rows): moving files between them, the group with the focus is current, closing the layout merges the tabs, the session keeps the groups |
+| `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, and the session (including 1.0's) |
 | `tst_windows` | Several windows: new windows, files from the system to the active one, shared recent files, quitting keeps every window with its unsaved changes, closing one of several asks, the session brings them all back, macOS window tabs |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |

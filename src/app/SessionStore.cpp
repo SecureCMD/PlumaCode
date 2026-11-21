@@ -45,6 +45,7 @@ QJsonObject describe(const MainWindow::SessionTab& tab) {
         {QStringLiteral("scroll"), qint64(tab.view.scroll)},
         {QStringLiteral("group"), tab.group},
         {QStringLiteral("selected"), tab.selected},
+        {QStringLiteral("view"), tab.isView},
     };
 }
 
@@ -65,8 +66,9 @@ MainWindow::SessionTab read(const QJsonObject& o) {
     tab.view.anchor = o.value(QStringLiteral("anchor")).toInteger();
     tab.view.caret = o.value(QStringLiteral("caret")).toInteger();
     tab.view.scroll = o.value(QStringLiteral("scroll")).toInteger();
-    tab.group = std::clamp(o.value(QStringLiteral("group")).toInt(), 0, 1);
+    tab.group = std::clamp(o.value(QStringLiteral("group")).toInt(), 0, 31);
     tab.selected = o.value(QStringLiteral("selected")).toBool();
+    tab.isView = o.value(QStringLiteral("view")).toBool();
     return tab;
 }
 
@@ -95,7 +97,11 @@ SessionStore::Session readWindow(const QJsonObject& o, const QDir& dir) {
     session.workspace.folder = workspace.value(QStringLiteral("folder")).toString();
     session.workspace.sideBar = workspace.value(QStringLiteral("sideBar")).toBool(true);
     session.workspace.sideBarWidth = workspace.value(QStringLiteral("sideBarWidth")).toInt();
-    session.workspace.layout = MainWindow::GroupLayout(std::clamp(workspace.value(QStringLiteral("layout")).toInt(), 0, 2));
+    // G-09: the grid of groups. Version 1.0 kept a "layout" instead: 1 two columns, 2 two rows.
+    if (const QJsonObject grid = workspace.value(QStringLiteral("grid")).toObject(); GroupGrid::isValid(grid))
+        session.workspace.grid = grid;
+    else if (const int layout = workspace.value(QStringLiteral("layout")).toInt(); layout == 1 || layout == 2)
+        session.workspace.grid = layout == 1 ? GroupGrid::columns(2) : GroupGrid::rows(2);
     if (const QJsonValue wrap = workspace.value(QStringLiteral("wordWrap")); wrap.isBool()) session.workspace.wordWrap = wrap.toBool();
     const QJsonArray tabs = o.value(QStringLiteral("tabs")).toArray();
     for (const QJsonValue& value : tabs) {
@@ -174,8 +180,8 @@ bool SessionStore::save(const QList<MainWindow*>& windows, bool withUnsaved) {
             {QStringLiteral("folder"), w.folder},
             {QStringLiteral("sideBar"), w.sideBar},
             {QStringLiteral("sideBarWidth"), w.sideBarWidth},
-            {QStringLiteral("layout"), int(w.layout)},
         };
+        if (!w.grid.isEmpty()) workspace.insert(QStringLiteral("grid"), w.grid);
         if (w.wordWrap) workspace.insert(QStringLiteral("wordWrap"), *w.wordWrap);
         windowList.append(QJsonObject{
             {QStringLiteral("geometry"), QString::fromLatin1(window->saveGeometry().toBase64())},

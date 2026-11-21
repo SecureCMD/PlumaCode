@@ -768,22 +768,6 @@
         <translation>Dos &amp;filas</translation>
     </message>
     <message>
-        <source>Focus Group &amp;1</source>
-        <translation>Ir al grupo &amp;1</translation>
-    </message>
-    <message>
-        <source>Focus Group &amp;2</source>
-        <translation>Ir al grupo &amp;2</translation>
-    </message>
-    <message>
-        <source>Move File to Group 1</source>
-        <translation>Mover el archivo al grupo 1</translation>
-    </message>
-    <message>
-        <source>Move File to Group 2</source>
-        <translation>Mover el archivo al grupo 2</translation>
-    </message>
-    <message>
         <source>&amp;Next Tab</source>
         <translation>Pestaña &amp;siguiente</translation>
     </message>
@@ -1034,6 +1018,82 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>The setting could not be saved: %1</source>
         <translation>No se ha podido guardar el ajuste: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Three Columns</source>
+        <translation>&amp;Tres columnas</translation>
+    </message>
+    <message>
+        <source>&amp;Grid of Four</source>
+        <translation>&amp;Rejilla de cuatro</translation>
+    </message>
+    <message>
+        <source>&amp;One Column and Two Rows</source>
+        <translation>Una c&amp;olumna y dos filas</translation>
+    </message>
+    <message>
+        <source>Split R&amp;ight</source>
+        <translation>Dividir a la &amp;derecha</translation>
+    </message>
+    <message>
+        <source>Split &amp;Down</source>
+        <translation>Dividir &amp;abajo</translation>
+    </message>
+    <message>
+        <source>Split &amp;Left</source>
+        <translation>Dividir a la &amp;izquierda</translation>
+    </message>
+    <message>
+        <source>Split &amp;Up</source>
+        <translation>Dividir arri&amp;ba</translation>
+    </message>
+    <message>
+        <source>&amp;Focus Group</source>
+        <translation>Ir al &amp;grupo</translation>
+    </message>
+    <message>
+        <source>&amp;Move File to Group</source>
+        <translation>&amp;Mover archivo al grupo</translation>
+    </message>
+    <message>
+        <source>Group &amp;%1</source>
+        <translation>Grupo &amp;%1</translation>
+    </message>
+    <message>
+        <source>Group on the &amp;Left</source>
+        <translation>Grupo de la &amp;izquierda</translation>
+    </message>
+    <message>
+        <source>Group on the &amp;Right</source>
+        <translation>Grupo de la &amp;derecha</translation>
+    </message>
+    <message>
+        <source>Group &amp;Above</source>
+        <translation>Grupo de a&amp;rriba</translation>
+    </message>
+    <message>
+        <source>Group &amp;Below</source>
+        <translation>Grupo de a&amp;bajo</translation>
+    </message>
+    <message>
+        <source>&amp;Enlarge Group</source>
+        <translation>Agra&amp;ndar grupo</translation>
+    </message>
+    <message>
+        <source>Shrin&amp;k Group</source>
+        <translation>Ac&amp;hicar grupo</translation>
+    </message>
+    <message>
+        <source>E&amp;qual Sizes</source>
+        <translation>Tamaños igual&amp;es</translation>
+    </message>
+    <message>
+        <source>Ma&amp;ximize Group</source>
+        <translation>Ma&amp;ximizar grupo</translation>
+    </message>
+    <message>
+        <source>Close Group</source>
+        <translation>Cerrar grupo</translation>
     </message>
 </context>
 <context>

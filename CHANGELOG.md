@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Groups of tabs in a grid, as in VS Code:** split in any direction and nest the splits; the same document in two groups (one text and undo history, a caret each); drag a tab to another group or beside one; move the focus and files by group number or by side; enlarge, shrink, equal sizes and maximize; ready layouts. A group left without tabs closes. In the DOS look the current group is framed in white.
+
 ## 1.0.0-beta.1
 
 The first beta of 1.0: a new look, the interface in Spanish, screen readers, and the last gaps before 1.0.
