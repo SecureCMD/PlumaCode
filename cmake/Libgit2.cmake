@@ -35,6 +35,7 @@ set(REGEX_BACKEND builtin CACHE STRING "" FORCE)  # a cache string upstream: a p
 set(USE_HTTP_PARSER builtin CACHE STRING "" FORCE)  # a cache string upstream: a plain variable would not stick
 set(STATIC_CRT OFF)  # Qt and PlumaCode use the DLL runtime (/MD)
 set(SONAME OFF)
+set(USE_NSEC OFF)  # its check fails on Linux with the C standard it sets; mtimes in seconds are enough here
 # Its cmake_minimum_required() is older than CMake still supports without a warning.
 set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
 # Not Qt code: no moc for its targets (MSVC would also mix moc's file with its precompiled header).
