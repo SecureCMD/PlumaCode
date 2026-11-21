@@ -71,6 +71,24 @@ public:
     bool canRedo() const { return at_ + 1 < history_.size(); }
     void discard();
 
+    // T-12: the theme as one file to share (only what differs from its built-in base), and
+    // the text such a file has. False with `error` if it cannot be written.
+    bool exportTo(const QString& path, QString* error);
+    QByteArray standaloneText(const QString& name) const;
+
+    // T-09: text and background whose contrast is under 4.5:1 (WCAG AA): the text entry's path,
+    // the ratio, and the colour nearest to it that reaches 4.5:1 on that background.
+    struct LowContrast {
+        QStringList text;
+        QStringList background;
+        double ratio = 0;
+        plumacode::Rgb suggestion = 0;
+    };
+    QList<LowContrast> lowContrast() const;
+    static double contrast(plumacode::Rgb a, plumacode::Rgb b);
+    // Gives the chosen entry the suggested colour, if it has too little contrast.
+    void improveContrast();
+
     // T-07, T-08: writes the theme. A user theme's file is changed in place; a built-in one is
     // written as `folder`/themes/<name>.jsonc. Returns the file, or "" with `error`.
     QString save(const QString& folder, const QString& name, QString* error);
@@ -90,6 +108,9 @@ signals:
     // "Save" from the panel: the window asks for a name if needed and saves.
     void saveRequested();
     void closeRequested();
+    // T-12: the window asks where, then exports or imports.
+    void exportRequested();
+    void importRequested();
 
 private:
     void buildEntries();
@@ -118,6 +139,8 @@ private:
     QPushButton* undo_ = nullptr;
     QPushButton* redo_ = nullptr;
     QPushButton* save_ = nullptr;
+    QPushButton* improve_ = nullptr;
+    QLabel* warning_ = nullptr;
     QTimer* flashTimer_ = nullptr;
     int flashStep_ = 0;
 };

@@ -1393,6 +1393,34 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Window</source>
         <translation>Ventana</translation>
     </message>
+    <message>
+        <source>Export Theme</source>
+        <translation>Exportar tema</translation>
+    </message>
+    <message>
+        <source>Theme exported: %1</source>
+        <translation>Tema exportado: %1</translation>
+    </message>
+    <message>
+        <source>Import Theme</source>
+        <translation>Importar tema</translation>
+    </message>
+    <message>
+        <source>%1 is not a theme: %2</source>
+        <translation>%1 no es un tema: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be copied.</source>
+        <translation>No se pudo copiar %1.</translation>
+    </message>
+    <message>
+        <source>Theme imported: %1</source>
+        <translation>Tema importado: %1</translation>
+    </message>
+    <message>
+        <source>Themes (*.jsonc *.json)</source>
+        <translation>Temas (*.jsonc *.json)</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
@@ -2084,6 +2112,30 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Cl&amp;ose</source>
         <translation>Cerrar pa&amp;nel</translation>
+    </message>
+    <message>
+        <source>The nearest colour that reads well on its background (4.5:1)</source>
+        <translation>El color más parecido que se lee bien sobre su fondo (4,5:1)</translation>
+    </message>
+    <message>
+        <source>E&amp;xport…</source>
+        <translation>E&amp;xportar…</translation>
+    </message>
+    <message>
+        <source>I&amp;mport…</source>
+        <translation>&amp;Importar…</translation>
+    </message>
+    <message>
+        <source>Low contrast with its background (%1:1; 4.5:1 reads well). Try %2.</source>
+        <translation>Poco contraste con su fondo (%1:1; con 4,5:1 se lee bien). Prueba %2.</translation>
+    </message>
+    <message>
+        <source>⚠ Low contrast with its background: %1:1 (4.5:1 reads well).</source>
+        <translation>⚠ Poco contraste con su fondo: %1:1 (con 4,5:1 se lee bien).</translation>
+    </message>
+    <message>
+        <source>&amp;Fix Contrast</source>
+        <translation>Me&amp;jorar el contraste</translation>
     </message>
 </context>
 <context>

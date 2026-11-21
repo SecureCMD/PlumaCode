@@ -1383,6 +1383,18 @@ ThemeEditor* MainWindow::themeEditor() {
     connect(themeEditor_, &ThemeEditor::previewChanged, this, [](const plumacode::Theme& theme) { setThemePreview(theme); });
     connect(themeEditor_, &ThemeEditor::closeRequested, themeDock_, &QDockWidget::close);
     connect(themeEditor_, &ThemeEditor::saveRequested, this, &MainWindow::saveTheme);
+    // T-12: a theme as one file, to give and to take.
+    connect(themeEditor_, &ThemeEditor::exportRequested, this, [this] {
+        const QString path = askThemeFile(true, themeEditor_->theme().name);
+        if (path.isEmpty()) return;
+        QString error;
+        if (!themeEditor_->exportTo(path, &error)) showError(tr("Export Theme"), error);
+        else statusBar_->showMessage(tr("Theme exported: %1").arg(QDir::toNativeSeparators(path)), 5000);
+    });
+    connect(themeEditor_, &ThemeEditor::importRequested, this, [this] {
+        const QString path = askThemeFile(false, {});
+        if (!path.isEmpty()) importTheme(path);
+    });
     connect(themeEditor_, &ThemeEditor::whatIsThisRequested, this, [this] {
         whatIsThis_ = true;
         qApp->installEventFilter(this);
@@ -1435,6 +1447,44 @@ void MainWindow::saveTheme() {
     settings_->reload();
     setThemePreview(std::nullopt);  // the file is the theme now
     statusBar_->showMessage(tr("Theme saved: %1").arg(QDir::toNativeSeparators(path)), 5000);
+}
+
+bool MainWindow::importTheme(const QString& path) {
+    // Checked, copied into themes/ next to the settings, and chosen.
+    QString error;
+    const std::optional<plumacode::Theme> theme = plumacode::Theme::load(path, &error);
+    if (!theme) {
+        showError(tr("Import Theme"), tr("%1 is not a theme: %2").arg(QDir::toNativeSeparators(path), error));
+        return false;
+    }
+    const QString dir = settings_->folder() + QStringLiteral("/themes");
+    QDir().mkpath(dir);
+    const QString base = QFileInfo(path).completeBaseName();
+    QString target = dir + u'/' + base + QStringLiteral(".jsonc");
+    for (int n = 2; QFileInfo::exists(target) && QFileInfo(target).canonicalFilePath() != QFileInfo(path).canonicalFilePath(); ++n)
+        target = dir + u'/' + base + QStringLiteral("-%1.jsonc").arg(n);
+    if (QFileInfo(target).canonicalFilePath() != QFileInfo(path).canonicalFilePath() && !QFile::copy(path, target)) {
+        showError(tr("Import Theme"), tr("%1 could not be copied.").arg(QDir::toNativeSeparators(path)));
+        return false;
+    }
+    if (!settings_->setValue({QStringLiteral("theme")}, QDir(settings_->folder()).relativeFilePath(target), &error)) {
+        showError(tr("Import Theme"), error);
+        return false;
+    }
+    settings_->reload();
+    setThemePreview(std::nullopt);
+    if (themeDock_ && themeDock_->isVisible()) {
+        themeDock_->hide();
+        editTheme();  // now editing the imported theme
+    }
+    statusBar_->showMessage(tr("Theme imported: %1").arg(theme->name), 5000);
+    return true;
+}
+
+QString MainWindow::askThemeFile(bool save, const QString& name) {
+    const QString filter = tr("Themes (*.jsonc *.json)");
+    return save ? QFileDialog::getSaveFileName(this, tr("Export Theme"), name + QStringLiteral(".jsonc"), filter)
+                : QFileDialog::getOpenFileName(this, tr("Import Theme"), QString(), filter);
 }
 
 QString MainWindow::askThemeName(const QString& suggested) {

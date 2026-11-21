@@ -240,6 +240,8 @@ public:
     void editTheme();
     QDockWidget* themeEditorPanel() const { return themeDock_; }
     static void setThemePreview(const std::optional<plumacode::Theme>& theme);
+    // T-12: copies a theme file into themes/ next to the settings and chooses it.
+    bool importTheme(const QString& path);
     // T-05: the theme entry that paints what is at `global` in `widget`.
     QStringList themePathAt(QWidget* widget, const QPoint& global) const;
     // WS-09: the next (1) or previous (-1) window, and a list of them all.
@@ -309,6 +311,8 @@ protected:
     virtual void openExternal(const QUrl& url);
     // T-07: the name of a new theme ("" if cancelled).
     virtual QString askThemeName(const QString& suggested);
+    // T-12: a theme file to export to (`save`) or import ("" if cancelled).
+    virtual QString askThemeFile(bool save, const QString& name);
 
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
