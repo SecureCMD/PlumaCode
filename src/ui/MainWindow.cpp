@@ -27,6 +27,8 @@
 #include <QTabWidget>
 #include <QToolButton>
 #include <QLineEdit>
+#include <QLabel>
+#include <QListWidget>
 #include <QVBoxLayout>
 
 #include <Scintilla.h>
@@ -434,6 +436,7 @@ bool MainWindow::openFolder(const QString& path) {
         findInFiles_->setListing(true);
     }
     addRecentFile(folder_);
+    hideStartScreen();
     updateTitle();
     // WS-04: a window that had nothing open yet takes the state kept with the folder.
     const QList<DocumentTab*> docs = documents();
@@ -2664,6 +2667,11 @@ void MainWindow::markActiveGroup() {
 
 void MainWindow::currentChanged() {
     markActiveGroup();
+    // WS-10: the start screen goes once something is open.
+    if (startScreen_ && !startScreen_->isHidden()) {
+        const QList<DocumentTab*> docs = documents();
+        if (!folder_.isEmpty() || docs.size() > 1 || (docs.size() == 1 && !docs.first()->isPristine())) hideStartScreen();
+    }
     DocumentTab* tab = currentDocument();
     if (tab) checkDisk(tab);
     statusBar_->setDocument(tab);
@@ -2909,15 +2917,116 @@ void MainWindow::clearRecentFiles() {
     setRecentFiles({});
 }
 
+QString MainWindow::recentText(const QString& path) {
+    const QString home = QDir::homePath();
+    if (path.startsWith(home + u'/')) return QStringLiteral("~") + QDir::toNativeSeparators(path.mid(home.size()));
+    return plumacode::paths::display(path);
+}
+
+void MainWindow::openRecent(const QString& path) {
+    // WS-10, WS-03: a folder goes to its window if it has one; else here if this window has no
+    // folder yet, or to a new window.
+    if (!plumacode::paths::isRemote(path) && QFileInfo(path).isDir()) {
+        if (manager_)
+            if (MainWindow* window = manager_->windowWithFolder(path)) {
+                window->raise();
+                window->activateWindow();
+                return;
+            }
+        if (folder_.isEmpty() || !manager_) openFolder(path);
+        else openFolderInNewWindow(path);
+        return;
+    }
+    openFiles({path});
+}
+
+void MainWindow::showStartScreen() {
+    if (!startScreen_) {
+        startScreen_ = new QWidget(docSplit_);
+        startScreen_->setObjectName(QStringLiteral("startScreen"));
+        startScreen_->setAttribute(Qt::WA_StyledBackground);
+        auto* layout = new QVBoxLayout(startScreen_);
+        layout->setContentsMargins(40, 30, 40, 30);
+        auto* title = new QLabel(QStringLiteral("PlumaCode"), startScreen_);
+        QFont big = title->font();
+        big.setPointSizeF(big.pointSizeF() * 1.6);
+        title->setFont(big);
+        layout->addWidget(title);
+        auto* list = new QListWidget(startScreen_);
+        list->setObjectName(QStringLiteral("startList"));
+        list->setAccessibleName(tr("Start"));
+        list->setFrameShape(QFrame::NoFrame);
+        layout->addWidget(list, 1);
+        connect(list, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {
+            const QString what = item->data(Qt::UserRole).toString();
+            hideStartScreen();
+            if (what == QLatin1String(":new")) {
+                if (DocumentTab* tab = currentDocument()) tab->setFocus();
+            } else if (what == QLatin1String(":open")) {
+                openFiles(askOpenPaths());
+            } else if (what == QLatin1String(":folder")) {
+                if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
+            } else if (!what.isEmpty()) {
+                openRecent(what);
+            }
+        });
+        list->installEventFilter(this);  // Esc: to the empty document
+        docSplit_->insertWidget(0, startScreen_);
+    }
+    auto* list = startScreen_->findChild<QListWidget*>(QStringLiteral("startList"));
+    list->clear();
+    auto add = [list](const QString& text, const QString& what) {
+        auto* item = new QListWidgetItem(text, list);
+        item->setData(Qt::UserRole, what);
+        return item;
+    };
+    auto keys = [this](const char* id) {
+        QAction* action = commands_.action(QString::fromLatin1(id));
+        return action && !action->shortcut().isEmpty() ? QStringLiteral("   ") + action->shortcut().toString(QKeySequence::NativeText)
+                                                       : QString();
+    };
+    add(tr("New File") + keys("new_file"), QStringLiteral(":new"));
+    add(tr("Open File…") + keys("open_file"), QStringLiteral(":open"));
+    add(tr("Open Folder…"), QStringLiteral(":folder"));
+    QStringList folders;
+    QStringList files;
+    for (const QString& path : std::as_const(recentFiles_))
+        (!plumacode::paths::isRemote(path) && QFileInfo(path).isDir() ? folders : files) << path;
+    for (const auto& [heading, list2] : {std::pair{tr("Recent folders"), folders}, std::pair{tr("Recent files"), files}}) {
+        if (list2.isEmpty()) continue;
+        QListWidgetItem* header = add(QString(), QString());
+        header->setFlags(Qt::NoItemFlags);
+        header = add(heading, QString());
+        header->setFlags(Qt::NoItemFlags);
+        for (const QString& path : list2.mid(0, 10)) add(QStringLiteral("  ") + recentText(path), path);
+    }
+    list->setCurrentRow(0);
+    grid_->widget()->hide();
+    startScreen_->show();
+    list->setFocus();
+}
+
+void MainWindow::hideStartScreen() {
+    if (!startScreen_ || startScreen_->isHidden()) return;
+    startScreen_->hide();
+    grid_->widget()->show();
+}
+
 void MainWindow::fillRecentMenu() {
     recentMenu_->clear();
-    const QString home = QDir::homePath();
-    for (const QString& path : recentFiles_) {
-        QString shown = plumacode::paths::display(path);
-        if (path.startsWith(home + u'/')) shown = QStringLiteral("~") + QDir::toNativeSeparators(path.mid(home.size()));
-        QAction* action = recentMenu_->addAction(shown, this, [this, path] { openFiles({path}); });
-        // R-21: a server's files and folders are there as far as this machine knows.
-        action->setEnabled(plumacode::paths::isRemote(path) || QFileInfo::exists(path));
+    // WS-10: the folders first, then the files.
+    QStringList folders;
+    QStringList files;
+    for (const QString& path : recentFiles_)
+        (!plumacode::paths::isRemote(path) && QFileInfo(path).isDir() ? folders : files) << path;
+    for (const QStringList* list : {&folders, &files}) {
+        if (list->isEmpty()) continue;
+        if (!recentMenu_->isEmpty()) recentMenu_->addSeparator();
+        for (const QString& path : *list) {
+            QAction* action = recentMenu_->addAction(recentText(path), this, [this, path] { openRecent(path); });
+            // R-21: a server's files and folders are there as far as this machine knows.
+            action->setEnabled(plumacode::paths::isRemote(path) || QFileInfo::exists(path));
+        }
     }
     if (!recentFiles_.isEmpty()) recentMenu_->addSeparator();
     QAction* clear = recentMenu_->addAction(tr("Clear Items"), this, &MainWindow::clearRecentFiles);
@@ -2958,6 +3067,12 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::KeyPress) {
         auto* key = static_cast<QKeyEvent*>(event);
         if (auto* menu = qobject_cast<QMenu*>(watched); menu && menuMnemonic(menu, key)) return true;
+        // WS-10: Esc in the start screen goes to the empty document.
+        if (startScreen_ && startScreen_->isAncestorOf(qobject_cast<QWidget*>(watched)) && key->key() == Qt::Key_Escape) {
+            hideStartScreen();
+            if (DocumentTab* tab = currentDocument()) tab->setFocus();
+            return true;
+        }
         // K-04, K-05: in the status bar the arrows go from button to button, Enter chooses; Esc
         // goes back to the document from there and from the side bar.
         auto* widget = qobject_cast<QWidget*>(watched);

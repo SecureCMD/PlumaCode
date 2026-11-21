@@ -91,6 +91,10 @@ FunctionKeyBar QToolButton#functionKeyLabel { background: ${highlight}; color: $
                                               border-radius: 0px; padding: 0px 6px; }
 FunctionKeyBar QToolButton#functionKeyLabel:hover { background: ${highlightText}; color: ${highlight}; }
 
+/* WS-10: the start screen of an empty window. */
+#startScreen { background: ${background}; }
+#startScreen QLabel { color: ${fieldText}; background: transparent; }
+
 QSplitter::handle { background: ${border}; }
 QSplitter::handle:horizontal { width: 1px; }
 QSplitter::handle:vertical { height: 1px; }

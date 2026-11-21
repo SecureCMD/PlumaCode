@@ -31,6 +31,7 @@
 #include "app/WindowManager.h"
 #include "fs/Paths.h"
 #include "remote/Connection.h"
+#include "ui/DocumentTab.h"
 #include "ui/FinderIntegrationDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/RemoteDialogs.h"
@@ -211,6 +212,11 @@ int main(int argc, char* argv[]) {
             for (qsizetype i = 0; i < saved.size() && i < opened.size(); ++i)
                 opened[i]->restoreSession(saved[i].tabs, saved[i].current);
             saved.clear();
+            // WS-10: a window with nothing open starts with the list of what to open.
+            for (MainWindow* w : windows.windows()) {
+                const QList<DocumentTab*> docs = w->documents();
+                if (w->folder().isEmpty() && docs.size() == 1 && docs.first()->isPristine()) w->showStartScreen();
+            }
             updateSystemMenus();
             if (!recovery.open()) return;
             windows.setRecovery(&recovery);

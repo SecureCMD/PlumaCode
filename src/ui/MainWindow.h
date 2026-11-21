@@ -190,6 +190,13 @@ public:
     QStringList recentFiles() const { return recentFiles_; }
     void setRecentFiles(const QStringList& files);
     void clearRecentFiles();
+    // WS-10: opens a recent file or folder (a folder in its window, WS-03).
+    void openRecent(const QString& path);
+    // WS-10: in an empty window, a list to start from: new file, open, the recent folders and
+    // files. It goes once something is open.
+    void showStartScreen();
+    void hideStartScreen();
+    QWidget* startScreen() const { return startScreen_; }
     QStringList recentCommands() const { return recentCommands_; }
     void setRecentCommands(const QStringList& commands) { recentCommands_ = commands; }
 
@@ -369,6 +376,8 @@ private:
     QuickPanel* documentsPanel_ = nullptr;
     QuickPanel* windowsPanel_ = nullptr;
     QuickPanel* keysPanel_ = nullptr;
+    QWidget* startScreen_ = nullptr;
+    static QString recentText(const QString& path);
     QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
     QList<QPointer<QAction>> keysActions_;
     QList<MainWindow*> allWindows() const;
