@@ -422,6 +422,12 @@ void EditorView::updateLineNumberMargin() {
     send(SCI_SETMARGINWIDTHN, 1, changeMargin_ ? std::max<sptr_t>(4, send(SCI_TEXTHEIGHT, 0) / 5) : 0);
 }
 
+plumacode::Token EditorView::tokenAt(sptr_t position) const {
+    if (language_.lexer == nullptr) return plumacode::Token::Default;
+    const int style = int(const_cast<EditorView*>(this)->send(SCI_GETSTYLEINDEXAT, position));
+    return plumacode::tokenForStyle(language_.lexer, style);
+}
+
 void EditorView::setChangeMarginVisible(bool visible) {
     if (visible == changeMargin_) return;
     changeMargin_ = visible;

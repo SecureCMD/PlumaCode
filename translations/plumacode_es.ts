@@ -779,7 +779,7 @@
     </message>
     <message>
         <source>&amp;Outline</source>
-        <translation>&amp;Esquema</translation>
+        <translation>Es&amp;quema</translation>
     </message>
     <message>
         <source>&amp;Word Wrap</source>
@@ -1329,6 +1329,42 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Previous C&amp;hange</source>
         <translation>Cambio ant&amp;erior</translation>
     </message>
+    <message>
+        <source>T&amp;heme Editor…</source>
+        <translation>&amp;Editor de temas…</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Tema</translation>
+    </message>
+    <message>
+        <source>Click what you want to change.</source>
+        <translation>Haz clic en lo que quieras cambiar.</translation>
+    </message>
+    <message>
+        <source>(mine)</source>
+        <translation>(mío)</translation>
+    </message>
+    <message>
+        <source>Save Theme</source>
+        <translation>Guardar tema</translation>
+    </message>
+    <message>
+        <source>The theme could not be saved: %1</source>
+        <translation>No se pudo guardar el tema: %1</translation>
+    </message>
+    <message>
+        <source>The theme was saved as %1, but the settings could not be changed: %2</source>
+        <translation>El tema se guardó como %1, pero no se pudieron cambiar los ajustes: %2</translation>
+    </message>
+    <message>
+        <source>Theme saved: %1</source>
+        <translation>Tema guardado: %1</translation>
+    </message>
+    <message>
+        <source>A name for your theme:</source>
+        <translation>Un nombre para tu tema:</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
@@ -1661,6 +1697,365 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>a theme must be a JSON object</source>
         <translation>un tema debe ser un objeto JSON</translation>
+    </message>
+</context>
+<context>
+    <name>ThemeEditor</name>
+    <message>
+        <source>black</source>
+        <translation>negro</translation>
+    </message>
+    <message>
+        <source>blue</source>
+        <translation>azul</translation>
+    </message>
+    <message>
+        <source>green</source>
+        <translation>verde</translation>
+    </message>
+    <message>
+        <source>cyan</source>
+        <translation>cian</translation>
+    </message>
+    <message>
+        <source>red</source>
+        <translation>rojo</translation>
+    </message>
+    <message>
+        <source>magenta</source>
+        <translation>magenta</translation>
+    </message>
+    <message>
+        <source>brown</source>
+        <translation>marrón</translation>
+    </message>
+    <message>
+        <source>light grey</source>
+        <translation>gris claro</translation>
+    </message>
+    <message>
+        <source>dark grey</source>
+        <translation>gris oscuro</translation>
+    </message>
+    <message>
+        <source>light blue</source>
+        <translation>azul claro</translation>
+    </message>
+    <message>
+        <source>light green</source>
+        <translation>verde claro</translation>
+    </message>
+    <message>
+        <source>light cyan</source>
+        <translation>cian claro</translation>
+    </message>
+    <message>
+        <source>light red</source>
+        <translation>rojo claro</translation>
+    </message>
+    <message>
+        <source>light magenta</source>
+        <translation>magenta claro</translation>
+    </message>
+    <message>
+        <source>yellow</source>
+        <translation>amarillo</translation>
+    </message>
+    <message>
+        <source>white</source>
+        <translation>blanco</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Sí</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>No</translation>
+    </message>
+    <message>
+        <source>The system&apos;s</source>
+        <translation>El del sistema</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Tema</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>Fuente</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <source>&amp;What Is This?</source>
+        <translation>¿&amp;Qué es esto?</translation>
+    </message>
+    <message>
+        <source>Click anything in the window to find what colours it</source>
+        <translation>Haz clic en cualquier parte de la ventana para encontrar qué le da color</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Fondo</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Caret</source>
+        <translation>Cursor</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <translation>Selección</translation>
+    </message>
+    <message>
+        <source>Current line</source>
+        <translation>Línea actual</translation>
+    </message>
+    <message>
+        <source>Line numbers</source>
+        <translation>Números de línea</translation>
+    </message>
+    <message>
+        <source>Line numbers&apos; background</source>
+        <translation>Fondo de los números de línea</translation>
+    </message>
+    <message>
+        <source>Added lines</source>
+        <translation>Líneas añadidas</translation>
+    </message>
+    <message>
+        <source>Modified lines</source>
+        <translation>Líneas modificadas</translation>
+    </message>
+    <message>
+        <source>Deleted lines</source>
+        <translation>Líneas borradas</translation>
+    </message>
+    <message>
+        <source>Syntax</source>
+        <translation>Sintaxis</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Por defecto</translation>
+    </message>
+    <message>
+        <source>Comments</source>
+        <translation>Comentarios</translation>
+    </message>
+    <message>
+        <source>Keywords</source>
+        <translation>Palabras clave</translation>
+    </message>
+    <message>
+        <source>Strings</source>
+        <translation>Cadenas</translation>
+    </message>
+    <message>
+        <source>Numbers</source>
+        <translation>Números</translation>
+    </message>
+    <message>
+        <source>Operators</source>
+        <translation>Operadores</translation>
+    </message>
+    <message>
+        <source>Preprocessor</source>
+        <translation>Preprocesador</translation>
+    </message>
+    <message>
+        <source>Headings</source>
+        <translation>Encabezados</translation>
+    </message>
+    <message>
+        <source>Emphasis</source>
+        <translation>Énfasis</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>Enlaces</translation>
+    </message>
+    <message>
+        <source>%1: bold</source>
+        <translation>%1: negrita</translation>
+    </message>
+    <message>
+        <source>%1: italic</source>
+        <translation>%1: cursiva</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Ventana</translation>
+    </message>
+    <message>
+        <source>Selected item</source>
+        <translation>Elemento elegido</translation>
+    </message>
+    <message>
+        <source>Selected item&apos;s text</source>
+        <translation>Texto del elemento elegido</translation>
+    </message>
+    <message>
+        <source>Panels and dialogs</source>
+        <translation>Paneles y diálogos</translation>
+    </message>
+    <message>
+        <source>Panels&apos; text</source>
+        <translation>Texto de los paneles</translation>
+    </message>
+    <message>
+        <source>Text fields</source>
+        <translation>Campos de texto</translation>
+    </message>
+    <message>
+        <source>Text fields&apos; text</source>
+        <translation>Texto de los campos</translation>
+    </message>
+    <message>
+        <source>Buttons</source>
+        <translation>Botones</translation>
+    </message>
+    <message>
+        <source>Buttons&apos; text</source>
+        <translation>Texto de los botones</translation>
+    </message>
+    <message>
+        <source>Current tab</source>
+        <translation>Pestaña actual</translation>
+    </message>
+    <message>
+        <source>Current tab&apos;s text</source>
+        <translation>Texto de la pestaña actual</translation>
+    </message>
+    <message>
+        <source>Status bar</source>
+        <translation>Barra de estado</translation>
+    </message>
+    <message>
+        <source>Status bar&apos;s text</source>
+        <translation>Texto de la barra de estado</translation>
+    </message>
+    <message>
+        <source>Menus</source>
+        <translation>Menús</translation>
+    </message>
+    <message>
+        <source>Menus&apos; text</source>
+        <translation>Texto de los menús</translation>
+    </message>
+    <message>
+        <source>Frames</source>
+        <translation>Marcos</translation>
+    </message>
+    <message>
+        <source>Current group&apos;s frame</source>
+        <translation>Marco del grupo actual</translation>
+    </message>
+    <message>
+        <source>Fonts</source>
+        <translation>Fuentes</translation>
+    </message>
+    <message>
+        <source>Window font</source>
+        <translation>Fuente de la ventana</translation>
+    </message>
+    <message>
+        <source>Window font size</source>
+        <translation>Tamaño de la fuente de la ventana</translation>
+    </message>
+    <message>
+        <source>Markdown font</source>
+        <translation>Fuente de Markdown</translation>
+    </message>
+    <message>
+        <source>Markdown font size</source>
+        <translation>Tamaño de la fuente de Markdown</translation>
+    </message>
+    <message>
+        <source>Markdown code font</source>
+        <translation>Fuente del código en Markdown</translation>
+    </message>
+    <message>
+        <source>Markdown preview</source>
+        <translation>Vista previa de Markdown</translation>
+    </message>
+    <message>
+        <source>Markdown marks</source>
+        <translation>Marcas de Markdown</translation>
+    </message>
+    <message>
+        <source>Code background</source>
+        <translation>Fondo del código</translation>
+    </message>
+    <message>
+        <source>Quote bar</source>
+        <translation>Barra de las citas</translation>
+    </message>
+    <message>
+        <source>Quotes&apos; text</source>
+        <translation>Texto de las citas</translation>
+    </message>
+    <message>
+        <source>Table borders</source>
+        <translation>Bordes de las tablas</translation>
+    </message>
+    <message>
+        <source>Table headers</source>
+        <translation>Encabezados de las tablas</translation>
+    </message>
+    <message>
+        <source>Checkboxes</source>
+        <translation>Casillas</translation>
+    </message>
+    <message>
+        <source>Theme: %1 (built in: saving makes a theme of your own)</source>
+        <translation>Tema: %1 (incluido: al guardar se crea uno tuyo)</translation>
+    </message>
+    <message>
+        <source>Theme: %1 (%2)</source>
+        <translation>Tema: %1 (%2)</translation>
+    </message>
+    <message>
+        <source>The theme needs a name</source>
+        <translation>El tema necesita un nombre</translation>
+    </message>
+    <message>
+        <source>%1 is not a JSON object</source>
+        <translation>%1 no es un objeto JSON</translation>
+    </message>
+    <message>
+        <source>U&amp;ndo</source>
+        <translation>&amp;Deshacer</translation>
+    </message>
+    <message>
+        <source>Re&amp;do</source>
+        <translation>R&amp;ehacer</translation>
+    </message>
+    <message>
+        <source>D&amp;iscard</source>
+        <translation>Volver al &amp;original</translation>
+    </message>
+    <message>
+        <source>Save &amp;Theme…</source>
+        <translation>Guardar te&amp;ma…</translation>
+    </message>
+    <message>
+        <source>Cl&amp;ose</source>
+        <translation>Cerrar pa&amp;nel</translation>
     </message>
 </context>
 <context>
