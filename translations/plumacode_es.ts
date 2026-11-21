@@ -1513,6 +1513,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Recent files</source>
         <translation>Archivos recientes</translation>
     </message>
+    <message>
+        <source>&amp;Compare With…</source>
+        <translation>Comparar con otro archi&amp;vo…</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>

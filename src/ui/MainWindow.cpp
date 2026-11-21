@@ -1048,6 +1048,10 @@ void MainWindow::createMenus() {
     command(view, "toggle_side_bar", tr("Toggle Side &Bar"), [this] { setSideBarVisible(!isSideBarVisible()); });
     // K-01, K-03, K-11: the menus, the zones and the open documents from the keyboard.
     command(view, "show_menu_bar", tr("Go to the &Menu Bar"), [this] { openMenuBar(); });
+    // G-12: another file beside this one, scrolling together.
+    command(view, "compare_with", tr("&Compare With…"), [this] {
+        if (const QStringList paths = askOpenPaths(); !paths.isEmpty()) compareWith(paths.first());
+    });
     // T-01: the theme editor, at the right of the window.
     command(view, "edit_theme", tr("T&heme Editor…"), [this] { editTheme(); });
     command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
@@ -1520,6 +1524,35 @@ QStringList MainWindow::themePathAt(QWidget* widget, const QPoint& global) const
         if (w == findBar_ || w == goToLineBar_ || w == findInFiles_) return {QStringLiteral("ui"), QStringLiteral("panel")};
     }
     return {QStringLiteral("ui"), QStringLiteral("background")};
+}
+
+bool MainWindow::compareWith(const QString& path) {
+    DocumentTab* left = currentDocument();
+    if (!left || left->isMarkdownView()) return false;
+    QTabWidget* from = tabs_;
+    QTabWidget* right = grid_->neighbour(from, Side::Right);
+    if (!right) {
+        right = createGroup();
+        grid_->split(from, right, Side::Right);
+    }
+    setActiveGroup(right);
+    if (!openFile(path)) return false;
+    DocumentTab* other = currentDocument();
+    if (!other || other == left || other->isMarkdownView()) return false;
+    // The two scroll together, line for line, until one of them closes.
+    EditorView* a = left->editor();
+    EditorView* b = other->editor();
+    auto follow = [](EditorView* from, EditorView* to) {
+        return [from, to](Scintilla::Update updated) {
+            if (!(int(updated) & SC_UPDATE_V_SCROLL)) return;
+            const sptr_t line = from->send(SCI_GETFIRSTVISIBLELINE);
+            if (to->send(SCI_GETFIRSTVISIBLELINE) != line) to->send(SCI_SETFIRSTVISIBLELINE, line);
+        };
+    };
+    connect(a, &ScintillaEditBase::updateUi, b, follow(a, b));
+    connect(b, &ScintillaEditBase::updateUi, a, follow(b, a));
+    b->send(SCI_SETFIRSTVISIBLELINE, a->send(SCI_GETFIRSTVISIBLELINE));
+    return true;
 }
 
 void MainWindow::showChange() {

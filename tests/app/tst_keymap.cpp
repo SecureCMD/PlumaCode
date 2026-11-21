@@ -84,7 +84,8 @@ private slots:
                                   QStringLiteral("layout_column_and_rows"),
                                   // WS-02: Sublime and VS Code have no keys for these either.
                                   QStringLiteral("open_file_in_new_window"), QStringLiteral("open_folder_in_new_window"),
-                                  QStringLiteral("connect_to_server_in_new_window")};
+                                  QStringLiteral("connect_to_server_in_new_window"),
+                                  QStringLiteral("compare_with")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
