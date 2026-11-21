@@ -56,6 +56,7 @@
 #include "fs/Paths.h"
 #include "search/FileIndexer.h"
 #include "editor/PixelFonts.h"
+#include "ui/ChangeMarkers.h"
 #include "ui/Chrome.h"
 #include "ui/DocumentTab.h"
 #include "ui/FindBar.h"
@@ -1018,6 +1019,9 @@ void MainWindow::createMenus() {
         }
         findInFilesPanel()->open(text);
     });
+    // DG-04: from change to change (the marks in the margin).
+    command(find, "next_change", tr("Next &Change"), [this] { goToChange(true); });
+    command(find, "prev_change", tr("Previous C&hange"), [this] { goToChange(false); });
     command(find, "next_result", tr("Next Resul&t"), [this] {
         if (findInFiles_) findInFiles_->showResult(1);
     });
@@ -1344,6 +1348,17 @@ void MainWindow::updateFunctionKeys() {
     }
     add("show_menu_bar", tr("Menu"));
     functionKeys_->setKeys(keys);
+}
+
+void MainWindow::goToChange(bool forward) {
+    DocumentTab* tab = currentDocument();
+    if (!tab || tab->isMarkdownView() || !tab->changeMarkers()) return;
+    EditorView* editor = tab->editor();
+    const int line = int(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)));
+    const int target = tab->changeMarkers()->nextChange(line, forward);
+    if (target < 0) return;
+    editor->send(SCI_ENSUREVISIBLEENFORCEPOLICY, target);
+    editor->send(SCI_GOTOLINE, target);
 }
 
 void MainWindow::showOpenDocuments() {
@@ -1842,6 +1857,15 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf) {
     connect(tab, &DocumentTab::contentChanged, this, [this, tab] {
         if (tab == currentDocument() && outline_ && !outline_->isHidden()) outlineTimer_->start();
     });
+    // DG-07, DG-14: why a document has no marks, or what git said, in the status bar.
+    if (ChangeMarkers* changes = tab->changeMarkers(); changes && !viewOf) {
+        connect(changes, &ChangeMarkers::updated, this, [this, tab, changes, shown = QString()]() mutable {
+            if (changes->note() == shown) return;
+            shown = changes->note();
+            if (!shown.isEmpty() && currentDocument() && currentDocument()->document() == tab)
+                statusBar_->showMessage(shown, 8000);
+        });
+    }
     if (viewOf) {
         // G-03: what concerns the file is the document's; the view only shows it.
         group->insertTab(group->currentIndex() + 1, tab, tab->fileName());

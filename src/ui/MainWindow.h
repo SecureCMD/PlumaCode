@@ -235,6 +235,8 @@ public:
     FunctionKeyBar* functionKeyBar() const { return functionKeys_; }
     // K-11: the window's open documents in a list (F5).
     void showOpenDocuments();
+    // DG-04: the caret to the next (or previous) changed lines.
+    void goToChange(bool forward);
     QuickPanel* openDocumentsPanel() const { return documentsPanel_; }
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();

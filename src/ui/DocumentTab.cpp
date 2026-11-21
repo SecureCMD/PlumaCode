@@ -3,6 +3,7 @@
 
 #include "ui/DocumentTab.h"
 
+#include <QAccessible>
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -23,6 +24,7 @@
 #include <atomic>
 
 #include "editor/EditorView.h"
+#include "ui/ChangeMarkers.h"
 #include "fs/FileSystem.h"
 #include "fs/Paths.h"
 #include "remote/Connection.h"
@@ -134,7 +136,19 @@ DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
     setFocusProxy(editor_);
 
     connect(editor_, &ScintillaEditBase::savePointChanged, this, [this](bool) { emit modifiedChanged(); });
-    connect(editor_, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update) { emit caretMoved(); });
+    connect(editor_, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update) {
+        emit caretMoved();
+        // DG-09: arriving on a changed line, screen readers hear what changed there.
+        const qint64 line = editor_->send(SCI_LINEFROMPOSITION, editor_->send(SCI_GETCURRENTPOS));
+        if (line == announcedLine_) return;
+        announcedLine_ = line;
+        if (ChangeMarkers* changes = changeMarkers(); changes && editor_->hasFocus()) {
+            if (const QString what = changes->describe(int(line)); !what.isEmpty()) {
+                QAccessibleAnnouncementEvent event(editor_, what);
+                QAccessible::updateAccessibility(&event);
+            }
+        }
+    });
     connect(editor_, &ScintillaEditBase::notifyChange, this, &DocumentTab::contentChanged);
 }
 
@@ -811,6 +825,17 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     editor_->setAppearance(theme, settings.fontFamily, settings.fontSize);
     editor_->setAutoCloseBrackets(settings.autoCloseBrackets);
     editor_->setZoom(zoom);
+    // DG-01, DG-07, DG-14: the change marks (the document's; a view shows them in its margin).
+    editor_->setChangeMarginVisible(settings.gutterDiff);
+    if (!primary_) {
+        if (!changes_) changes_ = new ChangeMarkers(this);
+        ChangeMarkers::Options options;
+        options.enabled = settings.gutterDiff;
+        options.maxBytes = qint64(settings.gutterDiffMaxSize) * 1024 * 1024;
+        options.backend = settings.git == plumacode::Settings::Git::System ? git::Backend::System : git::Backend::Builtin;
+        options.program = settings.gitPath;
+        changes_->setOptions(options);
+    }
     applyMarkdownAppearance();
     emit formatChanged();  // the status bar shows the indentation
 }

@@ -42,6 +42,16 @@
     // Commander: true, false, or "auto" (shown with the DOS theme).
     "functionKeyBar": "auto",
 
+    // Marks in the margin for the lines changed: against the file's version in git (what
+    // `git add` left), or, outside git, against the file as saved. Not for documents larger
+    // than "gutterDiffMaxSize" megabytes.
+    "gutterDiff": true,
+    "gutterDiffMaxSize": 20,
+    // Which git reads the versions: "builtin" (inside PlumaCode, nothing to install) or
+    // "system" (the git of the PATH, or the one "gitPath" names, with its own settings).
+    "git": "builtin",
+    "gitPath": "",
+
     // Left out of the side bar, Goto Anything (Cmd/Ctrl+P) and Find in Files. A pattern without
     // "/" matches a name at any depth; one with "/" a path from the open folder. Goto Anything
     // and Find in Files also leave out what .gitignore files say.

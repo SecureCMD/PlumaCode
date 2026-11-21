@@ -17,6 +17,7 @@
 #include "core/TextFile.h"
 #include "fs/FileSystem.h"
 
+class ChangeMarkers;
 class EditorView;
 class InfoBar;
 class MarkdownTarget;
@@ -128,6 +129,9 @@ public:
     // documents created or opened from now on.
     void applySettings(const plumacode::Settings& settings, const plumacode::Theme& theme, int zoom);
 
+    // DG-01: the change marks of the document (also for its views).
+    ChangeMarkers* changeMarkers() const { return document()->changes_; }
+
     // NF-07: the name screen readers give the text views (the tab's title).
     void setAccessibleTitle(const QString& title);
 
@@ -225,6 +229,8 @@ private:
 
     EditorView* editor_ = nullptr;
     QPointer<DocumentTab> primary_;      // G-03: the document this tab is a view of
+    ChangeMarkers* changes_ = nullptr;   // DG-01, the document's (not a view's)
+    qint64 announcedLine_ = -1;          // DG-09: the line whose change was last told
     QList<QPointer<DocumentTab>> views_;  // and the views of this one
     InfoBar* infoBar_ = nullptr;
     QProgressBar* progress_ = nullptr;

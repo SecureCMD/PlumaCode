@@ -129,6 +129,9 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
     r.color(editor, "selection", theme.editor.selection);
     r.color(editor, "currentLine", theme.editor.currentLine);
     r.color(editor, "lineNumber", theme.editor.lineNumber);
+    r.color(editor, "diffAdded", theme.editor.diffAdded);
+    r.color(editor, "diffModified", theme.editor.diffModified);
+    r.color(editor, "diffDeleted", theme.editor.diffDeleted);
     r.color(editor, "lineNumberBackground", theme.editor.lineNumberBackground);
 
     const QJsonObject syntax = root.value(QLatin1StringView("syntax")).toObject();

@@ -2,6 +2,45 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es" sourcelanguage="en">
 <context>
+    <name>ChangeMarkers</name>
+    <message>
+        <source>Changes are marked against the saved file: %1</source>
+        <translation>Los cambios se marcan respecto al archivo guardado: %1</translation>
+    </message>
+    <message>
+        <source>Too large for change marks (&quot;gutterDiffMaxSize&quot;)</source>
+        <translation>Demasiado grande para marcar los cambios (&quot;gutterDiffMaxSize&quot;)</translation>
+    </message>
+    <message>
+        <source>Too many changes to mark</source>
+        <translation>Demasiados cambios para marcarlos</translation>
+    </message>
+    <message>
+        <source>1 line added</source>
+        <translation>1 línea añadida</translation>
+    </message>
+    <message>
+        <source>%1 lines added</source>
+        <translation>%1 líneas añadidas</translation>
+    </message>
+    <message>
+        <source>1 line modified</source>
+        <translation>1 línea modificada</translation>
+    </message>
+    <message>
+        <source>%1 lines modified</source>
+        <translation>%1 líneas modificadas</translation>
+    </message>
+    <message>
+        <source>1 line deleted here</source>
+        <translation>1 línea borrada aquí</translation>
+    </message>
+    <message>
+        <source>%1 lines deleted here</source>
+        <translation>%1 líneas borradas aquí</translation>
+    </message>
+</context>
+<context>
     <name>CommandLine</name>
     <message>
         <source>Cannot replace %1.</source>
@@ -1282,6 +1321,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Keys in keybindings.jsonc that take another&apos;s place: %1</source>
         <translation>Atajos de keybindings.jsonc que ocupan el sitio de otros: %1</translation>
     </message>
+    <message>
+        <source>Next &amp;Change</source>
+        <translation>Ca&amp;mbio siguiente</translation>
+    </message>
+    <message>
+        <source>Previous C&amp;hange</source>
+        <translation>Cambio ant&amp;erior</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
@@ -1451,6 +1498,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>must be true, false or &quot;auto&quot;</source>
         <translation>debe ser true, false o &quot;auto&quot;</translation>
+    </message>
+    <message>
+        <source>must be &quot;builtin&quot; or &quot;system&quot;</source>
+        <translation>debe ser &quot;builtin&quot; o &quot;system&quot;</translation>
     </message>
 </context>
 <context>
@@ -1633,6 +1684,17 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Unknown action.</source>
         <translation>Acción desconocida.</translation>
+    </message>
+</context>
+<context>
+    <name>git</name>
+    <message>
+        <source>%1 could not be started: %2</source>
+        <translation>no se pudo iniciar %1: %2</translation>
+    </message>
+    <message>
+        <source>git took too long</source>
+        <translation>git tardó demasiado</translation>
     </message>
 </context>
 <context>

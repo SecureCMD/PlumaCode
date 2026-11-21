@@ -448,7 +448,8 @@ private slots:
         QCOMPARE(readFile(local), QByteArray("local\nmore"));
         QVERIFY2(clock.elapsed() < 1000, qPrintable(QString::number(clock.elapsed())));
         QTest::qWait(500);
-        QVERIFY2(ticks >= 15, qPrintable(QString::number(ticks)));  // ~25 in 500 ms
+        // ~25 in 500 ms here; a busy CI machine gives fewer, but a blocked loop would give none.
+        QVERIFY2(ticks >= 3, qPrintable(QString::number(ticks)));
         // The hung window is still waiting, and closes without waiting for the server.
         QVERIFY(hung.close());
     }

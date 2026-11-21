@@ -9,6 +9,8 @@ qt_add_library(plumacore STATIC
     core/Jsonc.cpp
     core/Jsonc.h
     core/LanguageRegistry.cpp
+    core/LineDiff.cpp
+    core/LineDiff.h
     core/LanguageRegistry.h
     core/Settings.cpp
     core/Settings.h
@@ -101,6 +103,8 @@ qt_add_library(plumaapp STATIC
     app/FileOpenHandler.h
     app/FinderIntegration.cpp
     app/FinderIntegration.h
+    app/GitBase.cpp
+    app/GitBase.h
     app/Keymap.cpp
     app/Language.cpp
     app/Language.h
@@ -162,6 +166,8 @@ qt_add_library(plumaapp STATIC
     ui/SideBar.cpp
     ui/SideBar.h
     ui/QuickPanel.h
+    ui/ChangeMarkers.cpp
+    ui/ChangeMarkers.h
     ui/Chrome.cpp
     ui/Chrome.h
     ui/StatusBar.cpp
@@ -202,6 +208,9 @@ else()
 endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumamd)
+# DG-14: reading a file's version in its git repository, built in.
+include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
+target_link_libraries(plumaapp PRIVATE plumacode_libgit2)
 target_compile_definitions(plumaapp PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
 if(WIN32)
     target_link_libraries(plumaapp PRIVATE psapi)  # StartupBench: GetProcessMemoryInfo
