@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// DG-01 to DG-14: the change marks in the margin. Outside git, against the file as saved; in
+// a repository, against the index, with libgit2 or the system's git; none for a file git does
+// not follow; the repository's changes (git add) move them; every view of the document shows
+// them; F-keys go from change to change; a document over the size limit, or a git that cannot
+// run, says why.
+
+#include <QAction>
+#include <QDir>
+#include <QFile>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QStatusBar>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <Scintilla.h>
+
+#include "app/SettingsStore.h"
+#include "editor/EditorView.h"
+#include "ui/ChangeMarkers.h"
+#include "ui/DocumentTab.h"
+#include "ui/MainWindow.h"
+
+namespace {
+
+constexpr int kTimeout = 10000;
+
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+}
+
+// The marks on each line, as "a" (added), "m" (modified), "d" (deleted here) or "".
+QStringList marks(EditorView* editor) {
+    QStringList out;
+    for (sptr_t line = 0; line < editor->send(SCI_GETLINECOUNT); ++line) {
+        const sptr_t bits = editor->send(SCI_MARKERGET, line);
+        QString m;
+        if (bits & (1 << EditorView::kChangeAdded)) m += u'a';
+        if (bits & (1 << EditorView::kChangeModified)) m += u'm';
+        if (bits & (1 << EditorView::kChangeDeleted)) m += u'd';
+        out << m;
+    }
+    return out;
+}
+
+void replaceLine(DocumentTab* tab, int line, const char* text) {
+    EditorView* e = tab->editor();
+    e->send(SCI_SETTARGETRANGE, e->send(SCI_POSITIONFROMLINE, line), e->send(SCI_GETLINEENDPOSITION, line));
+    e->send(SCI_REPLACETARGET, sptr_t(qstrlen(text)), reinterpret_cast<sptr_t>(text));
+}
+
+}  // namespace
+
+class TestChangeMarks : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase() {
+        QVERIFY(dir_.isValid());
+        ChangeMarkers::setDelay(0);
+    }
+
+    void init() {
+        ++count_;
+        root_ = dir_.filePath(QStringLiteral("case-%1").arg(count_));
+        settings_ = root_ + QStringLiteral("/config/settings.jsonc");
+        QVERIFY(writeFile(settings_, "{}"));
+        SettingsStore::setUserPathForTesting(settings_);
+    }
+
+    // Outside git: against the file as saved; saving clears the marks.
+    void againstTheSavedFile() {
+        const QString file = root_ + QStringLiteral("/plain/a.txt");
+        QVERIFY(writeFile(file, "one\ntwo\nthree\n"));
+        MainWindow w;
+        QVERIFY(w.openFile(file));
+        DocumentTab* tab = w.currentDocument();
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->base(), ChangeMarkers::Base::Saved, kTimeout);
+        QCOMPARE(marks(tab->editor()).join(u','), QStringLiteral(",,,"));
+        replaceLine(tab, 1, "TWO");
+        QTRY_COMPARE_WITH_TIMEOUT(marks(tab->editor()).join(u','), QStringLiteral(",m,,"), kTimeout);
+        tab->editor()->send(SCI_DOCUMENTEND);
+        tab->editor()->send(SCI_REPLACESEL, 0, reinterpret_cast<sptr_t>("four\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(marks(tab->editor()).join(u','), QStringLiteral(",m,,a,"), kTimeout);
+        QVERIFY(tab->editor()->send(SCI_GETMARGINWIDTHN, 1) > 0);
+        // The views of the document show them too (G-03).
+        w.commands().action(QStringLiteral("split_right"))->trigger();
+        DocumentTab* view = w.currentDocument();
+        QVERIFY(view->isView());
+        QCOMPARE(marks(view->editor()).join(u','), QStringLiteral(",m,,a,"));
+        QVERIFY(view->editor()->send(SCI_GETMARGINWIDTHN, 1) > 0);
+        // DG-04: from change to change, and around.
+        view->editor()->send(SCI_GOTOLINE, 0);
+        w.commands().action(QStringLiteral("next_change"))->trigger();
+        QCOMPARE(view->caretLine(), 2);
+        w.commands().action(QStringLiteral("next_change"))->trigger();
+        QCOMPARE(view->caretLine(), 4);
+        w.commands().action(QStringLiteral("next_change"))->trigger();
+        QCOMPARE(view->caretLine(), 2);
+        w.commands().action(QStringLiteral("prev_change"))->trigger();
+        QCOMPARE(view->caretLine(), 4);
+        // DG-09: what changed at a line, for screen readers.
+        QCOMPARE(tab->changeMarkers()->describe(1), QStringLiteral("1 line modified"));
+        // Saved: no changes left.
+        QVERIFY(w.save(tab));
+        QTRY_COMPARE_WITH_TIMEOUT(marks(tab->editor()).join(u','), QStringLiteral(",,,,"), kTimeout);
+        // Deleting a line marks where it was.
+        tab->editor()->send(SCI_GOTOLINE, 1);
+        tab->editor()->send(SCI_LINEDELETE);
+        QTRY_COMPARE_WITH_TIMEOUT(marks(tab->editor()).join(u','), QStringLiteral(",d,,"), kTimeout);
+        tab->editor()->send(SCI_SETSAVEPOINT);
+    }
+
+    // In a repository: against the index; git add moves the marks; a file git does not follow
+    // has none. With libgit2, then with the system's git.
+    void againstGit_data() {
+        QTest::addColumn<QString>("backend");
+        QTest::newRow("builtin") << QStringLiteral("builtin");
+        QTest::newRow("system") << QStringLiteral("system");
+    }
+
+    void againstGit() {
+        QFETCH(QString, backend);
+        const QString git = QStandardPaths::findExecutable(QStringLiteral("git"));
+        if (git.isEmpty()) QSKIP("git is not installed");
+        const QString repo = root_ + QStringLiteral("/repo");
+        QVERIFY(writeFile(repo + QStringLiteral("/src/main.c"), "int a;\nint b;\nint c;\n"));
+        QVERIFY(writeFile(repo + QStringLiteral("/new.txt"), "untracked\n"));
+        auto run = [&](const QStringList& args) {
+            QProcess p;
+            p.setWorkingDirectory(repo);
+            p.start(git, QStringList{QStringLiteral("-c"), QStringLiteral("user.name=t"), QStringLiteral("-c"),
+                                     QStringLiteral("user.email=t@example.com")} + args);
+            return p.waitForFinished(20000) && p.exitCode() == 0;
+        };
+        QVERIFY(run({QStringLiteral("init"), QStringLiteral("-q")}));
+        QVERIFY(run({QStringLiteral("add"), QStringLiteral("src/main.c")}));
+        QVERIFY(run({QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"), QStringLiteral("first")}));
+        // The file differs from the index already: marks as soon as it opens.
+        QVERIFY(writeFile(repo + QStringLiteral("/src/main.c"), "int a;\nint B;\nint c;\nint d;\n"));
+        QVERIFY(writeFile(settings_, QStringLiteral(R"({"git": "%1"})").arg(backend).toUtf8()));
+        MainWindow w;
+        QVERIFY(w.openFile(repo + QStringLiteral("/src/main.c")));
+        DocumentTab* tab = w.currentDocument();
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->base(), ChangeMarkers::Base::Git, kTimeout);
+        QTRY_COMPARE_WITH_TIMEOUT(marks(tab->editor()).join(u','), QStringLiteral(",m,,a,"), kTimeout);
+        // git add: the index has the file as it is; no marks.
+        QVERIFY(run({QStringLiteral("add"), QStringLiteral("src/main.c")}));
+        QTRY_COMPARE_WITH_TIMEOUT(marks(tab->editor()).join(u','), QStringLiteral(",,,,"), kTimeout);
+        // A file git does not follow: no marks, even when edited.
+        QVERIFY(w.openFile(repo + QStringLiteral("/new.txt")));
+        DocumentTab* untracked = w.currentDocument();
+        QTRY_VERIFY_WITH_TIMEOUT(untracked->changeMarkers()->base() == ChangeMarkers::Base::None &&
+                                     untracked->changeMarkers()->note().isEmpty(), kTimeout);
+        replaceLine(untracked, 0, "edited");
+        QTest::qWait(100);
+        QCOMPARE(marks(untracked->editor()).join(u','), QStringLiteral(","));
+        untracked->editor()->send(SCI_SETSAVEPOINT);
+    }
+
+    // DG-14: a system git that cannot run: against the saved file, and the reason is told.
+    void gitThatCannotRun() {
+        const QString file = root_ + QStringLiteral("/plain/a.txt");
+        QVERIFY(writeFile(file, "one\n"));
+        QVERIFY(writeFile(settings_, R"({"git": "system", "gitPath": "/nonexistent/git"})"));
+        MainWindow w;
+        QVERIFY(w.openFile(file));
+        ChangeMarkers* changes = w.currentDocument()->changeMarkers();
+        QTRY_COMPARE_WITH_TIMEOUT(changes->base(), ChangeMarkers::Base::Saved, kTimeout);
+        QTRY_VERIFY_WITH_TIMEOUT(changes->note().contains(QStringLiteral("/nonexistent/git")), kTimeout);
+    }
+
+    // DG-07, DG-10: over the size limit, or turned off, no marks.
+    void limitsAndOff() {
+        const QString file = root_ + QStringLiteral("/big.txt");
+        QByteArray big;
+        while (big.size() < 1200 * 1024) big += "a line of text in a large file\n";
+        QVERIFY(writeFile(file, big));
+        QVERIFY(writeFile(settings_, R"({"gutterDiffMaxSize": 1})"));
+        MainWindow w;
+        QVERIFY(w.openFile(file));
+        DocumentTab* tab = w.currentDocument();
+        QTRY_VERIFY_WITH_TIMEOUT(tab->changeMarkers()->note().contains(QStringLiteral("gutterDiffMaxSize")), kTimeout);
+        QVERIFY(writeFile(settings_, R"({"gutterDiff": false})"));
+        w.settings()->reload();
+        QTRY_COMPARE_WITH_TIMEOUT(tab->editor()->send(SCI_GETMARGINWIDTHN, 1), sptr_t(0), kTimeout);
+        replaceLine(tab, 0, "changed");
+        QTest::qWait(100);
+        QCOMPARE(tab->changeMarkers()->changes().size(), 0);
+        tab->editor()->send(SCI_SETSAVEPOINT);
+    }
+
+private:
+    QTemporaryDir dir_;
+    QString root_;
+    QString settings_;
+    int count_ = 0;
+};
+
+QTEST_MAIN(TestChangeMarks)
+#include "tst_changemarks.moc"

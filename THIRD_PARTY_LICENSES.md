@@ -86,6 +86,41 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## libgit2 1.9.7
+
+- **Website:** https://libgit2.org/
+- **License:** GPL-2.0 with the linking exception (below); its bundled code under the licenses
+  listed in its [COPYING](https://github.com/libgit2/libgit2/blob/v1.9.7/COPYING) file: zlib
+  (zlib license), xdiff (LGPL-2.1 or later), the SHA-1 collision detection code (MIT), PCRE2
+  (BSD), wildmatch (BSD) and others. The network parts (HTTPS, SSH, NTLM) are not built.
+
+PlumaCode links libgit2 statically to read a file's version in its git repository, for the
+change marks in the editor's margin (`"git": "builtin"`). PlumaCode's source code is
+available, so libgit2 and its LGPL parts can be replaced or modified and PlumaCode built
+again with them.
+
+```
+ libgit2 is Copyright (C) the libgit2 contributors,
+ unless otherwise stated. See the AUTHORS file for details.
+
+ Note that the only valid version of the GPL as far as this project
+ is concerned is _this_ particular version of the license (ie v2, not
+ v2.2 or v3.x or whatever), unless explicitly otherwise stated.
+
+----------------------------------------------------------------------
+
+      LINKING EXCEPTION
+
+ In addition to the permissions in the GNU General Public License,
+ the authors give you unlimited permission to link the compiled
+ version of this library into combinations with other programs,
+ and to distribute those combinations without any restriction
+ coming from the use of this file.  (The General Public License
+ restrictions do apply in other respects; for example, they cover
+ modification of the file, and distribution when not linked into
+ a combined executable.)
+```
+
 ## commonmark.js and cmark-gfm (algorithms)
 
 The Markdown parser in `src/markdown/` (`MdParser.cpp`, `MdInlines.cpp`) is an independent C++

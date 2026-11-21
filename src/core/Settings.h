@@ -36,6 +36,13 @@ struct Settings {
     bool hotExit = true;
     // K-06: the line of function keys at the bottom. None ("auto"): shown with the DOS theme.
     std::optional<bool> functionKeyBar;
+    // DG-01, DG-07, DG-14: the change marks in the margin, up to a document size (MB), and
+    // which git reads the files' versions: the one inside PlumaCode or the system's.
+    bool gutterDiff = true;
+    int gutterDiffMaxSize = 20;
+    enum class Git { Builtin, System };
+    Git git = Git::Builtin;
+    QString gitPath;  // the system's git; empty: "git" from the PATH
 
     // F-08, B-03, B-05: left out of the side bar, Goto Anything and Find in Files. Globs: one
     // without "/" matches a name at any depth, one with "/" a path from the folder.
