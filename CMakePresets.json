@@ -108,7 +108,7 @@
       },
       "filter": {
         "exclude": {
-          "name": "plumamd_bench|plumamd_pathological|startup_smoke|tst_largefile"
+          "name": "plumamd_bench|plumamd_pathological|startup_smoke|tst_largefile|tst_bench2"
         }
       },
       "environment": {
