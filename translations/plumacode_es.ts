@@ -130,6 +130,33 @@
     </message>
 </context>
 <context>
+    <name>DosFileDialog</name>
+    <message>
+        <source>Folders and files</source>
+        <translation>Carpetas y archivos</translation>
+    </message>
+    <message>
+        <source>&amp;Folder:</source>
+        <translation>&amp;Carpeta:</translation>
+    </message>
+    <message>
+        <source>File &amp;name:</source>
+        <translation>&amp;Nombre del archivo:</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>&amp;Guardar</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>&amp;Abrir</translation>
+    </message>
+    <message>
+        <source>&amp;Cancel</source>
+        <translation>Cance&amp;lar</translation>
+    </message>
+</context>
+<context>
     <name>FileSystem</name>
     <message>
         <source>The file changed since it was read.</source>
@@ -1745,6 +1772,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>must be &quot;builtin&quot; or &quot;system&quot;</source>
         <translation>debe ser &quot;builtin&quot; o &quot;system&quot;</translation>
+    </message>
+    <message>
+        <source>must be &quot;system&quot; or &quot;dos&quot;</source>
+        <translation>debe ser &quot;system&quot; o &quot;dos&quot;</translation>
     </message>
 </context>
 <context>
