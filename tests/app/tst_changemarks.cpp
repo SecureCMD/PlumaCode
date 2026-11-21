@@ -321,6 +321,27 @@ private slots:
         QCOMPARE(shown(QStringLiteral("src/main.c")), QStringLiteral("main.c"));
     }
 
+    // DG-13: the document beside its base, read-only at the left, compared.
+    void compareWithTheOriginal() {
+        const QString file = root_ + QStringLiteral("/plain/c.txt");
+        QVERIFY(writeFile(file, "one\ntwo\nthree\n"));
+        MainWindow w;
+        QVERIFY(w.openFile(file));
+        DocumentTab* tab = w.currentDocument();
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->base(), ChangeMarkers::Base::Saved, kTimeout);
+        replaceLine(tab, 1, "TWO");
+        w.commands().action(QStringLiteral("compare_with_base"))->trigger();
+        QCOMPARE(w.groupCount(), 2);
+        auto* original = qobject_cast<DocumentTab*>(w.group(0)->currentWidget());
+        QVERIFY(original && original != tab);
+        QCOMPARE(original->content(), QByteArray("one\ntwo\nthree\n"));
+        QVERIFY(original->editor()->send(SCI_GETREADONLY));
+        QVERIFY(original->editor()->send(SCI_MARKERGET, 1) & (1 << EditorView::kCompareRemoved));
+        QVERIFY(tab->editor()->send(SCI_MARKERGET, 1) & (1 << EditorView::kCompareAdded));
+        QCOMPARE(w.currentDocument(), tab);
+        tab->editor()->send(SCI_SETSAVEPOINT);
+    }
+
 private:
     QTemporaryDir dir_;
     QString root_;

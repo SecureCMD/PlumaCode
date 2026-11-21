@@ -275,6 +275,8 @@ public:
     void refreshTreeStatus();
     // G-12: `path` in the group at the right (made if needed), and the two scrolling together.
     bool compareWith(const QString& path);
+    // DG-13: the document beside its base (git's or the saved), compared.
+    bool compareWithBase();
     // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
     void showChange();
     void closeChange();
@@ -401,6 +403,7 @@ private:
     QuickPanel* moveToWindowPanel_ = nullptr;
     QList<std::pair<QPointer<DocumentTab>, QPointer<DocumentTab>>> comparisons_;  // G-13
     QTimer* statusTimer_ = nullptr;             // DG-12
+    void linkComparison(DocumentTab* left, DocumentTab* right);
     QFileSystemWatcher* gitWatcher_ = nullptr;
     std::pair<MainWindow*, DocumentTab*> tabFromOtherWindow(const QMimeData* mime) const;
     ThemeEditor* themeEditor_ = nullptr;

@@ -86,7 +86,7 @@ private slots:
                                   QStringLiteral("open_file_in_new_window"), QStringLiteral("open_folder_in_new_window"),
                                   QStringLiteral("connect_to_server_in_new_window"),
                                   QStringLiteral("compare_with"), QStringLiteral("move_to_window"),
-                                  QStringLiteral("theme_sample")};
+                                  QStringLiteral("theme_sample"), QStringLiteral("compare_with_base")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
