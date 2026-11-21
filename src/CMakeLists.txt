@@ -10,6 +10,8 @@ qt_add_library(plumacore STATIC
     core/Jsonc.h
     core/LanguageRegistry.cpp
     core/LineDiff.cpp
+    core/ThemeImport.cpp
+    core/ThemeImport.h
     core/LineDiff.h
     core/LanguageRegistry.h
     core/Settings.cpp

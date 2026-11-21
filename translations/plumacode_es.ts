@@ -1460,10 +1460,6 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Tema importado: %1</translation>
     </message>
     <message>
-        <source>Themes (*.jsonc *.json)</source>
-        <translation>Temas (*.jsonc *.json)</translation>
-    </message>
-    <message>
         <source>↑ ↓</source>
         <translation>↑ ↓</translation>
     </message>
@@ -1598,6 +1594,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 could not be read: %2</source>
+        <translation>No se pudo leer %1: %2</translation>
+    </message>
+    <message>
+        <source>Themes (*.jsonc *.json *.tmTheme)</source>
+        <translation>Temas (*.jsonc *.json *.tmTheme)</translation>
     </message>
 </context>
 <context>
@@ -1935,6 +1939,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>a theme must be a JSON object</source>
         <translation>un tema debe ser un objeto JSON</translation>
+    </message>
+    <message>
+        <source>not a VS Code colour theme</source>
+        <translation>no es un tema de color de VS Code</translation>
+    </message>
+    <message>
+        <source>not a TextMate theme</source>
+        <translation>no es un tema de TextMate</translation>
     </message>
 </context>
 <context>

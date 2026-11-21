@@ -23,6 +23,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTabBar>
@@ -50,6 +51,7 @@
 #include "app/CommandLine.h"
 #include "app/GitBase.h"
 #include "core/LineDiff.h"
+#include "core/ThemeImport.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
 #include "fs/FileSystem.h"
@@ -1473,22 +1475,38 @@ void MainWindow::saveTheme() {
 }
 
 bool MainWindow::importTheme(const QString& path) {
-    // Checked, copied into themes/ next to the settings, and chosen.
+    // Checked, copied into themes/ next to the settings (T-13: converted, if it is a VS Code or
+    // TextMate theme), and chosen.
     QString error;
-    const std::optional<plumacode::Theme> theme = plumacode::Theme::load(path, &error);
+    QFile in(path);
+    if (!in.open(QIODevice::ReadOnly)) {
+        showError(tr("Import Theme"), tr("%1 could not be read: %2").arg(QDir::toNativeSeparators(path), in.errorString()));
+        return false;
+    }
+    const QByteArray data = in.readAll();
+    const QString base = QFileInfo(path).completeBaseName();
+    const std::optional<QByteArray> converted = plumacode::themeimport::convert(data, base, &error);
+    if (!converted && !error.isEmpty()) {
+        showError(tr("Import Theme"), tr("%1 is not a theme: %2").arg(QDir::toNativeSeparators(path), error));
+        return false;
+    }
+    const QByteArray text = converted ? *converted : data;
+    const std::optional<plumacode::Theme> theme = plumacode::Theme::fromJsonc(text, &error);
     if (!theme) {
         showError(tr("Import Theme"), tr("%1 is not a theme: %2").arg(QDir::toNativeSeparators(path), error));
         return false;
     }
     const QString dir = settings_->folder() + QStringLiteral("/themes");
     QDir().mkpath(dir);
-    const QString base = QFileInfo(path).completeBaseName();
     QString target = dir + u'/' + base + QStringLiteral(".jsonc");
-    for (int n = 2; QFileInfo::exists(target) && QFileInfo(target).canonicalFilePath() != QFileInfo(path).canonicalFilePath(); ++n)
-        target = dir + u'/' + base + QStringLiteral("-%1.jsonc").arg(n);
-    if (QFileInfo(target).canonicalFilePath() != QFileInfo(path).canonicalFilePath() && !QFile::copy(path, target)) {
-        showError(tr("Import Theme"), tr("%1 could not be copied.").arg(QDir::toNativeSeparators(path)));
-        return false;
+    const bool same = QFileInfo(target).canonicalFilePath() == QFileInfo(path).canonicalFilePath();
+    for (int n = 2; !same && QFileInfo::exists(target); ++n) target = dir + u'/' + base + QStringLiteral("-%1.jsonc").arg(n);
+    if (!same) {
+        QSaveFile out(target);
+        if (!out.open(QIODevice::WriteOnly) || out.write(text) != text.size() || !out.commit()) {
+            showError(tr("Import Theme"), tr("%1 could not be copied.").arg(QDir::toNativeSeparators(path)));
+            return false;
+        }
     }
     if (!settings_->setValue({QStringLiteral("theme")}, QDir(settings_->folder()).relativeFilePath(target), &error)) {
         showError(tr("Import Theme"), error);
@@ -1505,7 +1523,7 @@ bool MainWindow::importTheme(const QString& path) {
 }
 
 QString MainWindow::askThemeFile(bool save, const QString& name) {
-    const QString filter = tr("Themes (*.jsonc *.json)");
+    const QString filter = tr("Themes (*.jsonc *.json *.tmTheme)");
     return save ? QFileDialog::getSaveFileName(this, tr("Export Theme"), name + QStringLiteral(".jsonc"), filter)
                 : QFileDialog::getOpenFileName(this, tr("Import Theme"), QString(), filter);
 }
