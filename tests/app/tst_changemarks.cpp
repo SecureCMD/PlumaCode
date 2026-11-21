@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QScrollBar>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTemporaryDir>
@@ -236,6 +237,37 @@ private slots:
         QCOMPARE(annotation(1), QString());
         QVERIFY(tab->infoBar()->isHidden());
         e->send(SCI_SETSAVEPOINT);
+    }
+
+    // DG-06: the marks on the scroll bar, at their place in the document.
+    void scrollBarMarks() {
+        QByteArray text;
+        for (int i = 0; i < 400; ++i) text += "line " + QByteArray::number(i) + '\n';
+        const QString file = root_ + QStringLiteral("/plain/long.txt");
+        QVERIFY(writeFile(file, text));
+        // The DOS theme draws the scroll bar itself, always shown (macOS's own bars hide until used).
+        QVERIFY(writeFile(settings_, R"({"theme": "dos"})"));
+        MainWindow w;
+        w.resize(800, 500);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(file));
+        DocumentTab* tab = w.currentDocument();
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->base(), ChangeMarkers::Base::Saved, kTimeout);
+        replaceLine(tab, 300, "changed");
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->changes().size(), 1, kTimeout);
+        QScrollBar* bar = tab->editor()->verticalScrollBar();
+        QTRY_VERIFY(bar->isVisible());
+        const QColor modified = QColor::fromRgb(w.theme().editor.diffModified);
+        auto markAt = [&] {
+            const QImage image = bar->grab().toImage();
+            for (int y = 0; y < image.height(); ++y)
+                if (QColor(image.pixel(image.width() - 2, y)) == modified) return double(y) / image.height();
+            return -1.0;
+        };
+        QTRY_VERIFY(markAt() >= 0);
+        QVERIFY2(markAt() > 0.6 && markAt() < 0.85, qPrintable(QString::number(markAt())));  // line 300 of 401
+        tab->editor()->send(SCI_SETSAVEPOINT);
     }
 
 private:

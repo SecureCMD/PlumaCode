@@ -159,6 +159,7 @@ protected:
 
 private:
     bool changeMargin_ = false;
+    QWidget* scrollMarks_ = nullptr;  // DG-06
     void applyDefaults();
     void applyDocumentSettings();
     void applyStyles();
