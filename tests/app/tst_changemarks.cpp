@@ -8,9 +8,12 @@
 // run, says why.
 
 #include <QAction>
+#include <QTreeView>
+#include <QAbstractItemModel>
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QScrollBar>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTemporaryDir>
@@ -22,7 +25,9 @@
 #include "editor/EditorView.h"
 #include "ui/ChangeMarkers.h"
 #include "ui/DocumentTab.h"
+#include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
+#include "ui/SideBar.h"
 
 namespace {
 
@@ -192,6 +197,148 @@ private slots:
         replaceLine(tab, 0, "changed");
         QTest::qWait(100);
         QCOMPARE(tab->changeMarkers()->changes().size(), 0);
+        tab->editor()->send(SCI_SETSAVEPOINT);
+    }
+
+    // DG-05: the original of a change, under it; Revert puts it back (one undo step); Esc closes.
+    void showAndRevert() {
+        const QString file = root_ + QStringLiteral("/plain/r.txt");
+        QVERIFY(writeFile(file, "one\ntwo\nthree\nfour\n"));
+        MainWindow w;
+        QVERIFY(w.openFile(file));
+        DocumentTab* tab = w.currentDocument();
+        EditorView* e = tab->editor();
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->base(), ChangeMarkers::Base::Saved, kTimeout);
+        replaceLine(tab, 1, "TWO");
+        e->send(SCI_GOTOLINE, 3);
+        e->send(SCI_LINEDELETE);  // "four"
+        QTRY_COMPARE_WITH_TIMEOUT(marks(e).join(u','), QStringLiteral(",m,,d"), kTimeout);
+        e->send(SCI_GOTOLINE, 1);
+        w.commands().action(QStringLiteral("show_change"))->trigger();
+        auto annotation = [e](sptr_t line) {
+            QByteArray text(int(e->send(SCI_ANNOTATIONGETTEXT, line, 0)), '\0');
+            e->send(SCI_ANNOTATIONGETTEXT, line, reinterpret_cast<sptr_t>(text.data()));
+            return QString::fromUtf8(text);
+        };
+        QCOMPARE(annotation(1), QStringLiteral("− two"));
+        QVERIFY2(tab->infoBar()->text().startsWith(QStringLiteral("Change 1 of 2")), qPrintable(tab->infoBar()->text()));
+        // Next: the deleted line, shown under the line before it.
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Next")));
+        QCOMPARE(annotation(1), QString());
+        QCOMPARE(annotation(2), QStringLiteral("− four"));
+        // Revert puts "four" back; one undo takes it away again.
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Revert")));
+        QCOMPARE(tab->content(), QByteArray("one\nTWO\nthree\nfour\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(marks(e).join(u','), QStringLiteral(",m,,,"), kTimeout);
+        e->send(SCI_UNDO);
+        QCOMPARE(tab->content(), QByteArray("one\nTWO\nthree\n"));
+        // Esc closes the change shown.
+        e->send(SCI_GOTOLINE, 1);
+        w.commands().action(QStringLiteral("show_change"))->trigger();
+        QCOMPARE(annotation(1), QStringLiteral("− two"));
+        QTest::keyClick(e, Qt::Key_Escape);
+        QCOMPARE(annotation(1), QString());
+        QVERIFY(tab->infoBar()->isHidden());
+        e->send(SCI_SETSAVEPOINT);
+    }
+
+    // DG-06: the marks on the scroll bar, at their place in the document.
+    void scrollBarMarks() {
+        QByteArray text;
+        for (int i = 0; i < 400; ++i) text += "line " + QByteArray::number(i) + '\n';
+        const QString file = root_ + QStringLiteral("/plain/long.txt");
+        QVERIFY(writeFile(file, text));
+        // The DOS theme draws the scroll bar itself, always shown (macOS's own bars hide until used).
+        QVERIFY(writeFile(settings_, R"({"theme": "dos"})"));
+        MainWindow w;
+        w.resize(800, 500);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(file));
+        DocumentTab* tab = w.currentDocument();
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->base(), ChangeMarkers::Base::Saved, kTimeout);
+        replaceLine(tab, 300, "changed");
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->changes().size(), 1, kTimeout);
+        QScrollBar* bar = tab->editor()->verticalScrollBar();
+        QTRY_VERIFY(bar->isVisible());
+        const QColor modified = QColor::fromRgb(w.theme().editor.diffModified);
+        auto markAt = [&] {
+            const QImage image = bar->grab().toImage();
+            for (int y = 0; y < image.height(); ++y)
+                if (QColor(image.pixel(image.width() - 2, y)) == modified) return double(y) / image.height();
+            return -1.0;
+        };
+        QTRY_VERIFY(markAt() >= 0);
+        QVERIFY2(markAt() > 0.6 && markAt() < 0.85, qPrintable(QString::number(markAt())));  // line 300 of 401
+        tab->editor()->send(SCI_SETSAVEPOINT);
+    }
+
+    // DG-12: the side bar marks the files git sees changed: M modified, U untracked; a folder
+    // with such files is tinted. A commit clears them.
+    void treeStatus_data() {
+        QTest::addColumn<QString>("backend");
+        QTest::newRow("builtin") << QStringLiteral("builtin");
+        QTest::newRow("system") << QStringLiteral("system");
+    }
+
+    void treeStatus() {
+        QFETCH(QString, backend);
+        const QString git = QStandardPaths::findExecutable(QStringLiteral("git"));
+        if (git.isEmpty()) QSKIP("git is not installed");
+        const QString repo = root_ + QStringLiteral("/tree");
+        QVERIFY(writeFile(repo + QStringLiteral("/src/main.c"), "int a;\n"));
+        QVERIFY(writeFile(repo + QStringLiteral("/same.txt"), "same\n"));
+        auto run = [&](const QStringList& args) {
+            QProcess p;
+            p.setWorkingDirectory(repo);
+            p.start(git, QStringList{QStringLiteral("-c"), QStringLiteral("user.name=t"), QStringLiteral("-c"),
+                                     QStringLiteral("user.email=t@example.com")} + args);
+            return p.waitForFinished(20000) && p.exitCode() == 0;
+        };
+        QVERIFY(run({QStringLiteral("init"), QStringLiteral("-q")}));
+        QVERIFY(run({QStringLiteral("add"), QStringLiteral(".")}));
+        QVERIFY(run({QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"), QStringLiteral("first")}));
+        QVERIFY(writeFile(repo + QStringLiteral("/src/main.c"), "int b;\n"));
+        QVERIFY(writeFile(repo + QStringLiteral("/new.txt"), "new\n"));
+        QVERIFY(writeFile(settings_, QStringLiteral(R"({"git": "%1"})").arg(backend).toUtf8()));
+        MainWindow w;
+        QVERIFY(w.openFolder(repo));
+        QAbstractItemModel* model = w.sideBar()->tree()->model();
+        const QString root = QFileInfo(repo).canonicalFilePath();
+        auto shown = [&](const QString& relative) {
+            const QModelIndex index = w.sideBar()->indexOf(QFileInfo(repo).canonicalFilePath() + u'/' + relative);
+            return index.isValid() ? model->data(index).toString() : QString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(shown(QStringLiteral("new.txt")), QStringLiteral("new.txt  U"), kTimeout);
+        QCOMPARE(shown(QStringLiteral("same.txt")), QStringLiteral("same.txt"));
+        QVERIFY(model->data(w.sideBar()->indexOf(root + QStringLiteral("/src")), Qt::ForegroundRole).isValid());
+        w.sideBar()->reveal(root + QStringLiteral("/src/main.c"));  // lists src
+        QTRY_COMPARE_WITH_TIMEOUT(shown(QStringLiteral("src/main.c")), QStringLiteral("main.c  M"), kTimeout);
+        // Committed: nothing changed any more.
+        QVERIFY(run({QStringLiteral("add"), QStringLiteral(".")}));
+        QVERIFY(run({QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"), QStringLiteral("second")}));
+        QTRY_COMPARE_WITH_TIMEOUT(shown(QStringLiteral("new.txt")), QStringLiteral("new.txt"), kTimeout);
+        QCOMPARE(shown(QStringLiteral("src/main.c")), QStringLiteral("main.c"));
+    }
+
+    // DG-13: the document beside its base, read-only at the left, compared.
+    void compareWithTheOriginal() {
+        const QString file = root_ + QStringLiteral("/plain/c.txt");
+        QVERIFY(writeFile(file, "one\ntwo\nthree\n"));
+        MainWindow w;
+        QVERIFY(w.openFile(file));
+        DocumentTab* tab = w.currentDocument();
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->base(), ChangeMarkers::Base::Saved, kTimeout);
+        replaceLine(tab, 1, "TWO");
+        w.commands().action(QStringLiteral("compare_with_base"))->trigger();
+        QCOMPARE(w.groupCount(), 2);
+        auto* original = qobject_cast<DocumentTab*>(w.group(0)->currentWidget());
+        QVERIFY(original && original != tab);
+        QCOMPARE(original->content(), QByteArray("one\ntwo\nthree\n"));
+        QVERIFY(original->editor()->send(SCI_GETREADONLY));
+        QVERIFY(original->editor()->send(SCI_MARKERGET, 1) & (1 << EditorView::kCompareRemoved));
+        QVERIFY(tab->editor()->send(SCI_MARKERGET, 1) & (1 << EditorView::kCompareAdded));
+        QCOMPARE(w.currentDocument(), tab);
         tab->editor()->send(SCI_SETSAVEPOINT);
     }
 

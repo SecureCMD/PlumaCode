@@ -17,6 +17,10 @@
     { "keys": "Ctrl+,", "command": "edit_settings" },
     { "keys": "Ctrl+Q", "command": "exit", "platform": ["macos", "linux"] },
     { "keys": "Ctrl+M", "command": "minimize", "platform": "macos" },
+    // WS-09: Ctrl+` goes to the next window (on macOS the system does it with Command+`).
+    { "keys": "Ctrl+`", "command": "next_window", "platform": ["windows", "linux"] },
+    { "keys": "Ctrl+Shift+`", "command": "prev_window", "platform": ["windows", "linux"] },
+    { "keys": "Ctrl+K, Ctrl+W", "command": "switch_window" },
 
     // Edit
     { "keys": "Ctrl+Z", "command": "undo" },
@@ -72,6 +76,7 @@
     // DG-04: VS Code's keys for the next and previous change.
     { "keys": "Alt+F5", "command": "next_change" },
     { "keys": "Alt+Shift+F5", "command": "prev_change" },
+    { "keys": "Ctrl+K, Ctrl+V", "command": "show_change" },
     { "keys": "Ctrl+P", "command": "goto_anything" },
     { "keys": "Meta+G", "command": "goto_line", "platform": "macos" },
     { "keys": "F3", "command": "find_next", "platform": ["windows", "linux"] },
@@ -94,7 +99,11 @@
     { "keys": "F8", "command": "split_right" },
     { "keys": "F9", "command": "open_file" },
     { "keys": "F10", "command": "show_menu_bar" },
+    // T-01: VS Code's key for its colour themes.
+    { "keys": "Ctrl+K, Ctrl+T", "command": "edit_theme" },
     { "keys": "Ctrl+E", "command": "toggle_markdown_preview" },
+    // G-10: VS Code's key for the preview to the side.
+    { "keys": "Ctrl+K, V", "command": "markdown_preview_side" },
     { "keys": "Ctrl+Shift+O", "command": "toggle_outline" },
     { "keys": "Alt+Z", "command": "toggle_word_wrap" },
     { "keys": "Ctrl++", "command": "zoom_in" },

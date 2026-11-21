@@ -9,7 +9,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileOpenEvent>
+#include <QApplication>
 #include <QGuiApplication>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeView>
@@ -24,6 +27,7 @@
 #include "macos/MacWindows.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
+#include "ui/QuickPanel.h"
 #include "ui/SideBar.h"
 
 namespace {
@@ -182,6 +186,95 @@ private slots:
         QVERIFY(has(made, QStringLiteral("b.txt")));
         qApp->removeEventFilter(&manager);
         for (MainWindow* w : manager.windows()) w->setClosingForQuit();
+    }
+
+    // WS-09: from window to window, and a list of them.
+    void switchingWindows() {
+        WindowManager manager;
+        MainWindow* one = manager.newWindow();
+        MainWindow* two = manager.newWindow();
+        QVERIFY(two->openFolder(files_ + QStringLiteral("/project")));
+        for (MainWindow* w : {one, two}) {
+            w->show();
+            QVERIFY(QTest::qWaitForWindowExposed(w));
+        }
+        one->activateWindow();
+        one->commands().action(QStringLiteral("switch_window"))->trigger();
+        QuickPanel* panel = one->windowListPanel();
+        QVERIFY(panel && panel->isOpen());
+        QCOMPARE(panel->shown().size(), 2);
+        QStringList names;
+        for (const QuickPanel::Item& item : panel->shown()) names << item.text;
+        QVERIFY2(names.contains(QStringLiteral("project")), qPrintable(names.join(u'|')));
+        QTest::keyClicks(panel->field(), QStringLiteral("project"));
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        if (one->isActiveWindow() || QGuiApplication::platformName() == QLatin1String("offscreen"))
+            QTRY_COMPARE(QApplication::activeWindow(), two);
+        one->commands().action(QStringLiteral("next_window"))->trigger();  // nothing to check where windows cannot be activated
+        for (MainWindow* w : manager.windows()) w->setClosingForQuit();
+    }
+
+    // WS-10: an empty window starts with what to open: new file, open, the recent folders and
+    // files; the recent menu lists the folders first; a recent folder goes to its window.
+    void startScreenAndRecentFolders() {
+        WindowManager manager;
+        MainWindow* w = manager.newWindow();
+        const QString project = QFileInfo(files_ + QStringLiteral("/project")).canonicalFilePath();
+        const QString a = QFileInfo(files_ + QStringLiteral("/a.txt")).absoluteFilePath();
+        w->setRecentFiles({a, project});
+        w->show();
+        QVERIFY(QTest::qWaitForWindowExposed(w));
+        w->showStartScreen();
+        QWidget* start = w->startScreen();
+        QVERIFY(start && start->isVisible());
+        auto* list = start->findChild<QListWidget*>();
+        QStringList texts;
+        for (int i = 0; i < list->count(); ++i) texts << list->item(i)->text().trimmed();
+        const qsizetype folders = texts.indexOf(QStringLiteral("Recent folders"));
+        const qsizetype filesAt = texts.indexOf(QStringLiteral("Recent files"));
+        QVERIFY2(folders > 0 && filesAt > folders, qPrintable(texts.join(u'|')));
+        // Choosing the recent folder opens it here (this window has none), and the list goes.
+        for (int i = 0; i < list->count(); ++i)
+            if (list->item(i)->data(Qt::UserRole).toString() == project) list->setCurrentRow(i);
+        emit list->itemActivated(list->currentItem());
+        QCOMPARE(w->folder(), project);
+        QVERIFY(!start->isVisible());
+        // Another window: the same recent folder brings this one to the front, no second one.
+        MainWindow* other = manager.newWindow();
+        other->openRecent(project);
+        QVERIFY(other->folder().isEmpty());
+        // Esc: to the empty document.
+        other->show();
+        QVERIFY(QTest::qWaitForWindowExposed(other));
+        other->showStartScreen();
+        QTest::keyClick(other->startScreen()->findChild<QListWidget*>(), Qt::Key_Escape);
+        QVERIFY(!other->startScreen()->isVisible());
+        for (MainWindow* window : manager.windows()) window->setClosingForQuit();
+    }
+
+    // WS-11: a tab to another window, or to a new one, unsaved changes included.
+    void movingTabsBetweenWindows() {
+        WindowManager manager;
+        MainWindow* one = manager.newWindow();
+        MainWindow* two = manager.newWindow();
+        QVERIFY(one->openFile(files_ + QStringLiteral("/a.txt")));
+        DocumentTab* a = one->currentDocument();
+        a->editor()->send(SCI_GOTOLINE, 0);
+        QVERIFY(one->moveToWindow(a, two));
+        QCOMPARE(two->currentDocument()->fileName(), QStringLiteral("a.txt"));
+        QVERIFY(!two->currentDocument()->isModified());
+        for (DocumentTab* tab : one->documents()) QVERIFY(tab->fileName() != QLatin1String("a.txt"));
+        // An unsaved draft: to a new window, as it is, still unsaved.
+        DocumentTab* draft = one->newDocument();
+        type(draft, "a draft");
+        QVERIFY(one->moveToWindow(draft, nullptr));
+        QCOMPARE(manager.windows().size(), 3);
+        MainWindow* made = manager.windows().last();
+        QCOMPARE(made->currentDocument()->content(), QByteArray("a draft"));
+        QVERIFY(made->currentDocument()->isModified());
+        for (DocumentTab* tab : one->documents()) QVERIFY(tab->content() != QByteArray("a draft"));
+        made->currentDocument()->editor()->send(SCI_SETSAVEPOINT);
+        for (MainWindow* window : manager.windows()) window->setClosingForQuit();
     }
 
     // WS-02: File > Open in New Window, and the side bar's context menu.

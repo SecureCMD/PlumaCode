@@ -66,6 +66,7 @@ void WindowManager::add(MainWindow* window) {
         made->show();
         made->raise();
         made->activateWindow();
+        made->showStartScreen();  // WS-10
     });
     connect(window, &MainWindow::quitRequested, this, &WindowManager::quit);
     connect(window, &MainWindow::closed, this, [this, window] {

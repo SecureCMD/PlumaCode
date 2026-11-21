@@ -38,6 +38,9 @@ class SessionStore;
 class WindowManager;
 class InfoBar;
 class FunctionKeyBar;
+class QFileSystemWatcher;
+class QMimeData;
+class ThemeEditor;
 class QKeyEvent;
 class QMenuBar;
 class QShortcut;
@@ -189,6 +192,13 @@ public:
     QStringList recentFiles() const { return recentFiles_; }
     void setRecentFiles(const QStringList& files);
     void clearRecentFiles();
+    // WS-10: opens a recent file or folder (a folder in its window, WS-03).
+    void openRecent(const QString& path);
+    // WS-10: in an empty window, a list to start from: new file, open, the recent folders and
+    // files. It goes once something is open.
+    void showStartScreen();
+    void hideStartScreen();
+    QWidget* startScreen() const { return startScreen_; }
     QStringList recentCommands() const { return recentCommands_; }
     void setRecentCommands(const QStringList& commands) { recentCommands_ = commands; }
 
@@ -233,11 +243,47 @@ public:
     void focusZone(int step);
     // K-06: the line of function keys (shown or not by "functionKeyBar").
     FunctionKeyBar* functionKeyBar() const { return functionKeys_; }
+    // T-01 to T-08: the theme editor panel (created when first used), and editing the theme in
+    // use with it. While it is open every window shows its theme (setThemePreview()).
+    ThemeEditor* themeEditor();
+    void editTheme();
+    QDockWidget* themeEditorPanel() const { return themeDock_; }
+    static void setThemePreview(const std::optional<plumacode::Theme>& theme);
+    // T-12: copies a theme file into themes/ next to the settings and chooses it.
+    bool importTheme(const QString& path);
+    // T-05: the theme entry that paints what is at `global` in `widget`.
+    QStringList themePathAt(QWidget* widget, const QPoint& global) const;
+    // WS-11: moves the tab's document to `target` (a new window if nullptr), unsaved changes
+    // included, and closes it here without asking.
+    bool moveToWindow(DocumentTab* tab, MainWindow* target);
+    void showMoveToWindow();
+    QuickPanel* moveToWindowPanel() const { return moveToWindowPanel_; }
+    // WS-09: the next (1) or previous (-1) window, and a list of them all.
+    void switchWindow(int step);
+    void showWindowList();
+    QuickPanel* windowListPanel() const { return windowsPanel_; }
     // K-11: the window's open documents in a list (F5).
     void showOpenDocuments();
     // DG-04: the caret to the next (or previous) changed lines.
     void goToChange(bool forward);
+    // G-10: a preview of the current Markdown document in the group at the right (made if
+    // needed), following it; the one it has, if any.
+    DocumentTab* openPreviewToSide();
+    // T-10: two new documents with every colour of the theme in use: code and Markdown.
+    void openThemeSample();
+    // DG-12: reads the folder's git status again and marks it in the side bar.
+    void refreshTreeStatus();
+    // G-12: `path` in the group at the right (made if needed), and the two scrolling together.
+    bool compareWith(const QString& path);
+    // DG-13: the document beside its base (git's or the saved), compared.
+    bool compareWithBase();
+    // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
+    void showChange();
+    void closeChange();
     QuickPanel* openDocumentsPanel() const { return documentsPanel_; }
+    // K-10: the keys of the zone with the focus and of every command (F1).
+    void showKeysHelp();
+    QuickPanel* keysHelpPanel() const { return keysPanel_; }
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();
     QuickPanel* commandPalette() const { return palette_; }
@@ -294,6 +340,10 @@ protected:
     virtual void showError(const QString& title, const QString& text);
     // Opens a URL or file in its application (the browser, an image viewer…).
     virtual void openExternal(const QUrl& url);
+    // T-07: the name of a new theme ("" if cancelled).
+    virtual QString askThemeName(const QString& suggested);
+    // T-12: a theme file to export to (`save`) or import ("" if cancelled).
+    virtual QString askThemeFile(bool save, const QString& name);
 
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -303,7 +353,7 @@ protected:
 private:
     void createMenus();
     // A new tab in `group`; with `viewOf`, another view of that document (G-03).
-    DocumentTab* addTab(QTabWidget* group = nullptr, DocumentTab* viewOf = nullptr);
+    DocumentTab* addTab(QTabWidget* group = nullptr, DocumentTab* viewOf = nullptr, bool preview = false);
     QTabWidget* createGroup();
     void setActiveGroup(QTabWidget* group);
     void showTab(DocumentTab* tab);  // makes it current in its group, and that group current
@@ -342,6 +392,25 @@ private:
     QMenuBar* windowMenuBar_ = nullptr;   // K-09, macOS
     FunctionKeyBar* functionKeys_ = nullptr;
     QuickPanel* documentsPanel_ = nullptr;
+    QuickPanel* windowsPanel_ = nullptr;
+    QuickPanel* keysPanel_ = nullptr;
+    QWidget* startScreen_ = nullptr;
+    static QString recentText(const QString& path);
+    QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
+    QList<QPointer<QAction>> keysActions_;
+    QList<MainWindow*> allWindows() const;
+    QList<MainWindow*> otherWindows() const;
+    QuickPanel* moveToWindowPanel_ = nullptr;
+    QList<std::pair<QPointer<DocumentTab>, QPointer<DocumentTab>>> comparisons_;  // G-13
+    QTimer* statusTimer_ = nullptr;             // DG-12
+    void linkComparison(DocumentTab* left, DocumentTab* right);
+    QFileSystemWatcher* gitWatcher_ = nullptr;
+    std::pair<MainWindow*, DocumentTab*> tabFromOtherWindow(const QMimeData* mime) const;
+    ThemeEditor* themeEditor_ = nullptr;
+    QDockWidget* themeDock_ = nullptr;
+    bool whatIsThis_ = false;
+    static std::optional<plumacode::Theme>& themePreview();
+    void saveTheme();
     Zone zone_ = Zone::Editors;
     void zoneChanged();
     void announceZone();

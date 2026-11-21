@@ -4,6 +4,7 @@
 #include "app/SettingsStore.h"
 
 #include "core/Jsonc.h"
+#include "fs/Paths.h"
 
 #include <QDir>
 #include <QFile>
@@ -200,6 +201,19 @@ bool SettingsStore::setValue(const QStringList& path, const QJsonValue& value, Q
     return true;
 }
 
+void SettingsStore::setWorkspaceFolder(const QString& folder) {
+    const QString path = folder.isEmpty() || plumacode::paths::isRemote(folder) ? QString()
+                                                                                 : folder + QStringLiteral("/.plumacode/settings.jsonc");
+    if (path == workspacePath_) return;
+    workspacePath_ = path;
+    // Most folders have no settings of their own: nothing to read again, only to watch for.
+    if (workspaceContent_.isEmpty() && (path.isEmpty() || !QFileInfo::exists(path))) {
+        watch();
+        return;
+    }
+    reload();
+}
+
 void SettingsStore::reload() {
     QStringList problems;
     plumacode::Settings settings = plumacode::Settings::defaults();
@@ -215,6 +229,16 @@ void SettingsStore::reload() {
             settings = settings_;  // a broken file keeps what was working until it is fixed
         }
     }
+    // WS-12: the folder's settings on top, for this window. Their problems are told with the
+    // file's name.
+    QByteArray workspaceContent;
+    if (QFile workspace(workspacePath_); !workspacePath_.isEmpty() && workspace.open(QIODevice::ReadOnly)) {
+        workspaceContent = workspace.readAll();
+        QStringList folderProblems;
+        if (const std::optional<plumacode::Settings> parsed = plumacode::Settings::fromJsonc(workspaceContent, settings, &folderProblems))
+            settings = *parsed;
+        for (const QString& p : std::as_const(folderProblems)) problems << QStringLiteral(".plumacode/settings.jsonc: ") + p;
+    }
     // A theme file is checked here so that its problems show with the others.
     QByteArray themeContent;
     if (settings.theme == plumacode::Settings::ThemeChoice::File) {
@@ -222,7 +246,9 @@ void SettingsStore::reload() {
         QFile theme(QDir(folder()).absoluteFilePath(settings.themeFile));
         if (theme.open(QIODevice::ReadOnly)) themeContent = theme.readAll();
     }
-    const bool same = settings == settings_ && problems == problems_ && themeContent == themeContent_;
+    const bool same = settings == settings_ && problems == problems_ && themeContent == themeContent_ &&
+                      workspaceContent == workspaceContent_;
+    workspaceContent_ = workspaceContent;
     settings_ = settings;
     problems_ = problems;
     themeContent_ = themeContent;
@@ -243,6 +269,10 @@ void SettingsStore::watch() {
     if (QFileInfo::exists(path_)) wanted << path_;
     if (QFileInfo::exists(keybindingsPath())) wanted << keybindingsPath();
     if (QFileInfo::exists(folder())) wanted << folder();
+    if (!workspacePath_.isEmpty()) {  // the file, and its folder for when it is made or replaced
+        if (QFileInfo::exists(workspacePath_)) wanted << workspacePath_;
+        if (const QString dir = QFileInfo(workspacePath_).absolutePath(); QFileInfo::exists(dir)) wanted << dir;
+    }
     if (settings_.theme == plumacode::Settings::ThemeChoice::File) {
         const QString theme = QDir(folder()).absoluteFilePath(settings_.themeFile);
         if (QFileInfo::exists(theme)) wanted << theme;

@@ -9,7 +9,9 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QDialog>
 #include <QDir>
+#include <QListWidget>
 #include <QLineEdit>
 #include <QFile>
 #include <QMenu>
@@ -24,6 +26,7 @@
 #include "app/SettingsStore.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
+#include "ui/DosFileDialog.h"
 #include "ui/FunctionKeyBar.h"
 #include "ui/MainWindow.h"
 #include "ui/QuickPanel.h"
@@ -182,6 +185,58 @@ private slots:
         QTest::keyClicks(panel->field(), QStringLiteral("a.txt"));
         QTest::keyClick(panel->field(), Qt::Key_Return);
         QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("a.txt"));
+    }
+
+    // K-10: F1 shows the keys of the zone with the focus first, then every command's.
+    void keysHelp() {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        if (!w.isActiveWindow()) QSKIP("needs an active window (run offscreen)");
+        QVERIFY(w.openFolder(folder_));
+        w.sideBar()->tree()->setFocus();
+        run(w, "show_keys");
+        QuickPanel* panel = w.keysHelpPanel();
+        QVERIFY(panel && panel->isOpen());
+        const QList<QuickPanel::Item> shown = panel->shown();
+        QVERIFY(shown.size() > 50);
+        QVERIFY2(shown.first().text.startsWith(QStringLiteral("Side bar:")), qPrintable(shown.first().text));
+        bool save = false;
+        for (const QuickPanel::Item& item : shown)
+            if (item.text == QLatin1String("File: Save") && item.detail.contains(QStringLiteral("F2"))) save = true;
+        QVERIFY(save);
+        // Enter runs the command.
+        QTest::keyClicks(panel->field(), QStringLiteral("Split Right"));
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        QCOMPARE(w.groupCount(), 2);
+    }
+
+    // K-13: the DOS file dialog: folders and files in a list; Enter goes into a folder or
+    // chooses, Backspace goes up.
+    void dosFileDialog() {
+        QVERIFY(writeFile(folder_ + QStringLiteral("/sub/inner.txt")));
+        DosFileDialog open(DosFileDialog::Mode::OpenFiles, QStringLiteral("Open"), folder_);
+        QStringList items;
+        for (int i = 0; i < open.list()->count(); ++i) items << open.list()->item(i)->text();
+        QCOMPARE(items, (QStringList{QStringLiteral("[..]"), QStringLiteral("[sub]"), QStringLiteral("a.txt"), QStringLiteral("b.txt")}));
+        open.list()->setCurrentRow(1);
+        QTest::keyClick(open.list(), Qt::Key_Return);
+        QCOMPARE(open.folder(), QDir::cleanPath(QFileInfo(folder_ + QStringLiteral("/sub")).absoluteFilePath()));
+        QTest::keyClick(open.list(), Qt::Key_Backspace);
+        QCOMPARE(open.folder(), QDir::cleanPath(QFileInfo(folder_).absoluteFilePath()));
+        open.list()->setCurrentRow(3);  // b.txt
+        QTest::keyClick(open.list(), Qt::Key_Return);
+        QCOMPARE(open.result(), int(QDialog::Accepted));
+        QCOMPARE(open.selected(), QStringList{QFileInfo(folder_ + QStringLiteral("/b.txt")).absoluteFilePath()});
+        // A folder: only folders, and OK chooses the one shown.
+        DosFileDialog folder(DosFileDialog::Mode::OpenFolder, QStringLiteral("Folder"), folder_);
+        QCOMPARE(folder.list()->count(), 2);
+        folder.accept();
+        QCOMPARE(folder.selected(), QStringList{QDir::cleanPath(QFileInfo(folder_).absoluteFilePath())});
+        // Save: the typed name in the folder shown.
+        DosFileDialog save(DosFileDialog::Mode::Save, QStringLiteral("Save"), folder_, nullptr, QStringLiteral("new.txt"));
+        save.accept();
+        QCOMPARE(save.selected(), QStringList{QDir(folder_).absoluteFilePath(QStringLiteral("new.txt"))});
     }
 
 private:
