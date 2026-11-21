@@ -46,6 +46,8 @@ public:
     static constexpr int kChangeModified = 21;
     static constexpr int kChangeDeleted = 22;
     static constexpr int kChangeMask = (1 << kChangeAdded) | (1 << kChangeModified) | (1 << kChangeDeleted);
+    // DG-05: the style of the original lines shown under a change.
+    static constexpr int kPeekStyle = 254;
     void setChangeMarginVisible(bool visible);
     // T-05: the kind of text at `position` (comment, keyword…), as the theme colours it.
     plumacode::Token tokenAt(sptr_t position) const;

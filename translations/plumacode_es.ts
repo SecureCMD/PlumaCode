@@ -1473,6 +1473,26 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Key or command</source>
         <translation>Tecla u orden</translation>
     </message>
+    <message>
+        <source>&amp;Show Change</source>
+        <translation>&amp;Ver el cambio</translation>
+    </message>
+    <message>
+        <source>(these lines are new)</source>
+        <translation>(estas líneas son nuevas)</translation>
+    </message>
+    <message>
+        <source>Change %1 of %2: %3</source>
+        <translation>Cambio %1 de %2: %3</translation>
+    </message>
+    <message>
+        <source>Revert</source>
+        <translation>Revertir</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Anterior</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>

@@ -285,6 +285,58 @@ int ChangeMarkers::nextChange(int line, bool forward) const {
     return next == at ? -1 : int(changes_[next].line);
 }
 
+int ChangeMarkers::changeAt(int line) const {
+    for (qsizetype i = 0; i < changes_.size(); ++i) {
+        const plumacode::LineChange& c = changes_[i];
+        if (c.kind == plumacode::LineChange::Kind::Deleted ? line == c.line : line >= c.line && line < c.line + c.count)
+            return int(i);
+    }
+    return -1;
+}
+
+QByteArray ChangeMarkers::original(int index) const {
+    if (index < 0 || index >= changes_.size()) return {};
+    const plumacode::LineChange& c = changes_[index];
+    QByteArray out;
+    qsizetype line = 0;
+    qsizetype start = 0;
+    for (qsizetype i = 0; i <= baseText_.size() && line < c.baseLine + c.baseCount; ++i) {
+        if (i < baseText_.size() && baseText_[i] != '\n') continue;
+        if (line >= c.baseLine) out += baseText_.sliced(start, i - start) + '\n';
+        ++line;
+        start = i + 1;
+    }
+    return out;
+}
+
+bool ChangeMarkers::revert(int index) {
+    if (index < 0 || index >= changes_.size()) return false;
+    const plumacode::LineChange c = changes_[index];
+    EditorView* editor = tab_->editor();
+    const QByteArray before = original(index);
+    const sptr_t lines = editor->send(SCI_GETLINECOUNT);
+    // The current lines of the change, with their line breaks; at the end of the text, the
+    // break before them instead.
+    sptr_t from = editor->send(SCI_POSITIONFROMLINE, std::min<sptr_t>(c.line, lines));
+    sptr_t to = c.kind == plumacode::LineChange::Kind::Deleted ? from
+                : c.line + c.count < lines ? editor->send(SCI_POSITIONFROMLINE, c.line + c.count)
+                                           : editor->send(SCI_GETLENGTH);
+    QByteArray replacement = before;
+    if (c.kind != plumacode::LineChange::Kind::Deleted && c.line + c.count >= lines && !replacement.isEmpty())
+        replacement.chop(1);  // the last line has no break after it
+    if (c.line >= lines && !replacement.isEmpty()) {  // deleted at the very end
+        from = to = editor->send(SCI_GETLENGTH);
+        replacement.prepend('\n');
+        replacement.chop(1);
+    }
+    editor->send(SCI_BEGINUNDOACTION);
+    editor->send(SCI_SETTARGETRANGE, from, to);
+    editor->send(SCI_REPLACETARGET, replacement.size(), reinterpret_cast<sptr_t>(replacement.constData()));
+    editor->send(SCI_ENDUNDOACTION);
+    timer_->start(0);
+    return true;
+}
+
 QString ChangeMarkers::describe(int line) const {
     for (const plumacode::LineChange& c : changes_) {
         if (c.line != line) continue;

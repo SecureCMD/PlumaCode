@@ -1023,6 +1023,7 @@ void MainWindow::createMenus() {
     });
     // DG-04: from change to change (the marks in the margin).
     command(find, "next_change", tr("Next &Change"), [this] { goToChange(true); });
+    command(find, "show_change", tr("&Show Change"), [this] { showChange(); });
     command(find, "prev_change", tr("Previous C&hange"), [this] { goToChange(false); });
     command(find, "next_result", tr("Next Resul&t"), [this] {
         if (findInFiles_) findInFiles_->showResult(1);
@@ -1514,6 +1515,56 @@ QStringList MainWindow::themePathAt(QWidget* widget, const QPoint& global) const
         if (w == findBar_ || w == goToLineBar_ || w == findInFiles_) return {QStringLiteral("ui"), QStringLiteral("panel")};
     }
     return {QStringLiteral("ui"), QStringLiteral("background")};
+}
+
+void MainWindow::showChange() {
+    // DG-05: the original lines of the change at the caret (or the next one) under it, and in
+    // the bar: put them back, the previous or next change, close (Esc).
+    DocumentTab* tab = currentDocument();
+    if (!tab || tab->isMarkdownView() || !tab->changeMarkers()) return;
+    ChangeMarkers* changes = tab->changeMarkers();
+    EditorView* editor = tab->editor();
+    int line = int(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)));
+    int index = changes->changeAt(line);
+    if (index < 0) {
+        line = changes->nextChange(line, true);
+        if (line < 0) return;
+        editor->send(SCI_GOTOLINE, line);
+        index = changes->changeAt(line);
+    }
+    closeChange();
+    const plumacode::LineChange c = changes->changes()[index];
+    QByteArray before = changes->original(index);
+    QByteArray shown;
+    for (const QByteArray& l : before.split('\n').mid(0, std::max<qsizetype>(0, before.count('\n')))) shown += "− " + l + '\n';
+    shown.chop(1);
+    if (shown.isEmpty()) shown = tr("(these lines are new)").toUtf8();
+    const sptr_t anchor = c.kind == plumacode::LineChange::Kind::Deleted ? std::max<qsizetype>(0, c.line - 1) : c.line + c.count - 1;
+    editor->send(SCI_ANNOTATIONSETTEXT, anchor, reinterpret_cast<sptr_t>(shown.constData()));
+    editor->send(SCI_ANNOTATIONSETSTYLE, anchor, EditorView::kPeekStyle);
+    editor->send(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_BOXED);
+    editor->send(SCI_SCROLLRANGE, editor->send(SCI_POSITIONFROMLINE, anchor + before.count('\n')),
+                 editor->send(SCI_POSITIONFROMLINE, c.line));
+    peekTab_ = tab;
+    editor->installEventFilter(this);  // Esc closes it
+    const int count = int(changes->changes().size());
+    tab->infoBar()->showMessage(tr("Change %1 of %2: %3").arg(index + 1).arg(count).arg(changes->describe(int(c.line))),
+                                {{tr("Revert"), [this, changes, index] {
+                                      closeChange();
+                                      changes->revert(index);
+                                  }},
+                                 {tr("Previous"), [this] { goToChange(false), showChange(); }},
+                                 {tr("Next"), [this] { goToChange(true), showChange(); }},
+                                 {tr("Close"), [this] { closeChange(); }}});
+}
+
+void MainWindow::closeChange() {
+    if (!peekTab_) return;
+    EditorView* editor = peekTab_->editor();
+    editor->send(SCI_ANNOTATIONCLEARALL);
+    editor->removeEventFilter(this);
+    peekTab_->infoBar()->dismiss();
+    peekTab_ = nullptr;
 }
 
 void MainWindow::goToChange(bool forward) {
@@ -2128,6 +2179,14 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf) {
                 statusBar_->showMessage(shown, 8000);
         });
     }
+    // DG-05: a click on a change mark shows that change.
+    connect(tab->editor(), &ScintillaEditBase::marginClicked, this,
+            [this, tab](Scintilla::Position position, Scintilla::KeyMod, int margin) {
+                if (margin != 1) return;
+                showTab(tab);
+                tab->editor()->send(SCI_GOTOPOS, position);
+                showChange();
+            });
     if (viewOf) {
         // G-03: what concerns the file is the document's; the view only shows it.
         group->insertTab(group->currentIndex() + 1, tab, tab->fileName());
@@ -2877,6 +2936,12 @@ void MainWindow::dropEvent(QDropEvent* event) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    // DG-05: Esc closes the change shown in the document.
+    if (peekTab_ && watched == peekTab_->editor() && event->type() == QEvent::KeyPress &&
+        static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+        closeChange();
+        return true;
+    }
     // T-05: after "What Is This?", the next click chooses what it is on in the theme editor.
     if (whatIsThis_ && event->type() == QEvent::MouseButtonPress) {
         if (auto* widget = qobject_cast<QWidget*>(watched); widget && widget->window() == this && themeEditor_ &&

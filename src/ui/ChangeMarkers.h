@@ -54,6 +54,11 @@ public:
     int nextChange(int line, bool forward) const;
     // DG-09: what changed at `line` ("added", "modified", "2 lines deleted here"), or "".
     QString describe(int line) const;
+    // DG-05: the change at `line` (its index in changes()), or -1; the base lines it replaces
+    // (UTF-8, '\n' after each); putting them back (one step of undo).
+    int changeAt(int line) const;
+    QByteArray original(int index) const;
+    bool revert(int index);
 
     // Tests: the pause before the marks follow the typing.
     static void setDelay(int ms);

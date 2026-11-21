@@ -22,6 +22,7 @@
 #include "editor/EditorView.h"
 #include "ui/ChangeMarkers.h"
 #include "ui/DocumentTab.h"
+#include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
 
 namespace {
@@ -193,6 +194,48 @@ private slots:
         QTest::qWait(100);
         QCOMPARE(tab->changeMarkers()->changes().size(), 0);
         tab->editor()->send(SCI_SETSAVEPOINT);
+    }
+
+    // DG-05: the original of a change, under it; Revert puts it back (one undo step); Esc closes.
+    void showAndRevert() {
+        const QString file = root_ + QStringLiteral("/plain/r.txt");
+        QVERIFY(writeFile(file, "one\ntwo\nthree\nfour\n"));
+        MainWindow w;
+        QVERIFY(w.openFile(file));
+        DocumentTab* tab = w.currentDocument();
+        EditorView* e = tab->editor();
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->base(), ChangeMarkers::Base::Saved, kTimeout);
+        replaceLine(tab, 1, "TWO");
+        e->send(SCI_GOTOLINE, 3);
+        e->send(SCI_LINEDELETE);  // "four"
+        QTRY_COMPARE_WITH_TIMEOUT(marks(e).join(u','), QStringLiteral(",m,,d"), kTimeout);
+        e->send(SCI_GOTOLINE, 1);
+        w.commands().action(QStringLiteral("show_change"))->trigger();
+        auto annotation = [e](sptr_t line) {
+            QByteArray text(int(e->send(SCI_ANNOTATIONGETTEXT, line, 0)), '\0');
+            e->send(SCI_ANNOTATIONGETTEXT, line, reinterpret_cast<sptr_t>(text.data()));
+            return QString::fromUtf8(text);
+        };
+        QCOMPARE(annotation(1), QStringLiteral("− two"));
+        QVERIFY2(tab->infoBar()->text().startsWith(QStringLiteral("Change 1 of 2")), qPrintable(tab->infoBar()->text()));
+        // Next: the deleted line, shown under the line before it.
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Next")));
+        QCOMPARE(annotation(1), QString());
+        QCOMPARE(annotation(2), QStringLiteral("− four"));
+        // Revert puts "four" back; one undo takes it away again.
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Revert")));
+        QCOMPARE(tab->content(), QByteArray("one\nTWO\nthree\nfour\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(marks(e).join(u','), QStringLiteral(",m,,,"), kTimeout);
+        e->send(SCI_UNDO);
+        QCOMPARE(tab->content(), QByteArray("one\nTWO\nthree\n"));
+        // Esc closes the change shown.
+        e->send(SCI_GOTOLINE, 1);
+        w.commands().action(QStringLiteral("show_change"))->trigger();
+        QCOMPARE(annotation(1), QStringLiteral("− two"));
+        QTest::keyClick(e, Qt::Key_Escape);
+        QCOMPARE(annotation(1), QString());
+        QVERIFY(tab->infoBar()->isHidden());
+        e->send(SCI_SETSAVEPOINT);
     }
 
 private:

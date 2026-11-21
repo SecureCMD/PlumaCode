@@ -156,6 +156,7 @@ void EditorView::applyDefaults() {
     send(SCI_SETMARGINTYPEN, 1, SC_MARGIN_SYMBOL);
     send(SCI_SETMARGINMASKN, 1, kChangeMask);
     send(SCI_SETMARGINWIDTHN, 1, 0);  // shown with setChangeMarginVisible()
+    send(SCI_SETMARGINSENSITIVEN, 1, 1);  // DG-05: a click on a mark shows the change
     // A bar for added and modified lines; a triangle where lines were deleted.
     send(SCI_MARKERDEFINE, kChangeAdded, SC_MARK_FULLRECT);
     send(SCI_MARKERDEFINE, kChangeModified, SC_MARK_FULLRECT);
@@ -213,6 +214,9 @@ void EditorView::applyStyles() {
     send(SCI_INDICSETFORE, kBraceIndicator, bgr(e.caret));
     // DG-01: the change marks.
     send(SCI_SETMARGINBACKN, 1, bgr(e.lineNumberBackground));
+    // DG-05: the original lines of a change, in the deleted lines' colour on the margin's.
+    send(SCI_STYLESETFORE, kPeekStyle, bgr(e.diffDeleted));
+    send(SCI_STYLESETBACK, kPeekStyle, bgr(e.lineNumberBackground));
     for (const auto& [marker, colour] : {std::pair{kChangeAdded, e.diffAdded}, std::pair{kChangeModified, e.diffModified},
                                          std::pair{kChangeDeleted, e.diffDeleted}}) {
         send(SCI_MARKERSETFORE, marker, bgr(colour));
