@@ -252,6 +252,9 @@ public:
     void showOpenDocuments();
     // DG-04: the caret to the next (or previous) changed lines.
     void goToChange(bool forward);
+    // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
+    void showChange();
+    void closeChange();
     QuickPanel* openDocumentsPanel() const { return documentsPanel_; }
     // K-10: the keys of the zone with the focus and of every command (F1).
     void showKeysHelp();
@@ -366,6 +369,7 @@ private:
     QuickPanel* documentsPanel_ = nullptr;
     QuickPanel* windowsPanel_ = nullptr;
     QuickPanel* keysPanel_ = nullptr;
+    QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
     QList<QPointer<QAction>> keysActions_;
     QList<MainWindow*> allWindows() const;
     ThemeEditor* themeEditor_ = nullptr;

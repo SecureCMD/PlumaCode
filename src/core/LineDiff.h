@@ -23,7 +23,13 @@ struct LineChange {
     // (`line` is the number of lines when they were at its end).
     qsizetype line = 0;
     qsizetype count = 0;
-    bool operator==(const LineChange&) const = default;
+    // DG-05: the lines of the base the change replaces (none for Added): the first and how many.
+    qsizetype baseLine = 0;
+    qsizetype baseCount = 0;
+    // Compares what the marks show; the base lines are checked apart.
+    bool operator==(const LineChange& other) const {
+        return kind == other.kind && line == other.line && count == other.count;
+    }
 };
 
 // The changes from `base` to `current`, both UTF-8 with '\n' line endings, in order. A line

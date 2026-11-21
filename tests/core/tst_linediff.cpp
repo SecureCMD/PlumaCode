@@ -52,6 +52,18 @@ private slots:
         QCOMPARE(diff("x\nx\nx\nx\n", "x\nx\ny\nx\nx\n"), (QList<LineChange>{{Kind::Added, 2, 1}}));
     }
 
+    // DG-05: the base lines each change replaces.
+    void baseLines() {
+        const auto changes = plumacode::diffLines(QByteArrayView("1\n2\n3\n4\n5\n6\n7\n"), QByteArrayView("1\nX\nY\nZ\n4\n5\n7\n8\n"));
+        QVERIFY(changes);
+        QCOMPARE(changes->size(), 3);
+        QCOMPARE((*changes)[0].baseLine, 1);  // "2" and "3"
+        QCOMPARE((*changes)[0].baseCount, 2);
+        QCOMPARE((*changes)[1].baseLine, 5);  // "6"
+        QCOMPARE((*changes)[1].baseCount, 1);
+        QCOMPARE((*changes)[2].baseCount, 0);  // added
+    }
+
     void tooDifferentOrCancelled() {
         QByteArray base;
         QByteArray current;
