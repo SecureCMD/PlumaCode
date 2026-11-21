@@ -3309,7 +3309,8 @@ void MainWindow::showStartScreen() {
         header->setFlags(Qt::NoItemFlags);
         header = add(heading, QString());
         header->setFlags(Qt::NoItemFlags);
-        for (const QString& path : list2.mid(0, 10)) add(QStringLiteral("  ") + recentText(path), path);
+        for (const QString& path : list2.mid(0, 10))
+            add(QStringLiteral("  %1   %2").arg(plumacode::paths::fileName(path), recentText(path)), path);
     }
     list->setCurrentRow(0);
     grid_->widget()->hide();
