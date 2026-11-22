@@ -176,12 +176,21 @@ private slots:
     // K-11: F5 lists the window's open documents; choosing one shows it.
     void openDocuments() {
         MainWindow w;
+        w.resize(900, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
         QVERIFY(w.openFile(folder_ + QStringLiteral("/a.txt")));
         QVERIFY(w.openFile(folder_ + QStringLiteral("/b.txt")));
         run(w, "show_open_documents");
         QuickPanel* panel = w.openDocumentsPanel();
         QVERIFY(panel && panel->isOpen());
         QCOMPARE(panel->shown().size(), 2);
+#ifdef Q_OS_MACOS
+        // Below the window's own menu bar (K-09), not over it.
+        QMenuBar* bar = w.windowMenuBar();
+        QVERIFY(bar->isVisible());
+        QVERIFY(panel->geometry().top() >= bar->mapTo(&w, QPoint(0, bar->height())).y());
+#endif
         QTest::keyClicks(panel->field(), QStringLiteral("a.txt"));
         QTest::keyClick(panel->field(), Qt::Key_Return);
         QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("a.txt"));
