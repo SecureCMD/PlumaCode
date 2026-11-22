@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 
@@ -16,6 +17,7 @@
 #include "core/TextFile.h"
 #include "fs/FileSystem.h"
 
+class ChangeMarkers;
 class EditorView;
 class InfoBar;
 class MarkdownTarget;
@@ -48,6 +50,26 @@ public:
     explicit DocumentTab(QWidget* parent = nullptr);
     ~DocumentTab() override;
 
+    // G-03: another view of `document` (for another group). It shares the text, the undo history
+    // and the file (path, format, state on disk, saving) with it, and has its own caret,
+    // selection, scrolling and folding. What concerns the file goes to the document. Only a
+    // document in the code editor has views (canHaveViews()).
+    static DocumentTab* viewOf(DocumentTab* document, QWidget* parent = nullptr);
+    bool isView() const { return primary_ != nullptr; }
+    // The document a view shows; the tab itself if it is not a view.
+    DocumentTab* document() { return primary_ ? primary_.data() : this; }
+    const DocumentTab* document() const { return primary_ ? primary_.data() : this; }
+    // The views of this document.
+    QList<DocumentTab*> views() const;
+    bool canHaveViews() const { return !isView() && !markdownActive_; }
+    // G-10: a read-only preview of a Markdown `document`, for the group beside it: it follows
+    // the text as it is typed and the caret. It is not one of views().
+    static DocumentTab* previewOf(DocumentTab* document, QWidget* parent = nullptr);
+    bool isPreview() const { return preview_; }
+    QList<DocumentTab*> previews() const;
+    // A view about to be deleted stops counting as one of its document's views.
+    void detachView();
+
     // Loads `path`. Binary files are refused unless `allowBinary` (F-10); with it they are
     // loaded verbatim. With `encoding`, the file is decoded as that encoding instead of
     // detecting it. Files of backgroundLoadThreshold() bytes or more load on another thread
@@ -58,7 +80,7 @@ public:
     // Loads the file again as it was opened (same forced encoding or binary mode), keeping
     // the caret line and scroll position.
     LoadResult reload(QString* error = nullptr);
-    bool isLoading() const { return job_ != nullptr; }
+    bool isLoading() const { return document()->job_ != nullptr; }
     // Fraction of the file read so far, while loading.
     double loadProgress() const;
     static qint64 backgroundLoadThreshold();
@@ -73,15 +95,18 @@ public:
     // in the background (Saving), and only if it has not changed there since it was opened,
     // unless `overwrite`: saveFinished() says how it went (Conflict if it had changed).
     SaveResult save(const QString& path, QString* error = nullptr, bool overwrite = false);
-    bool isSaving() const { return saving_; }
+    bool isSaving() const { return document()->saving_; }
     // A file of a server that could not be reached: it loads when the connection is back.
-    bool isWaitingForServer() const { return waiting_; }
+    bool isWaitingForServer() const { return document()->waiting_; }
 
-    QString path() const { return path_; }
+    QString path() const { return document()->path_; }
     // The file being loaded in the background, if any (it becomes path() when it finishes).
-    QString loadingPath() const { return loadingPath_; }
-    bool isUntitled() const { return path_.isEmpty(); }
+    QString loadingPath() const { return document()->loadingPath_; }
+    bool isUntitled() const { return document()->path_.isEmpty(); }
     QString fileName() const;
+    // The name an untitled document shows instead of "untitled" (a comparison's original, the
+    // theme sample); kept by every update of the tab titles.
+    void setUntitledName(const QString& name) { untitledName_ = name; }
     // An untitled, empty and unmodified document, which opening a file replaces.
     bool isPristine() const;
     bool isModified() const;
@@ -95,10 +120,10 @@ public:
     void acknowledgeDisk();
     // A document whose file was deleted counts as modified: closing it asks to save it.
     void setMissingOnDisk(bool missing);
-    bool isMissingOnDisk() const { return missing_; }
-    DiskStamp diskStamp() const { return stamp_; }
+    bool isMissingOnDisk() const { return document()->missing_; }
+    DiskStamp diskStamp() const { return document()->stamp_; }
 
-    const plumacode::TextFormat& format() const { return format_; }
+    const plumacode::TextFormat& format() const { return document()->format_; }
     // Both mark the document modified: the file changes when it is saved.
     void setEncoding(plumacode::Encoding encoding);
     void setLineEnding(plumacode::LineEnding ending);
@@ -111,6 +136,9 @@ public:
     // Settings (C-01): colours, font and zoom apply at once; the indentation settings apply to
     // documents created or opened from now on.
     void applySettings(const plumacode::Settings& settings, const plumacode::Theme& theme, int zoom);
+
+    // DG-01: the change marks of the document (also for its views).
+    ChangeMarkers* changeMarkers() const { return document()->changes_; }
 
     // NF-07: the name screen readers give the text views (the tab's title).
     void setAccessibleTitle(const QString& title);
@@ -163,6 +191,8 @@ signals:
     void linkActivated(const QString& url);
     // MD-07: "Always Load Remote Images" on a remote image's placeholder.
     void remoteImagesAlwaysRequested();
+    // The code editor was given another Scintilla document (a file was loaded): views follow.
+    void documentReplaced();
 
 private:
     struct LoadJob;
@@ -203,7 +233,17 @@ private:
     // The indentation of a document that does not tell (or of every one, without detection).
     void applyIndentation(bool detect);
 
+    void shareDocument();  // a view takes its document's Scintilla document
+
     EditorView* editor_ = nullptr;
+    QPointer<DocumentTab> primary_;      // G-03: the document this tab is a view of
+    ChangeMarkers* changes_ = nullptr;   // DG-01, the document's (not a view's)
+    qint64 announcedLine_ = -1;          // DG-09: the line whose change was last told
+    QList<QPointer<DocumentTab>> views_;  // and the views of this one
+    QList<QPointer<DocumentTab>> previews_;  // G-10
+    bool preview_ = false;
+    QTimer* previewTimer_ = nullptr;
+    void refreshPreview();
     InfoBar* infoBar_ = nullptr;
     QProgressBar* progress_ = nullptr;
     QTimer* progressTimer_ = nullptr;
@@ -222,6 +262,7 @@ private:
     std::shared_ptr<LoadJob> job_;
     plumamd::MarkdownView* markdown_ = nullptr;  // created for the first Markdown document
     QString accessibleTitle_;
+    QString untitledName_;
     std::unique_ptr<MarkdownTarget> markdownTarget_;
     bool markdownActive_ = false;
     bool viewDirty_ = false;  // the text moved between views with unsaved changes

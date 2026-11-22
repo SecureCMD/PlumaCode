@@ -12,6 +12,8 @@
 #include <QTimer>
 #include <QUuid>
 
+#include <algorithm>
+
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 
@@ -25,8 +27,10 @@ bool writeAtomically(const QString& path, const QByteArray& bytes) {
 QJsonObject describe(const DocumentTab* tab) {
     const plumacode::TextFormat& f = tab->format();
     const DocumentTab::DiskStamp stamp = tab->diskStamp();
+    const auto* window = qobject_cast<const MainWindow*>(tab->window());
     return QJsonObject{
         {QStringLiteral("path"), tab->path()},
+        {QStringLiteral("windowFolder"), window ? window->folder() : QString()},
         {QStringLiteral("encoding"), int(f.encoding)},
         {QStringLiteral("lineEnding"), int(f.lineEnding)},
         {QStringLiteral("mixedLineEndings"), f.mixedLineEndings},
@@ -47,6 +51,7 @@ std::optional<MainWindow::RecoveredDocument> readEntry(const QDir& session, cons
     if (o.isEmpty()) return std::nullopt;
     MainWindow::RecoveredDocument doc;
     doc.path = o.value(QStringLiteral("path")).toString();
+    doc.windowFolder = o.value(QStringLiteral("windowFolder")).toString();
     doc.format.encoding = plumacode::Encoding(std::clamp(o.value(QStringLiteral("encoding")).toInt(), 0, 4));
     doc.format.lineEnding = plumacode::LineEnding(std::clamp(o.value(QStringLiteral("lineEnding")).toInt(), 0, 2));
     doc.format.mixedLineEndings = o.value(QStringLiteral("mixedLineEndings")).toBool();
@@ -174,6 +179,10 @@ void RecoveryStore::flush() {
 }
 
 int RecoveryStore::recoverInto(MainWindow* window) {
+    return recoverInto([window](const QString&) { return window; });
+}
+
+int RecoveryStore::recoverInto(const std::function<MainWindow*(const QString& windowFolder)>& windowFor) {
     if (!lock_) return 0;
     QList<MainWindow::RecoveredDocument> recovered;
     QStringList orphanedSessions;
@@ -196,7 +205,16 @@ int RecoveryStore::recoverInto(MainWindow* window) {
             if (auto doc = readEntry(session, file.section(u'.', 0, 0))) recovered.append(std::move(*doc));
     }
     if (!recovered.isEmpty()) {
-        window->restoreDocuments(recovered);
+        // WS-08: each document back in the window of its folder, in order.
+        QList<std::pair<MainWindow*, QList<MainWindow::RecoveredDocument>>> byWindow;
+        for (MainWindow::RecoveredDocument& doc : recovered) {
+            MainWindow* window = windowFor(doc.windowFolder);
+            if (!window) continue;
+            auto it = std::find_if(byWindow.begin(), byWindow.end(), [window](const auto& e) { return e.first == window; });
+            if (it == byWindow.end()) byWindow.append({window, {std::move(doc)}});
+            else it->second.append(std::move(doc));
+        }
+        for (const auto& [window, docs] : byWindow) window->restoreDocuments(docs);
         flush();  // safe in this session before the old copies go
     }
     for (int i = 0; i < orphanedSessions.size(); ++i) {

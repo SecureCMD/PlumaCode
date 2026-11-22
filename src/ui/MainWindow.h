@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonObject>
 #include <QMainWindow>
 #include <QPointer>
 #include <QSet>
@@ -17,6 +18,7 @@
 #include "markdown/MdOutline.h"
 #include "ui/CommandRegistry.h"
 #include "ui/DocumentTab.h"
+#include "ui/GroupGrid.h"
 #include "ui/QuickPanel.h"
 #include "editor/TextTarget.h"
 
@@ -35,6 +37,13 @@ class SettingsStore;
 class SessionStore;
 class WindowManager;
 class InfoBar;
+class FunctionKeyBar;
+class QFileSystemWatcher;
+class QMimeData;
+class ThemeEditor;
+class QKeyEvent;
+class QMenuBar;
+class QShortcut;
 class QSplitter;
 class SideBar;
 class FindInFilesPanel;
@@ -84,6 +93,7 @@ public:
         QString language;
         QByteArray text;  // UTF-8
         DocumentTab::DiskStamp stamp;
+        QString windowFolder;  // WS-08: the folder of the window it was in ("" for none)
     };
     void restoreDocuments(const QList<RecoveredDocument>& recovered);
 
@@ -95,6 +105,7 @@ public:
         TextTarget::ViewState view;
         int group = 0;          // U-05: the group it is in
         bool selected = false;  // the group's current tab
+        bool isView = false;    // G-03: another view of the document of that file
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -113,6 +124,12 @@ public:
     bool confirmCloseAll();
     // From now on closes without asking: the session already has everything (quitting).
     void setClosingForQuit() { closingForQuit_ = true; }
+    // WS-04: keeps the window's state (tabs, groups, side bar, size; with `withUnsaved` its
+    // unsaved changes) with its folder, for the next time the folder opens in a window of its
+    // own. False without a folder or a session, or if it cannot be written.
+    bool saveFolderState(bool withUnsaved);
+    // Brings back the state kept with the folder, once (it is then forgotten). False if none.
+    bool restoreFolderState();
 
     // F-08: the open folder, shown in the side bar; Goto Anything and Find in Files search it.
     // Opening another folder replaces it (each window has one).
@@ -120,6 +137,10 @@ public:
     void closeFolder();
     // R-01: File > Connect to Server…: asks for a server and a folder on it, and opens it.
     void connectToServer();
+    // WS-02: a new window, shown and active (nullptr without a window manager).
+    MainWindow* openNewWindow();
+    // WS-02, WS-03: the folder in a new window, or in the window that has it already.
+    void openFolderInNewWindow(const QString& folder);
     QString folder() const { return folder_; }
     SideBar* sideBar() const { return sideBar_; }
     bool isSideBarVisible() const;
@@ -129,24 +150,40 @@ public:
     plumacode::FolderFilter folderFilter() const;
 
     // What the session keeps of the window besides its tabs.
-    // U-05: one group of tabs, or two side by side (columns) or one above the other (rows).
-    enum class GroupLayout { Single, Columns, Rows };
-    void setGroupLayout(GroupLayout layout);
-    GroupLayout groupLayout() const { return layout_; }
-    int groupCount() const { return int(groups_.size()); }
-    QTabWidget* group(int index) const { return groups_.value(index); }
+    // G-01: groups of tabs in a grid of columns and rows, numbered in the grid's order.
+    using Side = GroupGrid::Side;
+    GroupGrid* grid() const { return grid_; }
+    int groupCount() const { return grid_->count(); }
+    QTabWidget* group(int index) const { return grid_->groups().value(index); }
     int activeGroup() const;
     QTabWidget* groupOf(const DocumentTab* tab) const;
     void focusGroup(int index);
-    // Moves the tab to the group (making two columns first if there is one group).
+    // G-05: the group next to the current one on `side`, if any.
+    void focusSide(Side side);
+    // Moves the tab to the group `index`; the one after the last is made at the right.
     void moveToGroup(DocumentTab* tab, int index);
+    // Moves the tab to the group on `side`, making one there if there is none.
+    void moveToSide(DocumentTab* tab, Side side);
+    // G-02: a new group on `side` of the current one, with the current document.
+    void splitGroup(Side side);
+    // G-08: lays the groups out as `tree` (GroupGrid::save()'s format). The groups keep their
+    // order; those the layout has no room for give their tabs to its last group.
+    void applyLayout(const QJsonObject& tree);
+    // G-07: closes the group's tabs (asking about unsaved changes) and the group.
+    bool closeGroup(QTabWidget* group);
+    // G-06: only the current group is shown, or all of them again.
+    void toggleMaximizedGroup();
+    // G-04: what dropping a dragged tab does: it moves into the group, or into a new group on
+    // that side of it; with `copy`, another view of its document goes there instead (G-03).
+    void dropTab(DocumentTab* tab, const GroupGrid::Drop& drop, bool copy);
 
     struct Workspace {
         QString folder;
         bool sideBar = true;
         int sideBarWidth = 0;
-        GroupLayout layout = GroupLayout::Single;
+        QJsonObject grid;  // G-09: GroupGrid::save(); empty for one group
         std::optional<bool> wordWrap = std::nullopt;  // turned on or off in the window; none: the setting
+        QStringList expanded;  // WS-04: the folders open in the side bar, relative to `folder`
     };
     Workspace workspace() const;
     void restoreWorkspace(const Workspace& workspace);
@@ -155,6 +192,13 @@ public:
     QStringList recentFiles() const { return recentFiles_; }
     void setRecentFiles(const QStringList& files);
     void clearRecentFiles();
+    // WS-10: opens a recent file or folder (a folder in its window, WS-03).
+    void openRecent(const QString& path);
+    // WS-10: in an empty window, a list to start from: new file, open, the recent folders and
+    // files. It goes once something is open.
+    void showStartScreen();
+    void hideStartScreen();
+    QWidget* startScreen() const { return startScreen_; }
     QStringList recentCommands() const { return recentCommands_; }
     void setRecentCommands(const QStringList& commands) { recentCommands_ = commands; }
 
@@ -162,7 +206,10 @@ public:
     void checkAllDisks();
 
     DocumentTab* currentDocument() const;
+    // The open documents, each once (without the views of G-03).
     QList<DocumentTab*> documents() const;
+    // Every tab, the views of G-03 included.
+    QList<DocumentTab*> allTabs() const;
     // The current group's tabs.
     QTabWidget* tabs() const { return tabs_; }
     StatusBar* statusBarWidget() const { return statusBar_; }
@@ -183,6 +230,60 @@ public:
     bool openKeybindings();
     // Every menu command, by id (B-04, C-02).
     const CommandRegistry& commands() const { return commands_; }
+    // K-09: the menu bar inside the window: on macOS a copy of the system's, elsewhere the
+    // window's own.
+    QMenuBar* windowMenuBar();
+    // K-01: opens the first menu, for the arrows and letters to go on (F10).
+    void openMenuBar();
+    // K-03: the window's zones, F6 goes through in this order (those that are shown).
+    enum class Zone { SideBar, Editors, Panel, StatusBar };
+    Zone zoneOf(const QWidget* w) const;
+    QList<Zone> zones() const;
+    // F6 (1) and Shift+F6 (-1): the next or previous zone; within the documents, group by group.
+    void focusZone(int step);
+    // K-06: the line of function keys (shown or not by "functionKeyBar").
+    FunctionKeyBar* functionKeyBar() const { return functionKeys_; }
+    // T-01 to T-08: the theme editor panel (created when first used), and editing the theme in
+    // use with it. While it is open every window shows its theme (setThemePreview()).
+    ThemeEditor* themeEditor();
+    void editTheme();
+    QDockWidget* themeEditorPanel() const { return themeDock_; }
+    static void setThemePreview(const std::optional<plumacode::Theme>& theme);
+    // T-12: copies a theme file into themes/ next to the settings and chooses it.
+    bool importTheme(const QString& path);
+    // T-05: the theme entry that paints what is at `global` in `widget`.
+    QStringList themePathAt(QWidget* widget, const QPoint& global) const;
+    // WS-11: moves the tab's document to `target` (a new window if nullptr), unsaved changes
+    // included, and closes it here without asking.
+    bool moveToWindow(DocumentTab* tab, MainWindow* target);
+    void showMoveToWindow();
+    QuickPanel* moveToWindowPanel() const { return moveToWindowPanel_; }
+    // WS-09: the next (1) or previous (-1) window, and a list of them all.
+    void switchWindow(int step);
+    void showWindowList();
+    QuickPanel* windowListPanel() const { return windowsPanel_; }
+    // K-11: the window's open documents in a list (F5).
+    void showOpenDocuments();
+    // DG-04: the caret to the next (or previous) changed lines.
+    void goToChange(bool forward);
+    // G-10: a preview of the current Markdown document in the group at the right (made if
+    // needed), following it; the one it has, if any.
+    DocumentTab* openPreviewToSide();
+    // T-10: two new documents with every colour of the theme in use: code and Markdown.
+    void openThemeSample();
+    // DG-12: reads the folder's git status again and marks it in the side bar.
+    void refreshTreeStatus();
+    // G-12: `path` in the group at the right (made if needed), and the two scrolling together.
+    bool compareWith(const QString& path);
+    // DG-13: the document beside its base (git's or the saved), compared.
+    bool compareWithBase();
+    // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
+    void showChange();
+    void closeChange();
+    QuickPanel* openDocumentsPanel() const { return documentsPanel_; }
+    // K-10: the keys of the zone with the focus and of every command (F1).
+    void showKeysHelp();
+    QuickPanel* keysHelpPanel() const { return keysPanel_; }
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();
     QuickPanel* commandPalette() const { return palette_; }
@@ -239,6 +340,10 @@ protected:
     virtual void showError(const QString& title, const QString& text);
     // Opens a URL or file in its application (the browser, an image viewer…).
     virtual void openExternal(const QUrl& url);
+    // T-07: the name of a new theme ("" if cancelled).
+    virtual QString askThemeName(const QString& suggested);
+    // T-12: a theme file to export to (`save`) or import ("" if cancelled).
+    virtual QString askThemeFile(bool save, const QString& name);
 
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -247,7 +352,8 @@ protected:
 
 private:
     void createMenus();
-    DocumentTab* addTab(QTabWidget* group = nullptr);
+    // A new tab in `group`; with `viewOf`, another view of that document (G-03).
+    DocumentTab* addTab(QTabWidget* group = nullptr, DocumentTab* viewOf = nullptr, bool preview = false);
     QTabWidget* createGroup();
     void setActiveGroup(QTabWidget* group);
     void showTab(DocumentTab* tab);  // makes it current in its group, and that group current
@@ -259,6 +365,7 @@ private:
     bool writeTo(DocumentTab* tab, const QString& path);
     bool confirmClose(DocumentTab* tab);
     void currentChanged();
+    void markActiveGroup();
     void updateTabTitles();
     void updateTitle();
     void applyRemoteSettings();
@@ -275,12 +382,51 @@ private:
     void showSettingsProblems();
     void applyKeymap();
     QStringList keymapProblems() const;
+    QStringList keymapWarnings() const;
     bool systemIsDark() const;
 
     QTabWidget* tabs_ = nullptr;  // the current group
-    QList<QTabWidget*> groups_;
-    QSplitter* groupSplit_ = nullptr;
-    GroupLayout layout_ = GroupLayout::Single;
+    GroupGrid* grid_ = nullptr;
+    QList<QPointer<QTabWidget>> recentGroups_;
+    QShortcut* restoreGroups_ = nullptr;  // Esc while a group is maximized
+    QMenuBar* windowMenuBar_ = nullptr;   // K-09, macOS
+    FunctionKeyBar* functionKeys_ = nullptr;
+    QuickPanel* documentsPanel_ = nullptr;
+    QuickPanel* windowsPanel_ = nullptr;
+    QuickPanel* keysPanel_ = nullptr;
+    QWidget* startScreen_ = nullptr;
+    static QString recentText(const QString& path);
+    QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
+    QList<QPointer<QAction>> keysActions_;
+    QList<MainWindow*> allWindows() const;
+    QList<MainWindow*> otherWindows() const;
+    QuickPanel* moveToWindowPanel_ = nullptr;
+    QList<std::pair<QPointer<DocumentTab>, QPointer<DocumentTab>>> comparisons_;  // G-13
+    QTimer* statusTimer_ = nullptr;             // DG-12
+    void linkComparison(DocumentTab* left, DocumentTab* right);
+    QFileSystemWatcher* gitWatcher_ = nullptr;
+    std::pair<MainWindow*, DocumentTab*> tabFromOtherWindow(const QMimeData* mime) const;
+    ThemeEditor* themeEditor_ = nullptr;
+    QDockWidget* themeDock_ = nullptr;
+    bool whatIsThis_ = false;
+    static std::optional<plumacode::Theme>& themePreview();
+    void saveTheme();
+    Zone zone_ = Zone::Editors;
+    void zoneChanged();
+    void announceZone();
+    void applyFunctionKeyBar();
+    void updateFunctionKeys();
+    bool optionAlone_ = false;            // K-08: Option pressed, nothing else yet
+    QMenu* mirrorMenu(QMenu* source, QWidget* parent);
+    bool menuMnemonic(QMenu* menu, QKeyEvent* key);
+    // G-04: dragging a tab out of its bar.
+    void dragTab(DocumentTab* tab);
+    QPoint tabPressPos_;
+    QPointer<DocumentTab> tabPressed_;  // the groups used before the current one, latest first
+    // Moves `tab` from its group to `to`, next to `to`'s current tab, and shows it there.
+    void moveTab(DocumentTab* tab, QTabWidget* to);
+    // G-07: a group left without tabs closes, unless it is the only one.
+    void removeIfEmpty(QTabWidget* group);
     QSplitter* body_ = nullptr;  // the side bar and the documents
     QSplitter* docSplit_ = nullptr;  // the documents and the Find in Files panel
     FindInFilesPanel* findInFiles_ = nullptr;
@@ -302,6 +448,7 @@ private:
     QStringList recentFiles_;
     SessionStore* session_ = nullptr;
     WindowManager* manager_ = nullptr;
+    bool restoringWorkspace_ = false;  // opening the session's folder: not the folder's own state
     bool closingForQuit_ = false;
     bool acceptClose();
     QMenu* windowMenu_ = nullptr;

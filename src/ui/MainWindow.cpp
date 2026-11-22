@@ -4,12 +4,17 @@
 #include "ui/MainWindow.h"
 
 #include <QApplication>
+#include <QAccessible>
 #include <QCloseEvent>
+#include <QCursor>
 #include <QDir>
+#include <QDrag>
+#include <QPainter>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QGuiApplication>
 #include <QTimer>
 #include <QHash>
@@ -18,10 +23,15 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
+#include <QSaveFile>
+#include <QShortcut>
 #include <QSplitter>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QToolButton>
 #include <QLineEdit>
+#include <QLabel>
+#include <QListWidget>
 #include <QVBoxLayout>
 
 #include <Scintilla.h>
@@ -31,12 +41,17 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QPointer>
+#include <QStackedWidget>
+#include <QStyle>
 #include <QStyleHints>
 #include <QThreadPool>
 #include <QTreeWidget>
 #include <QUrl>
 
 #include "app/CommandLine.h"
+#include "app/GitBase.h"
+#include "core/LineDiff.h"
+#include "core/ThemeImport.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
 #include "fs/FileSystem.h"
@@ -49,11 +64,14 @@
 #include "fs/Paths.h"
 #include "search/FileIndexer.h"
 #include "editor/PixelFonts.h"
+#include "ui/ChangeMarkers.h"
 #include "ui/Chrome.h"
 #include "ui/DocumentTab.h"
+#include "ui/DosFileDialog.h"
 #include "ui/FindBar.h"
 #include "ui/FindInFilesPanel.h"
 #include "ui/FinderIntegrationDialog.h"
+#include "ui/FunctionKeyBar.h"
 #include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
 #include "ui/NewFileDialog.h"
@@ -62,8 +80,81 @@
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
 #include "ui/StatusBar.h"
+#include "ui/ThemeEditor.h"
 
 namespace {
+
+// G-04: a tab being dragged, by the window it comes from.
+const QString kTabMime = QStringLiteral("application/x-plumacode-tab");
+
+// G-04: laid over the groups while a tab is dragged: it shows where the tab would go and takes
+// the drop (the editors under it would take it as text).
+class TabDropOverlay : public QWidget {
+public:
+    using At = std::function<GroupGrid::Drop(const QPoint&)>;
+    using Area = std::function<QRect(const GroupGrid::Drop&)>;
+    using Dropped = std::function<void(const GroupGrid::Drop&, bool copy)>;
+
+    TabDropOverlay(QWidget* parent, QByteArray source, At at, Area area, Dropped dropped)
+        : QWidget(parent), source_(std::move(source)), at_(std::move(at)), area_(std::move(area)),
+          dropped_(std::move(dropped)) {
+        setAcceptDrops(true);
+        setAttribute(Qt::WA_NoSystemBackground);
+    }
+    void setColour(const QColor& colour) { colour_ = colour; }
+
+protected:
+    void dragEnterEvent(QDragEnterEvent* event) override {
+        if (event->mimeData()->data(kTabMime) != source_) return;
+        event->acceptProposedAction();
+        show(event->position().toPoint());
+    }
+    void dragMoveEvent(QDragMoveEvent* event) override {
+        event->acceptProposedAction();
+        show(event->position().toPoint());
+    }
+    void dragLeaveEvent(QDragLeaveEvent*) override {
+        shown_ = {};
+        update();
+    }
+    void dropEvent(QDropEvent* event) override {
+        shown_ = {};
+        update();
+        // Copying (another view, G-03): Option on macOS, Ctrl elsewhere.
+#ifdef Q_OS_MACOS
+        const bool copy = event->modifiers() & Qt::AltModifier;
+#else
+        const bool copy = event->modifiers() & Qt::ControlModifier;
+#endif
+        event->acceptProposedAction();
+        dropped_(at_(event->position().toPoint()), copy);
+    }
+    void paintEvent(QPaintEvent*) override {
+        if (shown_.isEmpty()) return;
+        QPainter painter(this);
+        QColor fill = colour_;
+        fill.setAlpha(70);
+        painter.fillRect(shown_, fill);
+        painter.setPen(QPen(colour_, 2));
+        painter.drawRect(shown_.adjusted(1, 1, -1, -1));
+    }
+
+private:
+    void show(const QPoint& pos) {
+        const QRect area = area_(at_(pos));
+        if (area != shown_) {
+            shown_ = area;
+            update();
+        }
+    }
+
+    QByteArray source_;
+    At at_;
+    Area area_;
+    Dropped dropped_;
+    QColor colour_ = Qt::cyan;
+    QRect shown_;
+};
 
 QStringList localFiles(const QMimeData* mime) {
     QStringList files;
@@ -81,6 +172,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // created afterwards initializes the style and waits for the fonts (~40 ms if it comes
     // before the menus).
     createMenus();
+#ifdef Q_OS_MACOS
+    qApp->installEventFilter(this);  // K-08: Option on its own
+#endif
     // Settings before the first document, so that it starts with them.
     settings_ = new SettingsStore(SettingsStore::userPath(), this);
     resolveTheme();
@@ -110,18 +204,31 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // The documents, and under them the Find in Files panel once it is used.
     docSplit_ = new QSplitter(Qt::Vertical, central);
     docSplit_->setChildrenCollapsible(false);
-    // U-05: one group of tabs, or two side by side or one above the other.
-    groupSplit_ = new QSplitter(Qt::Horizontal, docSplit_);
-    groupSplit_->setChildrenCollapsible(false);
-    docSplit_->addWidget(groupSplit_);
+    // G-01: the groups of tabs, in a grid of columns and rows.
     tabs_ = createGroup();
+    grid_ = new GroupGrid(tabs_, docSplit_);
+    docSplit_->addWidget(grid_->widget());
     central_->addWidget(docSplit_);
     // F-08: the side bar goes at the left of this, when a folder opens.
     body_ = new QSplitter(Qt::Horizontal, this);
     body_->setChildrenCollapsible(false);
     body_->setHandleWidth(1);
     body_->addWidget(central);
-    setCentralWidget(body_);
+    auto* frame = new QWidget(this);
+    auto* frameLayout = new QVBoxLayout(frame);
+    frameLayout->setContentsMargins(0, 0, 0, 0);
+    frameLayout->setSpacing(0);
+#ifdef Q_OS_MACOS
+    // K-09: a menu bar inside the window too, as on Windows and Linux, above everything else.
+    frameLayout->addWidget(windowMenuBar());
+#endif
+    frameLayout->addWidget(body_, 1);
+    // K-06: the function keys, at the bottom.
+    functionKeys_ = new FunctionKeyBar(frame);
+    functionKeys_->hide();
+    frameLayout->addWidget(functionKeys_);
+    applyFunctionKeyBar();
+    setCentralWidget(frame);
     indexer_ = new plumacode::FileIndexer(this);
     indexer_->setFilter(folderFilter());
     setStatusBar(statusBar_);
@@ -131,7 +238,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // The group with the focus is the current one.
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) {
         if (!now) return;
-        for (QTabWidget* group : groups_)
+        if (isAncestorOf(now)) zoneChanged();
+        for (QTabWidget* group : grid_->groups())
             if (group != tabs_ && group->isAncestorOf(now)) setActiveGroup(group);
     });
     connect(statusBar_, &StatusBar::markdownModeToggleRequested, this, &MainWindow::toggleMarkdownMode);
@@ -176,6 +284,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 MainWindow::~MainWindow() {
     // Destroying the tabs moves the focus: the window must not hear about it half destroyed.
     disconnect(qApp, nullptr, this, nullptr);
+    // Nor when its docks are hidden as it closes (the theme editor's would act on it).
+    if (themeDock_) disconnect(themeDock_, nullptr, this, nullptr);
+    if (themeEditor_) disconnect(themeEditor_, nullptr, this, nullptr);
 }
 
 bool MainWindow::systemIsDark() const {
@@ -201,6 +312,7 @@ void MainWindow::resolveTheme() {
         forcedColorScheme_ = true;
     }
     theme_ = s.resolveTheme(systemIsDark(), settings_->folder());
+    if (const std::optional<plumacode::Theme>& preview = themePreview()) theme_ = *preview;  // T-03
     if (s.theme == Choice::File || s.theme == Choice::Dos) {
         hints->setColorScheme(theme_.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
         forcedColorScheme_ = true;
@@ -219,7 +331,8 @@ void MainWindow::applyChrome() {
 void MainWindow::applySettings() {
     resolveTheme();
     applyChrome();
-    for (DocumentTab* tab : documents()) tab->applySettings(settings_->settings(), theme_, zoom_);
+    applyFunctionKeyBar();
+    for (DocumentTab* tab : allTabs()) tab->applySettings(settings_->settings(), theme_, zoom_);
     applyWordWrap();
     indexer_->setFilter(folderFilter());
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
@@ -310,6 +423,11 @@ bool MainWindow::openFolder(const QString& path) {
         body_->setStretchFactor(1, 1);
         body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
         connect(sideBar_, &SideBar::fileActivated, this, [this](const QString& file) { openFile(file); });
+        sideBar_->tree()->installEventFilter(this);  // K-05: Esc goes back to the document
+        connect(sideBar_, &SideBar::openInNewWindowRequested, this, [this](const QString& path, bool folder) {
+            if (folder) openFolderInNewWindow(path);
+            else if (MainWindow* window = openNewWindow()) window->openFiles({path});
+        });
     }
     sideBar_->setRoot(folder_);
     sideBar_->show();
@@ -328,7 +446,34 @@ bool MainWindow::openFolder(const QString& path) {
         findInFiles_->setListing(true);
     }
     addRecentFile(folder_);
+    settings_->setWorkspaceFolder(folder_);  // WS-12: its own settings, if it has them
+    refreshTreeStatus();  // DG-12
+    hideStartScreen();
     updateTitle();
+    // WS-04: a window that had nothing open yet takes the state kept with the folder.
+    const QList<DocumentTab*> docs = documents();
+    if (!restoringWorkspace_ && session_ && grid_->count() == 1 && docs.size() == 1 && docs.first()->isPristine())
+        restoreFolderState();
+    return true;
+}
+
+bool MainWindow::saveFolderState(bool withUnsaved) {
+    if (folder_.isEmpty() || !session_) return false;
+    SessionStore store(session_->folderRoot(folder_));
+    return store.save(this, withUnsaved);
+}
+
+bool MainWindow::restoreFolderState() {
+    if (folder_.isEmpty() || !session_) return false;
+    const QString root = session_->folderRoot(folder_);
+    const std::optional<SessionStore::Session> saved = SessionStore(root).load();
+    if (!saved) return false;
+    QDir(root).removeRecursively();  // once: a later close keeps a newer state
+    if (!isVisible() && !saved->geometry.isEmpty()) restoreGeometry(saved->geometry);
+    Workspace w = saved->workspace;
+    w.folder = folder_;
+    restoreWorkspace(w);
+    restoreSession(saved->tabs, saved->current);
     return true;
 }
 
@@ -338,6 +483,27 @@ plumacode::remote::Connection* MainWindow::connectionFor(const QString& path) {
     plumacode::remote::Connection* connection = plumacode::remote::Connection::to(remote->destination);
     connection->open();  // nothing if connected or connecting already
     return connection;
+}
+
+MainWindow* MainWindow::openNewWindow() {
+    if (!manager_) return nullptr;
+    MainWindow* window = manager_->newWindow();
+    window->show();
+    window->raise();
+    window->activateWindow();
+    return window;
+}
+
+void MainWindow::openFolderInNewWindow(const QString& folder) {
+    // WS-03: a folder that has a window already is shown there.
+    if (manager_) {
+        if (MainWindow* window = manager_->windowWithFolder(folder)) {
+            window->raise();
+            window->activateWindow();
+            return;
+        }
+    }
+    if (MainWindow* window = openNewWindow()) window->openFolder(folder);
 }
 
 void MainWindow::connectToServer() {
@@ -358,6 +524,7 @@ QString MainWindow::askRemoteFolder() {
 void MainWindow::closeFolder() {
     statusBar_->setConnection(nullptr);
     folder_.clear();
+    settings_->setWorkspaceFolder(QString());
     indexer_->setRoot(QString());
     if (findInFiles_) findInFiles_->setSource(QString(), {});
     if (sideBar_) {
@@ -383,7 +550,8 @@ void MainWindow::setSideBarVisible(bool visible) {
 MainWindow::Workspace MainWindow::workspace() const {
     Workspace w;
     w.folder = folder_;
-    w.layout = layout_;
+    if (grid_->count() > 1) w.grid = grid_->save();
+    if (sideBar_ && !folder_.isEmpty()) w.expanded = sideBar_->expandedFolders();
     w.wordWrap = wordWrap_;
     if (sideBar_) {
         w.sideBar = !sideBar_->isHidden();
@@ -393,11 +561,15 @@ MainWindow::Workspace MainWindow::workspace() const {
 }
 
 void MainWindow::restoreWorkspace(const Workspace& w) {
-    setGroupLayout(w.layout);
+    if (!w.grid.isEmpty()) applyLayout(w.grid);
     if (w.wordWrap) setWordWrap(*w.wordWrap);
     // A folder given on the command line stays.
-    if (folder_.isEmpty() && !w.folder.isEmpty() && (plumacode::paths::isRemote(w.folder) || QFileInfo(w.folder).isDir()))
+    if (folder_.isEmpty() && !w.folder.isEmpty() && (plumacode::paths::isRemote(w.folder) || QFileInfo(w.folder).isDir())) {
+        restoringWorkspace_ = true;
         openFolder(w.folder);  // R-21: a server's folder reconnects
+        restoringWorkspace_ = false;
+    }
+    if (sideBar_ && !folder_.isEmpty() && folder_ == w.folder) sideBar_->expandFolders(w.expanded);
     if (!sideBar_ || folder_.isEmpty()) return;
     if (w.sideBarWidth > 0) sideBarWidth_ = w.sideBarWidth;
     body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
@@ -411,7 +583,7 @@ void MainWindow::refreshIndexFor(const QString& savedPath) {
 
 void MainWindow::setZoom(int points) {
     zoom_ = std::clamp(points, -8, 30);
-    for (DocumentTab* tab : documents()) tab->setZoom(zoom_);
+    for (DocumentTab* tab : allTabs()) tab->setZoom(zoom_);
 }
 
 void MainWindow::setWordWrap(bool on) {
@@ -425,7 +597,7 @@ bool MainWindow::wordWrap() const {
 
 void MainWindow::applyWordWrap() {
     const bool on = wordWrap();
-    for (DocumentTab* tab : documents()) tab->setWordWrap(on);
+    for (DocumentTab* tab : allTabs()) tab->setWordWrap(on);
     if (wordWrapAction_) wordWrapAction_->setChecked(on);
 }
 
@@ -441,7 +613,15 @@ void MainWindow::applyRememberedMarkdownMode(DocumentTab* tab) {
 
 bool MainWindow::toggleMarkdownMode() {
     DocumentTab* tab = currentDocument();
-    if (!tab || !tab->toggleMarkdownMode()) return false;
+    if (!tab) return false;
+    if (tab->isView() || !tab->views().isEmpty()) {
+        // G-03: the Markdown view shows a document once; its other views close first.
+        if (!tab->isMarkdown()) return false;
+        tab = tab->document();
+        for (DocumentTab* view : tab->views()) discardTab(view);
+        showTab(tab);
+    }
+    if (!tab->toggleMarkdownMode()) return false;
     rememberMarkdownMode(tab);
     tab->setFocus();
     return true;
@@ -612,15 +792,62 @@ QStringList MainWindow::keymapProblems() const {
     return problems;
 }
 
+QStringList MainWindow::keymapWarnings() const {
+    // K-07b: keys that take another's place. Not mistakes (the binding applies), but the user
+    // should know what they lose.
+    QStringList warnings;
+    auto name = [](const QKeySequence& keys) { return keys.toString(QKeySequence::NativeText); };
+    // Keys the system keeps for itself: PlumaCode may never see them.
+    struct Reserved {
+        const char* keys;
+        const char* what;
+    };
+#if defined(Q_OS_MACOS)
+    // On macOS, Qt's "Ctrl" is the Command key and "Meta" the Control key.
+    static const Reserved reserved[] = {{"F11", QT_TR_NOOP("show the desktop")}, {"Meta+F2", QT_TR_NOOP("the menu bar")}, {"Meta+F3", QT_TR_NOOP("the Dock")},
+                                        {"Ctrl+Space", QT_TR_NOOP("Spotlight")}, {"Ctrl+Tab", QT_TR_NOOP("switching applications")},
+                                        {"Ctrl+H", QT_TR_NOOP("hiding PlumaCode")}};
+#elif defined(Q_OS_WIN)
+    static const Reserved reserved[] = {{"Alt+F4", QT_TR_NOOP("closing the window")}, {"Alt+Tab", QT_TR_NOOP("switching windows")},
+                                        {"Ctrl+Esc", QT_TR_NOOP("the Start menu")}, {"Ctrl+Alt+Del", QT_TR_NOOP("the security screen")}};
+#else
+    static const Reserved reserved[] = {{"Alt+Tab", QT_TR_NOOP("switching windows")}, {"Ctrl+Alt+Del", QT_TR_NOOP("the session")},
+                                        {"Ctrl+Alt+Backspace", QT_TR_NOOP("the session")}};
+#endif
+    const QList<Keymap::Binding>& user = settings_->userBindings();
+    QHash<QKeySequence, int> seen;  // the user's keys, to the binding that used them first
+    for (const Keymap::Binding& b : user) {
+        if (const auto first = seen.constFind(b.keys); first != seen.cend())
+            warnings << tr("bindings %1 and %2 both use %3: %2 applies").arg(first.value()).arg(b.index).arg(name(b.keys));
+        else
+            seen.insert(b.keys, b.index);
+        if (b.command.isEmpty()) continue;  // the user took the keys away on purpose
+        const QString before = Keymap::defaults().commandFor(b.keys);
+        if (!before.isEmpty() && before != b.command)
+            warnings << tr("binding %1: %2 runs \"%3\" instead of \"%4\"").arg(b.index).arg(name(b.keys), b.command, before);
+    }
+    for (const Reserved& r : reserved) {
+        const QKeySequence keys(QString::fromLatin1(r.keys), QKeySequence::PortableText);
+        const QString command = settings_->keymap().commandFor(keys);
+        if (!command.isEmpty())
+            warnings << tr("%1 (\"%2\") is the system's (%3): it may never reach PlumaCode")
+                            .arg(name(keys), command, tr(r.what));
+    }
+    return warnings;
+}
+
 // Problems in the settings or key bindings files show in a bar: on that file's tab when it is
 // open, else on the current document. Fixing them hides it.
 void MainWindow::showSettingsProblems() {
     const QStringList& problems = settings_->problems();
     const QStringList bindingProblems = keymapProblems();
+    const QStringList bindingWarnings = keymapWarnings();
     if (settingsMessage_) settingsMessage_->dismiss();
-    if (problems.isEmpty() && bindingProblems.isEmpty()) return;
+    if (problems.isEmpty() && bindingProblems.isEmpty() && bindingWarnings.isEmpty()) return;
     DocumentTab* settingsTab = problems.isEmpty() ? nullptr : findTab(QFileInfo(settings_->path()).absoluteFilePath());
-    DocumentTab* bindingsTab = bindingProblems.isEmpty() ? nullptr : findTab(QFileInfo(settings_->keybindingsPath()).absoluteFilePath());
+    DocumentTab* bindingsTab = bindingProblems.isEmpty() && bindingWarnings.isEmpty()
+                                   ? nullptr
+                                   : findTab(QFileInfo(settings_->keybindingsPath()).absoluteFilePath());
     DocumentTab* tab = settingsTab ? settingsTab : bindingsTab ? bindingsTab : currentDocument();
     if (!tab) return;
     QStringList text;
@@ -632,6 +859,10 @@ void MainWindow::showSettingsProblems() {
     if (!bindingProblems.isEmpty()) {
         text << tr("Problems in keybindings.jsonc (the other bindings apply): %1").arg(bindingProblems.join(QStringLiteral("; ")));
         if (!bindingsTab) actions.append({tr("Open Key Bindings"), [this] { openKeybindings(); }});
+    }
+    if (!bindingWarnings.isEmpty()) {
+        text << tr("Keys in keybindings.jsonc that take another's place: %1").arg(bindingWarnings.join(QStringLiteral("; ")));
+        if (!bindingsTab && bindingProblems.isEmpty()) actions.append({tr("Open Key Bindings"), [this] { openKeybindings(); }});
     }
     actions.append({tr("OK"), nullptr});
     tab->infoBar()->showMessage(text.join(u'\n'), actions);
@@ -656,11 +887,23 @@ void MainWindow::createMenus() {
         if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
     });
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
+    // WS-02: the same, in a window of their own.
+    QMenu* inNewWindow = file->addMenu(tr("O&pen in New Window"));
+    command(inNewWindow, "open_file_in_new_window", tr("&File…"), [this] {
+        if (const QStringList paths = askOpenPaths(); !paths.isEmpty())
+            if (MainWindow* w = openNewWindow()) w->openFiles(paths);
+    });
+    command(inNewWindow, "open_folder_in_new_window", tr("F&older…"), [this] {
+        if (const QString path = askOpenFolder(); !path.isEmpty()) openFolderInNewWindow(path);
+    });
+    command(inNewWindow, "connect_to_server_in_new_window", tr("&Server…"), [this] {
+        if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolderInNewWindow(folder);
+    });
     // B-04: also in the status bar's server menu; here they are in the palette too.
-    command(file, "reconnect", tr("&Reconnect to Server"), [this] {
+    command(file, "reconnect", tr("R&econnect to Server"), [this] {
         if (plumacode::remote::Connection* server = connectionFor(folder_)) server->open();
     });
-    command(file, "disconnect", tr("&Disconnect from Server"), [this] {
+    command(file, "disconnect", tr("Disconnect fro&m Server"), [this] {
         if (plumacode::remote::Connection* server = connectionFor(folder_)) server->close();
     });
     // F-07: filled when shown.
@@ -678,8 +921,8 @@ void MainWindow::createMenus() {
     command(file, "close_file", tr("&Close Tab"), [this] {
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
     });
-    command(file, "close_folder", tr("Close F&older"), [this] { closeFolder(); });
-    command(file, "close_window", tr("Close Win&dow"), [this] { close(); });
+    command(file, "close_folder", tr("Close Fol&der"), [this] { closeFolder(); });
+    command(file, "close_window", tr("Close W&indow"), [this] { close(); });
     file->addSeparator();
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
     command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
@@ -734,7 +977,7 @@ void MainWindow::createMenus() {
             if (tab && !tab->isMarkdownView()) fn(tab->editor());
         });
     };
-    codeCommand(edit, "toggle_comment", tr("Toggle &Comment"), &EditorView::toggleComment);
+    codeCommand(edit, "toggle_comment", tr("Toggle Comme&nt"), &EditorView::toggleComment);
 
     // E-05.
     QMenu* line = edit->addMenu(tr("&Line"));
@@ -745,7 +988,7 @@ void MainWindow::createMenus() {
     codeCommand(line, "delete_line", tr("D&elete Line"), &EditorView::deleteLines);
     codeCommand(line, "join_lines", tr("&Join Lines"), &EditorView::joinLines);
     line->addSeparator();
-    codeCommand(line, "swap_line_up", tr("Move Line &Up"), [](EditorView* e) { e->moveLines(-1); });
+    codeCommand(line, "swap_line_up", tr("Move Line U&p"), [](EditorView* e) { e->moveLines(-1); });
     codeCommand(line, "swap_line_down", tr("Move Line Do&wn"), [](EditorView* e) { e->moveLines(1); });
     line->addSeparator();
     codeCommand(line, "insert_line_before", tr("Insert Line &Before"), [](EditorView* e) { e->insertLine(true); });
@@ -769,7 +1012,7 @@ void MainWindow::createMenus() {
     codeCommand(selection, "add_caret_above", tr("Add Caret &Above"), [](EditorView* e) { e->addCaret(-1); });
     codeCommand(selection, "add_caret_below", tr("Add Caret &Below"), [](EditorView* e) { e->addCaret(1); });
     selection->addSeparator();
-    codeCommand(selection, "expand_selection_to_line", tr("Expand to Li&ne"), &EditorView::expandSelectionToLine);
+    codeCommand(selection, "expand_selection_to_line", tr("Expand to Lin&e"), &EditorView::expandSelectionToLine);
 
     QMenu* find = menuBar()->addMenu(tr("F&ind"));
     command(find, "show_find", tr("&Find…"), [this] { findBar()->showFind(); });
@@ -794,6 +1037,11 @@ void MainWindow::createMenus() {
         }
         findInFilesPanel()->open(text);
     });
+    // DG-04: from change to change (the marks in the margin).
+    command(find, "next_change", tr("Next &Change"), [this] { goToChange(true); });
+    command(find, "show_change", tr("&Show Change"), [this] { showChange(); });
+    command(find, "compare_with_base", tr("Compare &with the Original"), [this] { compareWithBase(); });
+    command(find, "prev_change", tr("Previous C&hange"), [this] { goToChange(false); });
     command(find, "next_result", tr("Next Resul&t"), [this] {
         if (findInFiles_) findInFiles_->showResult(1);
     });
@@ -810,6 +1058,19 @@ void MainWindow::createMenus() {
     view->addSeparator();
     // F-08.
     command(view, "toggle_side_bar", tr("Toggle Side &Bar"), [this] { setSideBarVisible(!isSideBarVisible()); });
+    // K-01, K-03, K-11: the menus, the zones and the open documents from the keyboard.
+    command(view, "show_menu_bar", tr("Go to the &Menu Bar"), [this] { openMenuBar(); });
+    // G-10: the Markdown preview beside the document, following it.
+    command(view, "markdown_preview_side", tr("Open Preview to the &Side"), [this] { openPreviewToSide(); });
+    // G-12: another file beside this one, scrolling together.
+    command(view, "compare_with", tr("&Compare With…"), [this] {
+        if (const QStringList paths = askOpenPaths(); !paths.isEmpty()) compareWith(paths.first());
+    });
+    // T-01: the theme editor, at the right of the window.
+    command(view, "edit_theme", tr("T&heme Editor…"), [this] { editTheme(); });
+    command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
+    command(view, "prev_zone", tr("Pre&vious Zone"), [this] { focusZone(-1); });
+    command(view, "show_open_documents", tr("Open &Documents…"), [this] { showOpenDocuments(); });
     command(view, "focus_side_bar", tr("Focus Side Bar"), [this] {
         if (!sideBar_ || folder_.isEmpty()) return;
         setSideBarVisible(true);
@@ -826,14 +1087,14 @@ void MainWindow::createMenus() {
     view->addSeparator();
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
     // MD-06, MD-11.
-    command(view, "toggle_markdown_preview", tr("Toggle &Markdown Preview"), [this] { toggleMarkdownMode(); });
+    command(view, "toggle_markdown_preview", tr("Toggle Mar&kdown Preview"), [this] { toggleMarkdownMode(); });
     command(view, "toggle_outline", tr("&Outline"), [this] {
         QDockWidget* panel = outlinePanel();
         panel->setVisible(panel->isHidden());
         if (!panel->isHidden()) refreshOutline();
     });
     // MD-07: the remote images of the current Markdown document, or of every document.
-    command(view, "load_remote_images", tr("Load Remote &Images"), [this] {
+    command(view, "load_remote_images", tr("Load &Remote Images"), [this] {
         if (DocumentTab* tab = currentDocument(); tab && tab->markdownView()) tab->markdownView()->loadRemoteImages();
     });
     command(view, "always_load_remote_images", tr("Always Load Remote Images"), [this] { alwaysLoadRemoteImages(); });
@@ -842,24 +1103,62 @@ void MainWindow::createMenus() {
     wordWrapAction_->setCheckable(true);  // checked once the settings are read
     view->addSeparator();
     // U-04: zoom, for every document, until the window closes (the size itself is a setting).
-    command(view, "zoom_in", tr("Zoom &In"), [this] { setZoom(zoom_ + 1); });
-    command(view, "zoom_out", tr("Zoom &Out"), [this] { setZoom(zoom_ - 1); });
+    command(view, "zoom_in", tr("Zoom I&n"), [this] { setZoom(zoom_ + 1); });
+    command(view, "zoom_out", tr("Zoom O&ut"), [this] { setZoom(zoom_ - 1); });
     command(view, "reset_zoom", tr("&Actual Size"), [this] { setZoom(0); });
     view->addSeparator();
     // U-05.
-    QMenu* layout = view->addMenu(tr("&Layout"));
-    command(layout, "layout_single", tr("&Single"), [this] { setGroupLayout(GroupLayout::Single); });
-    command(layout, "layout_columns", tr("Two &Columns"), [this] { setGroupLayout(GroupLayout::Columns); });
-    command(layout, "layout_rows", tr("Two &Rows"), [this] { setGroupLayout(GroupLayout::Rows); });
+    // G-01 to G-08: groups of tabs in columns and rows.
+    QMenu* layout = view->addMenu(tr("La&yout"));
+    command(layout, "layout_single", tr("&Single"), [this] { applyLayout(GroupGrid::columns(1)); });
+    command(layout, "layout_columns", tr("Two &Columns"), [this] { applyLayout(GroupGrid::columns(2)); });
+    command(layout, "layout_three_columns", tr("&Three Columns"), [this] { applyLayout(GroupGrid::columns(3)); });
+    command(layout, "layout_rows", tr("Two &Rows"), [this] { applyLayout(GroupGrid::rows(2)); });
+    command(layout, "layout_grid", tr("&Grid of Four"), [this] { applyLayout(GroupGrid::grid2x2()); });
+    command(layout, "layout_column_and_rows", tr("&One Column and Two Rows"), [this] { applyLayout(GroupGrid::columnAndTwoRows()); });
     layout->addSeparator();
-    command(layout, "focus_group_1", tr("Focus Group &1"), [this] { focusGroup(0); });
-    command(layout, "focus_group_2", tr("Focus Group &2"), [this] { focusGroup(1); });
-    command(layout, "move_to_group_1", tr("Move File to Group 1"), [this] { moveToGroup(currentDocument(), 0); });
-    command(layout, "move_to_group_2", tr("Move File to Group 2"), [this] { moveToGroup(currentDocument(), 1); });
-    command(view, "next_tab", tr("&Next Tab"), [this] {
+    command(layout, "split_right", tr("Split R&ight"), [this] { splitGroup(Side::Right); });
+    command(layout, "split_down", tr("Split &Down"), [this] { splitGroup(Side::Down); });
+    command(layout, "split_left", tr("Split &Left"), [this] { splitGroup(Side::Left); });
+    command(layout, "split_up", tr("Split &Up"), [this] { splitGroup(Side::Up); });
+    layout->addSeparator();
+    QMenu* focusMenu = layout->addMenu(tr("&Focus Group"));
+    QMenu* moveMenu = layout->addMenu(tr("&Move File to Group"));
+    for (int n = 1; n <= 9; ++n) {
+        command(focusMenu, QStringLiteral("focus_group_%1").arg(n).toLatin1().constData(), tr("Group &%1").arg(n),
+                [this, n] { focusGroup(n - 1); });
+        command(moveMenu, QStringLiteral("move_to_group_%1").arg(n).toLatin1().constData(), tr("Group &%1").arg(n),
+                [this, n] { moveToGroup(currentDocument(), n - 1); });
+    }
+    focusMenu->addSeparator();
+    moveMenu->addSeparator();
+    const struct {
+        Side side;
+        const char* focusId;
+        QString focusText;
+        const char* moveId;
+        QString moveText;
+    } sides[] = {
+        {Side::Left, "focus_left_group", tr("Group on the &Left"), "move_to_left_group", tr("Group on the &Left")},
+        {Side::Right, "focus_right_group", tr("Group on the &Right"), "move_to_right_group", tr("Group on the &Right")},
+        {Side::Up, "focus_above_group", tr("Group &Above"), "move_to_above_group", tr("Group &Above")},
+        {Side::Down, "focus_below_group", tr("Group &Below"), "move_to_below_group", tr("Group &Below")},
+    };
+    for (const auto& s : sides) {
+        const Side side = s.side;
+        command(focusMenu, s.focusId, s.focusText, [this, side] { focusSide(side); });
+        command(moveMenu, s.moveId, s.moveText, [this, side] { moveToSide(currentDocument(), side); });
+    }
+    layout->addSeparator();
+    command(layout, "grow_group", tr("&Enlarge Group"), [this] { grid_->resize(tabs_, 60); });
+    command(layout, "shrink_group", tr("Shrin&k Group"), [this] { grid_->resize(tabs_, -60); });
+    command(layout, "equalize_groups", tr("E&qual Sizes"), [this] { grid_->equalize(); });
+    command(layout, "toggle_maximize_group", tr("Ma&ximize Group"), [this] { toggleMaximizedGroup(); });
+    command(layout, "close_group", tr("Close Group"), [this] { closeGroup(tabs_); });
+    command(view, "next_tab", tr("Ne&xt Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + 1) % tabs_->count());
     });
-    command(view, "prev_tab", tr("&Previous Tab"), [this] {
+    command(view, "prev_tab", tr("Previous &Tab"), [this] {
         if (tabs_->count() > 1) tabs_->setCurrentIndex((tabs_->currentIndex() + tabs_->count() - 1) % tabs_->count());
     });
 
@@ -868,6 +1167,12 @@ void MainWindow::createMenus() {
     QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
     windowMenu_ = windowMenu;
     command(windowMenu, "minimize", tr("&Minimize"), [this] { showMinimized(); });
+    // WS-09: from window to window with the keyboard, or from a list of them.
+    command(windowMenu, "next_window", tr("&Next Window"), [this] { switchWindow(1); });
+    command(windowMenu, "prev_window", tr("&Previous Window"), [this] { switchWindow(-1); });
+    command(windowMenu, "switch_window", tr("&Switch Window…"), [this] { showWindowList(); });
+    // WS-11: the current file to another window, or to a new one.
+    command(windowMenu, "move_to_window", tr("Move File to &Window…"), [this] { showMoveToWindow(); });
     command(windowMenu, "zoom_window", tr("&Zoom"), [this] { isMaximized() ? showNormal() : showMaximized(); });
 #ifdef Q_OS_MACOS
     windowMenu->addSeparator();
@@ -879,6 +1184,850 @@ void MainWindow::createMenus() {
         activateWindow();
     });
 #endif
+
+    // K-10: the keys (for now, the command palette: every command with its keys). Last, as
+    // macOS puts it.
+    QMenu* help = menuBar()->addMenu(tr("&Help"));
+    command(help, "show_keys", tr("&Keys and Commands…"), [this] { showKeysHelp(); });
+    // T-10: every colour of the theme at once, to see it while editing it.
+    command(help, "theme_sample", tr("Theme &Sample"), [this] { openThemeSample(); });
+}
+
+QMenuBar* MainWindow::windowMenuBar() {
+#ifdef Q_OS_MACOS
+    if (!windowMenuBar_) {
+        windowMenuBar_ = new QMenuBar(this);
+        windowMenuBar_->setNativeMenuBar(false);
+        windowMenuBar_->setAccessibleName(tr("Menu bar"));
+        for (QAction* top : menuBar()->actions())
+            if (QMenu* menu = top->menu()) windowMenuBar_->addMenu(mirrorMenu(menu, windowMenuBar_));
+    }
+    return windowMenuBar_;
+#else
+    return menuBar();
+#endif
+}
+
+QMenu* MainWindow::mirrorMenu(QMenu* source, QWidget* parent) {
+    // The same actions as `source`, gathered each time it opens: menus that change (Open Recent,
+    // the Window menu) are shown as they are now.
+    auto* mirror = new QMenu(source->title(), parent);
+    mirror->installEventFilter(this);  // K-01: letters choose without Alt (menuMnemonic())
+    connect(mirror, &QMenu::aboutToShow, this, [this, mirror, source = QPointer<QMenu>(source)] {
+        if (!source) return;
+        mirror->clear();
+        emit source->aboutToShow();
+        for (QAction* action : source->actions()) {
+            if (QMenu* sub = action->menu()) mirror->addMenu(mirrorMenu(sub, mirror));
+            else mirror->addAction(action);
+        }
+    });
+    return mirror;
+}
+
+MainWindow::Zone MainWindow::zoneOf(const QWidget* w) const {
+    if (!w) return Zone::Editors;
+    if (sideBar_ && sideBar_->isAncestorOf(w)) return Zone::SideBar;
+    if (statusBar_->isAncestorOf(w) || w == statusBar_) return Zone::StatusBar;
+    for (QWidget* panel : {static_cast<QWidget*>(findInFiles_), static_cast<QWidget*>(findBar_), static_cast<QWidget*>(goToLineBar_)})
+        if (panel && (panel == w || panel->isAncestorOf(w))) return Zone::Panel;
+    return Zone::Editors;
+}
+
+QList<MainWindow::Zone> MainWindow::zones() const {
+    QList<Zone> list;
+    if (isSideBarVisible()) list << Zone::SideBar;
+    list << Zone::Editors;
+    if ((findInFiles_ && findInFiles_->isVisible()) || (findBar_ && findBar_->isVisible()) ||
+        (goToLineBar_ && goToLineBar_->isVisible()))
+        list << Zone::Panel;
+    if (statusBar_->isVisible()) list << Zone::StatusBar;
+    return list;
+}
+
+void MainWindow::focusZone(int step) {
+    // K-03: F6 goes zone by zone (side bar, the groups one by one, the panel, the status bar),
+    // Shift+F6 back.
+    const Zone current = zoneOf(QApplication::focusWidget());
+    const QList<QTabWidget*> groups = grid_->groups();
+    if (current == Zone::Editors) {
+        const int next = activeGroup() + step;
+        if (next >= 0 && next < groups.size()) {
+            focusGroup(next);
+            announceZone();
+            return;
+        }
+    }
+    const QList<Zone> list = zones();
+    const qsizetype at = std::max<qsizetype>(0, list.indexOf(current));
+    const Zone target = list[(at + step + list.size()) % list.size()];
+    switch (target) {
+    case Zone::SideBar: {
+        QTreeView* tree = sideBar_->tree();
+        if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
+        tree->setFocus();
+        break;
+    }
+    case Zone::Editors:
+        focusGroup(step > 0 ? 0 : int(groups.size()) - 1);
+        break;
+    case Zone::Panel:
+        if (findInFiles_ && findInFiles_->isVisible()) findInFiles_->setFocus();
+        else if (findBar_ && findBar_->isVisible()) findBar_->setFocus();
+        else if (goToLineBar_) goToLineBar_->setFocus();
+        break;
+    case Zone::StatusBar:
+        for (QToolButton* button : statusBar_->findChildren<QToolButton*>()) {
+            if (!button->isVisible()) continue;
+            button->installEventFilter(this);  // K-04, K-05: arrows and Esc
+            button->setFocus();
+            break;
+        }
+        break;
+    }
+    announceZone();
+}
+
+void MainWindow::announceZone() {
+    // K-14: the zone's name, for screen readers.
+    QString name;
+    switch (zoneOf(QApplication::focusWidget())) {
+    case Zone::SideBar: name = tr("Side bar"); break;
+    case Zone::Panel: name = tr("Panel"); break;
+    case Zone::StatusBar: name = tr("Status bar"); break;
+    case Zone::Editors: {
+        const DocumentTab* tab = currentDocument();
+        name = tr("Group %1 of %2").arg(activeGroup() + 1).arg(groupCount());
+        if (tab) name += QStringLiteral(": ") + tab->fileName();
+        break;
+    }
+    }
+    QAccessibleAnnouncementEvent event(this, name);
+    QAccessible::updateAccessibility(&event);
+}
+
+void MainWindow::zoneChanged() {
+    // K-03: the zone with the focus is framed apart (the style sheet's zoneFocus).
+    const Zone zone = zoneOf(QApplication::focusWidget());
+    for (QWidget* w : {static_cast<QWidget*>(sideBar_), static_cast<QWidget*>(statusBar_), static_cast<QWidget*>(findInFiles_)}) {
+        if (!w) continue;
+        const bool focused = zoneOf(QApplication::focusWidget()) != Zone::Editors && w->isAncestorOf(QApplication::focusWidget());
+        if (w->property("zoneFocus").toBool() == focused) continue;
+        w->setProperty("zoneFocus", focused);
+        w->style()->unpolish(w);
+        w->style()->polish(w);
+        w->update();
+    }
+    if (zone != zone_) {
+        zone_ = zone;
+        markActiveGroup();
+        updateFunctionKeys();
+    }
+}
+
+void MainWindow::applyFunctionKeyBar() {
+    const plumacode::Settings& s = settings_->settings();
+    const bool shown = s.functionKeyBar.value_or(s.theme == plumacode::Settings::ThemeChoice::Dos);
+    functionKeys_->setVisible(shown);
+    updateFunctionKeys();
+}
+
+void MainWindow::updateFunctionKeys() {
+    if (!functionKeys_ || functionKeys_->isHidden()) return;
+    // A command's function key if it has one (Save has Cmd/Ctrl+S and F2: F2), else its first.
+    auto key = [this](const char* id, const QString& label) -> std::optional<FunctionKeyBar::Key> {
+        QAction* action = commands_.action(QString::fromLatin1(id));
+        if (!action || action->shortcuts().isEmpty()) return std::nullopt;
+        QKeySequence chosen = action->shortcuts().first();
+        for (const QKeySequence& k : action->shortcuts())
+            if (k.count() == 1 && k[0].keyboardModifiers() == Qt::NoModifier && k[0].key() >= Qt::Key_F1 && k[0].key() <= Qt::Key_F35) {
+                chosen = k;
+                break;
+            }
+        return FunctionKeyBar::Key{chosen.toString(QKeySequence::NativeText), label, action};
+    };
+    QList<FunctionKeyBar::Key> keys;
+    auto add = [&](const char* id, const QString& label) {
+        if (auto k = key(id, label)) keys.append(*k);
+    };
+    auto tell = [&](const QString& k, const QString& label) { keys.append({k, label, nullptr}); };
+    add("show_keys", tr("Help"));
+    switch (zone_) {
+    case Zone::Editors:
+        add("save", tr("Save"));
+        add("find_next", tr("Next"));
+        add("show_open_documents", tr("Documents"));
+        add("next_zone", tr("Zone"));
+        add("show_find", tr("Find"));
+        add("split_right", tr("Split"));
+        add("open_file", tr("Open"));
+        break;
+    case Zone::SideBar:
+        tell(tr("Enter"), tr("Open"));
+        add("show_open_documents", tr("Documents"));
+        add("next_zone", tr("Zone"));
+        add("show_find_in_files", tr("Find"));
+        tell(tr("Esc"), tr("Editor"));
+        break;
+    case Zone::Panel:
+        tell(tr("Enter"), tr("Go"));
+        add("next_result", tr("Next"));
+        add("next_zone", tr("Zone"));
+        tell(tr("Esc"), tr("Close"));
+        break;
+    case Zone::StatusBar:
+        tell(QStringLiteral("← →"), tr("Move"));
+        tell(tr("Enter"), tr("Choose"));
+        add("next_zone", tr("Zone"));
+        tell(tr("Esc"), tr("Editor"));
+        break;
+    }
+    add("show_menu_bar", tr("Menu"));
+    functionKeys_->setKeys(keys);
+}
+
+std::optional<plumacode::Theme>& MainWindow::themePreview() {
+    static std::optional<plumacode::Theme> preview;
+    return preview;
+}
+
+void MainWindow::setThemePreview(const std::optional<plumacode::Theme>& theme) {
+    // T-03: every window shows the theme being edited, at once.
+    themePreview() = theme;
+    for (QWidget* w : QApplication::topLevelWidgets())
+        if (auto* window = qobject_cast<MainWindow*>(w)) window->applySettings();
+}
+
+ThemeEditor* MainWindow::themeEditor() {
+    if (themeEditor_) return themeEditor_;
+    // D2-3: a panel at the right that can be taken out of the window.
+    themeDock_ = new QDockWidget(tr("Theme"), this);
+    themeDock_->setObjectName(QStringLiteral("themeEditor"));
+    themeDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    themeEditor_ = new ThemeEditor(themeDock_);
+    themeDock_->setWidget(themeEditor_);
+    addDockWidget(Qt::RightDockWidgetArea, themeDock_);
+    themeDock_->hide();
+    connect(themeEditor_, &ThemeEditor::previewChanged, this, [](const plumacode::Theme& theme) { setThemePreview(theme); });
+    connect(themeEditor_, &ThemeEditor::closeRequested, themeDock_, &QDockWidget::close);
+    connect(themeEditor_, &ThemeEditor::saveRequested, this, &MainWindow::saveTheme);
+    // T-12: a theme as one file, to give and to take.
+    connect(themeEditor_, &ThemeEditor::exportRequested, this, [this] {
+        const QString path = askThemeFile(true, themeEditor_->theme().name);
+        if (path.isEmpty()) return;
+        QString error;
+        if (!themeEditor_->exportTo(path, &error)) showError(tr("Export Theme"), error);
+        else statusBar_->showMessage(tr("Theme exported: %1").arg(QDir::toNativeSeparators(path)), 5000);
+    });
+    connect(themeEditor_, &ThemeEditor::importRequested, this, [this] {
+        const QString path = askThemeFile(false, {});
+        if (!path.isEmpty()) importTheme(path);
+    });
+    connect(themeEditor_, &ThemeEditor::whatIsThisRequested, this, [this] {
+        whatIsThis_ = true;
+        qApp->installEventFilter(this);
+        statusBar_->showMessage(tr("Click what you want to change."), 5000);
+    });
+    // Closed without saving: the theme in use comes back (T-06).
+    connect(themeDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+        if (!visible && !themeDock_->isVisible() && themePreview()) setThemePreview(std::nullopt);
+    });
+    return themeEditor_;
+}
+
+void MainWindow::editTheme() {
+    using Choice = plumacode::Settings::ThemeChoice;
+    const plumacode::Settings& s = settings_->settings();
+    ThemeEditor* editor = themeEditor();
+    if (!themeDock_->isVisible()) {
+        setThemePreview(std::nullopt);  // the theme in use, not an earlier preview
+        const QString file = s.theme == Choice::File ? QDir(settings_->folder()).absoluteFilePath(s.themeFile) : QString();
+        const QString builtin = s.theme == Choice::Dos    ? QStringLiteral("dos")
+                                : theme_.dark             ? QStringLiteral("dark")
+                                                          : QStringLiteral("light");
+        editor->start(theme_, file, builtin, systemIsDark());
+    }
+    themeDock_->show();
+    themeDock_->raise();
+    editor->list()->setFocus();
+}
+
+void MainWindow::saveTheme() {
+    ThemeEditor* editor = themeEditor();
+    QString name;
+    if (editor->file().isEmpty()) {
+        name = askThemeName(editor->theme().name + QStringLiteral(" ") + tr("(mine)"));
+        if (name.isEmpty()) return;
+    }
+    const bool newFile = editor->file().isEmpty();
+    QString error;
+    const QString path = editor->save(settings_->folder(), name, &error);
+    if (path.isEmpty()) {
+        showError(tr("Save Theme"), tr("The theme could not be saved: %1").arg(error));
+        return;
+    }
+    // T-07: a new theme is chosen in the settings, by its path from there.
+    if (newFile && !settings_->setValue({QStringLiteral("theme")}, QDir(settings_->folder()).relativeFilePath(path), &error)) {
+        showError(tr("Save Theme"), tr("The theme was saved as %1, but the settings could not be changed: %2")
+                                        .arg(QDir::toNativeSeparators(path), error));
+        return;
+    }
+    settings_->reload();
+    setThemePreview(std::nullopt);  // the file is the theme now
+    statusBar_->showMessage(tr("Theme saved: %1").arg(QDir::toNativeSeparators(path)), 5000);
+}
+
+bool MainWindow::importTheme(const QString& path) {
+    // Checked, copied into themes/ next to the settings (T-13: converted, if it is a VS Code or
+    // TextMate theme), and chosen.
+    QString error;
+    QFile in(path);
+    if (!in.open(QIODevice::ReadOnly)) {
+        showError(tr("Import Theme"), tr("%1 could not be read: %2").arg(QDir::toNativeSeparators(path), in.errorString()));
+        return false;
+    }
+    const QByteArray data = in.readAll();
+    const QString base = QFileInfo(path).completeBaseName();
+    const std::optional<QByteArray> converted = plumacode::themeimport::convert(data, base, &error);
+    if (!converted && !error.isEmpty()) {
+        showError(tr("Import Theme"), tr("%1 is not a theme: %2").arg(QDir::toNativeSeparators(path), error));
+        return false;
+    }
+    const QByteArray text = converted ? *converted : data;
+    const std::optional<plumacode::Theme> theme = plumacode::Theme::fromJsonc(text, &error);
+    if (!theme) {
+        showError(tr("Import Theme"), tr("%1 is not a theme: %2").arg(QDir::toNativeSeparators(path), error));
+        return false;
+    }
+    const QString dir = settings_->folder() + QStringLiteral("/themes");
+    QDir().mkpath(dir);
+    QString target = dir + u'/' + base + QStringLiteral(".jsonc");
+    const bool same = QFileInfo(target).canonicalFilePath() == QFileInfo(path).canonicalFilePath();
+    for (int n = 2; !same && QFileInfo::exists(target); ++n) target = dir + u'/' + base + QStringLiteral("-%1.jsonc").arg(n);
+    if (!same) {
+        QSaveFile out(target);
+        if (!out.open(QIODevice::WriteOnly) || out.write(text) != text.size() || !out.commit()) {
+            showError(tr("Import Theme"), tr("%1 could not be copied.").arg(QDir::toNativeSeparators(path)));
+            return false;
+        }
+    }
+    if (!settings_->setValue({QStringLiteral("theme")}, QDir(settings_->folder()).relativeFilePath(target), &error)) {
+        showError(tr("Import Theme"), error);
+        return false;
+    }
+    settings_->reload();
+    setThemePreview(std::nullopt);
+    if (themeDock_ && themeDock_->isVisible()) {
+        themeDock_->hide();
+        editTheme();  // now editing the imported theme
+    }
+    statusBar_->showMessage(tr("Theme imported: %1").arg(theme->name), 5000);
+    return true;
+}
+
+QString MainWindow::askThemeFile(bool save, const QString& name) {
+    const QString filter = tr("Themes (*.jsonc *.json *.tmTheme)");
+    return save ? QFileDialog::getSaveFileName(this, tr("Export Theme"), name + QStringLiteral(".jsonc"), filter)
+                : QFileDialog::getOpenFileName(this, tr("Import Theme"), QString(), filter);
+}
+
+QString MainWindow::askThemeName(const QString& suggested) {
+    return QInputDialog::getText(this, tr("Save Theme"), tr("A name for your theme:"), QLineEdit::Normal, suggested).trimmed();
+}
+
+QStringList MainWindow::themePathAt(QWidget* widget, const QPoint& global) const {
+    // T-05: what part of the theme paints what is under the mouse.
+    for (QWidget* w = widget; w; w = w->parentWidget()) {
+        if (auto* editor = qobject_cast<EditorView*>(w)) {
+            const QPoint at = editor->viewport()->mapFromGlobal(global);
+            if (at.x() < 0) return {QStringLiteral("editor"), QStringLiteral("lineNumber")};
+            const sptr_t pos = editor->send(SCI_POSITIONFROMPOINTCLOSE, at.x(), at.y());
+            if (pos < 0) return {QStringLiteral("editor"), QStringLiteral("background")};
+            const plumacode::Token token = editor->tokenAt(pos);
+            static const char* const names[] = {"default", "comment",      "keyword", "string",   "number",
+                                                "operator", "preprocessor", "heading", "emphasis", "link"};
+            if (token == plumacode::Token::Default) return {QStringLiteral("editor"), QStringLiteral("foreground")};
+            return {QStringLiteral("syntax"), QString::fromLatin1(names[int(token)]), QStringLiteral("color")};
+        }
+        if (qobject_cast<QMenuBar*>(w) || qobject_cast<QMenu*>(w)) return {QStringLiteral("ui"), QStringLiteral("menu")};
+        if (qobject_cast<QTabBar*>(w)) return {QStringLiteral("ui"), QStringLiteral("activeTab")};
+        if (qobject_cast<FunctionKeyBar*>(w)) return {QStringLiteral("ui"), QStringLiteral("highlight")};
+        if (w == statusBar_) return {QStringLiteral("ui"), QStringLiteral("statusBar")};
+        if (w == sideBar_) return {QStringLiteral("ui"), QStringLiteral("background")};
+        if (qobject_cast<plumamd::MarkdownView*>(w)) return {QStringLiteral("markdown"), QStringLiteral("colors"), QStringLiteral("text")};
+        if (w == findBar_ || w == goToLineBar_ || w == findInFiles_) return {QStringLiteral("ui"), QStringLiteral("panel")};
+    }
+    return {QStringLiteral("ui"), QStringLiteral("background")};
+}
+
+void MainWindow::openThemeSample() {
+    // Code with every syntax category, and Markdown with every element of the preview.
+    static const char* const code =
+        "// Theme sample: a comment, and below each kind of text the editor colours.\n"
+        "#include <cstdio>\n"
+        "\n"
+        "/* A block comment. */\n"
+        "int main(int argc, char** argv) {\n"
+        "    const char* text = \"a string\";\n"
+        "    double ratio = 4.5 * argc + 0x2A;\n"
+        "    if (argc > 1 && ratio != 0) return 1;\n"
+        "    std::printf(\"%s %f\\n\", text, ratio);\n"
+        "    return 0;\n"
+        "}\n";
+    static const char* const markdown =
+        "# A heading\n\nText with *emphasis*, **strong** words, `code` and a [link](https://example.com).\n\n"
+        "> A quote.\n\n- [x] A task done\n- [ ] One to do\n\n| Table | Header |\n|---|---|\n| a | b |\n\n"
+        "```cpp\nint shown = 1;\n```\n";
+    const QString titles[] = {tr("Theme Sample (code)"), tr("Theme Sample (Markdown)")};
+    int n = 0;
+    for (const auto& [name, text] : {std::pair{"sample.cpp", code}, std::pair{"sample.md", markdown}}) {
+        DocumentTab* current = currentDocument();
+        DocumentTab* tab = current && current->isPristine() && documents().size() == 1 ? current : newDocument();
+        tab->setUntitledName(titles[n++]);
+        tab->setLanguage(LanguageRegistry::forPath(QString::fromLatin1(name)));
+        tab->editor()->setContent(QByteArray(text));
+        if (tab->isMarkdown()) tab->toggleMarkdownMode();
+    }
+    updateTabTitles();
+}
+
+DocumentTab* MainWindow::openPreviewToSide() {
+    DocumentTab* current = currentDocument();
+    if (!current || !current->document()->isMarkdown()) return nullptr;
+    DocumentTab* doc = current->document();
+    QTabWidget* from = groupOf(current);
+    // One preview per document: shown again if there is one.
+    for (DocumentTab* p : doc->previews()) {
+        showTab(p);
+        return p;
+    }
+    QTabWidget* right = grid_->neighbour(from, Side::Right);
+    if (!right) {
+        right = createGroup();
+        grid_->split(from, right, Side::Right);
+    }
+    DocumentTab* preview = addTab(right, doc, true);
+    if (!preview) return nullptr;
+    right->setCurrentWidget(preview);
+    showTab(current);  // the focus stays in the document
+    current->setFocus();
+    updateTabTitles();
+    return preview;
+}
+
+bool MainWindow::compareWith(const QString& path) {
+    DocumentTab* left = currentDocument();
+    if (!left || left->isMarkdownView()) return false;
+    QTabWidget* from = tabs_;
+    QTabWidget* right = grid_->neighbour(from, Side::Right);
+    if (!right) {
+        right = createGroup();
+        grid_->split(from, right, Side::Right);
+    }
+    setActiveGroup(right);
+    if (!openFile(path)) return false;
+    DocumentTab* other = currentDocument();
+    if (!other || other == left || other->isMarkdownView()) return false;
+    linkComparison(left, other);
+    return true;
+}
+
+bool MainWindow::compareWithBase() {
+    // DG-13: the document's base (its version in git, or as saved) at the left, read-only, and
+    // the document at the right, compared as Compare With… does.
+    DocumentTab* doc = currentDocument();
+    if (!doc || doc->isMarkdownView() || !doc->changeMarkers()) return false;
+    ChangeMarkers* markers = doc->changeMarkers();
+    if (markers->isReadingBase()) {
+        // Just opened (or the repository just changed): git is still being read. The comparison
+        // opens when it has been, if the document is still the current one.
+        statusBar_->showMessage(tr("Reading the original…"), 3000);
+        connect(markers, &ChangeMarkers::baseReady, this, [this, doc = QPointer<DocumentTab>(doc)] {
+            if (doc && currentDocument() == doc) compareWithBase();
+        }, Qt::SingleShotConnection);
+        return true;
+    }
+    const QByteArray base = markers->baseText();
+    if (markers->base() == ChangeMarkers::Base::None) {
+        statusBar_->showMessage(tr("There is no version to compare with: the file is new or git does not follow it."), 6000);
+        return false;
+    }
+    QTabWidget* from = groupOf(doc);
+    QTabWidget* left = grid_->neighbour(from, Side::Left);
+    if (!left) {
+        left = createGroup();
+        grid_->split(from, left, Side::Left);
+    }
+    DocumentTab* original = addTab(left);
+    original->startNew();
+    original->setLanguage(doc->language());
+    original->editor()->setContent(base);
+    original->editor()->send(SCI_SETREADONLY, 1);
+    const QString what = markers->base() == ChangeMarkers::Base::Git ? tr("in git") : tr("saved");
+    original->setUntitledName(tr("%1 (%2)").arg(doc->fileName(), what));
+    updateTabTitles();
+    showTab(doc);
+    linkComparison(original, doc);
+    return true;
+}
+
+void MainWindow::linkComparison(DocumentTab* left, DocumentTab* other) {
+    // The two scroll together, line for line, until one of them closes.
+    EditorView* a = left->editor();
+    EditorView* b = other->editor();
+    auto follow = [](EditorView* from, EditorView* to) {
+        return [from, to](Scintilla::Update updated) {
+            if (!(int(updated) & SC_UPDATE_V_SCROLL)) return;
+            const sptr_t line = from->send(SCI_GETFIRSTVISIBLELINE);
+            if (to->send(SCI_GETFIRSTVISIBLELINE) != line) to->send(SCI_SETFIRSTVISIBLELINE, line);
+        };
+    };
+    connect(a, &ScintillaEditBase::updateUi, b, follow(a, b));
+    connect(b, &ScintillaEditBase::updateUi, a, follow(b, a));
+    b->send(SCI_SETFIRSTVISIBLELINE, a->send(SCI_GETFIRSTVISIBLELINE));
+    // G-13: the lines only one side has, tinted (the left's in the deleted colour, the right's
+    // in the added one), again after each pause in typing on either side.
+    auto* timer = new QTimer(b);
+    timer->setSingleShot(true);
+    timer->setInterval(300);
+    auto mark = [a = QPointer<EditorView>(a), b = QPointer<EditorView>(b)] {
+        if (!a || !b) return;
+        for (EditorView* e : {a.data(), b.data()}) {
+            e->send(SCI_MARKERDELETEALL, EditorView::kCompareRemoved);
+            e->send(SCI_MARKERDELETEALL, EditorView::kCompareAdded);
+        }
+        const QByteArray left = a->content();
+        const QByteArray right = b->content();
+        if (left.size() > 8 * 1024 * 1024 || right.size() > 8 * 1024 * 1024) return;
+        const auto changes = plumacode::diffLines(left, right);
+        if (!changes) return;
+        for (const plumacode::LineChange& c : *changes) {
+            for (qsizetype l = c.baseLine; l < c.baseLine + c.baseCount; ++l) a->send(SCI_MARKERADD, l, EditorView::kCompareRemoved);
+            for (qsizetype l = c.line; l < c.line + (c.kind == plumacode::LineChange::Kind::Deleted ? 0 : c.count); ++l)
+                b->send(SCI_MARKERADD, l, EditorView::kCompareAdded);
+        }
+    };
+    connect(timer, &QTimer::timeout, b, mark);
+    connect(left, &DocumentTab::contentChanged, timer, qOverload<>(&QTimer::start));
+    connect(other, &DocumentTab::contentChanged, timer, qOverload<>(&QTimer::start));
+    // Ended when one of them closes (discardTab()): the other's tint goes.
+    comparisons_.append(std::pair{QPointer<DocumentTab>(left), QPointer<DocumentTab>(other)});
+    mark();
+}
+
+void MainWindow::refreshTreeStatus() {
+    // DG-12: the files git sees changed, marked in the side bar; read off the GUI thread, again
+    // when the repository or the folder's files change, and after saving.
+    if (!sideBar_) return;
+    const plumacode::Settings& s = settings_->settings();
+    if (folder_.isEmpty() || plumacode::paths::isRemote(folder_) || !s.gutterDiff) {
+        sideBar_->setStatus({}, {}, {});
+        return;
+    }
+    if (!statusTimer_) {
+        statusTimer_ = new QTimer(this);
+        statusTimer_->setSingleShot(true);
+        statusTimer_->setInterval(400);
+        connect(statusTimer_, &QTimer::timeout, this, &MainWindow::refreshTreeStatus);
+        connect(indexer_, &plumacode::FileIndexer::filesChanged, statusTimer_, qOverload<>(&QTimer::start));
+    }
+    const git::Backend backend = s.git == plumacode::Settings::Git::System ? git::Backend::System : git::Backend::Builtin;
+    const QString folder = folder_;
+    const QString program = s.gitPath;
+    const QPointer<MainWindow> self(this);
+    QThreadPool::globalInstance()->start([self, folder, backend, program] {
+        QString gitDir;
+        const QHash<QString, QChar> status = git::status(folder, backend, program, &gitDir);
+        QMetaObject::invokeMethod(qApp, [self, folder, status, gitDir] {
+            if (!self || self->folder_ != folder || !self->sideBar_) return;
+            self->sideBar_->setStatus(status, QColor::fromRgb(self->theme_.editor.diffModified), QColor::fromRgb(self->theme_.editor.diffAdded));
+            // The repository's index and HEAD change with git add, commits and checkouts.
+            if (gitDir.isEmpty()) return;
+            if (!self->gitWatcher_) {
+                self->gitWatcher_ = new QFileSystemWatcher(self);
+                connect(self->gitWatcher_, &QFileSystemWatcher::fileChanged, self->statusTimer_, qOverload<>(&QTimer::start));
+                connect(self->gitWatcher_, &QFileSystemWatcher::directoryChanged, self->statusTimer_, qOverload<>(&QTimer::start));
+            }
+            const QStringList wanted{gitDir, gitDir + QStringLiteral("/index"), gitDir + QStringLiteral("/HEAD")};
+            for (const QString& path : wanted)
+                if (QFileInfo::exists(path) && !self->gitWatcher_->files().contains(path) && !self->gitWatcher_->directories().contains(path))
+                    self->gitWatcher_->addPath(path);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void MainWindow::showChange() {
+    // DG-05: the original lines of the change at the caret (or the next one) under it, and in
+    // the bar: put them back, the previous or next change, close (Esc).
+    DocumentTab* tab = currentDocument();
+    if (!tab || tab->isMarkdownView() || !tab->changeMarkers()) return;
+    ChangeMarkers* changes = tab->changeMarkers();
+    EditorView* editor = tab->editor();
+    int line = int(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)));
+    int index = changes->changeAt(line);
+    if (index < 0) {
+        line = changes->nextChange(line, true);
+        if (line < 0) return;
+        editor->send(SCI_GOTOLINE, line);
+        index = changes->changeAt(line);
+    }
+    closeChange();
+    const plumacode::LineChange c = changes->changes()[index];
+    QByteArray before = changes->original(index);
+    QByteArray shown;
+    for (const QByteArray& l : before.split('\n').mid(0, std::max<qsizetype>(0, before.count('\n')))) shown += "− " + l + '\n';
+    shown.chop(1);
+    if (shown.isEmpty()) shown = tr("(these lines are new)").toUtf8();
+    const sptr_t anchor = c.kind == plumacode::LineChange::Kind::Deleted ? std::max<qsizetype>(0, c.line - 1) : c.line + c.count - 1;
+    editor->send(SCI_ANNOTATIONSETTEXT, anchor, reinterpret_cast<sptr_t>(shown.constData()));
+    editor->send(SCI_ANNOTATIONSETSTYLE, anchor, EditorView::kPeekStyle);
+    editor->send(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_BOXED);
+    editor->send(SCI_SCROLLRANGE, editor->send(SCI_POSITIONFROMLINE, anchor + before.count('\n')),
+                 editor->send(SCI_POSITIONFROMLINE, c.line));
+    peekTab_ = tab;
+    editor->installEventFilter(this);  // Esc closes it
+    const int count = int(changes->changes().size());
+    tab->infoBar()->showMessage(tr("Change %1 of %2: %3").arg(index + 1).arg(count).arg(changes->describe(int(c.line))),
+                                {{tr("Revert"), [this, changes, index] {
+                                      closeChange();
+                                      changes->revert(index);
+                                  }},
+                                 {tr("Previous"), [this] { goToChange(false), showChange(); }},
+                                 {tr("Next"), [this] { goToChange(true), showChange(); }},
+                                 {tr("Close"), [this] { closeChange(); }}});
+}
+
+void MainWindow::closeChange() {
+    if (!peekTab_) return;
+    EditorView* editor = peekTab_->editor();
+    editor->send(SCI_ANNOTATIONCLEARALL);
+    editor->removeEventFilter(this);
+    peekTab_->infoBar()->dismiss();
+    peekTab_ = nullptr;
+}
+
+void MainWindow::goToChange(bool forward) {
+    DocumentTab* tab = currentDocument();
+    if (!tab || tab->isMarkdownView() || !tab->changeMarkers()) return;
+    EditorView* editor = tab->editor();
+    const int line = int(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)));
+    const int target = tab->changeMarkers()->nextChange(line, forward);
+    if (target < 0) return;
+    editor->send(SCI_ENSUREVISIBLEENFORCEPOLICY, target);
+    editor->send(SCI_GOTOLINE, target);
+}
+
+QList<MainWindow*> MainWindow::allWindows() const {
+    QList<MainWindow*> list = manager_ ? manager_->windows() : QList<MainWindow*>{const_cast<MainWindow*>(this)};
+    list.removeIf([](MainWindow* w) { return !w || !w->isVisible(); });
+    return list;
+}
+
+void MainWindow::switchWindow(int step) {
+    const QList<MainWindow*> list = allWindows();
+    if (list.size() < 2) return;
+    const qsizetype at = std::max<qsizetype>(0, list.indexOf(this));
+    MainWindow* next = list[(at + step + list.size()) % list.size()];
+    if (next->isMinimized()) next->showNormal();
+    next->raise();
+    next->activateWindow();
+}
+
+bool MainWindow::moveToWindow(DocumentTab* tab, MainWindow* target) {
+    if (!tab || target == this || !groupOf(tab)) return false;
+    if (!target && !(target = openNewWindow())) return false;
+    DocumentTab* doc = tab->document();
+    const std::optional<TextTarget::ViewState> state =
+        tab->textTarget() ? std::optional(tab->textTarget()->viewState()) : std::nullopt;
+    DocumentTab* moved = nullptr;
+    if (doc->isModified() || doc->isUntitled()) {
+        // Its text goes as it is, unsaved changes included (the undo history stays behind).
+        DocumentTab* current = target->currentDocument();
+        DocumentTab* open = doc->isUntitled() ? nullptr : target->findTab(doc->path());
+        moved = open ? open : current && current->isPristine() ? current : target->addTab();
+        moved->restore(doc->path(), doc->format(), doc->language().name, doc->content(), doc->diskStamp());
+        target->showTab(moved);
+    } else {
+        if (!target->openFile(doc->path())) return false;
+        moved = target->currentDocument();
+    }
+    if (moved && state && moved->textTarget()) moved->textTarget()->restoreViewState(*state);
+    target->updateTabTitles();
+    target->updateTitle();
+    // Gone from here, its other views too, without asking: it is open in the other window.
+    if (tab->isView()) {
+        discardTab(tab);
+    } else {
+        for (DocumentTab* view : doc->views()) discardTab(view);
+        discardTab(doc);
+    }
+    target->raise();
+    target->activateWindow();
+    return true;
+}
+
+void MainWindow::showMoveToWindow() {
+    if (!moveToWindowPanel_) {
+        moveToWindowPanel_ = new QuickPanel(this);
+        connect(moveToWindowPanel_, &QuickPanel::accepted, this, [this](int id) {
+            const QList<MainWindow*> others = otherWindows();
+            moveToWindow(currentDocument(), id >= 0 && id < others.size() ? others[id] : nullptr);
+        });
+    }
+    QList<QuickPanel::Item> items;
+    const QList<MainWindow*> others = otherWindows();
+    for (int i = 0; i < others.size(); ++i) {
+        MainWindow* w = others[i];
+        items.append({w->folder().isEmpty() ? (w->currentDocument() ? w->currentDocument()->fileName() : tr("Untitled"))
+                                            : plumacode::paths::fileName(w->folder()),
+                      w->folder().isEmpty() ? QString() : plumacode::paths::display(w->folder()), i, 0, 0});
+    }
+    items.append({tr("New Window"), QString(), int(others.size()), 0, 0});
+    moveToWindowPanel_->open(items, tr("Window"));
+}
+
+QList<MainWindow*> MainWindow::otherWindows() const {
+    QList<MainWindow*> list = allWindows();
+    list.removeAll(const_cast<MainWindow*>(this));
+    return list;
+}
+
+void MainWindow::showWindowList() {
+    if (!windowsPanel_) {
+        windowsPanel_ = new QuickPanel(this);
+        connect(windowsPanel_, &QuickPanel::accepted, this, [this](int id) {
+            const QList<MainWindow*> list = allWindows();
+            if (id < 0 || id >= list.size()) return;
+            MainWindow* w = list[id];
+            if (w->isMinimized()) w->showNormal();
+            w->raise();
+            w->activateWindow();
+        });
+    }
+    QList<QuickPanel::Item> items;
+    const QList<MainWindow*> list = allWindows();
+    for (int i = 0; i < list.size(); ++i) {
+        MainWindow* w = list[i];
+        // Its folder (or its document, for a window of loose files) and where it is.
+        const QString name = w->folder().isEmpty() ? (w->currentDocument() ? w->currentDocument()->fileName() : tr("Untitled"))
+                                                  : plumacode::paths::fileName(w->folder());
+        const qsizetype files = w->documents().size();
+        const QString detail = !w->folder().isEmpty() ? plumacode::paths::display(w->folder())
+                               : files == 1           ? tr("1 file")
+                                                      : tr("%1 files").arg(files);
+        items.append({name, detail, i, w == this ? 1 : 0, 0});
+    }
+    windowsPanel_->open(items, tr("Window"));
+}
+
+void MainWindow::showKeysHelp() {
+    // K-10: the keys of the zone with the focus first, then every command with its keys (those
+    // the system keeps marked). Enter runs a command; Esc closes it.
+    if (!keysPanel_) {
+        keysPanel_ = new QuickPanel(this);
+        connect(keysPanel_, &QuickPanel::accepted, this, [this](int id) {
+            if (id >= 0 && id < keysActions_.size() && keysActions_[id] && keysActions_[id]->isEnabled()) keysActions_[id]->trigger();
+        });
+    }
+    const Zone zone = zoneOf(QApplication::focusWidget());
+    QList<QuickPanel::Item> items;
+    keysActions_.clear();
+    auto tell = [&](const QString& keys, const QString& what) {
+        items.append({what, keys, -1, 1000 - int(items.size()), 0});  // first, in this order
+    };
+    switch (zone) {
+    case Zone::SideBar:
+        tell(tr("↑ ↓"), tr("Side bar: move through the files"));
+        tell(tr("→ ←"), tr("Side bar: open or close a folder"));
+        tell(tr("Enter"), tr("Side bar: open the file"));
+        tell(tr("Esc"), tr("Side bar: back to the document"));
+        break;
+    case Zone::StatusBar:
+        tell(tr("← →"), tr("Status bar: from button to button"));
+        tell(tr("Enter"), tr("Status bar: choose"));
+        tell(tr("Esc"), tr("Status bar: back to the document"));
+        break;
+    case Zone::Panel:
+        tell(tr("Enter"), tr("Panel: go to the result"));
+        tell(tr("Esc"), tr("Panel: close it"));
+        break;
+    case Zone::Editors:
+        break;
+    }
+    const QStringList reserved = keymapWarnings();
+    for (const CommandRegistry::Command& c : commands_.commands()) {
+        QAction* action = c.action;
+        if (!action || action->shortcuts().isEmpty()) continue;
+        QStringList keys;
+        for (const QKeySequence& k : action->shortcuts()) keys << k.toString(QKeySequence::NativeText);
+        QString name = action->text().remove(u'&');
+        if (name.endsWith(u'…')) name.chop(1);
+        const QString text = c.category + QStringLiteral(": ") + name;
+        QString detail = keys.join(QStringLiteral("  "));
+        for (const QString& w : reserved)
+            if (w.contains(QStringLiteral("\"%1\"").arg(c.id))) detail += QStringLiteral(" ⚠");
+        items.append({text, detail, int(keysActions_.size()), 0, int(c.category.size() + 2)});
+        keysActions_.append(action);
+    }
+    keysPanel_->open(items, tr("Key or command"));
+}
+
+void MainWindow::showOpenDocuments() {
+    // K-11: the window's open documents, as Turbo Pascal's window list: arrows, Enter, letters.
+    if (!documentsPanel_) {
+        documentsPanel_ = new QuickPanel(this);
+        connect(documentsPanel_, &QuickPanel::accepted, this, [this](int id) {
+            const QList<DocumentTab*> tabs = allTabs();
+            if (id < 0 || id >= tabs.size()) return;
+            showTab(tabs[id]);
+            tabs[id]->setFocus();
+        });
+    }
+    QList<QuickPanel::Item> items;
+    const QList<DocumentTab*> tabs = allTabs();
+    for (int i = 0; i < tabs.size(); ++i) {
+        DocumentTab* tab = tabs[i];
+        QString detail = tab->isUntitled() ? QString() : plumacode::paths::display(tab->path());
+        if (groupCount() > 1) detail = tr("Group %1").arg(grid_->groups().indexOf(groupOf(tab)) + 1) + QStringLiteral("  ") + detail;
+        items.append({tab->fileName() + (tab->isModified() ? QStringLiteral(" ●") : QString()), detail, i,
+                      tab == currentDocument() ? 1 : 0, 0});
+    }
+    documentsPanel_->open(items, tr("Document"));
+}
+
+void MainWindow::openMenuBar() {
+    // K-01: F10, and Alt or Option on their own, open the first menu; the arrows go on from it.
+    QMenuBar* bar = windowMenuBar();
+    for (QAction* top : bar->actions()) {
+        if (!top->isVisible() || !top->menu()) continue;
+        bar->setActiveAction(top);
+        return;
+    }
+}
+
+bool MainWindow::menuMnemonic(QMenu* menu, QKeyEvent* key) {
+    // A letter in an open menu runs the item it marks, without Alt, as in Windows (where Qt
+    // does it already; macOS's menus have no marked letters otherwise).
+    if (key->modifiers() & ~(Qt::ShiftModifier | Qt::KeypadModifier)) return false;
+    const QString typed = key->text().toLower();
+    if (typed.size() != 1 || !typed.at(0).isLetterOrNumber()) return false;
+    for (QAction* action : menu->actions()) {
+        if (action->isSeparator() || !action->isVisible() || !action->isEnabled()) continue;
+        const QString text = action->text();
+        const qsizetype amp = text.indexOf(u'&');
+        if (amp < 0 || amp + 1 >= text.size() || text.at(amp + 1).toLower() != typed.at(0)) continue;
+        if (action->menu()) {
+            menu->setActiveAction(action);
+            QKeyEvent right(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+            QCoreApplication::sendEvent(menu, &right);  // opens the submenu
+        } else {
+            menu->setActiveAction(action);
+            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QCoreApplication::sendEvent(menu, &enter);
+        }
+        return true;
+    }
+    return false;
 }
 
 void MainWindow::showCommandPalette() {
@@ -1004,19 +2153,18 @@ void MainWindow::acceptGotoAnything(int id) {
 // C-02: the keys of every command, from the default bindings and the user's.
 void MainWindow::applyKeymap() {
     commands_.applyKeymap(settings_->keymap());
+    updateFunctionKeys();  // the keys may have changed
     showSettingsProblems();
 }
 
 QTabWidget* MainWindow::createGroup() {
-    auto* group = new QTabWidget(groupSplit_);
+    auto* group = new QTabWidget;
     group->setDocumentMode(true);
     group->setTabsClosable(true);
     group->setMovable(true);
     group->setElideMode(Qt::ElideMiddle);
     group->setUsesScrollButtons(true);
     group->tabBar()->installEventFilter(this);  // a click makes it current; a middle click closes a tab
-    groupSplit_->addWidget(group);
-    groups_.append(group);
     connect(group, &QTabWidget::tabCloseRequested, this, [this, group](int index) {
         closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
     });
@@ -1027,17 +2175,20 @@ QTabWidget* MainWindow::createGroup() {
 }
 
 QTabWidget* MainWindow::groupOf(const DocumentTab* tab) const {
-    for (QTabWidget* group : groups_)
-        if (group->indexOf(const_cast<DocumentTab*>(tab)) >= 0) return group;
+    for (QWidget* w = tab ? tab->parentWidget() : nullptr; w; w = w->parentWidget())
+        if (auto* group = qobject_cast<QTabWidget*>(w)) return group->indexOf(const_cast<DocumentTab*>(tab)) >= 0 ? group : nullptr;
     return nullptr;
 }
 
 int MainWindow::activeGroup() const {
-    return int(groups_.indexOf(tabs_));
+    return int(grid_->groups().indexOf(tabs_));
 }
 
 void MainWindow::setActiveGroup(QTabWidget* group) {
     if (!group || group == tabs_) return;
+    if (grid_->maximized() && grid_->maximized() != group) grid_->setMaximized(nullptr);
+    recentGroups_.removeAll(tabs_);
+    recentGroups_.prepend(tabs_);
     tabs_ = group;
     currentChanged();
 }
@@ -1049,61 +2200,254 @@ void MainWindow::showTab(DocumentTab* tab) {
     setActiveGroup(group);
 }
 
-void MainWindow::setGroupLayout(GroupLayout layout) {
-    if (layout == GroupLayout::Single) {
-        if (groups_.size() > 1) {
-            // The second group's tabs go after the first's.
-            QTabWidget* second = groups_.takeLast();
-            QTabWidget* first = groups_.first();
-            DocumentTab* current = second == tabs_ ? currentDocument() : nullptr;
-            DocumentTab* firstCurrent = qobject_cast<DocumentTab*>(first->currentWidget());
-            while (second->count() > 0) {
-                QWidget* page = second->widget(0);
-                const QString text = second->tabText(0);
-                second->removeTab(0);
-                first->addTab(page, text);
-            }
-            tabs_ = first;
-            second->hide();
-            second->deleteLater();
-            if (current) first->setCurrentWidget(current);
-            else if (firstCurrent) first->setCurrentWidget(firstCurrent);
-            updateTabTitles();
-            currentChanged();
+void MainWindow::applyLayout(const QJsonObject& tree) {
+    if (!GroupGrid::isValid(tree)) return;
+    const QList<QTabWidget*> existing = grid_->groups();
+    QList<QTabWidget*> left;
+    grid_->restore(tree, [&](int n) { return n < existing.size() ? existing[n] : createGroup(); }, &left);
+    const QList<QTabWidget*> now = grid_->groups();
+    QTabWidget* last = now.last();
+    for (QTabWidget* group : left) {
+        // Its tabs go after the last group's, which keeps its current tab.
+        QWidget* lastCurrent = last->currentWidget();
+        const bool wasActive = group == tabs_;
+        QWidget* current = group->currentWidget();
+        while (group->count() > 0) {
+            QWidget* page = group->widget(0);
+            const QString text = group->tabText(0);
+            group->removeTab(0);
+            last->addTab(page, text);
         }
-    } else {
-        groupSplit_->setOrientation(layout == GroupLayout::Columns ? Qt::Horizontal : Qt::Vertical);
-        if (groups_.size() == 1) createGroup();
-        const int total = layout == GroupLayout::Columns ? groupSplit_->width() : groupSplit_->height();
-        groupSplit_->setSizes({std::max(total, 2) / 2, std::max(total, 2) / 2});
+        if (wasActive && current) {
+            last->setCurrentWidget(current);
+            tabs_ = last;
+        } else if (lastCurrent) {
+            last->setCurrentWidget(lastCurrent);
+        }
+        group->deleteLater();
     }
-    layout_ = layout;
+    if (!now.contains(tabs_)) tabs_ = last;
+    updateTabTitles();
+    currentChanged();
+}
+
+void MainWindow::splitGroup(Side side) {
+    QTabWidget* from = tabs_;
+    DocumentTab* tab = currentDocument();  // before splitting: moving widgets moves the focus
+    QTabWidget* added = createGroup();
+    grid_->split(from, added, side);
+    // G-03: the new group shows the document too. A document in the Markdown view cannot be
+    // shown twice: it moves, if its group keeps others.
+    if (tab && tab->document()->canHaveViews()) {
+        DocumentTab* view = addTab(added, tab->document());
+        view->editor()->restoreViewState(tab->editor()->viewState());
+        showTab(view);
+        view->setFocus();
+        updateTabTitles();
+    } else if (tab && from->count() > 1) {
+        moveTab(tab, added);
+    } else {
+        setActiveGroup(added);
+        added->setFocus();
+        updateTitle();
+    }
 }
 
 void MainWindow::focusGroup(int index) {
-    if (index < 0 || index >= groups_.size()) return;
-    QTabWidget* group = groups_[index];
+    QTabWidget* group = grid_->groups().value(index);
+    if (!group) return;
     setActiveGroup(group);
     if (DocumentTab* tab = currentDocument()) tab->setFocus();
+    else group->setFocus();
 }
 
-void MainWindow::moveToGroup(DocumentTab* tab, int index) {
-    if (!tab || index < 0 || index > 1) return;
-    if (index >= groups_.size()) setGroupLayout(GroupLayout::Columns);
+void MainWindow::focusSide(Side side) {
+    if (QTabWidget* group = grid_->neighbour(tabs_, side)) focusGroup(int(grid_->groups().indexOf(group)));
+}
+
+void MainWindow::moveTab(DocumentTab* tab, QTabWidget* to) {
     QTabWidget* from = groupOf(tab);
-    QTabWidget* to = groups_[index];
-    if (!from || from == to) return;
+    if (!from || !to || from == to) return;
+    // G-03: a group shows a document once. Moving one there shows the tab it already has.
+    for (int i = 0; i < to->count(); ++i) {
+        auto* other = qobject_cast<DocumentTab*>(to->widget(i));
+        if (!other || other->document() != tab->document() || other->isPreview() || tab->isPreview()) continue;
+        if (tab->isView()) {
+            discardTab(tab);
+            showTab(other);
+            other->setFocus();
+            return;
+        }
+        // A view of the document that moves there: the document takes its place.
+        to->removeTab(i);
+        other->detachView();
+        other->deleteLater();
+        to->setCurrentIndex(i - 1);
+        break;
+    }
     const QString text = from->tabText(from->indexOf(tab));
     from->removeTab(from->indexOf(tab));
     to->insertTab(to->currentIndex() + 1, tab, text);
     showTab(tab);
     tab->setFocus();
+    removeIfEmpty(from);
     updateTabTitles();
 }
 
-DocumentTab* MainWindow::addTab(QTabWidget* group) {
+void MainWindow::moveToGroup(DocumentTab* tab, int index) {
+    if (!tab || index < 0 || index > 8) return;
+    QList<QTabWidget*> groups = grid_->groups();
+    if (index >= groups.size()) {
+        QTabWidget* from = groupOf(tab);
+        if (from && from->count() == 1 && groups.last() == from) return;  // it would only move along
+        QTabWidget* added = createGroup();
+        grid_->split(groups.last(), added, Side::Right);
+        moveTab(tab, added);
+        return;
+    }
+    moveTab(tab, groups[index]);
+}
+
+void MainWindow::moveToSide(DocumentTab* tab, Side side) {
+    QTabWidget* from = groupOf(tab);
+    if (!from) return;
+    QTabWidget* to = grid_->neighbour(from, side);
+    if (!to) {
+        if (from->count() == 1) return;  // alone in its group, at that edge already
+        to = createGroup();
+        grid_->split(from, to, side);
+    }
+    moveTab(tab, to);
+}
+
+void MainWindow::removeIfEmpty(QTabWidget* group) {
+    if (!group || group->count() > 0 || grid_->count() <= 1) return;
+    // The group used before it becomes current, as in VS Code.
+    recentGroups_.removeAll(group);
+    recentGroups_.removeAll(nullptr);
+    grid_->remove(group);
+    QTabWidget* next = nullptr;
+    for (const QPointer<QTabWidget>& g : std::as_const(recentGroups_))
+        if (g && grid_->groups().contains(g.data())) {
+            next = g;
+            break;
+        }
+    group->deleteLater();
+    if (group == tabs_) {
+        tabs_ = next ? next : grid_->groups().first();
+        currentChanged();
+        if (DocumentTab* tab = currentDocument()) tab->setFocus();
+    }
+    markActiveGroup();
+}
+
+bool MainWindow::closeGroup(QTabWidget* group) {
+    if (!group) return false;
+    QList<DocumentTab*> tabs;
+    for (int i = 0; i < group->count(); ++i)
+        if (auto* tab = qobject_cast<DocumentTab*>(group->widget(i))) tabs.append(tab);
+    for (DocumentTab* tab : tabs)
+        if (!confirmClose(tab)) return false;
+    if (tabs.isEmpty()) {
+        removeIfEmpty(group);
+        return true;
+    }
+    for (DocumentTab* tab : tabs) discardTab(tab);
+    return true;
+}
+
+void MainWindow::dragTab(DocumentTab* tab) {
+    QTabWidget* group = groupOf(tab);
+    if (!group) return;
+    const QByteArray source = QByteArray::number(quintptr(this));
+    QWidget* grid = grid_->widget();
+    auto* overlay = new TabDropOverlay(
+        grid->parentWidget()->parentWidget(), source, [this](const QPoint& pos) { return grid_->dropAt(pos); },
+        [this](const GroupGrid::Drop& drop) { return grid_->dropArea(drop); },
+        [this, tab = QPointer<DocumentTab>(tab)](const GroupGrid::Drop& drop, bool copy) {
+            // After the drag: the drop must not change the widgets under the mouse while Qt is
+            // still delivering it.
+            QTimer::singleShot(0, this, [this, tab, drop, copy] {
+                if (tab && grid_->groups().contains(drop.group)) dropTab(tab, drop, copy);
+            });
+        });
+    overlay->setColour(QColor::fromRgb(theme_.ui.styled ? theme_.ui.highlight : 0x3874d8));
+    // Over the grid exactly (the overlay's coordinates are the grid's).
+    overlay->setGeometry(QRect(grid->mapTo(overlay->parentWidget(), QPoint(0, 0)), grid->size()));
+    overlay->raise();
+    overlay->QWidget::show();
+
+    auto* mime = new QMimeData;
+    mime->setData(kTabMime, source);
+    mime->setData(kTabMime + QStringLiteral("-tab"), QByteArray::number(quintptr(tab)));
+    auto* drag = new QDrag(this);
+    drag->setMimeData(mime);
+    QTabBar* bar = group->tabBar();
+    const int index = group->indexOf(tab);
+    if (index >= 0) drag->setPixmap(bar->grab(bar->tabRect(index)));
+    const Qt::DropAction done = drag->exec(Qt::MoveAction | Qt::CopyAction, Qt::MoveAction);
+    overlay->deleteLater();
+    // WS-11: let go outside every window of PlumaCode, the tab goes to a new window.
+    if (done == Qt::IgnoreAction && !QApplication::widgetAt(QCursor::pos()) && manager_) {
+        const QPointer<DocumentTab> moving(tab);
+        QTimer::singleShot(0, this, [this, moving] {
+            if (moving) moveToWindow(moving, nullptr);
+        });
+    }
+}
+
+void MainWindow::dropTab(DocumentTab* tab, const GroupGrid::Drop& drop, bool copy) {
+    QTabWidget* from = groupOf(tab);
+    if (!from || !drop.group) return;
+    const bool asView = copy && tab->document()->canHaveViews();
+    QTabWidget* to = drop.group;
+    if (drop.side) {
+        if (!asView && to == from && from->count() == 1) return;  // it would only move along
+        QTabWidget* added = createGroup();
+        grid_->split(to, added, *drop.side);
+        to = added;
+    } else if (to == from) {
+        return;
+    }
+    if (!asView) {
+        moveTab(tab, to);
+        return;
+    }
+    // Another view of the document, unless the group shows it already.
+    for (int i = 0; i < to->count(); ++i) {
+        auto* other = qobject_cast<DocumentTab*>(to->widget(i));
+        if (other && other->document() == tab->document()) {
+            showTab(other);
+            other->setFocus();
+            return;
+        }
+    }
+    DocumentTab* view = addTab(to, tab->document());
+    view->editor()->restoreViewState(tab->editor()->viewState());
+    showTab(view);
+    view->setFocus();
+    updateTabTitles();
+}
+
+void MainWindow::toggleMaximizedGroup() {
+    grid_->setMaximized(grid_->maximized() ? nullptr : tabs_);
+    // G-06: Esc in the documents shows the other groups again. Only while maximized, and only
+    // in the grid: the find bars below it keep their Esc.
+    if (!restoreGroups_) {
+        restoreGroups_ = new QShortcut(QKeySequence(Qt::Key_Escape), grid_->widget(), [this] {
+            if (grid_->maximized()) toggleMaximizedGroup();
+        });
+        restoreGroups_->setContext(Qt::WidgetWithChildrenShortcut);
+    }
+    restoreGroups_->setEnabled(grid_->maximized() != nullptr);
+}
+
+DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool preview) {
     if (!group) group = tabs_;
-    auto* tab = new DocumentTab(group);
+    DocumentTab* tab = preview  ? DocumentTab::previewOf(viewOf, group)
+                       : viewOf ? DocumentTab::viewOf(viewOf, group)
+                                : new DocumentTab(group);
+    if (!tab) return nullptr;
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->setWordWrap(wordWrap());
     tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
@@ -1134,6 +2478,28 @@ DocumentTab* MainWindow::addTab(QTabWidget* group) {
     connect(tab, &DocumentTab::contentChanged, this, [this, tab] {
         if (tab == currentDocument() && outline_ && !outline_->isHidden()) outlineTimer_->start();
     });
+    // DG-07, DG-14: why a document has no marks, or what git said, in the status bar.
+    if (ChangeMarkers* changes = tab->changeMarkers(); changes && !viewOf) {
+        connect(changes, &ChangeMarkers::updated, this, [this, tab, changes, shown = QString()]() mutable {
+            if (changes->note() == shown) return;
+            shown = changes->note();
+            if (!shown.isEmpty() && currentDocument() && currentDocument()->document() == tab)
+                statusBar_->showMessage(shown, 8000);
+        });
+    }
+    // DG-05: a click on a change mark shows that change.
+    connect(tab->editor(), &ScintillaEditBase::marginClicked, this,
+            [this, tab](Scintilla::Position position, Scintilla::KeyMod, int margin) {
+                if (margin != 1) return;
+                showTab(tab);
+                tab->editor()->send(SCI_GOTOPOS, position);
+                showChange();
+            });
+    if (viewOf) {
+        // G-03: what concerns the file is the document's; the view only shows it.
+        group->insertTab(group->currentIndex() + 1, tab, tab->fileName());
+        return tab;
+    }
     connect(tab, &DocumentTab::linkActivated, this, [this, tab](const QString& url) { openLink(tab, url); });
     connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
     connect(tab, &DocumentTab::binaryRefused, this, [this, tab](const QString& path) {
@@ -1492,20 +2858,62 @@ void MainWindow::reactToDisk(DocumentTab* tab, DocumentTab::DiskState state) {
 }
 
 void MainWindow::discardTab(DocumentTab* tab) {
-    rememberMarkdownMode(tab);
     QTabWidget* group = groupOf(tab);
+    // G-13: a comparison it was in ends; the other side's tint goes.
+    for (qsizetype i = comparisons_.size() - 1; i >= 0; --i) {
+        const auto& [one, two] = comparisons_[i];
+        if (one != tab && two != tab) continue;
+        if (DocumentTab* partner = one == tab ? two.data() : one.data()) {
+            partner->editor()->send(SCI_MARKERDELETEALL, EditorView::kCompareRemoved);
+            partner->editor()->send(SCI_MARKERDELETEALL, EditorView::kCompareAdded);
+        }
+        comparisons_.removeAt(i);
+    }
+    if (!tab->isView()) {
+        // G-10: its previews show nothing without it (when it goes for good).
+        if (tab->views().isEmpty())
+            for (DocumentTab* preview : tab->previews())
+                if (QTabWidget* g = groupOf(preview)) {
+                    g->removeTab(g->indexOf(preview));
+                    preview->detachView();
+                    preview->deleteLater();
+                    if (g != group) removeIfEmpty(g);
+                }
+    }
+    if (const QList<DocumentTab*> views = tab->views(); !views.isEmpty()) {
+        // G-03: the document stays open in its other view; it takes that view's place.
+        DocumentTab* view = views.first();
+        QTabWidget* viewGroup = groupOf(view);
+        const int index = viewGroup->indexOf(view);
+        const bool wasCurrent = viewGroup->currentWidget() == view;
+        const TextTarget::ViewState state = view->editor()->viewState();
+        const QString text = viewGroup->tabText(index);
+        group->removeTab(group->indexOf(tab));
+        viewGroup->removeTab(index);
+        view->detachView();
+        view->deleteLater();
+        viewGroup->insertTab(index, tab, text);
+        tab->editor()->restoreViewState(state);
+        if (wasCurrent) viewGroup->setCurrentWidget(tab);
+        if (viewGroup == tabs_ && wasCurrent) tab->setFocus();
+        removeIfEmpty(group);
+        updateTabTitles();
+        return;
+    }
+    if (!tab->isView()) rememberMarkdownMode(tab);
     group->removeTab(group->indexOf(tab));
+    tab->detachView();
     tab->deleteLater();
     if (documents().isEmpty()) {
         newDocument();  // the window always keeps a document
-    } else if (group == tabs_ && group->count() == 0) {
-        for (QTabWidget* other : groups_)
-            if (other->count() > 0) setActiveGroup(other);  // the other group's document
+    } else {
+        removeIfEmpty(group);  // G-07
     }
 }
 
 bool MainWindow::confirmClose(DocumentTab* tab) {
-    if (!tab->isModified()) return true;
+    // A document shown in another view stays open: nothing is lost (G-03).
+    if (!tab->isModified() || tab->isView() || !tab->views().isEmpty()) return true;
     showTab(tab);
     switch (askToSave(tab)) {
     case Answer::Save: return save(tab);
@@ -1527,7 +2935,14 @@ DocumentTab* MainWindow::currentDocument() const {
 
 QList<DocumentTab*> MainWindow::documents() const {
     QList<DocumentTab*> list;
-    for (QTabWidget* group : groups_)
+    for (DocumentTab* tab : allTabs())
+        if (!tab->isView()) list.append(tab);
+    return list;
+}
+
+QList<DocumentTab*> MainWindow::allTabs() const {
+    QList<DocumentTab*> list;
+    for (QTabWidget* group : grid_->groups())
         for (int i = 0; i < group->count(); ++i)
             if (auto* tab = qobject_cast<DocumentTab*>(group->widget(i))) list.append(tab);
     return list;
@@ -1558,7 +2973,31 @@ QWidget* MainWindow::editorViewport() const {
     return tab ? tab->viewport() : nullptr;
 }
 
+void MainWindow::markActiveGroup() {
+    // G-14: with several groups, the style sheet frames the current one apart (activeBorder).
+    const QList<QTabWidget*> groups = grid_->groups();
+    for (QTabWidget* group : groups) {
+        const bool active = group == tabs_ && groups.size() > 1 && zone_ == Zone::Editors;
+        if (group->property("activeGroup").toBool() == active) continue;
+        group->setProperty("activeGroup", active);
+        // The frame is the pages' (`QTabWidget[activeGroup] > QStackedWidget`): they are
+        // polished again too.
+        for (QWidget* w : {static_cast<QWidget*>(group), static_cast<QWidget*>(group->findChild<QStackedWidget*>(QString(), Qt::FindDirectChildrenOnly))}) {
+            if (!w) continue;
+            w->style()->unpolish(w);
+            w->style()->polish(w);
+            w->update();
+        }
+    }
+}
+
 void MainWindow::currentChanged() {
+    markActiveGroup();
+    // WS-10: the start screen goes once something is open.
+    if (startScreen_ && !startScreen_->isHidden()) {
+        const QList<DocumentTab*> docs = documents();
+        if (!folder_.isEmpty() || docs.size() > 1 || (docs.size() == 1 && !docs.first()->isPristine())) hideStartScreen();
+    }
     DocumentTab* tab = currentDocument();
     if (tab) checkDisk(tab);
     statusBar_->setDocument(tab);
@@ -1573,11 +3012,10 @@ void MainWindow::currentChanged() {
 // Tab titles: the file name, its folder when two open files share a name, and "●" when the
 // document has unsaved changes.
 void MainWindow::updateTabTitles() {
-    const QList<DocumentTab*> tabs = documents();
     QHash<QString, int> names;
-    for (DocumentTab* tab : tabs) ++names[tab->fileName()];
-    for (DocumentTab* tab : tabs) {
-        QString title = tab->fileName();
+    for (DocumentTab* tab : documents()) ++names[tab->fileName()];
+    for (DocumentTab* tab : allTabs()) {  // a document's views have its title (G-03)
+        QString title = tab->isPreview() ? tr("Preview: %1").arg(tab->fileName()) : tab->fileName();
         if (!tab->isUntitled() && names.value(title) > 1)
             title += QStringLiteral(" — ") + QFileInfo(tab->path()).dir().dirName();
         // NF-07: screen readers say "edited" rather than the dot.
@@ -1629,7 +3067,17 @@ bool MainWindow::acceptClose() {
     if (closingForQuit_) return true;  // quitting: the window manager saved the session
     // U-06: another window stays open, so this one is not part of the next session: its
     // unsaved changes are asked about.
-    if (manager_ && manager_->windows().size() > 1) return confirmCloseAll();
+    if (manager_ && manager_->windows().size() > 1) {
+        // WS-04, WS-06: a window with a folder keeps its state with the folder; with hot exit
+        // also its unsaved changes, without asking.
+        if (!folder_.isEmpty() && session_) {
+            if (settings_->settings().hotExit && saveFolderState(true)) return true;
+            if (!confirmCloseAll()) return false;
+            saveFolderState(false);
+            return true;
+        }
+        return confirmCloseAll();
+    }
     // F-06, hot exit: the session keeps the unsaved changes; nothing to ask.
     if (session_ && settings_->settings().hotExit && session_->save(this, true)) return true;
     if (!confirmCloseAll()) return false;
@@ -1640,12 +3088,26 @@ bool MainWindow::acceptClose() {
 QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* current) const {
     QList<SessionTab> list;
     if (current) *current = -1;
-    for (DocumentTab* tab : documents()) {
+    const QList<QTabWidget*> groups = grid_->groups();
+    for (DocumentTab* tab : allTabs()) {
         if (current && tab == currentDocument()) *current = int(list.size());  // if it is kept
         if (tab->isPristine()) continue;
         QTabWidget* group = groupOf(tab);
-        const int groupIndex = int(groups_.indexOf(group));
+        const int groupIndex = int(groups.indexOf(group));
         const bool selected = group->currentWidget() == tab;
+        if (tab->isView()) {
+            // G-03: another view of a document; one without a file cannot be found again. A
+            // preview (G-10) is not kept.
+            if (tab->isUntitled() || tab->isLoading() || tab->isPreview()) continue;
+            SessionTab s;
+            s.doc.path = tab->path();
+            s.isView = true;
+            s.view = tab->editor()->viewState();
+            s.group = groupIndex;
+            s.selected = selected;
+            list.append(s);
+            continue;
+        }
         const bool modified = tab->isModified() && withUnsaved;
         if (tab->isUntitled() && !modified) continue;
         if (tab->isLoading()) {
@@ -1679,17 +3141,23 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
     const bool keepCurrent = !(documents().size() == 1 && before && before->isPristine());
     DocumentTab* chosen = nullptr;
     QList<DocumentTab*> selected;  // the current tab of each group
-    QList<int> insertAt(groups_.size(), 0);
+    const QList<QTabWidget*> groups = grid_->groups();
+    QList<int> insertAt(groups.size(), 0);
     int placed = 0;
+    QList<std::pair<DocumentTab*, qsizetype>> made;  // each tab and its place in `tabs`
     for (qsizetype i = 0; i < tabs.size(); ++i) {
         const SessionTab& s = tabs[i];
+        if (s.isView) {
+            made.append({nullptr, i});  // G-03: once its document is open
+            continue;
+        }
         const QString path = plumacode::paths::absolute(s.doc.path);
         DocumentTab* tab = path.isEmpty() ? nullptr : findTab(path);
         if (!tab) {
             // R-21: a server's file is asked for; if the server cannot be reached, its tab waits.
             const bool remote = connectionFor(path) != nullptr;
             if (!s.modified && !remote && !QFileInfo(path).isFile()) continue;  // gone since
-            tab = addTab(groups_[std::clamp(s.group, 0, int(groups_.size()) - 1)]);
+            tab = addTab(groups[std::clamp(s.group, 0, int(groups.size()) - 1)]);
             if (s.modified) {
                 tab->restore(path, s.doc.format, s.doc.language, s.doc.text, s.doc.stamp);
             } else {
@@ -1717,11 +3185,30 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             }
             if (s.modified) checkDisk(tab);
         }
+        made.append({tab, i});
+    }
+    for (auto& [tab, i] : made) {
+        if (tab) continue;
+        const SessionTab& s = tabs[i];
+        DocumentTab* document = s.doc.path.isEmpty() ? nullptr : findTab(plumacode::paths::absolute(s.doc.path));
+        if (!document || !document->canHaveViews()) continue;
+        tab = addTab(groups[std::clamp(s.group, 0, int(groups.size()) - 1)], document);
+        const TextTarget::ViewState view = s.view;
+        if (document->isLoading()) {
+            connect(document, &DocumentTab::loadFinished, tab, [tab, view](bool ok) {
+                if (ok) tab->editor()->restoreViewState(view);
+            }, Qt::SingleShotConnection);
+        } else {
+            tab->editor()->restoreViewState(view);
+        }
+    }
+    for (const auto& [tab, i] : made) {
+        if (!tab) continue;
         QTabWidget* group = groupOf(tab);
-        const qsizetype g = groups_.indexOf(group);
+        const qsizetype g = groups.indexOf(group);
         group->tabBar()->moveTab(group->indexOf(tab), insertAt[g]++);
         ++placed;
-        if (s.selected) selected.append(tab);
+        if (tabs[i].selected) selected.append(tab);
         if (i == current) chosen = tab;
     }
     if (!keepCurrent && placed > 0) {
@@ -1757,15 +3244,117 @@ void MainWindow::clearRecentFiles() {
     setRecentFiles({});
 }
 
+QString MainWindow::recentText(const QString& path) {
+    const QString home = QDir::homePath();
+    if (path.startsWith(home + u'/')) return QStringLiteral("~") + QDir::toNativeSeparators(path.mid(home.size()));
+    return plumacode::paths::display(path);
+}
+
+void MainWindow::openRecent(const QString& path) {
+    // WS-10, WS-03: a folder goes to its window if it has one; else here if this window has no
+    // folder yet, or to a new window.
+    if (!plumacode::paths::isRemote(path) && QFileInfo(path).isDir()) {
+        if (manager_)
+            if (MainWindow* window = manager_->windowWithFolder(path)) {
+                window->raise();
+                window->activateWindow();
+                return;
+            }
+        if (folder_.isEmpty() || !manager_) openFolder(path);
+        else openFolderInNewWindow(path);
+        return;
+    }
+    openFiles({path});
+}
+
+void MainWindow::showStartScreen() {
+    if (!startScreen_) {
+        startScreen_ = new QWidget(docSplit_);
+        startScreen_->setObjectName(QStringLiteral("startScreen"));
+        startScreen_->setAttribute(Qt::WA_StyledBackground);
+        auto* layout = new QVBoxLayout(startScreen_);
+        layout->setContentsMargins(40, 30, 40, 30);
+        auto* title = new QLabel(QStringLiteral("PlumaCode"), startScreen_);
+        QFont big = title->font();
+        big.setPointSizeF(big.pointSizeF() * 1.6);
+        title->setFont(big);
+        layout->addWidget(title);
+        auto* list = new QListWidget(startScreen_);
+        list->setObjectName(QStringLiteral("startList"));
+        list->setAccessibleName(tr("Start"));
+        list->setFrameShape(QFrame::NoFrame);
+        layout->addWidget(list, 1);
+        connect(list, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {
+            const QString what = item->data(Qt::UserRole).toString();
+            hideStartScreen();
+            if (what == QLatin1String(":new")) {
+                if (DocumentTab* tab = currentDocument()) tab->setFocus();
+            } else if (what == QLatin1String(":open")) {
+                openFiles(askOpenPaths());
+            } else if (what == QLatin1String(":folder")) {
+                if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
+            } else if (!what.isEmpty()) {
+                openRecent(what);
+            }
+        });
+        list->installEventFilter(this);  // Esc: to the empty document
+        docSplit_->insertWidget(0, startScreen_);
+    }
+    auto* list = startScreen_->findChild<QListWidget*>(QStringLiteral("startList"));
+    list->clear();
+    auto add = [list](const QString& text, const QString& what) {
+        auto* item = new QListWidgetItem(text, list);
+        item->setData(Qt::UserRole, what);
+        return item;
+    };
+    auto keys = [this](const char* id) {
+        QAction* action = commands_.action(QString::fromLatin1(id));
+        return action && !action->shortcut().isEmpty() ? QStringLiteral("   ") + action->shortcut().toString(QKeySequence::NativeText)
+                                                       : QString();
+    };
+    add(tr("New File") + keys("new_file"), QStringLiteral(":new"));
+    add(tr("Open File…") + keys("open_file"), QStringLiteral(":open"));
+    add(tr("Open Folder…"), QStringLiteral(":folder"));
+    QStringList folders;
+    QStringList files;
+    for (const QString& path : std::as_const(recentFiles_))
+        (!plumacode::paths::isRemote(path) && QFileInfo(path).isDir() ? folders : files) << path;
+    for (const auto& [heading, list2] : {std::pair{tr("Recent folders"), folders}, std::pair{tr("Recent files"), files}}) {
+        if (list2.isEmpty()) continue;
+        QListWidgetItem* header = add(QString(), QString());
+        header->setFlags(Qt::NoItemFlags);
+        header = add(heading, QString());
+        header->setFlags(Qt::NoItemFlags);
+        for (const QString& path : list2.mid(0, 10))
+            add(QStringLiteral("  %1   %2").arg(plumacode::paths::fileName(path), recentText(path)), path);
+    }
+    list->setCurrentRow(0);
+    grid_->widget()->hide();
+    startScreen_->show();
+    list->setFocus();
+}
+
+void MainWindow::hideStartScreen() {
+    if (!startScreen_ || startScreen_->isHidden()) return;
+    startScreen_->hide();
+    grid_->widget()->show();
+}
+
 void MainWindow::fillRecentMenu() {
     recentMenu_->clear();
-    const QString home = QDir::homePath();
-    for (const QString& path : recentFiles_) {
-        QString shown = plumacode::paths::display(path);
-        if (path.startsWith(home + u'/')) shown = QStringLiteral("~") + QDir::toNativeSeparators(path.mid(home.size()));
-        QAction* action = recentMenu_->addAction(shown, this, [this, path] { openFiles({path}); });
-        // R-21: a server's files and folders are there as far as this machine knows.
-        action->setEnabled(plumacode::paths::isRemote(path) || QFileInfo::exists(path));
+    // WS-10: the folders first, then the files.
+    QStringList folders;
+    QStringList files;
+    for (const QString& path : recentFiles_)
+        (!plumacode::paths::isRemote(path) && QFileInfo(path).isDir() ? folders : files) << path;
+    for (const QStringList* list : {&folders, &files}) {
+        if (list->isEmpty()) continue;
+        if (!recentMenu_->isEmpty()) recentMenu_->addSeparator();
+        for (const QString& path : *list) {
+            QAction* action = recentMenu_->addAction(recentText(path), this, [this, path] { openRecent(path); });
+            // R-21: a server's files and folders are there as far as this machine knows.
+            action->setEnabled(plumacode::paths::isRemote(path) || QFileInfo::exists(path));
+        }
     }
     if (!recentFiles_.isEmpty()) recentMenu_->addSeparator();
     QAction* clear = recentMenu_->addAction(tr("Clear Items"), this, &MainWindow::clearRecentFiles);
@@ -1773,10 +3362,30 @@ void MainWindow::fillRecentMenu() {
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
-    if (!localFiles(event->mimeData()).isEmpty()) event->acceptProposedAction();
+    if (!localFiles(event->mimeData()).isEmpty() || tabFromOtherWindow(event->mimeData()).first) event->acceptProposedAction();
+}
+
+std::pair<MainWindow*, DocumentTab*> MainWindow::tabFromOtherWindow(const QMimeData* mime) const {
+    // WS-11: a tab dragged from another window of PlumaCode (still open, still there).
+    if (!mime || !mime->hasFormat(kTabMime) || !manager_) return {};
+    const quintptr window = mime->data(kTabMime).toULongLong();
+    const quintptr tab = mime->data(kTabMime + QStringLiteral("-tab")).toULongLong();
+    for (MainWindow* w : manager_->windows()) {
+        if (quintptr(w) != window || w == this) continue;
+        for (DocumentTab* t : w->allTabs())
+            if (quintptr(t) == tab) return {w, t};
+    }
+    return {};
 }
 
 void MainWindow::dropEvent(QDropEvent* event) {
+    if (const auto [from, tab] = tabFromOtherWindow(event->mimeData()); from) {
+        event->acceptProposedAction();
+        QTimer::singleShot(0, from, [from = QPointer<MainWindow>(from), tab = QPointer<DocumentTab>(tab), to = QPointer<MainWindow>(this)] {
+            if (from && tab && to) from->moveToWindow(tab, to);
+        });
+        return;
+    }
     const QStringList files = localFiles(event->mimeData());
     if (files.isEmpty()) return;
     event->acceptProposedAction();
@@ -1784,11 +3393,107 @@ void MainWindow::dropEvent(QDropEvent* event) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
-    for (QTabWidget* group : groups_) {
-        if (watched != group->tabBar()) continue;
+    // DG-05: Esc closes the change shown in the document.
+    if (peekTab_ && watched == peekTab_->editor() && event->type() == QEvent::KeyPress &&
+        static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+        closeChange();
+        return true;
+    }
+    // T-05: after "What Is This?", the next click chooses what it is on in the theme editor.
+    if (whatIsThis_ && event->type() == QEvent::MouseButtonPress) {
+        if (auto* widget = qobject_cast<QWidget*>(watched); widget && widget->window() == this && themeEditor_ &&
+                                                             !themeDock_->isAncestorOf(widget)) {
+            whatIsThis_ = false;
+            qApp->removeEventFilter(this);
+#ifdef Q_OS_MACOS
+            qApp->installEventFilter(this);  // K-08 still needs it
+#endif
+            themeEditor_->selectEntry(themePathAt(widget, static_cast<QMouseEvent*>(event)->globalPosition().toPoint()));
+            return true;
+        }
+    }
+    if (event->type() == QEvent::KeyPress) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (auto* menu = qobject_cast<QMenu*>(watched); menu && menuMnemonic(menu, key)) return true;
+        // WS-10: Esc in the start screen goes to the empty document.
+        if (startScreen_ && startScreen_->isAncestorOf(qobject_cast<QWidget*>(watched)) && key->key() == Qt::Key_Escape) {
+            hideStartScreen();
+            if (DocumentTab* tab = currentDocument()) tab->setFocus();
+            return true;
+        }
+        // K-04, K-05: in the status bar the arrows go from button to button, Enter chooses; Esc
+        // goes back to the document from there and from the side bar.
+        auto* widget = qobject_cast<QWidget*>(watched);
+        const bool inStatusBar = widget && statusBar_->isAncestorOf(widget);
+        const bool inSideBar = sideBar_ && watched == sideBar_->tree();
+        if ((inStatusBar || inSideBar) && key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
+            if (DocumentTab* tab = currentDocument()) tab->setFocus();
+            return true;
+        }
+        if (inStatusBar && key->modifiers() == Qt::NoModifier) {
+            if (key->key() == Qt::Key_Left || key->key() == Qt::Key_Right) {
+                QList<QToolButton*> buttons;
+                for (QToolButton* b : statusBar_->findChildren<QToolButton*>())
+                    if (b->isVisible()) buttons << b;
+                std::sort(buttons.begin(), buttons.end(), [](QWidget* a, QWidget* b) {
+                    return a->mapToGlobal(QPoint()).x() < b->mapToGlobal(QPoint()).x();
+                });
+                const qsizetype at = buttons.indexOf(qobject_cast<QToolButton*>(widget));
+                const qsizetype next = at + (key->key() == Qt::Key_Right ? 1 : -1);
+                if (at >= 0 && next >= 0 && next < buttons.size()) {
+                    buttons[next]->installEventFilter(this);
+                    buttons[next]->setFocus();
+                }
+                return true;
+            }
+            if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+                if (auto* button = qobject_cast<QToolButton*>(widget)) button->click();
+                return true;
+            }
+        }
+    }
+#ifdef Q_OS_MACOS
+    // K-08: Option pressed and released on its own opens the menu, as Alt does elsewhere.
+    if (watched == qApp && isActiveWindow()) {
+        if (event->type() == QEvent::KeyPress) {
+            auto* key = static_cast<QKeyEvent*>(event);
+            optionAlone_ = key->key() == Qt::Key_Alt && key->modifiers() == Qt::AltModifier;
+        } else if (event->type() == QEvent::KeyRelease) {
+            auto* key = static_cast<QKeyEvent*>(event);
+            if (key->key() == Qt::Key_Alt && std::exchange(optionAlone_, false) && !QApplication::activePopupWidget())
+                openMenuBar();
+        } else if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::Wheel) {
+            optionAlone_ = false;
+        }
+        return false;
+    }
+#endif
+    if (auto* bar = qobject_cast<QTabBar*>(watched)) {
+        auto* group = qobject_cast<QTabWidget*>(bar->parentWidget());
+        if (!group || group->tabBar() != bar) return QMainWindow::eventFilter(watched, event);
         if (event->type() == QEvent::MouseButtonPress) {
             setActiveGroup(group);  // before the tab it shows becomes current
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            if (mouse->button() == Qt::LeftButton) {
+                tabPressPos_ = mouse->position().toPoint();
+                tabPressed_ = qobject_cast<DocumentTab*>(group->widget(bar->tabAt(tabPressPos_)));
+            }
+        } else if (event->type() == QEvent::MouseMove && tabPressed_) {
+            // G-04: a tab pulled out of its bar is dragged to a group, or beside one.
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            const QPoint pos = mouse->position().toPoint();
+            const int margin = QApplication::startDragDistance() * 2;
+            if ((mouse->buttons() & Qt::LeftButton) && !bar->rect().adjusted(-margin, -margin, margin, margin).contains(pos)) {
+                DocumentTab* tab = std::exchange(tabPressed_, nullptr);
+                // The bar ends its own move of the tab first.
+                QMouseEvent release(QEvent::MouseButtonRelease, mouse->position(), mouse->globalPosition(), Qt::LeftButton,
+                                    Qt::NoButton, mouse->modifiers());
+                QCoreApplication::sendEvent(bar, &release);
+                dragTab(tab);
+                return true;
+            }
         } else if (event->type() == QEvent::MouseButtonRelease) {
+            tabPressed_ = nullptr;
             auto* mouse = static_cast<QMouseEvent*>(event);
             if (mouse->button() == Qt::MiddleButton) {
                 const int index = group->tabBar()->tabAt(mouse->position().toPoint());
@@ -1886,6 +3591,7 @@ QString MainWindow::askSavePath(DocumentTab* tab) {
         return plumacode::remote::join(remote->destination, path);
     }
     const QString start = tab->isUntitled() ? QDir::homePath() + QLatin1Char('/') + tab->fileName() : tab->path();
+    if (settings_->settings().dosFileDialog) return DosFileDialog::getSaveFile(this, tr("Save As"), start);  // K-13
     return QFileDialog::getSaveFileName(this, tr("Save As"), start);
 }
 
@@ -1894,10 +3600,13 @@ QStringList MainWindow::askOpenPaths() {
     if (DocumentTab* tab = currentDocument(); tab && !tab->isUntitled()) dir = QFileInfo(tab->path()).absolutePath();
     else dir = folder_;
     if (plumacode::paths::isRemote(dir)) dir = QDir::homePath();  // the system's dialog only knows this machine
+    if (settings_->settings().dosFileDialog) return DosFileDialog::getOpenFiles(this, tr("Open File"), dir);  // K-13
     return QFileDialog::getOpenFileNames(this, tr("Open File"), dir);
 }
 
 QString MainWindow::askOpenFolder() {
+    if (settings_->settings().dosFileDialog)  // K-13
+        return DosFileDialog::getFolder(this, tr("Open Folder"), folder_.isEmpty() ? QDir::homePath() : folder_);
     return QFileDialog::getExistingDirectory(this, tr("Open Folder"), folder_.isEmpty() ? QDir::homePath() : folder_);
 }
 

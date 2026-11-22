@@ -13,6 +13,9 @@
         "currentLine": "#F5F5F5",
         "lineNumber": "#8C959F",
         "lineNumberBackground": "#F6F8FA",
+        "diffAdded": "#2EA043",
+        "diffModified": "#1F6FEB",
+        "diffDeleted": "#F85149",
     },
 
     // Token kinds, shared by the code editor and the Markdown code blocks

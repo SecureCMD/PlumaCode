@@ -25,12 +25,13 @@ public:
     explicit FileOpenHandler(QObject* parent = nullptr);
 
     void setWindow(MainWindow* window);
-    // With several windows (U-06): files go to the active one.
+    // With several windows (U-06): each path goes to its window (WS-03, WindowManager).
     void setManager(WindowManager* manager);
     QList<QUrl> pending() const { return pending_; }
 
-    // Opens files (in the active window) and folders (each in a window of its own, unless the
-    // active one has no folder yet), or handles a plumacode:// URL.
+    // Opens files (each in the window that has it open, or the one of its folder, or one for
+    // loose files) and folders (in their window, or the active one if it has no folder, or a
+    // new one), or handles a plumacode:// URL.
     void handle(const QUrl& url);
     void open(const QStringList& paths);
     // From the plumacode command (MAC-05): returns the tabs of the files, for `plumacode -w`.

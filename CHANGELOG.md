@@ -2,6 +2,18 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 2.0.0
+
+The second major version: groups of tabs in a grid, independent windows, MS-DOS-style keys, changed lines in the margin and a theme editor.
+
+- **Groups of tabs in a grid, as in VS Code:** split in any direction and nest the splits; the same document in two groups (one text and undo history, a caret each); drag a tab to another group or beside one; move the focus and files by group number or by side; enlarge, shrink, equal sizes and maximize; ready layouts. A group left without tabs closes. In the DOS look the current group is framed in white.
+- **The window without key combinations, as in MS-DOS:** F10 (or Alt/Option alone) opens the menus, whose underlined letters work without Alt, and on macOS the menus are inside the window too; F6 goes zone by zone (side bar, groups, panel, status bar) and the zone with the focus is framed; Esc goes back to the document; F1 to F10 do the usual things (F2 Save, F5 the open documents, F7 Find, F8 Split, F9 Open…), shown in a line at the bottom with the DOS theme, as in Norton Commander. No two items of a menu share an underlined letter. A bar tells when a key binding of yours takes another's place or is one the system keeps.
+- **Changed lines in the margin, as in VS Code:** added, modified and deleted lines, against the file's version in git (read by libgit2 inside PlumaCode, or by the system's git with `"git": "system"`) or, outside git, against the saved file; they follow typing, saving and `git add`. Alt+F5 and Alt+Shift+F5 go from change to change.
+- **A theme editor:** View → Theme Editor… changes every colour and font of the theme while every window shows it; a colour picker with the 16 VGA colours; What Is This? finds what colours a place; saving writes a theme of your own with only the changes (from a built-in theme, named by the new `"base"`), or changes yours in place keeping its comments.
+- **More for windows, themes and changes:** Window → Switch Window… and Next/Previous Window; a start screen with the recent folders and files in an empty window, and recent folders first in Open Recent; a folder's own settings in `.plumacode/settings.jsonc`; View → Compare With… puts another file beside, scrolling together; F1 lists the keys of the zone and of every command; the theme editor warns of low contrast (Fix Contrast), exports and imports themes; a click on a change mark shows the original lines with Revert, and the change marks show on the scroll bar too.
+- **Independent windows:** each window is a folder or loose files. Files and folders from Finder, Explorer, the Dock or the `plumacode` command go to their window; File → Open in New Window and the side bar's context menu open in a new one. Closing a window with a folder keeps its state (and, with hot exit, its unsaved changes) with the folder, without asking, until the folder is opened again. After a crash each document comes back in its window. New Window and the recent folders in the Dock menu and the Windows Jump List.
+- **Fixes:** comparing with the original now tints the changed lines, and works right after opening the file; the original keeps its name in the tab; the command palette and the quick panels open below the menus that macOS shows inside the window; long paths no longer hide the file names in the quick panels.
+
 ## 1.0.0-beta.1
 
 The first beta of 1.0: a new look, the interface in Spanish, screen readers, and the last gaps before 1.0.

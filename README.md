@@ -3,8 +3,8 @@
 A fast, minimal, open source code editor for macOS, Windows and Linux, inspired by Sublime Text,
 with an Obsidian-style live-preview Markdown editor, written natively in C++.
 
-> **Status:** 1.0 beta. Every feature planned for 1.0 is in; the betas on GitHub are for trying
-> it out and reporting problems, and settings or key names may still change before 1.0.
+> **Status:** 2.0. The releases on GitHub are stable; problems and ideas are welcome in the
+> issues.
 
 ## Install
 
@@ -42,6 +42,18 @@ pixel size, where they stay sharp, and the zoom goes one multiple at a time. `"t
 (or `"light"`, `"dark"`) and `"fontFamily": ""` go back to a modern look. The Markdown preview
 keeps its proportional fonts.
 
+**View → Theme Editor…** (Cmd/Ctrl+K, Cmd/Ctrl+T) changes the colours and fonts while you see
+them: every part of the theme is in a list (the editor, the syntax colours, the window, the
+fonts, the Markdown preview), each with a colour picker that has the 16 VGA colours, the
+theme's own and a screen colour picker. Changes show at once in every window; **What Is
+This?** and a click on anything finds what colours it. **Import…** also takes VS Code colour themes (`.json`) and TextMate or Sublime Text themes
+(`.tmTheme`), converted. **Save Theme…** writes your own theme
+in `themes/` next to the settings, with only what you changed, and chooses it; a theme of your
+own is changed in place, keeping your comments. Closing without saving goes back to the theme
+you had. A theme file starts from a built-in one with `"base": "dos"` (or `"light"`, `"dark"`). It can
+also have a `"light": {…}` and a `"dark": {…}` part, each with what changes when the system is in
+that appearance; it may also set the editor's font (`"editor": {"fontFamily": …, "fontSize": …}`).
+
 ## Settings
 
 **PlumaCode → Settings…** (Cmd+, on macOS, Ctrl+, elsewhere) opens your `settings.jsonc`, JSON
@@ -56,6 +68,10 @@ to use another one. The defaults are in
 
 The interface is in English and Spanish: it follows the language of the system, or
 `"language": "en"` / `"es"` in the settings (when PlumaCode starts again).
+
+A folder can have settings of its own: `.plumacode/settings.jsonc` in it, with the same keys,
+applies on top of yours in the window of that folder (an indentation, excluded files, the
+change marks…).
 
 ## Key bindings
 
@@ -76,6 +92,25 @@ some systems with `"platform": "macos"` (or `"windows"`, `"linux"`, or a list). 
 replace the default ones with the same keys and apply when you save. The command names and
 their default keys are in
 [`resources/keymaps/default-keybindings.jsonc`](resources/keymaps/default-keybindings.jsonc).
+If one of your bindings takes the place of a default one, two of them use the same keys, or a
+key is one the system keeps for itself (F11 on macOS, Alt+Tab…), a bar says so.
+
+### Without key combinations, as in MS-DOS
+
+Alongside Sublime's keys, the whole window works as in an MS-DOS program:
+
+- **F10**, or Alt (Option on macOS) pressed and released on its own, opens the menus; the arrows
+  move through them, the underlined letter chooses an item without Alt, Enter runs it and Esc
+  goes back. On macOS the menus are also inside the window, as on Windows and Linux.
+- **F6** and Shift+F6 go zone by zone: the side bar, each group of tabs, the panel below them
+  and the status bar; the zone with the focus is framed. Esc goes back to the document. In the
+  status bar the arrows go from button to button and Enter chooses.
+- **F1** Keys and Commands, **F2** Save, **F3** Find Next, **F5** the open documents, **F7**
+  Find, **F8** Split, **F9** Open. On many Mac keyboards the F keys need `fn`, unless they are
+  set as standard function keys in System Settings → Keyboard.
+- With the DOS theme a line at the bottom shows what each key does where the focus is, as in
+  Norton Commander; a click does it too. `"functionKeyBar": true` or `false` shows or hides it
+  with any theme.
 
 Closing PlumaCode never asks about unsaved changes: they are kept, with the open tabs, and
 come back the next time it starts (set `"hotExit": false` to be asked instead). Recently
@@ -83,6 +118,19 @@ opened files are in **File → Open Recent**.
 
 **View → Command Palette…** (Cmd/Ctrl+Shift+P) runs any menu command by typing part of its
 name: `dupl` for Line: Duplicate Line, `py` for Language: Python.
+
+### Changed lines
+
+A narrow bar next to the line numbers marks the lines you changed, as in VS Code: green for
+added lines, blue for modified ones, and a red triangle where lines were deleted. In a git
+repository they are compared with the file's version in git (what `git add` left: once you add
+a change, its mark goes); outside git, and for files on servers, with the file as saved. A new
+file git does not follow has no marks. **Find → Next Change** (Alt+F5) and **Previous Change**
+(Alt+Shift+F5) go from one to the next; a click on a mark (or **Find → Show Change**) shows the
+original lines under it, with **Revert** to put them back. The marks show on the scroll bar too. In the side bar, a file git sees changed has an M after its
+name (an untracked one a U), and a folder with changes is tinted. `"gutterDiff": false` turns them off;
+`"gutterDiffMaxSize"` (20 MB) is the largest document they are worked out for. Git is read by
+libgit2, inside PlumaCode; `"git": "system"` uses the git of the PATH (or `"gitPath"`) instead.
 
 ## Folders
 
@@ -107,14 +155,28 @@ instead of letting them go on to the right; the file does not change. It applies
 document of the window, and the session remembers it. `"wordWrap": true` in the settings
 turns it on by default.
 
-**View → Layout** splits the window into two groups of tabs, side by side (Cmd+Option+2 on
-macOS, Alt+Shift+2 elsewhere) or one above the other (Cmd+Option+Shift+2, Alt+Shift+8).
-Ctrl+1 and Ctrl+2 move the focus between them, Ctrl+Shift+1 and Ctrl+Shift+2 move the current
-file (on macOS, Control). The session remembers the layout and which group each file is in.
+**View → Layout** splits the window into groups of tabs, in columns and rows as in VS Code.
+**Split Right** (Cmd/Ctrl+\\) and **Split Down** (Cmd/Ctrl+K, Cmd/Ctrl+\\) show the current
+document in a new group beside it: both groups show the same text and undo history, each with
+its own caret and scrolling. Splits nest, so any grid can be made; the menu also has ready
+layouts (one, two or three columns, two rows, a grid of four). Drag a tab to another group, or
+near the edge of one to make a new group there (hold Option on macOS, Ctrl elsewhere, to show
+the document there too instead of moving it). Ctrl+1 to Ctrl+9 move the focus to a group and
+Ctrl+Shift+1 to 9 move the current file there (on macOS, Control); Cmd/Ctrl+K and an arrow
+moves the focus to the group on that side, adding Shift moves the file. **Maximize Group**
+(Cmd/Ctrl+K, Cmd/Ctrl+M) shows only the current group until Esc. A group left without tabs
+closes. The session remembers the groups, their sizes and their tabs.
 
-**File → New Window** (Cmd/Ctrl+Shift+N) opens another window, with its own folder and tabs.
-Quitting keeps every window, with its unsaved changes, for next time; closing one window while
-others stay open asks about its unsaved changes instead.
+**File → New Window** (Cmd/Ctrl+Shift+N) opens another window, with its own folder and tabs;
+**File → Open in New Window** opens a file, a folder or a server's folder in one, as does the
+side bar's context menu. Each window is one folder, or files that are in no open folder: a
+file opened from Finder, Explorer, the Dock or the `plumacode` command goes to the window that
+has it open, else to the window of its folder, else to a window without a folder (a new one if
+there is none); a folder that has a window is shown there. Closing a window with a folder keeps
+its tabs, groups, side bar and, with hot exit, its unsaved changes with the folder, without
+asking: opening the folder again brings them back. Quitting keeps every window for next time.
+After a crash each unsaved document comes back in the window of its folder. The Dock menu
+(macOS) and the taskbar button's Jump List (Windows) have New Window and the recent folders.
 
 ## Markdown
 
@@ -286,8 +348,15 @@ for macOS next to it; commit the results.
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
-| `tst_splitview` | Two groups of tabs (columns or rows): moving files between them, the group with the focus is current, closing the layout merges the tabs, the session keeps the groups |
-| `tst_windows` | Several windows: new windows, files from the system to the active one, shared recent files, quitting keeps every window with its unsaved changes, closing one of several asks, the session brings them all back, macOS window tabs |
+| `tst_bench2` | The 2.0's targets: a new window with 10 000 files painted in < 150 ms, memory per window and per view, a theme change in 4 windows of 8 groups in < 100 ms, typing with 100 MB in 4 groups within 16 ms |
+| `tst_themeimport` | VS Code and TextMate themes converted to PlumaCode themes: the editor's colours, the syntax categories by scope, the window's colours |
+| `tst_linediff` | The changed lines between two versions of a text: added, modified, deleted, several changes, too different, 10 MB quickly |
+| `tst_changemarks` | The change marks: against the saved file and against git (libgit2 and the system's git), `git add` moves them, untracked files have none, every view shows them, Next/Previous Change, a git that cannot run, the size limit |
+| `tst_themeeditor` | The theme editor: changes in every window at once, undo, redo, discard, saving a built-in theme as a new file with only the changes (and choosing it), changing a theme of your own in place with its comments, What Is This?, closing without saving |
+| `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents |
+| `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
+| `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, and the session (including 1.0's) |
+| `tst_windows` | Several windows: new windows, open in a new window, each path from the system to its window, shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |
@@ -297,7 +366,7 @@ for macOS next to it; commit the results.
 | `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the dialog that turns it on |
 | `tst_commandline` | The `plumacode` command: options, requests to the running PlumaCode, one instance at a time, `-w` waits until the tab is closed, installing the link |
 | `finder_extension_bundle` | The app carries the Finder extension, signed with its sandbox (macOS) |
-| `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents |
+| `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents, each into the window of its folder |
 | `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
 | `plumamd_bench`, `startup_smoke` | Performance targets |
 

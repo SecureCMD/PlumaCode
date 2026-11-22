@@ -108,14 +108,40 @@ const Theme& Theme::builtin(bool dark) {
     return dark ? darkTheme : light;
 }
 
-std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, const Theme* base) {
+namespace {
+
+// `over`'s members on top of `under`'s, objects merged member by member.
+QJsonObject merged(QJsonObject under, const QJsonObject& over) {
+    for (auto it = over.begin(); it != over.end(); ++it) {
+        if (it->isObject() && under.value(it.key()).isObject()) under.insert(it.key(), merged(under.value(it.key()).toObject(), it->toObject()));
+        else under.insert(it.key(), *it);
+    }
+    return under;
+}
+
+}  // namespace
+
+std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, const Theme* base, std::optional<bool> systemDark) {
     QString parseError;
     const QJsonDocument doc = parseJsonc(jsonc, &parseError);
     if (!doc.isObject()) {
         if (error) *error = parseError.isEmpty() ? QCoreApplication::translate("Theme", "a theme must be a JSON object") : parseError;
         return std::nullopt;
     }
-    const QJsonObject root = doc.object();
+    QJsonObject root = doc.object();
+    // T-11: the variant of the system's appearance, on top of the rest.
+    const QJsonObject variant = systemDark ? root.value(*systemDark ? QStringLiteral("dark") : QStringLiteral("light")).toObject() : QJsonObject();
+    for (const char* key : {"light", "dark"})
+        if (root.value(QLatin1StringView(key)).isObject()) root.remove(QLatin1StringView(key));
+    root = merged(root, variant);
+    // T-07: "base" names the built-in theme the file changes ("dos", "light", "dark"); without
+    // it, the built-in theme of the kind "dark" says.
+    const QString baseName = root.value(QLatin1StringView("base")).toString();
+    const Theme* named = baseName == QLatin1String("dos")     ? &dos()
+                         : baseName == QLatin1String("dark")  ? &builtin(true)
+                         : baseName == QLatin1String("light") ? &builtin(false)
+                                                              : nullptr;
+    if (!base) base = named;
     const bool dark = root.value(QLatin1StringView("dark")).toBool(base ? base->dark : false);
     Theme theme = base ? *base : builtin(dark);
     theme.dark = dark;
@@ -129,6 +155,11 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
     r.color(editor, "selection", theme.editor.selection);
     r.color(editor, "currentLine", theme.editor.currentLine);
     r.color(editor, "lineNumber", theme.editor.lineNumber);
+    r.color(editor, "diffAdded", theme.editor.diffAdded);
+    r.color(editor, "diffModified", theme.editor.diffModified);
+    r.color(editor, "diffDeleted", theme.editor.diffDeleted);
+    r.string(editor, "fontFamily", theme.editor.fontFamily);
+    r.number(editor, "fontSize", theme.editor.fontSize, 0, 72);
     r.color(editor, "lineNumberBackground", theme.editor.lineNumberBackground);
 
     const QJsonObject syntax = root.value(QLatin1StringView("syntax")).toObject();
@@ -159,6 +190,7 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
         r.color(ui, "menu", u.menu);
         r.color(ui, "menuText", u.menuText);
         r.color(ui, "border", u.border);
+        r.color(ui, "activeBorder", u.activeBorder);
     }
 
     const QJsonObject md = root.value(QLatin1StringView("markdown")).toObject();
@@ -190,13 +222,13 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
     return theme;
 }
 
-std::optional<Theme> Theme::load(const QString& path, QString* error) {
+std::optional<Theme> Theme::load(const QString& path, QString* error, std::optional<bool> systemDark) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         if (error) *error = file.errorString();
         return std::nullopt;
     }
-    return fromJsonc(file.readAll(), error);
+    return fromJsonc(file.readAll(), error, nullptr, systemDark);
 }
 
 }  // namespace plumacode

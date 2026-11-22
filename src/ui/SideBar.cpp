@@ -7,8 +7,11 @@
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMenu>
 #include <QTreeView>
 #include <QVBoxLayout>
+
+#include <functional>
 
 #include "fs/FileSystem.h"
 #include "fs/Paths.h"
@@ -41,9 +44,24 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
     tree_->installEventFilter(this);
     layout->addWidget(tree_);
     connect(tree_, &QTreeView::clicked, this, &SideBar::activate);
+    tree_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(tree_, &QTreeView::customContextMenuRequested, this, [this](const QPoint& pos) {
+        const QModelIndex index = tree_->indexAt(pos);
+        if (!index.isValid()) return;
+        const QString path = model_->filePath(index);
+        const bool folder = model_->isDir(index);
+        QMenu menu(tree_);
+        menu.addAction(tr("Open in &New Window"), this, [this, path, folder] { emit openInNewWindowRequested(path, folder); });
+        menu.exec(tree_->viewport()->mapToGlobal(pos));
+    });
     connect(model_, &FileTreeModel::rootLoaded, this, &SideBar::rootLoaded);
     connect(model_, &FileTreeModel::pathLoaded, this, [this](const QString& path) {
         if (path == revealing_) select(std::exchange(revealing_, {}));
+        if (!expanding_.isEmpty() && path == expanding_.first()) {
+            expanding_.removeFirst();
+            if (const QModelIndex index = indexOf(path); index.isValid()) tree_->expand(index);
+            expandNext();
+        }
     });
     setMinimumWidth(120);
 }
@@ -51,6 +69,7 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
 void SideBar::setRoot(const QString& folder) {
     root_ = folder;
     revealing_.clear();
+    expanding_.clear();
     title_->setText(folder.isEmpty() ? QString() : plumacode::paths::fileName(folder));
     title_->setToolTip(plumacode::paths::display(folder));
     // A folder on a server is listed through its connection (phase 7).
@@ -76,6 +95,37 @@ QString SideBar::pathOf(const QModelIndex& index) const {
 void SideBar::reveal(const QString& path) {
     revealing_ = path;
     model_->load(path);  // pathLoaded() comes now if the folders are listed already
+}
+
+QStringList SideBar::expandedFolders() const {
+    QStringList out;
+    std::function<void(const QModelIndex&)> walk = [&](const QModelIndex& parent) {
+        for (int row = 0; row < model_->rowCount(parent); ++row) {
+            const QModelIndex index = model_->index(row, 0, parent);
+            if (!model_->isDir(index) || !tree_->isExpanded(index)) continue;
+            const QString path = model_->filePath(index);
+            if (path.startsWith(root_ + u'/')) out.append(path.mid(root_.size() + 1));
+            walk(index);
+        }
+    };
+    walk(QModelIndex());
+    return out;
+}
+
+void SideBar::expandFolders(const QStringList& relative) {
+    expanding_.clear();
+    for (const QString& r : relative)
+        if (!r.isEmpty() && !r.contains(QStringLiteral(".."))) expanding_.append(root_ + u'/' + r);
+    expandNext();
+}
+
+void SideBar::expandNext() {
+    // One at a time: the model lists the folders down to one path at a time.
+    if (!expanding_.isEmpty() && revealing_.isEmpty()) model_->load(expanding_.first());
+}
+
+void SideBar::setStatus(const QHash<QString, QChar>& status, const QColor& modified, const QColor& added) {
+    model_->setStatus(status, modified, added);
 }
 
 void SideBar::select(const QString& path) {

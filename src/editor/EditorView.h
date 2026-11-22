@@ -6,6 +6,7 @@
 #include <ScintillaEditBase.h>
 
 #include <QByteArray>
+#include <QPointer>
 #include <QByteArrayView>
 #include <QList>
 #include <QString>
@@ -40,6 +41,25 @@ public:
     // released with ILoader::Release().
     Scintilla::ILoader* createLoader(qsizetype expectedBytes);
     void adoptDocument(void* document);
+    // DG-01: the change marks, in margin 1 (between the line numbers and the folding arrows).
+    // The marks belong to the document, so every view of it shows them; the margin to each view.
+    static constexpr int kChangeAdded = 20;
+    static constexpr int kChangeModified = 21;
+    static constexpr int kChangeDeleted = 22;
+    static constexpr int kChangeMask = (1 << kChangeAdded) | (1 << kChangeModified) | (1 << kChangeDeleted);
+    // G-13: the lines a comparison found only in one side, with a tinted background.
+    static constexpr int kCompareRemoved = 18;
+    static constexpr int kCompareAdded = 19;
+    // DG-05: the style of the original lines shown under a change.
+    static constexpr int kPeekStyle = 254;
+    void setChangeMarginVisible(bool visible);
+    // T-05: the kind of text at `position` (comment, keyword…), as the theme colours it.
+    plumacode::Token tokenAt(sptr_t position) const;
+    bool changeMarginVisible() const { return changeMargin_; }
+    // G-03: shows `document`, another view's, which the caller has referenced
+    // (SCI_ADDREFDOCUMENT): this view keeps the reference. Its text, undo history and save
+    // point stay as they are.
+    void adoptSharedDocument(void* document);
     // Returns the buffer content as UTF-8 without copying it twice.
     QByteArray content() const;
     // The buffer itself, valid until the next change (Scintilla makes it contiguous).
@@ -142,6 +162,8 @@ protected:
     void highlightBraces();
 
 private:
+    bool changeMargin_ = false;
+    QPointer<QWidget> scrollMarks_;  // DG-06 (a child of the scroll bar, which may go first)
     void applyDefaults();
     void applyDocumentSettings();
     void applyStyles();

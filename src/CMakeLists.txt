@@ -9,6 +9,10 @@ qt_add_library(plumacore STATIC
     core/Jsonc.cpp
     core/Jsonc.h
     core/LanguageRegistry.cpp
+    core/LineDiff.cpp
+    core/ThemeImport.cpp
+    core/ThemeImport.h
+    core/LineDiff.h
     core/LanguageRegistry.h
     core/Settings.cpp
     core/Settings.h
@@ -101,6 +105,8 @@ qt_add_library(plumaapp STATIC
     app/FileOpenHandler.h
     app/FinderIntegration.cpp
     app/FinderIntegration.h
+    app/GitBase.cpp
+    app/GitBase.h
     app/Keymap.cpp
     app/Language.cpp
     app/Language.h
@@ -140,7 +146,13 @@ qt_add_library(plumaapp STATIC
     ui/FinderIntegrationDialog.cpp
     ui/FinderIntegrationDialog.h
     ui/FindBar.h
+    ui/DosFileDialog.cpp
+    ui/DosFileDialog.h
+    ui/FunctionKeyBar.cpp
+    ui/FunctionKeyBar.h
     ui/GoToLineBar.cpp
+    ui/GroupGrid.cpp
+    ui/GroupGrid.h
     ui/GoToLineBar.h
     ui/MarkdownTarget.cpp
     ui/MarkdownTarget.h
@@ -158,9 +170,13 @@ qt_add_library(plumaapp STATIC
     ui/SideBar.cpp
     ui/SideBar.h
     ui/QuickPanel.h
+    ui/ChangeMarkers.cpp
+    ui/ChangeMarkers.h
     ui/Chrome.cpp
     ui/Chrome.h
     ui/StatusBar.cpp
+    ui/ThemeEditor.cpp
+    ui/ThemeEditor.h
     ui/StatusBar.h
 )
 # The pixel fonts (editor/PixelFonts.h), loaded only when chosen.
@@ -198,9 +214,17 @@ else()
 endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumamd)
+# DG-14: reading a file's version in its git repository, built in.
+include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
+target_link_libraries(plumaapp PRIVATE plumacode_libgit2)
 target_compile_definitions(plumaapp PRIVATE PLUMACODE_VERSION="${PROJECT_VERSION}")
 if(WIN32)
     target_link_libraries(plumaapp PRIVATE psapi)  # StartupBench: GetProcessMemoryInfo
+    # WS-14: the Jump List.
+    target_sources(plumaapp PRIVATE app/JumpList.h app/JumpList_win.cpp)
+    target_link_libraries(plumaapp PRIVATE ole32 shell32)
+else()
+    target_sources(plumaapp PRIVATE app/JumpList.h app/JumpList.cpp)
 endif()
 if(MSVC)
     target_compile_options(plumaapp PRIVATE /W4 /permissive- /utf-8)

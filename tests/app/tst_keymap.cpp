@@ -70,7 +70,7 @@ private slots:
         }
         // Every command has keys, except those without keys in Sublime either (and Connect to
         // Server and its commands, and remote images, which Sublime does not have, like Open
-        // Folder); on Windows Quit
+        // Folder; and the layouts and splits VS Code has no keys for either); on Windows Quit
         // (Alt+F4 is the system's), and Focus Side Bar outside macOS (Ctrl+0 resets the zoom).
         const QStringList keyless{QStringLiteral("edit_keybindings"), QStringLiteral("prompt_open_folder"),
                                   QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar"),
@@ -78,12 +78,24 @@ private slots:
                                   QStringLiteral("zoom_window"), QStringLiteral("bring_all_to_front"),
                                   QStringLiteral("connect_to_server"), QStringLiteral("reconnect"),
                                   QStringLiteral("disconnect"), QStringLiteral("load_remote_images"),
-                                  QStringLiteral("always_load_remote_images")};
+                                  QStringLiteral("always_load_remote_images"),
+                                  // G-02, G-08: neither Sublime nor VS Code has keys for these.
+                                  QStringLiteral("split_left"), QStringLiteral("split_up"),
+                                  QStringLiteral("layout_column_and_rows"),
+                                  // WS-02: Sublime and VS Code have no keys for these either.
+                                  QStringLiteral("open_file_in_new_window"), QStringLiteral("open_folder_in_new_window"),
+                                  QStringLiteral("connect_to_server_in_new_window"),
+                                  QStringLiteral("compare_with"), QStringLiteral("move_to_window"),
+                                  QStringLiteral("theme_sample"), QStringLiteral("compare_with_base")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
             if (c.id == QLatin1String("focus_side_bar") && Keymap::currentPlatform() != QLatin1String("macos")) continue;
             if (c.id == QLatin1String("minimize") && Keymap::currentPlatform() != QLatin1String("macos")) continue;
+            // WS-09: on macOS the system goes from window to window (Command+`).
+            if ((c.id == QLatin1String("next_window") || c.id == QLatin1String("prev_window")) &&
+                Keymap::currentPlatform() == QLatin1String("macos"))
+                continue;
             QVERIFY2(!Keymap::defaults().keysFor(c.id).isEmpty(), qPrintable(c.id));
         }
     }
@@ -187,6 +199,35 @@ private slots:
         QVERIFY(writeFile(file, "[]"));
         QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument()->infoBar()->text().isEmpty(), 5000);
         QCOMPARE(w.commands().action(QStringLiteral("join_lines"))->shortcut(), keys("Ctrl+J"));
+    }
+
+    // K-07b: keys that take another's place are told: a user binding over a default one, two
+    // user bindings with the same keys, keys the system keeps for itself.
+    void keysThatTakeAnothersPlace() {
+        MainWindow w;
+        const QString file = w.settings()->keybindingsPath();
+#ifdef Q_OS_MACOS
+        const char* reserved = "F11";
+#else
+        const char* reserved = "Alt+Tab";
+#endif
+        QVERIFY(writeFile(file, QStringLiteral(R"([{ "keys": "Ctrl+S", "command": "new_file" },
+                                                   { "keys": "Ctrl+Alt+Shift+T", "command": "undo" },
+                                                   { "keys": "Ctrl+Alt+Shift+T", "command": "redo" },
+                                                   { "keys": "%1", "command": "save_all" }])")
+                                    .arg(QLatin1String(reserved))
+                                    .toUtf8()));
+        QTRY_VERIFY_WITH_TIMEOUT(!w.currentDocument()->infoBar()->text().isEmpty(), 5000);
+        const QString message = w.currentDocument()->infoBar()->text();
+        QVERIFY2(message.contains(QStringLiteral("binding 1:")) && message.contains(QStringLiteral("runs \"new_file\" instead of \"save\"")),
+                 qPrintable(message));
+        QVERIFY2(message.contains(QStringLiteral("bindings 2 and 3 both use")), qPrintable(message));
+        QVERIFY2(message.contains(QStringLiteral("(\"save_all\") is the system's")), qPrintable(message));
+        // The bindings apply all the same.
+        QCOMPARE(w.commands().action(QStringLiteral("new_file"))->shortcut(), keys("Ctrl+S"));
+        // Taking keys away on purpose is not told.
+        QVERIFY(writeFile(file, R"([{ "keys": "Ctrl+S", "command": "" }])"));
+        QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument()->infoBar()->text().isEmpty(), 5000);
     }
 
     // File → Key Bindings… creates the file with every default commented out: nothing changes.

@@ -2,6 +2,45 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es" sourcelanguage="en">
 <context>
+    <name>ChangeMarkers</name>
+    <message>
+        <source>Changes are marked against the saved file: %1</source>
+        <translation>Los cambios se marcan respecto al archivo guardado: %1</translation>
+    </message>
+    <message>
+        <source>Too large for change marks (&quot;gutterDiffMaxSize&quot;)</source>
+        <translation>Demasiado grande para marcar los cambios (&quot;gutterDiffMaxSize&quot;)</translation>
+    </message>
+    <message>
+        <source>Too many changes to mark</source>
+        <translation>Demasiados cambios para marcarlos</translation>
+    </message>
+    <message>
+        <source>1 line added</source>
+        <translation>1 línea añadida</translation>
+    </message>
+    <message>
+        <source>%1 lines added</source>
+        <translation>%1 líneas añadidas</translation>
+    </message>
+    <message>
+        <source>1 line modified</source>
+        <translation>1 línea modificada</translation>
+    </message>
+    <message>
+        <source>%1 lines modified</source>
+        <translation>%1 líneas modificadas</translation>
+    </message>
+    <message>
+        <source>1 line deleted here</source>
+        <translation>1 línea borrada aquí</translation>
+    </message>
+    <message>
+        <source>%1 lines deleted here</source>
+        <translation>%1 líneas borradas aquí</translation>
+    </message>
+</context>
+<context>
     <name>CommandLine</name>
     <message>
         <source>Cannot replace %1.</source>
@@ -91,10 +130,52 @@
     </message>
 </context>
 <context>
+    <name>DosFileDialog</name>
+    <message>
+        <source>Folders and files</source>
+        <translation>Carpetas y archivos</translation>
+    </message>
+    <message>
+        <source>&amp;Folder:</source>
+        <translation>&amp;Carpeta:</translation>
+    </message>
+    <message>
+        <source>File &amp;name:</source>
+        <translation>&amp;Nombre del archivo:</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>&amp;Guardar</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>&amp;Abrir</translation>
+    </message>
+    <message>
+        <source>&amp;Cancel</source>
+        <translation>Cance&amp;lar</translation>
+    </message>
+</context>
+<context>
     <name>FileSystem</name>
     <message>
         <source>The file changed since it was read.</source>
         <translation>El archivo ha cambiado desde que se leyó.</translation>
+    </message>
+</context>
+<context>
+    <name>FileTreeModel</name>
+    <message>
+        <source>Modified</source>
+        <translation>Modificado</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Añadido</translation>
+    </message>
+    <message>
+        <source>Untracked</source>
+        <translation>Sin seguir</translation>
     </message>
 </context>
 <context>
@@ -335,6 +416,13 @@
     </message>
 </context>
 <context>
+    <name>FunctionKeyBar</name>
+    <message>
+        <source>Function keys</source>
+        <translation>Teclas de función</translation>
+    </message>
+</context>
+<context>
     <name>GoToLineBar</name>
     <message>
         <source>Go to Line:</source>
@@ -477,7 +565,7 @@
     </message>
     <message>
         <source>New &amp;Window</source>
-        <translation>Nueva &amp;ventana</translation>
+        <translation>N&amp;ueva ventana</translation>
     </message>
     <message>
         <source>&amp;Open…</source>
@@ -489,11 +577,11 @@
     </message>
     <message>
         <source>Connect to Ser&amp;ver…</source>
-        <translation>Conectar a un ser&amp;vidor…</translation>
+        <translation>Conec&amp;tar a un servidor…</translation>
     </message>
     <message>
         <source>Open &amp;Recent</source>
-        <translation>Abrir &amp;recientes</translation>
+        <translation>A&amp;brir recientes</translation>
     </message>
     <message>
         <source>&amp;Save</source>
@@ -501,23 +589,23 @@
     </message>
     <message>
         <source>Save &amp;As…</source>
-        <translation>Guardar &amp;como…</translation>
+        <translation>Guardar co&amp;mo…</translation>
     </message>
     <message>
         <source>Save A&amp;ll</source>
-        <translation>Guardar t&amp;odo</translation>
+        <translation>Guardar to&amp;do</translation>
     </message>
     <message>
         <source>&amp;Close Tab</source>
         <translation>Cerrar &amp;pestaña</translation>
     </message>
     <message>
-        <source>Close F&amp;older</source>
+        <source>Close Fol&amp;der</source>
         <translation>Cerrar carp&amp;eta</translation>
     </message>
     <message>
-        <source>Close Win&amp;dow</source>
-        <translation>Cerrar ve&amp;ntana</translation>
+        <source>Close W&amp;indow</source>
+        <translation>Cerrar &amp;ventana</translation>
     </message>
     <message>
         <source>Se&amp;ttings…</source>
@@ -525,7 +613,7 @@
     </message>
     <message>
         <source>&amp;Key Bindings…</source>
-        <translation>A&amp;tajos de teclado…</translation>
+        <translation>Ataj&amp;os de teclado…</translation>
     </message>
     <message>
         <source>Finder Integration…</source>
@@ -568,8 +656,8 @@
         <translation>Seleccionar t&amp;odo</translation>
     </message>
     <message>
-        <source>Toggle &amp;Comment</source>
-        <translation>&amp;Comentar o descomentar</translation>
+        <source>Toggle Comme&amp;nt</source>
+        <translation>Co&amp;mentar o descomentar</translation>
     </message>
     <message>
         <source>&amp;Line</source>
@@ -596,8 +684,8 @@
         <translation>&amp;Unir líneas</translation>
     </message>
     <message>
-        <source>Move Line &amp;Up</source>
-        <translation>&amp;Subir línea</translation>
+        <source>Move Line U&amp;p</source>
+        <translation>Sub&amp;ir línea</translation>
     </message>
     <message>
         <source>Move Line Do&amp;wn</source>
@@ -605,15 +693,15 @@
     </message>
     <message>
         <source>Insert Line &amp;Before</source>
-        <translation>Insertar línea &amp;antes</translation>
+        <translation>Insertar línea an&amp;tes</translation>
     </message>
     <message>
         <source>Insert Line &amp;After</source>
-        <translation>Insertar línea &amp;después</translation>
+        <translation>Insertar línea des&amp;pués</translation>
     </message>
     <message>
         <source>Code &amp;Folding</source>
-        <translation>&amp;Plegado de código</translation>
+        <translation>Pl&amp;egado de código</translation>
     </message>
     <message>
         <source>&amp;Fold</source>
@@ -633,7 +721,7 @@
     </message>
     <message>
         <source>Go to &amp;Matching Bracket</source>
-        <translation>Ir al paréntesis &amp;correspondiente</translation>
+        <translation>&amp;Ir al paréntesis correspondiente</translation>
     </message>
     <message>
         <source>&amp;Selection</source>
@@ -664,7 +752,7 @@
         <translation>Añadir cursor &amp;debajo</translation>
     </message>
     <message>
-        <source>Expand to Li&amp;ne</source>
+        <source>Expand to Lin&amp;e</source>
         <translation>Ampliar a la lí&amp;nea</translation>
     </message>
     <message>
@@ -705,7 +793,7 @@
     </message>
     <message>
         <source>&amp;Go to Line…</source>
-        <translation>&amp;Ir a la línea…</translation>
+        <translation>Ir a la &amp;línea…</translation>
     </message>
     <message>
         <source>&amp;View</source>
@@ -728,23 +816,23 @@
         <translation>Mostrar en la barra lateral</translation>
     </message>
     <message>
-        <source>Toggle &amp;Markdown Preview</source>
-        <translation>Alternar vista previa de &amp;Markdown</translation>
+        <source>Toggle Mar&amp;kdown Preview</source>
+        <translation>Alternar vista previa de Mar&amp;kdown</translation>
     </message>
     <message>
         <source>&amp;Outline</source>
-        <translation>&amp;Esquema</translation>
+        <translation>Es&amp;quema</translation>
     </message>
     <message>
         <source>&amp;Word Wrap</source>
-        <translation>&amp;Ajuste de línea</translation>
+        <translation>A&amp;juste de línea</translation>
     </message>
     <message>
-        <source>Zoom &amp;In</source>
-        <translation>&amp;Ampliar</translation>
+        <source>Zoom I&amp;n</source>
+        <translation>Amp&amp;liar</translation>
     </message>
     <message>
-        <source>Zoom &amp;Out</source>
+        <source>Zoom O&amp;ut</source>
         <translation>&amp;Reducir</translation>
     </message>
     <message>
@@ -752,8 +840,8 @@
         <translation>&amp;Tamaño real</translation>
     </message>
     <message>
-        <source>&amp;Layout</source>
-        <translation>&amp;Disposición</translation>
+        <source>La&amp;yout</source>
+        <translation>Disp&amp;osición</translation>
     </message>
     <message>
         <source>&amp;Single</source>
@@ -768,27 +856,11 @@
         <translation>Dos &amp;filas</translation>
     </message>
     <message>
-        <source>Focus Group &amp;1</source>
-        <translation>Ir al grupo &amp;1</translation>
+        <source>Ne&amp;xt Tab</source>
+        <translation>Pestaña sig&amp;uiente</translation>
     </message>
     <message>
-        <source>Focus Group &amp;2</source>
-        <translation>Ir al grupo &amp;2</translation>
-    </message>
-    <message>
-        <source>Move File to Group 1</source>
-        <translation>Mover el archivo al grupo 1</translation>
-    </message>
-    <message>
-        <source>Move File to Group 2</source>
-        <translation>Mover el archivo al grupo 2</translation>
-    </message>
-    <message>
-        <source>&amp;Next Tab</source>
-        <translation>Pestaña &amp;siguiente</translation>
-    </message>
-    <message>
-        <source>&amp;Previous Tab</source>
+        <source>Previous &amp;Tab</source>
         <translation>Pestaña &amp;anterior</translation>
     </message>
     <message>
@@ -1012,15 +1084,15 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Cerrar %1</translation>
     </message>
     <message>
-        <source>&amp;Reconnect to Server</source>
+        <source>R&amp;econnect to Server</source>
         <translation>&amp;Reconectar al servidor</translation>
     </message>
     <message>
-        <source>&amp;Disconnect from Server</source>
-        <translation>&amp;Desconectar del servidor</translation>
+        <source>Disconnect fro&amp;m Server</source>
+        <translation>Desconectar de&amp;l servidor</translation>
     </message>
     <message>
-        <source>Load Remote &amp;Images</source>
+        <source>Load &amp;Remote Images</source>
         <translation>Cargar &amp;imágenes remotas</translation>
     </message>
     <message>
@@ -1034,6 +1106,514 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>The setting could not be saved: %1</source>
         <translation>No se ha podido guardar el ajuste: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Three Columns</source>
+        <translation>&amp;Tres columnas</translation>
+    </message>
+    <message>
+        <source>&amp;Grid of Four</source>
+        <translation>&amp;Rejilla de cuatro</translation>
+    </message>
+    <message>
+        <source>&amp;One Column and Two Rows</source>
+        <translation>Una c&amp;olumna y dos filas</translation>
+    </message>
+    <message>
+        <source>Split R&amp;ight</source>
+        <translation>Dividir a la &amp;derecha</translation>
+    </message>
+    <message>
+        <source>Split &amp;Down</source>
+        <translation>Dividir &amp;abajo</translation>
+    </message>
+    <message>
+        <source>Split &amp;Left</source>
+        <translation>Dividir a la &amp;izquierda</translation>
+    </message>
+    <message>
+        <source>Split &amp;Up</source>
+        <translation>Dividir arri&amp;ba</translation>
+    </message>
+    <message>
+        <source>&amp;Focus Group</source>
+        <translation>Ir al &amp;grupo</translation>
+    </message>
+    <message>
+        <source>&amp;Move File to Group</source>
+        <translation>&amp;Mover archivo al grupo</translation>
+    </message>
+    <message>
+        <source>Group &amp;%1</source>
+        <translation>Grupo &amp;%1</translation>
+    </message>
+    <message>
+        <source>Group on the &amp;Left</source>
+        <translation>Grupo de la &amp;izquierda</translation>
+    </message>
+    <message>
+        <source>Group on the &amp;Right</source>
+        <translation>Grupo de la &amp;derecha</translation>
+    </message>
+    <message>
+        <source>Group &amp;Above</source>
+        <translation>Grupo de a&amp;rriba</translation>
+    </message>
+    <message>
+        <source>Group &amp;Below</source>
+        <translation>Grupo de a&amp;bajo</translation>
+    </message>
+    <message>
+        <source>&amp;Enlarge Group</source>
+        <translation>Agra&amp;ndar grupo</translation>
+    </message>
+    <message>
+        <source>Shrin&amp;k Group</source>
+        <translation>Ac&amp;hicar grupo</translation>
+    </message>
+    <message>
+        <source>E&amp;qual Sizes</source>
+        <translation>Tamaños igual&amp;es</translation>
+    </message>
+    <message>
+        <source>Ma&amp;ximize Group</source>
+        <translation>Ma&amp;ximizar grupo</translation>
+    </message>
+    <message>
+        <source>Close Group</source>
+        <translation>Cerrar grupo</translation>
+    </message>
+    <message>
+        <source>O&amp;pen in New Window</source>
+        <translation>Abr&amp;ir en ventana nueva</translation>
+    </message>
+    <message>
+        <source>&amp;File…</source>
+        <translation>&amp;Archivo…</translation>
+    </message>
+    <message>
+        <source>F&amp;older…</source>
+        <translation>&amp;Carpeta…</translation>
+    </message>
+    <message>
+        <source>&amp;Server…</source>
+        <translation>&amp;Servidor…</translation>
+    </message>
+    <message>
+        <source>Go to the &amp;Menu Bar</source>
+        <translation>Ir a la barra de &amp;menús</translation>
+    </message>
+    <message>
+        <source>Next &amp;Zone</source>
+        <translation>&amp;Zona siguiente</translation>
+    </message>
+    <message>
+        <source>Pre&amp;vious Zone</source>
+        <translation>Zo&amp;na anterior</translation>
+    </message>
+    <message>
+        <source>Open &amp;Documents…</source>
+        <translation>&amp;Documentos abiertos…</translation>
+    </message>
+    <message>
+        <source>&amp;Help</source>
+        <translation>Ay&amp;uda</translation>
+    </message>
+    <message>
+        <source>&amp;Keys and Commands…</source>
+        <translation>&amp;Teclas y órdenes…</translation>
+    </message>
+    <message>
+        <source>Menu bar</source>
+        <translation>Barra de menús</translation>
+    </message>
+    <message>
+        <source>Side bar</source>
+        <translation>Barra lateral</translation>
+    </message>
+    <message>
+        <source>Panel</source>
+        <translation>Panel</translation>
+    </message>
+    <message>
+        <source>Status bar</source>
+        <translation>Barra de estado</translation>
+    </message>
+    <message>
+        <source>Group %1 of %2</source>
+        <translation>Grupo %1 de %2</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Ayuda</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Siguiente</translation>
+    </message>
+    <message>
+        <source>Documents</source>
+        <translation>Documentos</translation>
+    </message>
+    <message>
+        <source>Zone</source>
+        <translation>Zona</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Split</source>
+        <translation>Dividir</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <translation>Intro</translation>
+    </message>
+    <message>
+        <source>Esc</source>
+        <translation>Esc</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>Go</source>
+        <translation>Ir</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Mover</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Elegir</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Menú</translation>
+    </message>
+    <message>
+        <source>Group %1</source>
+        <translation>Grupo %1</translation>
+    </message>
+    <message>
+        <source>Document</source>
+        <translation>Documento</translation>
+    </message>
+    <message>
+        <source>show the desktop</source>
+        <translation>mostrar el escritorio</translation>
+    </message>
+    <message>
+        <source>the menu bar</source>
+        <translation>la barra de menús</translation>
+    </message>
+    <message>
+        <source>the Dock</source>
+        <translation>el Dock</translation>
+    </message>
+    <message>
+        <source>Spotlight</source>
+        <translation>Spotlight</translation>
+    </message>
+    <message>
+        <source>switching applications</source>
+        <translation>cambiar de aplicación</translation>
+    </message>
+    <message>
+        <source>hiding PlumaCode</source>
+        <translation>ocultar PlumaCode</translation>
+    </message>
+    <message>
+        <source>closing the window</source>
+        <translation>cerrar la ventana</translation>
+    </message>
+    <message>
+        <source>switching windows</source>
+        <translation>cambiar de ventana</translation>
+    </message>
+    <message>
+        <source>the Start menu</source>
+        <translation>el menú Inicio</translation>
+    </message>
+    <message>
+        <source>the security screen</source>
+        <translation>la pantalla de seguridad</translation>
+    </message>
+    <message>
+        <source>the session</source>
+        <translation>la sesión</translation>
+    </message>
+    <message>
+        <source>bindings %1 and %2 both use %3: %2 applies</source>
+        <translation>los atajos %1 y %2 usan los dos %3: vale el %2</translation>
+    </message>
+    <message>
+        <source>binding %1: %2 runs &quot;%3&quot; instead of &quot;%4&quot;</source>
+        <translation>atajo %1: %2 hace &quot;%3&quot; en vez de &quot;%4&quot;</translation>
+    </message>
+    <message>
+        <source>%1 (&quot;%2&quot;) is the system&apos;s (%3): it may never reach PlumaCode</source>
+        <translation>%1 (&quot;%2&quot;) es del sistema (%3): puede que nunca llegue a PlumaCode</translation>
+    </message>
+    <message>
+        <source>Keys in keybindings.jsonc that take another&apos;s place: %1</source>
+        <translation>Atajos de keybindings.jsonc que ocupan el sitio de otros: %1</translation>
+    </message>
+    <message>
+        <source>Next &amp;Change</source>
+        <translation>Ca&amp;mbio siguiente</translation>
+    </message>
+    <message>
+        <source>Previous C&amp;hange</source>
+        <translation>Cambio ant&amp;erior</translation>
+    </message>
+    <message>
+        <source>T&amp;heme Editor…</source>
+        <translation>&amp;Editor de temas…</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Tema</translation>
+    </message>
+    <message>
+        <source>Click what you want to change.</source>
+        <translation>Haz clic en lo que quieras cambiar.</translation>
+    </message>
+    <message>
+        <source>(mine)</source>
+        <translation>(mío)</translation>
+    </message>
+    <message>
+        <source>Save Theme</source>
+        <translation>Guardar tema</translation>
+    </message>
+    <message>
+        <source>The theme could not be saved: %1</source>
+        <translation>No se pudo guardar el tema: %1</translation>
+    </message>
+    <message>
+        <source>The theme was saved as %1, but the settings could not be changed: %2</source>
+        <translation>El tema se guardó como %1, pero no se pudieron cambiar los ajustes: %2</translation>
+    </message>
+    <message>
+        <source>Theme saved: %1</source>
+        <translation>Tema guardado: %1</translation>
+    </message>
+    <message>
+        <source>A name for your theme:</source>
+        <translation>Un nombre para tu tema:</translation>
+    </message>
+    <message>
+        <source>&amp;Next Window</source>
+        <translation>Ventana &amp;siguiente</translation>
+    </message>
+    <message>
+        <source>&amp;Previous Window</source>
+        <translation>Ventana &amp;anterior</translation>
+    </message>
+    <message>
+        <source>&amp;Switch Window…</source>
+        <translation>&amp;Cambiar de ventana…</translation>
+    </message>
+    <message>
+        <source>Untitled</source>
+        <translation>Sin título</translation>
+    </message>
+    <message>
+        <source>1 file</source>
+        <translation>1 archivo</translation>
+    </message>
+    <message>
+        <source>%1 files</source>
+        <translation>%1 archivos</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Ventana</translation>
+    </message>
+    <message>
+        <source>Export Theme</source>
+        <translation>Exportar tema</translation>
+    </message>
+    <message>
+        <source>Theme exported: %1</source>
+        <translation>Tema exportado: %1</translation>
+    </message>
+    <message>
+        <source>Import Theme</source>
+        <translation>Importar tema</translation>
+    </message>
+    <message>
+        <source>%1 is not a theme: %2</source>
+        <translation>%1 no es un tema: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be copied.</source>
+        <translation>No se pudo copiar %1.</translation>
+    </message>
+    <message>
+        <source>Theme imported: %1</source>
+        <translation>Tema importado: %1</translation>
+    </message>
+    <message>
+        <source>↑ ↓</source>
+        <translation>↑ ↓</translation>
+    </message>
+    <message>
+        <source>Side bar: move through the files</source>
+        <translation>Barra lateral: moverse por los archivos</translation>
+    </message>
+    <message>
+        <source>→ ←</source>
+        <translation>→ ←</translation>
+    </message>
+    <message>
+        <source>Side bar: open or close a folder</source>
+        <translation>Barra lateral: abrir o cerrar una carpeta</translation>
+    </message>
+    <message>
+        <source>Side bar: open the file</source>
+        <translation>Barra lateral: abrir el archivo</translation>
+    </message>
+    <message>
+        <source>Side bar: back to the document</source>
+        <translation>Barra lateral: volver al documento</translation>
+    </message>
+    <message>
+        <source>← →</source>
+        <translation>← →</translation>
+    </message>
+    <message>
+        <source>Status bar: from button to button</source>
+        <translation>Barra de estado: de botón en botón</translation>
+    </message>
+    <message>
+        <source>Status bar: choose</source>
+        <translation>Barra de estado: elegir</translation>
+    </message>
+    <message>
+        <source>Status bar: back to the document</source>
+        <translation>Barra de estado: volver al documento</translation>
+    </message>
+    <message>
+        <source>Panel: go to the result</source>
+        <translation>Panel: ir al resultado</translation>
+    </message>
+    <message>
+        <source>Panel: close it</source>
+        <translation>Panel: cerrarlo</translation>
+    </message>
+    <message>
+        <source>Key or command</source>
+        <translation>Tecla u orden</translation>
+    </message>
+    <message>
+        <source>&amp;Show Change</source>
+        <translation>&amp;Ver el cambio</translation>
+    </message>
+    <message>
+        <source>(these lines are new)</source>
+        <translation>(estas líneas son nuevas)</translation>
+    </message>
+    <message>
+        <source>Change %1 of %2: %3</source>
+        <translation>Cambio %1 de %2: %3</translation>
+    </message>
+    <message>
+        <source>Revert</source>
+        <translation>Revertir</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Anterior</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Inicio</translation>
+    </message>
+    <message>
+        <source>Open File…</source>
+        <translation>Abrir archivo…</translation>
+    </message>
+    <message>
+        <source>Open Folder…</source>
+        <translation>Abrir carpeta…</translation>
+    </message>
+    <message>
+        <source>Recent folders</source>
+        <translation>Carpetas recientes</translation>
+    </message>
+    <message>
+        <source>Recent files</source>
+        <translation>Archivos recientes</translation>
+    </message>
+    <message>
+        <source>&amp;Compare With…</source>
+        <translation>Comparar con otro archi&amp;vo…</translation>
+    </message>
+    <message>
+        <source>Move File to &amp;Window…</source>
+        <translation>Mover el archivo a &amp;otra ventana…</translation>
+    </message>
+    <message>
+        <source>New Window</source>
+        <translation>Nueva ventana</translation>
+    </message>
+    <message>
+        <source>Open Preview to the &amp;Side</source>
+        <translation>Vista previa a la derec&amp;ha</translation>
+    </message>
+    <message>
+        <source>Preview: %1</source>
+        <translation>Vista previa: %1</translation>
+    </message>
+    <message>
+        <source>Theme &amp;Sample</source>
+        <translation>&amp;Muestra del tema</translation>
+    </message>
+    <message>
+        <source>Compare &amp;with the Original</source>
+        <translation>Com&amp;parar con el original</translation>
+    </message>
+    <message>
+        <source>There is no version to compare with: the file is new or git does not follow it.</source>
+        <translation>No hay versión con la que comparar: el archivo es nuevo o git no lo sigue.</translation>
+    </message>
+    <message>
+        <source>Reading the original…</source>
+        <translation>Leyendo el original…</translation>
+    </message>
+    <message>
+        <source>Theme Sample (code)</source>
+        <translation>Muestra del tema (código)</translation>
+    </message>
+    <message>
+        <source>Theme Sample (Markdown)</source>
+        <translation>Muestra del tema (Markdown)</translation>
+    </message>
+    <message>
+        <source>in git</source>
+        <translation>en git</translation>
+    </message>
+    <message>
+        <source>saved</source>
+        <translation>guardado</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 could not be read: %2</source>
+        <translation>No se pudo leer %1: %2</translation>
+    </message>
+    <message>
+        <source>Themes (*.jsonc *.json *.tmTheme)</source>
+        <translation>Temas (*.jsonc *.json *.tmTheme)</translation>
     </message>
 </context>
 <context>
@@ -1201,6 +1781,18 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>must be &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; or the path to a theme file</source>
         <translation>debe ser &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; o la ruta de un archivo de tema</translation>
     </message>
+    <message>
+        <source>must be true, false or &quot;auto&quot;</source>
+        <translation>debe ser true, false o &quot;auto&quot;</translation>
+    </message>
+    <message>
+        <source>must be &quot;builtin&quot; or &quot;system&quot;</source>
+        <translation>debe ser &quot;builtin&quot; o &quot;system&quot;</translation>
+    </message>
+    <message>
+        <source>must be &quot;system&quot; or &quot;dos&quot;</source>
+        <translation>debe ser &quot;system&quot; o &quot;dos&quot;</translation>
+    </message>
 </context>
 <context>
     <name>SettingsStore</name>
@@ -1218,6 +1810,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Folders</source>
         <translation>Carpetas</translation>
+    </message>
+    <message>
+        <source>Open in &amp;New Window</source>
+        <translation>Abrir en ventana &amp;nueva</translation>
     </message>
 </context>
 <context>
@@ -1356,6 +1952,405 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>a theme must be a JSON object</source>
         <translation>un tema debe ser un objeto JSON</translation>
     </message>
+    <message>
+        <source>not a VS Code colour theme</source>
+        <translation>no es un tema de color de VS Code</translation>
+    </message>
+    <message>
+        <source>not a TextMate theme</source>
+        <translation>no es un tema de TextMate</translation>
+    </message>
+</context>
+<context>
+    <name>ThemeEditor</name>
+    <message>
+        <source>black</source>
+        <translation>negro</translation>
+    </message>
+    <message>
+        <source>blue</source>
+        <translation>azul</translation>
+    </message>
+    <message>
+        <source>green</source>
+        <translation>verde</translation>
+    </message>
+    <message>
+        <source>cyan</source>
+        <translation>cian</translation>
+    </message>
+    <message>
+        <source>red</source>
+        <translation>rojo</translation>
+    </message>
+    <message>
+        <source>magenta</source>
+        <translation>magenta</translation>
+    </message>
+    <message>
+        <source>brown</source>
+        <translation>marrón</translation>
+    </message>
+    <message>
+        <source>light grey</source>
+        <translation>gris claro</translation>
+    </message>
+    <message>
+        <source>dark grey</source>
+        <translation>gris oscuro</translation>
+    </message>
+    <message>
+        <source>light blue</source>
+        <translation>azul claro</translation>
+    </message>
+    <message>
+        <source>light green</source>
+        <translation>verde claro</translation>
+    </message>
+    <message>
+        <source>light cyan</source>
+        <translation>cian claro</translation>
+    </message>
+    <message>
+        <source>light red</source>
+        <translation>rojo claro</translation>
+    </message>
+    <message>
+        <source>light magenta</source>
+        <translation>magenta claro</translation>
+    </message>
+    <message>
+        <source>yellow</source>
+        <translation>amarillo</translation>
+    </message>
+    <message>
+        <source>white</source>
+        <translation>blanco</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Sí</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>No</translation>
+    </message>
+    <message>
+        <source>The system&apos;s</source>
+        <translation>El del sistema</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Tema</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>Fuente</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <source>&amp;What Is This?</source>
+        <translation>¿&amp;Qué es esto?</translation>
+    </message>
+    <message>
+        <source>Click anything in the window to find what colours it</source>
+        <translation>Haz clic en cualquier parte de la ventana para encontrar qué le da color</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Fondo</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Caret</source>
+        <translation>Cursor</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <translation>Selección</translation>
+    </message>
+    <message>
+        <source>Current line</source>
+        <translation>Línea actual</translation>
+    </message>
+    <message>
+        <source>Line numbers</source>
+        <translation>Números de línea</translation>
+    </message>
+    <message>
+        <source>Line numbers&apos; background</source>
+        <translation>Fondo de los números de línea</translation>
+    </message>
+    <message>
+        <source>Added lines</source>
+        <translation>Líneas añadidas</translation>
+    </message>
+    <message>
+        <source>Modified lines</source>
+        <translation>Líneas modificadas</translation>
+    </message>
+    <message>
+        <source>Deleted lines</source>
+        <translation>Líneas borradas</translation>
+    </message>
+    <message>
+        <source>Syntax</source>
+        <translation>Sintaxis</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Por defecto</translation>
+    </message>
+    <message>
+        <source>Comments</source>
+        <translation>Comentarios</translation>
+    </message>
+    <message>
+        <source>Keywords</source>
+        <translation>Palabras clave</translation>
+    </message>
+    <message>
+        <source>Strings</source>
+        <translation>Cadenas</translation>
+    </message>
+    <message>
+        <source>Numbers</source>
+        <translation>Números</translation>
+    </message>
+    <message>
+        <source>Operators</source>
+        <translation>Operadores</translation>
+    </message>
+    <message>
+        <source>Preprocessor</source>
+        <translation>Preprocesador</translation>
+    </message>
+    <message>
+        <source>Headings</source>
+        <translation>Encabezados</translation>
+    </message>
+    <message>
+        <source>Emphasis</source>
+        <translation>Énfasis</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>Enlaces</translation>
+    </message>
+    <message>
+        <source>%1: bold</source>
+        <translation>%1: negrita</translation>
+    </message>
+    <message>
+        <source>%1: italic</source>
+        <translation>%1: cursiva</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Ventana</translation>
+    </message>
+    <message>
+        <source>Selected item</source>
+        <translation>Elemento elegido</translation>
+    </message>
+    <message>
+        <source>Selected item&apos;s text</source>
+        <translation>Texto del elemento elegido</translation>
+    </message>
+    <message>
+        <source>Panels and dialogs</source>
+        <translation>Paneles y diálogos</translation>
+    </message>
+    <message>
+        <source>Panels&apos; text</source>
+        <translation>Texto de los paneles</translation>
+    </message>
+    <message>
+        <source>Text fields</source>
+        <translation>Campos de texto</translation>
+    </message>
+    <message>
+        <source>Text fields&apos; text</source>
+        <translation>Texto de los campos</translation>
+    </message>
+    <message>
+        <source>Buttons</source>
+        <translation>Botones</translation>
+    </message>
+    <message>
+        <source>Buttons&apos; text</source>
+        <translation>Texto de los botones</translation>
+    </message>
+    <message>
+        <source>Current tab</source>
+        <translation>Pestaña actual</translation>
+    </message>
+    <message>
+        <source>Current tab&apos;s text</source>
+        <translation>Texto de la pestaña actual</translation>
+    </message>
+    <message>
+        <source>Status bar</source>
+        <translation>Barra de estado</translation>
+    </message>
+    <message>
+        <source>Status bar&apos;s text</source>
+        <translation>Texto de la barra de estado</translation>
+    </message>
+    <message>
+        <source>Menus</source>
+        <translation>Menús</translation>
+    </message>
+    <message>
+        <source>Menus&apos; text</source>
+        <translation>Texto de los menús</translation>
+    </message>
+    <message>
+        <source>Frames</source>
+        <translation>Marcos</translation>
+    </message>
+    <message>
+        <source>Current group&apos;s frame</source>
+        <translation>Marco del grupo actual</translation>
+    </message>
+    <message>
+        <source>Fonts</source>
+        <translation>Fuentes</translation>
+    </message>
+    <message>
+        <source>Window font</source>
+        <translation>Fuente de la ventana</translation>
+    </message>
+    <message>
+        <source>Window font size</source>
+        <translation>Tamaño de la fuente de la ventana</translation>
+    </message>
+    <message>
+        <source>Markdown font</source>
+        <translation>Fuente de Markdown</translation>
+    </message>
+    <message>
+        <source>Markdown font size</source>
+        <translation>Tamaño de la fuente de Markdown</translation>
+    </message>
+    <message>
+        <source>Markdown code font</source>
+        <translation>Fuente del código en Markdown</translation>
+    </message>
+    <message>
+        <source>Markdown preview</source>
+        <translation>Vista previa de Markdown</translation>
+    </message>
+    <message>
+        <source>Markdown marks</source>
+        <translation>Marcas de Markdown</translation>
+    </message>
+    <message>
+        <source>Code background</source>
+        <translation>Fondo del código</translation>
+    </message>
+    <message>
+        <source>Quote bar</source>
+        <translation>Barra de las citas</translation>
+    </message>
+    <message>
+        <source>Quotes&apos; text</source>
+        <translation>Texto de las citas</translation>
+    </message>
+    <message>
+        <source>Table borders</source>
+        <translation>Bordes de las tablas</translation>
+    </message>
+    <message>
+        <source>Table headers</source>
+        <translation>Encabezados de las tablas</translation>
+    </message>
+    <message>
+        <source>Checkboxes</source>
+        <translation>Casillas</translation>
+    </message>
+    <message>
+        <source>Theme: %1 (built in: saving makes a theme of your own)</source>
+        <translation>Tema: %1 (incluido: al guardar se crea uno tuyo)</translation>
+    </message>
+    <message>
+        <source>Theme: %1 (%2)</source>
+        <translation>Tema: %1 (%2)</translation>
+    </message>
+    <message>
+        <source>The theme needs a name</source>
+        <translation>El tema necesita un nombre</translation>
+    </message>
+    <message>
+        <source>%1 is not a JSON object</source>
+        <translation>%1 no es un objeto JSON</translation>
+    </message>
+    <message>
+        <source>U&amp;ndo</source>
+        <translation>&amp;Deshacer</translation>
+    </message>
+    <message>
+        <source>Re&amp;do</source>
+        <translation>R&amp;ehacer</translation>
+    </message>
+    <message>
+        <source>D&amp;iscard</source>
+        <translation>Volver al &amp;original</translation>
+    </message>
+    <message>
+        <source>Save &amp;Theme…</source>
+        <translation>Guardar te&amp;ma…</translation>
+    </message>
+    <message>
+        <source>Cl&amp;ose</source>
+        <translation>Cerrar pa&amp;nel</translation>
+    </message>
+    <message>
+        <source>The nearest colour that reads well on its background (4.5:1)</source>
+        <translation>El color más parecido que se lee bien sobre su fondo (4,5:1)</translation>
+    </message>
+    <message>
+        <source>E&amp;xport…</source>
+        <translation>E&amp;xportar…</translation>
+    </message>
+    <message>
+        <source>I&amp;mport…</source>
+        <translation>&amp;Importar…</translation>
+    </message>
+    <message>
+        <source>Low contrast with its background (%1:1; 4.5:1 reads well). Try %2.</source>
+        <translation>Poco contraste con su fondo (%1:1; con 4,5:1 se lee bien). Prueba %2.</translation>
+    </message>
+    <message>
+        <source>⚠ Low contrast with its background: %1:1 (4.5:1 reads well).</source>
+        <translation>⚠ Poco contraste con su fondo: %1:1 (con 4,5:1 se lee bien).</translation>
+    </message>
+    <message>
+        <source>&amp;Fix Contrast</source>
+        <translation>Me&amp;jorar el contraste</translation>
+    </message>
+    <message>
+        <source>Editor font</source>
+        <translation>Fuente del editor</translation>
+    </message>
+    <message>
+        <source>Editor font size</source>
+        <translation>Tamaño de la fuente del editor</translation>
+    </message>
 </context>
 <context>
     <name>UrlRequest</name>
@@ -1378,6 +2373,28 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Unknown action.</source>
         <translation>Acción desconocida.</translation>
+    </message>
+</context>
+<context>
+    <name>git</name>
+    <message>
+        <source>%1 could not be started: %2</source>
+        <translation>no se pudo iniciar %1: %2</translation>
+    </message>
+    <message>
+        <source>git took too long</source>
+        <translation>git tardó demasiado</translation>
+    </message>
+</context>
+<context>
+    <name>main</name>
+    <message>
+        <source>New Window</source>
+        <translation>Nueva ventana</translation>
+    </message>
+    <message>
+        <source>Recent Folders</source>
+        <translation>Carpetas recientes</translation>
     </message>
 </context>
 <context>

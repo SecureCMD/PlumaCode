@@ -106,6 +106,10 @@ void MarkdownView::applyTheme(const plumacode::Theme& theme) {
     document()->setDefaultFont(layout_->textFont());
 }
 
+void MarkdownView::waitForBackgroundWork() {
+    fontPool().waitForDone();
+}
+
 void MarkdownView::prepareFontsInBackground() {
     preparedFonts = true;
     // Font families and sizes as the default theme sets them up (MdLayout::setTheme).

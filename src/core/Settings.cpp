@@ -162,6 +162,18 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.boolean("detectIndentation", s.detectIndentation);
     r.boolean("autoCloseBrackets", s.autoCloseBrackets);
     r.boolean("wordWrap", s.wordWrap);
+    r.boolean("gutterDiff", s.gutterDiff);
+    r.integer("gutterDiffMaxSize", s.gutterDiffMaxSize, 1, 2000);
+    if (const QJsonValue git = r.take("git"); git.toString() == QLatin1String("builtin")) s.git = plumacode::Settings::Git::Builtin;
+    else if (git.toString() == QLatin1String("system")) s.git = plumacode::Settings::Git::System;
+    else if (!git.isUndefined()) r.problem("git", QCoreApplication::translate("Settings", "must be \"builtin\" or \"system\""));
+    r.string("gitPath", s.gitPath);
+    if (const QJsonValue dialog = r.take("fileDialog"); dialog.toString() == QLatin1String("dos")) s.dosFileDialog = true;
+    else if (dialog.toString() == QLatin1String("system")) s.dosFileDialog = false;
+    else if (!dialog.isUndefined()) r.problem("fileDialog", QCoreApplication::translate("Settings", "must be \"system\" or \"dos\""));
+    if (const QJsonValue bar = r.take("functionKeyBar"); bar.isBool()) s.functionKeyBar = bar.toBool();
+    else if (!bar.isUndefined() && bar.toString() != QLatin1String("auto"))
+        r.problem("functionKeyBar", QCoreApplication::translate("Settings", "must be true, false or \"auto\""));
     r.boolean("hotExit", s.hotExit);
     r.strings("folderExcludePatterns", s.folderExcludePatterns);
     r.strings("fileExcludePatterns", s.fileExcludePatterns);
@@ -209,7 +221,7 @@ Theme Settings::resolveTheme(bool systemDark, const QString& settingsDir, QStrin
     case ThemeChoice::File: {
         const QString path = QDir(settingsDir).absoluteFilePath(QDir::fromNativeSeparators(themeFile));
         QString error;
-        const std::optional<Theme> loaded = Theme::load(path, &error);
+        const std::optional<Theme> loaded = Theme::load(path, &error, systemDark);
         if (loaded) {
             theme = *loaded;
         } else {

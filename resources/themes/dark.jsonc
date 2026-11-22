@@ -12,6 +12,9 @@
         "currentLine": "#2A2A2A",
         "lineNumber": "#858585",
         "lineNumberBackground": "#1E1E1E",
+        "diffAdded": "#2EA043",
+        "diffModified": "#0C7D9D",
+        "diffDeleted": "#F14C4C",
     },
 
     "syntax": {

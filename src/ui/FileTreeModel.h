@@ -4,6 +4,8 @@
 #pragma once
 
 #include <QAbstractItemModel>
+#include <QHash>
+#include <QColor>
 #include <QSet>
 #include <QString>
 
@@ -49,6 +51,9 @@ public:
     QModelIndex index(const QString& path) const;
     QString filePath(const QModelIndex& index) const;
     bool isDir(const QModelIndex& index) const;
+    // DG-12: the git status of the files, by their path from the root ('M', 'A', 'U'): a file's
+    // letter follows its name, in its colour; a folder with such files is in the modified one.
+    void setStatus(const QHash<QString, QChar>& status, const QColor& modified, const QColor& added);
     // Lists the folders down to `path`, the ones not listed yet, one after another.
     // pathLoaded() tells when they are all listed.
     void load(const QString& path);
@@ -91,4 +96,9 @@ private:
     QSet<QString> changed_;      // folders to list again, once changes settle
     QTimer* changeTimer_ = nullptr;
     QString loading_;            // the path given to load(), until its folders are listed
+    QHash<QString, QChar> status_;  // DG-12
+    QSet<QString> changedDirs_;     // the folders with files in status_
+    QColor modified_;
+    QColor added_;
+    void statusChanged(Node* node);
 };

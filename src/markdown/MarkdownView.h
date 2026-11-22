@@ -25,6 +25,9 @@ public:
     // early (e.g. when a Markdown file is about to be opened) to do that work on a background
     // thread. Returns immediately.
     static void prepareFontsInBackground();
+    // Waits for that work. The application does it on aboutToQuit; tests, which do not quit
+    // that way, before they end.
+    static void waitForBackgroundWork();
 
     // Opens and saves files byte-exactly: encoding, BOM and line endings are kept (MD-04, F-03).
     bool openFile(const QString& path, QString* error = nullptr);

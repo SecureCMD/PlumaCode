@@ -29,7 +29,10 @@ QMenu::item:disabled { color: #555555; }
 QMenu::separator { height: 1px; background: ${menuText}; margin: 3px 6px; }
 
 QTabWidget { background: ${background}; }
-QTabWidget::pane { border: 3px double ${border}; top: -1px; }
+QTabWidget::pane { border: none; top: -1px; }
+/* G-14: the groups' frames; the current one apart when the window is split. */
+QTabWidget > QStackedWidget { border: 3px double ${border}; background: ${background}; }
+QTabWidget[activeGroup="true"] > QStackedWidget { border-color: ${activeBorder}; }
 QTabBar { background: ${background}; qproperty-drawBase: 0; }
 QTabBar::tab { background: ${background}; color: ${text}; border: none; padding: 2px 12px; margin: 0px; }
 QTabBar::tab:selected { background: ${activeTab}; color: ${activeTabText}; }
@@ -74,6 +77,24 @@ QStatusBar { background: ${statusBar}; color: ${statusBarText}; border: none; }
 QStatusBar::item { border: none; }
 QStatusBar QLabel, QStatusBar QToolButton { color: ${statusBarText}; }
 
+/* K-03: the zone with the focus, framed apart (the groups have activeGroup). */
+SideBar[zoneFocus="true"] { border: 3px double ${activeBorder}; }
+StatusBar[zoneFocus="true"] { border-top: 1px solid ${activeBorder}; }
+StatusBar QToolButton:focus { background: ${highlight}; color: ${highlightText}; }
+FindInFilesPanel[zoneFocus="true"] { border: 3px double ${panelText}; }
+
+/* K-06: the function keys, as in Norton Commander: the key in white, what it does in black
+   on cyan. */
+FunctionKeyBar { background: ${background}; }
+FunctionKeyBar QLabel#functionKeyName { color: ${fieldText}; background: transparent; padding: 0px 2px; }
+FunctionKeyBar QToolButton#functionKeyLabel { background: ${highlight}; color: ${highlightText}; border: none;
+                                              border-radius: 0px; padding: 0px 6px; }
+FunctionKeyBar QToolButton#functionKeyLabel:hover { background: ${highlightText}; color: ${highlight}; }
+
+/* WS-10: the start screen of an empty window. */
+#startScreen { background: ${background}; }
+#startScreen QLabel { color: ${fieldText}; background: transparent; }
+
 QSplitter::handle { background: ${border}; }
 QSplitter::handle:horizontal { width: 1px; }
 QSplitter::handle:vertical { height: 1px; }
@@ -85,6 +106,7 @@ QScrollBar::handle:vertical { min-height: 16px; }
 QScrollBar::handle:horizontal { min-width: 16px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0px; height: 0px; border: none; background: none; }
 QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+QAbstractScrollArea::corner { background: ${highlight}; border: none; }
 
 QToolTip { background: ${panel}; color: ${panelText}; border: 1px solid ${panelText}; }
 )";
@@ -115,6 +137,7 @@ QString styleSheet(const plumacode::Theme::Ui& ui) {
         {QStringLiteral("menu"), hex(ui.menu)},
         {QStringLiteral("menuText"), hex(ui.menuText)},
         {QStringLiteral("border"), hex(ui.border)},
+        {QStringLiteral("activeBorder"), hex(ui.activeBorder)},
     };
     QString sheet = QString::fromLatin1(kSheet);
     static const QRegularExpression placeholder(QStringLiteral(R"(\$\{(\w+)\})"));

@@ -3,6 +3,7 @@
 
 #include "ui/DocumentTab.h"
 
+#include <QAccessible>
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -10,7 +11,9 @@
 #include <QProgressBar>
 #include <QTextDocument>
 #include <QLayout>
+#include <QScrollBar>
 #include <QSemaphore>
+#include <QSignalBlocker>
 #include <QThread>
 #include <QThreadPool>
 #include <QTimeZone>
@@ -23,6 +26,7 @@
 #include <atomic>
 
 #include "editor/EditorView.h"
+#include "ui/ChangeMarkers.h"
 #include "fs/FileSystem.h"
 #include "fs/Paths.h"
 #include "remote/Connection.h"
@@ -134,12 +138,115 @@ DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
     setFocusProxy(editor_);
 
     connect(editor_, &ScintillaEditBase::savePointChanged, this, [this](bool) { emit modifiedChanged(); });
-    connect(editor_, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update) { emit caretMoved(); });
+    connect(editor_, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update) {
+        emit caretMoved();
+        // DG-09: arriving on a changed line, screen readers hear what changed there.
+        const qint64 line = editor_->send(SCI_LINEFROMPOSITION, editor_->send(SCI_GETCURRENTPOS));
+        if (line == announcedLine_) return;
+        announcedLine_ = line;
+        if (ChangeMarkers* changes = changeMarkers(); changes && editor_->hasFocus()) {
+            if (const QString what = changes->describe(int(line)); !what.isEmpty()) {
+                QAccessibleAnnouncementEvent event(editor_, what);
+                QAccessible::updateAccessibility(&event);
+            }
+        }
+    });
     connect(editor_, &ScintillaEditBase::notifyChange, this, &DocumentTab::contentChanged);
 }
 
 DocumentTab::~DocumentTab() {
+    if (primary_) primary_->views_.removeAll(this);
     cancelLoad();
+}
+
+DocumentTab* DocumentTab::viewOf(DocumentTab* document, QWidget* parent) {
+    if (!document || !document->canHaveViews()) return nullptr;
+    auto* view = new DocumentTab(parent);
+    view->primary_ = document;
+    document->views_.append(view);
+    view->settings_ = document->settings_;
+    view->theme_ = document->theme_;
+    view->zoom_ = document->zoom_;
+    view->shareDocument();
+    // What the file does, the view shows: the title, the status bar.
+    connect(document, &DocumentTab::modifiedChanged, view, &DocumentTab::modifiedChanged);
+    connect(document, &DocumentTab::formatChanged, view, [view] {
+        view->editor_->setLanguage(view->primary_->language());
+        emit view->formatChanged();
+    });
+    connect(document, &DocumentTab::documentReplaced, view, [view] {
+        const TextTarget::ViewState state = view->editor_->viewState();
+        view->shareDocument();
+        view->editor_->restoreViewState(state);
+    });
+    return view;
+}
+
+void DocumentTab::shareDocument() {
+    const sptr_t document = primary_->editor_->send(SCI_GETDOCPOINTER);
+    primary_->editor_->send(SCI_ADDREFDOCUMENT, 0, document);
+    editor_->adoptSharedDocument(reinterpret_cast<void*>(document));
+    editor_->setLanguage(primary_->language());
+}
+
+void DocumentTab::detachView() {
+    if (primary_) {
+        primary_->views_.removeAll(this);
+        primary_->previews_.removeAll(this);
+    }
+}
+
+DocumentTab* DocumentTab::previewOf(DocumentTab* document, QWidget* parent) {
+    if (!document || document->isView() || !document->isMarkdown()) return nullptr;
+    auto* preview = new DocumentTab(parent);
+    preview->primary_ = document;
+    preview->preview_ = true;
+    document->previews_.append(preview);
+    preview->settings_ = document->settings_;
+    preview->theme_ = document->theme_;
+    preview->zoom_ = document->zoom_;
+    preview->ensureMarkdownView();
+    preview->markdown_->setReadOnly(true);
+    preview->showMarkdown(QString::fromUtf8(document->content()));
+    preview->markdown_->setSourceMode(false);
+    preview->previewTimer_ = new QTimer(preview);
+    preview->previewTimer_->setSingleShot(true);
+    preview->previewTimer_->setInterval(300);
+    connect(preview->previewTimer_, &QTimer::timeout, preview, &DocumentTab::refreshPreview);
+    connect(document, &DocumentTab::contentChanged, preview->previewTimer_, qOverload<>(&QTimer::start));
+    connect(document, &DocumentTab::documentReplaced, preview, &DocumentTab::refreshPreview);
+    connect(document, &DocumentTab::modifiedChanged, preview, &DocumentTab::modifiedChanged);
+    connect(document, &DocumentTab::formatChanged, preview, &DocumentTab::formatChanged);
+    // The caret's line in the document is shown in the preview.
+    connect(document, &DocumentTab::caretMoved, preview, [preview, document] {
+        if (!preview->markdownTarget_ || preview->hasFocus()) return;
+        const QSignalBlocker block(preview->markdown_);
+        preview->markdownTarget_->goToLine(document->caretLine(), 1);
+    });
+    return preview;
+}
+
+QList<DocumentTab*> DocumentTab::previews() const {
+    QList<DocumentTab*> list;
+    for (const QPointer<DocumentTab>& p : previews_)
+        if (p) list.append(p);
+    return list;
+}
+
+void DocumentTab::refreshPreview() {
+    if (!preview_ || !primary_) return;
+    QScrollBar* bar = markdown_->verticalScrollBar();
+    const int at = bar->value();
+    markdown_->setMarkdown(QString::fromUtf8(primary_->content()), markdownBase());
+    markdown_->setSourceMode(false);
+    bar->setValue(at);
+}
+
+QList<DocumentTab*> DocumentTab::views() const {
+    QList<DocumentTab*> list;
+    for (const QPointer<DocumentTab>& view : views_)
+        if (view) list.append(view);
+    return list;
 }
 
 QWidget* DocumentTab::viewport() const {
@@ -239,9 +346,13 @@ void DocumentTab::setMarkdownSourceMode(bool source) {
     if (markdownActive_) markdown_->setSourceMode(source);
 }
 
-bool DocumentTab::isMarkdown() const { return markdownActive_ || isMarkdownLanguage(language()); }
+bool DocumentTab::isMarkdown() const {
+    if (primary_) return primary_->isMarkdown();
+    return markdownActive_ || isMarkdownLanguage(language());
+}
 
 bool DocumentTab::toggleMarkdownMode(bool evenIfLarge) {
+    if (primary_) return false;  // a view stays in the code editor (G-03)
     if (isLoading()) return false;
     if (markdownActive_) {
         markdown_->setSourceMode(!markdown_->sourceMode());
@@ -307,11 +418,13 @@ void DocumentTab::setBackgroundLoadThreshold(qint64 bytes) {
 }
 
 double DocumentTab::loadProgress() const {
+    if (primary_) return primary_->loadProgress();
     return job_ ? double(job_->consumed.load()) / double(std::max<qint64>(1, job_->total.load())) : 0.0;
 }
 
 DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, bool allowBinary,
                                           std::optional<Encoding> encoding) {
+    if (primary_) return primary_->load(path, error, allowBinary, encoding);
     if (plumacode::paths::isRemote(path)) return loadRemote(plumacode::paths::absolute(path), allowBinary, encoding);
     QString message;
     auto fail = [&](LoadResult result) {
@@ -567,6 +680,7 @@ void DocumentTab::decodeInBackground(const std::shared_ptr<LoadJob>& job, Scinti
 }
 
 DocumentTab::LoadResult DocumentTab::reload(QString* error) {
+    if (primary_) return primary_->reload(error);
     if (isUntitled()) return LoadResult::Error;
     return load(path_, error, verbatim_, forcedEncoding_);
 }
@@ -595,6 +709,7 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
     saveFailed_ = false;
     if (markdownActive_) showCode({});
     editor_->adoptDocument(document);
+    emit documentReplaced();
     if (isMarkdownLanguage(LanguageRegistry::forPath(path_)) && !wantsMarkdownView(stamp.size))
         noticeLargeMarkdown(stamp.size);
     if (!samePath) {
@@ -614,6 +729,7 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
 }
 
 void DocumentTab::startNew(const QString& path) {
+    if (primary_) return primary_->startNew(path);
     cancelLoad();
     if (waiting_) {
         waiting_ = false;
@@ -639,6 +755,7 @@ void DocumentTab::startNew(const QString& path) {
 
 void DocumentTab::restore(const QString& path, const plumacode::TextFormat& format, const QString& language,
                           const QByteArray& utf8, const DiskStamp& stamp) {
+    if (primary_) return primary_->restore(path, format, language, utf8, stamp);
     cancelLoad();
     path_ = path;
     format_ = format;
@@ -661,6 +778,7 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
 }
 
 DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, bool overwrite) {
+    if (primary_) return primary_->save(path, error, overwrite);
     if (isLoading() || saving_ || waiting_) {
         if (error) *error = saving_ ? tr("The file is being saved.") : tr("The file is still loading.");
         return SaveResult::Busy;
@@ -740,6 +858,7 @@ void DocumentTab::written(const QString& absolute, const DiskStamp& stamp) {
 }
 
 QString DocumentTab::markdownBase() const {
+    if (primary_) return primary_->markdownBase();  // a preview's images are its document's
     // R-20: a file on a server has its images there; the image store reads them through it.
     if (isUntitled()) return {};
     return plumacode::paths::isRemote(path_) ? plumacode::paths::parent(path_) : QFileInfo(path_).absolutePath();
@@ -755,9 +874,22 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     settings_ = settings;
     theme_ = theme;
     zoom_ = zoom;
-    editor_->setAppearance(theme, settings.fontFamily, settings.fontSize);
+    // T-02: the theme's editor font, if it has one, else the settings'.
+    editor_->setAppearance(theme, theme.editor.fontFamily.isEmpty() ? settings.fontFamily : theme.editor.fontFamily,
+                           theme.editor.fontSize > 0 ? theme.editor.fontSize : settings.fontSize);
     editor_->setAutoCloseBrackets(settings.autoCloseBrackets);
     editor_->setZoom(zoom);
+    // DG-01, DG-07, DG-14: the change marks (the document's; a view shows them in its margin).
+    editor_->setChangeMarginVisible(settings.gutterDiff);
+    if (!primary_) {
+        if (!changes_) changes_ = new ChangeMarkers(this);
+        ChangeMarkers::Options options;
+        options.enabled = settings.gutterDiff;
+        options.maxBytes = qint64(settings.gutterDiffMaxSize) * 1024 * 1024;
+        options.backend = settings.git == plumacode::Settings::Git::System ? git::Backend::System : git::Backend::Builtin;
+        options.program = settings.gitPath;
+        changes_->setOptions(options);
+    }
     applyMarkdownAppearance();
     emit formatChanged();  // the status bar shows the indentation
 }
@@ -773,16 +905,20 @@ QByteArrayView DocumentTab::firstLine() const {
 }
 
 QString DocumentTab::fileName() const {
+    if (primary_) return primary_->fileName();
     if (path_.isEmpty() && !loadingPath_.isEmpty()) return plumacode::paths::fileName(loadingPath_);
-    return path_.isEmpty() ? tr("untitled") : plumacode::paths::fileName(path_);
+    if (path_.isEmpty()) return untitledName_.isEmpty() ? tr("untitled") : untitledName_;
+    return plumacode::paths::fileName(path_);
 }
 
 bool DocumentTab::isPristine() const {
+    if (primary_ || !views().isEmpty()) return false;  // a document shown twice is not replaced
     const bool empty = markdownActive_ ? markdown_->document()->isEmpty() : editor_->send(SCI_GETLENGTH) == 0;
     return path_.isEmpty() && !isLoading() && !isModified() && empty;
 }
 
 bool DocumentTab::isModified() const {
+    if (primary_) return primary_->isModified();
     const bool edited = markdownActive_ ? markdown_->document()->isModified() : editor_->isModified();
     return formatDirty_ || recovered_ || missing_ || viewDirty_ || saving_ || saveFailed_ || edited;
 }
@@ -794,11 +930,13 @@ DocumentTab::DiskState DocumentTab::compare(const DiskStamp& now) const {
 }
 
 DocumentTab::DiskState DocumentTab::checkDisk() const {
+    if (primary_) return primary_->checkDisk();
     if (isUntitled() || !stamp_.exists || plumacode::paths::isRemote(path_)) return DiskState::Unchanged;
     return compare(localStamp(path_));
 }
 
 void DocumentTab::checkDisk(std::function<void(DiskState state)> done) {
+    if (primary_) return primary_->checkDisk(std::move(done));
     if (!plumacode::paths::isRemote(path_) || isUntitled() || !stamp_.exists) {
         done(checkDisk());
         return;
@@ -812,6 +950,7 @@ void DocumentTab::checkDisk(std::function<void(DiskState state)> done) {
 }
 
 void DocumentTab::acknowledgeDisk() {
+    if (primary_) return primary_->acknowledgeDisk();
     if (isUntitled()) return;
     if (!plumacode::paths::isRemote(path_)) {
         stamp_ = localStamp(path_);
@@ -823,12 +962,14 @@ void DocumentTab::acknowledgeDisk() {
 }
 
 void DocumentTab::setMissingOnDisk(bool missing) {
+    if (primary_) return primary_->setMissingOnDisk(missing);
     if (missing == missing_) return;
     missing_ = missing;
     emit modifiedChanged();
 }
 
 void DocumentTab::setEncoding(Encoding encoding) {
+    if (primary_) return primary_->setEncoding(encoding);
     if (encoding == format_.encoding) return;
     format_.encoding = encoding;
     setFormatDirty(true);
@@ -836,6 +977,7 @@ void DocumentTab::setEncoding(Encoding encoding) {
 }
 
 void DocumentTab::setLineEnding(LineEnding ending) {
+    if (primary_) return primary_->setLineEnding(ending);
     if (ending == format_.lineEnding && !format_.mixedLineEndings) return;
     format_.lineEnding = ending;
     format_.mixedLineEndings = false;
@@ -844,15 +986,18 @@ void DocumentTab::setLineEnding(LineEnding ending) {
 }
 
 bool DocumentTab::canEncode() const {
+    if (primary_) return primary_->canEncode();
     if (format_.encoding != Encoding::Latin1) return true;  // Unicode encodings hold any text
     return plumacode::encodeText(QString::fromUtf8(content()), format_).has_value();
 }
 
 const Language& DocumentTab::language() const {
+    if (primary_) return primary_->language();
     return editor_->language();
 }
 
 void DocumentTab::setLanguage(const Language& language) {
+    if (primary_) return primary_->setLanguage(language);
     // Another language for a document in the Markdown view: it moves to the code editor.
     if (markdownActive_ && !isMarkdownLanguage(language)) {
         const bool dirty = isModified();

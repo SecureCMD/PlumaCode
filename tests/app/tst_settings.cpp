@@ -600,6 +600,31 @@ private slots:
         QCOMPARE(w.currentDocument()->editor()->indentWidth(), 4);
     }
 
+    // WS-12: a folder's own settings (.plumacode/settings.jsonc) go on top of the user's, in its
+    // window only, and follow the file.
+    void folderSettings() {
+        QVERIFY(writeFile(path_, R"({"tabSize": 8, "wordWrap": true})"));
+        const QString folder = dir_.filePath(QStringLiteral("project-ws12"));
+        const QString own = folder + QStringLiteral("/.plumacode/settings.jsonc");
+        QVERIFY(writeFile(own, R"({"tabSize": 2, "gutterDiff": false})"));
+        MainWindow inFolder;
+        MainWindow elsewhere;
+        QVERIFY(inFolder.openFolder(folder));
+        QCOMPARE(inFolder.settings()->settings().tabSize, 2);
+        QVERIFY(!inFolder.settings()->settings().gutterDiff);
+        QVERIFY(inFolder.settings()->settings().wordWrap);  // the user's, where the folder says nothing
+        QCOMPARE(elsewhere.settings()->settings().tabSize, 8);
+        QVERIFY(elsewhere.settings()->settings().gutterDiff);
+        // Changed: it applies; a mistake is told with the file's name.
+        QVERIFY(writeFile(own, R"({"tabSize": 3, "fontSize": "big"})"));
+        QTRY_COMPARE_WITH_TIMEOUT(inFolder.settings()->settings().tabSize, 3, 5000);
+        QVERIFY2(inFolder.settings()->problems().join(u'|').contains(QStringLiteral(".plumacode/settings.jsonc")),
+                 qPrintable(inFolder.settings()->problems().join(u'|')));
+        // Closing the folder: the user's again.
+        inFolder.closeFolder();
+        QCOMPARE(inFolder.settings()->settings().tabSize, 8);
+    }
+
 private:
     QTemporaryDir dir_;
     QString path_;
