@@ -336,6 +336,14 @@ private slots:
         QVERIFY(original && original != tab);
         QCOMPARE(original->content(), QByteArray("one\ntwo\nthree\n"));
         QVERIFY(original->editor()->send(SCI_GETREADONLY));
+        // Named after its file, also once the titles are updated again (here, as the document
+        // stops being modified, and again as it is modified).
+        QCOMPARE(w.group(0)->tabText(0), QStringLiteral("c.txt (saved)"));
+        tab->editor()->send(SCI_SETSAVEPOINT);
+        QTRY_COMPARE(w.group(1)->tabText(w.group(1)->indexOf(tab)), QStringLiteral("c.txt"));
+        QCOMPARE(w.group(0)->tabText(0), QStringLiteral("c.txt (saved)"));
+        replaceLine(tab, 1, "TWO!");
+        QTRY_COMPARE(w.group(1)->tabText(w.group(1)->indexOf(tab)), QStringLiteral("c.txt ●"));
         QVERIFY(original->editor()->send(SCI_MARKERGET, 1) & (1 << EditorView::kCompareRemoved));
         QVERIFY(tab->editor()->send(SCI_MARKERGET, 1) & (1 << EditorView::kCompareAdded));
         QCOMPARE(w.currentDocument(), tab);

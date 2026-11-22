@@ -106,6 +106,7 @@ QScrollBar::handle:vertical { min-height: 16px; }
 QScrollBar::handle:horizontal { min-width: 16px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0px; height: 0px; border: none; background: none; }
 QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+QAbstractScrollArea::corner { background: ${highlight}; border: none; }
 
 QToolTip { background: ${panel}; color: ${panelText}; border: 1px solid ${panelText}; }
 )";

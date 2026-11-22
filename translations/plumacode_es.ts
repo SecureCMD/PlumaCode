@@ -1588,6 +1588,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Leyendo el original…</translation>
     </message>
     <message>
+        <source>Theme Sample (code)</source>
+        <translation>Muestra del tema (código)</translation>
+    </message>
+    <message>
+        <source>Theme Sample (Markdown)</source>
+        <translation>Muestra del tema (Markdown)</translation>
+    </message>
+    <message>
         <source>in git</source>
         <translation>en git</translation>
     </message>
