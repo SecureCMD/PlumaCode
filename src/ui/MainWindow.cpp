@@ -1634,8 +1634,18 @@ bool MainWindow::compareWithBase() {
     // the document at the right, compared as Compare With… does.
     DocumentTab* doc = currentDocument();
     if (!doc || doc->isMarkdownView() || !doc->changeMarkers()) return false;
-    const QByteArray base = doc->changeMarkers()->baseText();
-    if (doc->changeMarkers()->base() == ChangeMarkers::Base::None) {
+    ChangeMarkers* markers = doc->changeMarkers();
+    if (markers->isReadingBase()) {
+        // Just opened (or the repository just changed): git is still being read. The comparison
+        // opens when it has been, if the document is still the current one.
+        statusBar_->showMessage(tr("Reading the original…"), 3000);
+        connect(markers, &ChangeMarkers::baseReady, this, [this, doc = QPointer<DocumentTab>(doc)] {
+            if (doc && currentDocument() == doc) compareWithBase();
+        }, Qt::SingleShotConnection);
+        return true;
+    }
+    const QByteArray base = markers->baseText();
+    if (markers->base() == ChangeMarkers::Base::None) {
         statusBar_->showMessage(tr("There is no version to compare with: the file is new or git does not follow it."), 6000);
         return false;
     }
@@ -1650,7 +1660,7 @@ bool MainWindow::compareWithBase() {
     original->setLanguage(doc->language());
     original->editor()->setContent(base);
     original->editor()->send(SCI_SETREADONLY, 1);
-    const QString what = doc->changeMarkers()->base() == ChangeMarkers::Base::Git ? tr("in git") : tr("saved");
+    const QString what = markers->base() == ChangeMarkers::Base::Git ? tr("in git") : tr("saved");
     original->setAccessibleTitle(tr("%1 (%2)").arg(doc->fileName(), what));
     left->setTabText(left->indexOf(original), tr("%1 (%2)").arg(doc->fileName(), what));
     showTab(doc);
