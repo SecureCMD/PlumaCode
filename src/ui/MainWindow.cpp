@@ -1578,9 +1578,12 @@ void MainWindow::openThemeSample() {
         "# A heading\n\nText with *emphasis*, **strong** words, `code` and a [link](https://example.com).\n\n"
         "> A quote.\n\n- [x] A task done\n- [ ] One to do\n\n| Table | Header |\n|---|---|\n| a | b |\n\n"
         "```cpp\nint shown = 1;\n```\n";
+    const QString titles[] = {tr("Theme Sample (code)"), tr("Theme Sample (Markdown)")};
+    int n = 0;
     for (const auto& [name, text] : {std::pair{"sample.cpp", code}, std::pair{"sample.md", markdown}}) {
         DocumentTab* current = currentDocument();
         DocumentTab* tab = current && current->isPristine() && documents().size() == 1 ? current : newDocument();
+        tab->setUntitledName(titles[n++]);
         tab->setLanguage(LanguageRegistry::forPath(QString::fromLatin1(name)));
         tab->editor()->setContent(QByteArray(text));
         if (tab->isMarkdown()) tab->toggleMarkdownMode();
@@ -1661,8 +1664,8 @@ bool MainWindow::compareWithBase() {
     original->editor()->setContent(base);
     original->editor()->send(SCI_SETREADONLY, 1);
     const QString what = markers->base() == ChangeMarkers::Base::Git ? tr("in git") : tr("saved");
-    original->setAccessibleTitle(tr("%1 (%2)").arg(doc->fileName(), what));
-    left->setTabText(left->indexOf(original), tr("%1 (%2)").arg(doc->fileName(), what));
+    original->setUntitledName(tr("%1 (%2)").arg(doc->fileName(), what));
+    updateTabTitles();
     showTab(doc);
     linkComparison(original, doc);
     return true;

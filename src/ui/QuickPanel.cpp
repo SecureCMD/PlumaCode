@@ -9,6 +9,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMainWindow>
+#include <QMenuBar>
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <QVBoxLayout>
@@ -54,21 +55,26 @@ public:
         const QPalette::ColorRole role = selected && themed ? QPalette::HighlightedText : QPalette::Text;
         QRect rect = opt.rect.adjusted(10, 0, -10, 0);
 
-        // The detail first, so that the text knows how much room is left.
+        QFont bold = opt.font;
+        bold.setBold(true);
+
+        // The detail first, so that the text knows how much room is left. The text (a name)
+        // keeps its room; a detail too long for the rest (a path) loses its middle.
         const QString detail = index.data(kDetailRole).toString();
         if (!detail.isEmpty()) {
             QColor dim = opt.palette.color(role);
             dim.setAlphaF(0.6f);
             painter->setPen(dim);
             painter->setFont(opt.font);
-            const int width = opt.fontMetrics.horizontalAdvance(detail);
-            painter->drawText(rect, Qt::AlignVCenter | Qt::AlignRight, detail);
-            rect.setRight(rect.right() - width - 16);
+            const int room = std::max(0, rect.width() - QFontMetrics(bold).horizontalAdvance(text) - 16);
+            const QString shown = opt.fontMetrics.elidedText(detail, Qt::ElideMiddle, room);
+            if (!shown.isEmpty()) {
+                painter->drawText(rect, Qt::AlignVCenter | Qt::AlignRight, shown);
+                rect.setRight(rect.right() - opt.fontMetrics.horizontalAdvance(shown) - 16);
+            }
         }
 
         const QList<int> positions = index.data(kPositionsRole).value<QList<int>>();
-        QFont bold = opt.font;
-        bold.setBold(true);
         painter->setPen(opt.palette.color(role));
         int x = rect.left();
         qsizetype next = 0;
@@ -304,6 +310,9 @@ void QuickPanel::place() {
     int top = 8;
     if (auto* main = qobject_cast<QMainWindow*>(window); main && main->centralWidget())
         top += main->centralWidget()->geometry().top();  // below the toolbars and menus
+    // And below a menu bar drawn inside the window (macOS's copy, K-09), which is part of it.
+    for (const QMenuBar* bar : window->findChildren<QMenuBar*>())
+        if (bar->isVisible() && !bar->isNativeMenuBar()) top = std::max(top, bar->mapTo(window, QPoint(0, bar->height())).y() + 8);
     // As many rows as fit in the window, up to kVisibleRows.
     const int room = window->height() - top - 8 - field_->sizeHint().height() - 16;
     const int rows = std::max(0, std::min({int(list_->count()), kVisibleRows, room / std::max(rowHeight, 1)}));

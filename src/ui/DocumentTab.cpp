@@ -907,7 +907,8 @@ QByteArrayView DocumentTab::firstLine() const {
 QString DocumentTab::fileName() const {
     if (primary_) return primary_->fileName();
     if (path_.isEmpty() && !loadingPath_.isEmpty()) return plumacode::paths::fileName(loadingPath_);
-    return path_.isEmpty() ? tr("untitled") : plumacode::paths::fileName(path_);
+    if (path_.isEmpty()) return untitledName_.isEmpty() ? tr("untitled") : untitledName_;
+    return plumacode::paths::fileName(path_);
 }
 
 bool DocumentTab::isPristine() const {

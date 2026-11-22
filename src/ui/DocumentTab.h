@@ -104,6 +104,9 @@ public:
     QString loadingPath() const { return document()->loadingPath_; }
     bool isUntitled() const { return document()->path_.isEmpty(); }
     QString fileName() const;
+    // The name an untitled document shows instead of "untitled" (a comparison's original, the
+    // theme sample); kept by every update of the tab titles.
+    void setUntitledName(const QString& name) { untitledName_ = name; }
     // An untitled, empty and unmodified document, which opening a file replaces.
     bool isPristine() const;
     bool isModified() const;
@@ -259,6 +262,7 @@ private:
     std::shared_ptr<LoadJob> job_;
     plumamd::MarkdownView* markdown_ = nullptr;  // created for the first Markdown document
     QString accessibleTitle_;
+    QString untitledName_;
     std::unique_ptr<MarkdownTarget> markdownTarget_;
     bool markdownActive_ = false;
     bool viewDirty_ = false;  // the text moved between views with unsaved changes
