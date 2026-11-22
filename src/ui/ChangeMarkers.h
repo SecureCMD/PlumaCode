@@ -46,6 +46,8 @@ public:
     void refreshBase();
 
     Base base() const { return base_; }
+    // The base is being read (from git, off the GUI thread): base() is not known yet.
+    bool isReadingBase() const { return reading_; }
     const QList<plumacode::LineChange>& changes() const { return changes_; }
     // Why there are no marks now (too large, what git said), or "".
     QString note() const { return note_; }
@@ -68,6 +70,8 @@ public:
 signals:
     // New marks are shown (or the note changed).
     void updated();
+    // The base is known again (read, or not needed): base() and baseText() can be asked.
+    void baseReady();
 
 private:
     void baseRead(quint64 generation, const git::Base& read, const QString& path);
@@ -84,6 +88,7 @@ private:
     QByteArray baseText_;    // UTF-8, '\n'
     QByteArray savedText_;   // the text when the document was last unmodified
     bool baseKnown_ = false;
+    bool reading_ = false;   // a read of the base is running
     QList<plumacode::LineChange> changes_;
     QString note_;
     QString gitNote_;        // why git could not tell, kept while the base is the saved text

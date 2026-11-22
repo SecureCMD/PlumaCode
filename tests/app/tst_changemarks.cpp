@@ -339,6 +339,40 @@ private slots:
         QVERIFY(original->editor()->send(SCI_MARKERGET, 1) & (1 << EditorView::kCompareRemoved));
         QVERIFY(tab->editor()->send(SCI_MARKERGET, 1) & (1 << EditorView::kCompareAdded));
         QCOMPARE(w.currentDocument(), tab);
+        // The tint is painted, not only set: Scintilla draws a line background only for the
+        // markers some margin's mask includes.
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto background = [](EditorView* e, int line) {
+            const auto y = int(e->send(SCI_POINTYFROMPOSITION, 0, e->send(SCI_POSITIONFROMLINE, line)) +
+                               e->send(SCI_TEXTHEIGHT, line) / 2);
+            const QImage image = e->viewport()->grab().toImage();
+            const qreal ratio = image.devicePixelRatio();
+            return QColor(image.pixel(image.width() - int(30 * ratio), int(y * ratio)));
+        };
+        for (EditorView* e : {original->editor(), tab->editor()}) {
+            e->send(SCI_GOTOLINE, 2);  // not the line with the caret, which has its own colour
+            QTRY_VERIFY(background(e, 1) != background(e, 0));
+        }
+        tab->editor()->send(SCI_SETSAVEPOINT);
+    }
+
+    // DG-13: asked for while git is still being read (just opened), the comparison waits for it
+    // instead of saying there is no version.
+    void compareRightAfterOpening() {
+        const QString file = root_ + QStringLiteral("/plain/d.txt");
+        QVERIFY(writeFile(file, "one\ntwo\nthree\n"));
+        MainWindow w;
+        QVERIFY(w.openFile(file));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(tab->changeMarkers()->isReadingBase());
+        replaceLine(tab, 1, "TWO");
+        w.commands().action(QStringLiteral("compare_with_base"))->trigger();
+        QTRY_COMPARE_WITH_TIMEOUT(w.groupCount(), 2, kTimeout);
+        auto* original = qobject_cast<DocumentTab*>(w.group(0)->currentWidget());
+        QVERIFY(original && original != tab);
+        QCOMPARE(original->content(), QByteArray("one\ntwo\nthree\n"));
+        QCOMPARE(w.currentDocument(), tab);
         tab->editor()->send(SCI_SETSAVEPOINT);
     }
 

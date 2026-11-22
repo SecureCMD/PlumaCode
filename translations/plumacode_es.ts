@@ -1584,6 +1584,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>No hay versión con la que comparar: el archivo es nuevo o git no lo sigue.</translation>
     </message>
     <message>
+        <source>Reading the original…</source>
+        <translation>Leyendo el original…</translation>
+    </message>
+    <message>
         <source>in git</source>
         <translation>en git</translation>
     </message>
