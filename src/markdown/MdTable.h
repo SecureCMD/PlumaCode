@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// Markdown tables as text: the options line PlumaCode keeps above a table, and the edits of
+// rows, columns and alignment. Every edit changes only the lines it has to, and inside them only
+// the cells it has to (MD-04): the spacing of the other cells is kept as written.
+
+#pragma once
+
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <functional>
+#include <optional>
+
+#include "markdown/MdTree.h"
+
+namespace plumamd::table {
+
+// Options of one table, kept in an HTML comment on the line above it, which other Markdown
+// programs do not show:
+//   <!-- plumacode:table wrap widths=20,50,30 -->
+// `wrap` wraps long cell text onto more lines (the row grows); `widths` are the column widths as
+// percentages of the text width (the table is narrower when they add up to less than 100).
+struct Options {
+    bool wrap = false;
+    QList<double> widths;
+    bool isDefault() const { return !wrap && widths.isEmpty(); }
+    bool operator==(const Options&) const = default;
+};
+
+// The options in `line` when it is an options line (quote markers and indentation allowed).
+std::optional<Options> parseOptions(const QString& line);
+// The options line for `options`, after `prefix` (the quote markers and indentation of the table).
+QString optionsLine(const Options& options, const QString& prefix);
+
+// A table line split at its unescaped pipes.
+struct Row {
+    QString prefix;      // quote markers and indentation
+    bool leading = false;   // starts with a pipe
+    QStringList cells;      // raw text between the pipes, spaces included
+    bool trailing = false;  // ends with a pipe
+    QString suffix;         // spaces after the last pipe
+
+    static Row parse(const QString& line);
+    QString text() const;
+};
+
+// The quote markers and indentation at the start of a line.
+QString linePrefix(const QString& line);
+
+// Edits of one line of a table; `separator` says whether the line is the delimiter row. Rows
+// with fewer cells than `column` are padded with empty cells first.
+QString insertColumn(const QString& line, int column, bool separator);
+QString removeColumn(const QString& line, int column);
+QString setAlignment(const QString& separatorLine, int column, Align align);
+// `line` with at least `columns` cells (empty ones added at the end).
+QString padRow(const QString& line, int columns);
+// A body row with `columns` empty cells, written like `header` (pipes at the ends or not).
+QString emptyRow(const QString& header, int columns);
+// The lines of a whole table with the pipes lined up (the "Tidy Up" command).
+QStringList tidy(const QStringList& lines);
+
+// A new table: a header row with `columns` cells named "Column 1"…, its delimiter row and
+// `rows` empty body rows. `name` turns a column number into its title.
+QStringList newTable(int columns, int rows, const QString& prefix, const std::function<QString(int)>& name);
+
+// Text typed or pasted into a cell: pipes escaped and line breaks turned into spaces, so that
+// it stays one cell.
+QString cellText(const QString& text);
+
+}  // namespace plumamd::table
