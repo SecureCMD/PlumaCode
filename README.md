@@ -192,6 +192,15 @@ file is saved exactly as written: PlumaCode never reformats it.
   the link.
 - Images from the internet are not loaded until you ask: click the placeholder to load them in
   that document, or always (`"markdown": {"remoteImages": "always"}`).
+- **Tables** stay a grid while you edit them: type in the cells, Tab and Shift+Tab go from cell
+  to cell (Tab in the last cell adds a row), Enter goes to the cell below, and a pipe you type
+  is escaped. Drag a column's right border to resize it (double-click it to fit the text
+  again). The table's menu (right-click, or the **⋯** button beside it) inserts and deletes
+  rows and columns, aligns columns, wraps long text inside the cells so that rows grow instead
+  of cutting it, sets the column widths, tidies up the Markdown, or lets you edit tables as
+  Markdown. Wrapping and widths are kept in an HTML comment above the table
+  (`<!-- plumacode:table wrap widths=20,50,30 -->`), which other Markdown programs ignore;
+  nothing is written until you change them.
 - Files over 5 MB open as source; the bar above them offers the preview anyway.
 - `"markdown"` in the settings also sets the default mode, the column width and the font.
 
@@ -332,6 +341,7 @@ for macOS next to it; commit the results.
 | `plumamd_pathological`, `plumamd_fuzz` | Inputs that make naive parsers quadratic; random inputs (source positions, chunked vs. whole-document parsing) |
 | `tst_textfile` | Encodings, BOMs and line endings round-trip byte-exactly |
 | `tst_fidelity` | A file opened in the Markdown view and saved is byte-identical, whatever happened in between |
+| `tst_tables` | Tables edited in their cells: caret and clicks in every cell, keys, wrapping, widths, resizing with the mouse, the table menu, and undo |
 | `tst_layout` | Click <-> cursor, keyboard navigation, checkboxes, IME, and the incremental layout cache through random edits |
 | `tst_documenttab` | The code editor opens and saves files byte-exactly in every encoding and line ending; binaries need confirmation |
 | `tst_mainwindow` | Tabs, opening and saving, unsaved-changes prompts, the status bar and its menus, dropped files, files changed or deleted on disk |
