@@ -191,6 +191,13 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
         r.color(ui, "menuText", u.menuText);
         r.color(ui, "border", u.border);
         r.color(ui, "activeBorder", u.activeBorder);
+        for (auto [key, out] : {std::pair{"scrollBar", &u.scrollBar}, std::pair{"scrollBarHandle", &u.scrollBarHandle}}) {
+            if (!ui.contains(QLatin1StringView(key))) continue;
+            Rgb c = 0;
+            r.color(ui, key, c);
+            *out = c;
+        }
+        r.number(ui, "scrollBarWidth", u.scrollBarWidth, 2, 64);
     }
 
     const QJsonObject md = root.value(QLatin1StringView("markdown")).toObject();

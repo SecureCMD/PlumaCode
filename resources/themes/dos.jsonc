@@ -49,6 +49,9 @@
         "border": "#AAAAAA",
         // The current group's frame, when the window is split: white, as Turbo Pascal's active window.
         "activeBorder": "#FFFFFF",
+        // The scroll bars: unset, the track takes "highlight", the handle "background", and they
+        // are 16 pixels wide. For example:
+        // "scrollBar": "#00AAAA", "scrollBarHandle": "#0000AA", "scrollBarWidth": 16,
     },
 
     "syntax": {
