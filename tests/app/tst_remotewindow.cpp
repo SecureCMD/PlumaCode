@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QImage>
+#include <QCheckBox>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
@@ -452,6 +453,53 @@ private slots:
         QVERIFY2(ticks >= 3, qPrintable(QString::number(ticks)));
         // The hung window is still waiting, and closes without waiting for the server.
         QVERIFY(hung.close());
+    }
+
+    // R-03: what is typed in ssh's password question is the answer, symbols included.
+    void passwordDialog() {
+        Connection::Question question;
+        question.destination = QStringLiteral("me@host");
+        question.prompt = QStringLiteral("me@host's password:");
+        question.secret = true;
+        std::optional<QString> answer;
+        bool answered = false;
+        askSshQuestion(question, [&](std::optional<QString> a) {
+            answer = std::move(a);
+            answered = true;
+        });
+        auto findDialog = [] {
+            for (QWidget* w : QApplication::topLevelWidgets())
+                if (w->objectName() == QLatin1String("sshSecret") && w->isVisible()) return w;
+            return static_cast<QWidget*>(nullptr);
+        };
+        QWidget* dialog = nullptr;
+        QTRY_VERIFY((dialog = findDialog()));
+        QVERIFY(!dialog->findChild<QLabel*>(QStringLiteral("sshRefused")));
+        QTRY_VERIFY(dialog->isVisible());
+        auto* field = dialog->findChild<QLineEdit*>();
+        QVERIFY(field);
+        const QString password = QStringLiteral("ab?cd$!\"'#%&*()");
+        QTest::keyClicks(field, password);
+        QTest::keyClick(field, Qt::Key_Return);
+        QTRY_VERIFY(answered);
+        QCOMPARE(answer.value_or(QString()), password);
+
+        // "Show" shows what was typed; a question asked again says the last answer was refused.
+        question.retry = true;
+        answered = false;
+        askSshQuestion(question, [&](std::optional<QString> a) {
+            answer = std::move(a);
+            answered = true;
+        });
+        QTRY_VERIFY((dialog = findDialog()));
+        QVERIFY(dialog->findChild<QLabel*>(QStringLiteral("sshRefused")));
+        field = dialog->findChild<QLineEdit*>();
+        QCOMPARE(field->echoMode(), QLineEdit::Password);
+        dialog->findChild<QCheckBox*>(QStringLiteral("sshShow"))->click();
+        QCOMPARE(field->echoMode(), QLineEdit::Normal);
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QTRY_VERIFY(answered);
+        QVERIFY(!answer);
     }
 
     void cleanupTestCase() {
