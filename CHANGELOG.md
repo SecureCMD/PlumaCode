@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Scroll bars in the theme editor:** their track, handle and width, apart from the window's colours (`ui.scrollBar`, `ui.scrollBarHandle`, `ui.scrollBarWidth`). Unset, they look as before.
+
 ## 2.0.1
 
 Markdown tables you edit in their cells, and a clearer answer when an SSH server turns down a password.
