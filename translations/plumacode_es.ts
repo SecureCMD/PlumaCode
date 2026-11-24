@@ -2587,6 +2587,98 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Always Load Remote Images</source>
         <translation>Cargar siempre las imágenes remotas</translation>
     </message>
+    <message>
+        <source>Column %1</source>
+        <translation>Columna %1</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Tabla</translation>
+    </message>
+    <message>
+        <source>Wrap Text in Cells</source>
+        <translation>Ajustar el texto en las celdas</translation>
+    </message>
+    <message>
+        <source>Edit Tables as Markdown</source>
+        <translation>Editar las tablas como Markdown</translation>
+    </message>
+    <message>
+        <source>Insert Row Above</source>
+        <translation>Insertar fila encima</translation>
+    </message>
+    <message>
+        <source>Insert Row Below</source>
+        <translation>Insertar fila debajo</translation>
+    </message>
+    <message>
+        <source>Insert Column Left</source>
+        <translation>Insertar columna a la izquierda</translation>
+    </message>
+    <message>
+        <source>Insert Column Right</source>
+        <translation>Insertar columna a la derecha</translation>
+    </message>
+    <message>
+        <source>Delete Row</source>
+        <translation>Eliminar fila</translation>
+    </message>
+    <message>
+        <source>Delete Column</source>
+        <translation>Eliminar columna</translation>
+    </message>
+    <message>
+        <source>Delete Table</source>
+        <translation>Eliminar tabla</translation>
+    </message>
+    <message>
+        <source>Align Column</source>
+        <translation>Alinear columna</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Por defecto</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Izquierda</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Centro</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Derecha</translation>
+    </message>
+    <message>
+        <source>Column Widths</source>
+        <translation>Ancho de las columnas</translation>
+    </message>
+    <message>
+        <source>Fit to Contents</source>
+        <translation>Ajustar al contenido</translation>
+    </message>
+    <message>
+        <source>Distribute Evenly</source>
+        <translation>Igualar columnas</translation>
+    </message>
+    <message>
+        <source>Full Width</source>
+        <translation>Ancho completo</translation>
+    </message>
+    <message>
+        <source>Tidy Up Markdown</source>
+        <translation>Ordenar el Markdown</translation>
+    </message>
+    <message>
+        <source>Table Options</source>
+        <translation>Opciones de la tabla</translation>
+    </message>
+    <message>
+        <source>Insert Table</source>
+        <translation>Insertar tabla</translation>
+    </message>
 </context>
 <context>
     <name>plumamd::MdLayout</name>

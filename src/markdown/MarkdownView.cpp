@@ -4,6 +4,7 @@
 #include "markdown/MarkdownView.h"
 
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 
 #include "markdown/MdOutline.h"
@@ -28,6 +29,10 @@
 #include <QTextBlock>
 #include <QTextLayout>
 #include <QThreadPool>
+#include <QActionGroup>
+#include <QHelpEvent>
+#include <QToolButton>
+#include <QToolTip>
 
 #include "markdown/MdLayout.h"
 #include "markdown/MdLines.h"
@@ -73,6 +78,9 @@ MarkdownView::MarkdownView(QWidget* parent) : QTextEdit(parent) {
 
     connect(this, &QTextEdit::cursorPositionChanged, this, &MarkdownView::updateActiveRange);
     connect(this, &QTextEdit::selectionChanged, this, &MarkdownView::updateActiveRange);
+    // The options button of a table follows the mouse; scrolling or editing hides it.
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] { showTableButton(-1); });
+    connect(this, &QTextEdit::textChanged, this, [this] { showTableButton(-1); });
     // U-03: follow the system's light/dark setting until a theme is chosen explicitly.
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
         if (followSystemTheme_) applyTheme(plumacode::Theme::builtin(systemIsDark()));
@@ -204,8 +212,45 @@ QString MarkdownView::linkAt(int position) const {
 }
 
 void MarkdownView::mouseMoveEvent(QMouseEvent* event) {
+    if (dragTable_ >= 0) {
+        // Resizing a column: dragging its right border makes it wider or narrower.
+        const qreal dx = documentPosition(event->position()).x() - dragStartX_;
+        QList<qreal> widths = dragWidths_;
+        const int k = dragBorder_;
+        constexpr qreal minimum = 36;
+        if (k < widths.size()) {
+            widths[k] = std::max(minimum, widths[k] + dx);
+            qreal total = 0;
+            for (qreal w : widths) total += w;
+            const qreal available = layout_->contentWidth();
+            // Up to the width of the text the table grows; then the next column gives way.
+            if (total > available && k + 1 < widths.size()) {
+                const qreal take = std::min(total - available, widths[k + 1] - minimum);
+                widths[k + 1] -= std::max<qreal>(0, take);
+                total -= std::max<qreal>(0, take);
+            }
+            if (total > available) widths[k] = std::max(minimum, widths[k] - (total - available));
+        }
+        layout_->previewTableWidths(dragTable_, widths);
+        event->accept();
+        return;
+    }
     // A pointing hand over links while Cmd/Ctrl is held, as a hint that clicking opens them.
     if (event->buttons() == Qt::NoButton) {
+        const QPointF docPos = documentPosition(event->position());
+        const MdLayout::TableHit hit = layout_->tableAt(docPos);
+        if (hit.valid()) {
+            hoverRow_ = hit.row;
+            hoverColumn_ = hit.column;
+            showTableButton(hit.first);
+        } else if (buttonTable_ >= 0 && !layout_->tableRect(buttonTable_).adjusted(0, -30, 48, 12).contains(docPos)) {
+            showTableButton(-1);
+        }
+        if (hit.border >= 0 && !isReadOnly()) {
+            viewport()->setCursor(Qt::SplitHCursor);
+            QTextEdit::mouseMoveEvent(event);
+            return;
+        }
         const bool overLink = (event->modifiers() & Qt::ControlModifier) &&
                               !linkAt(cursorForPosition(event->position().toPoint()).position()).isEmpty();
         viewport()->setCursor(overLink ? Qt::PointingHandCursor : Qt::IBeamCursor);
@@ -265,7 +310,8 @@ void MarkdownView::updateActiveRange() {
     const QTextCursor cursor = textCursor();
     const QTextBlock first = document()->findBlock(cursor.selectionStart());
     const QTextBlock last = document()->findBlock(cursor.selectionEnd());
-    layout_->setActiveRange(first.position(), last.position() + last.length() - 1);
+    layout_->setActiveRange(first.position(), last.position() + last.length() - 1, cursor.position(),
+                            cursor.selectionStart(), cursor.selectionEnd());
 }
 
 void MarkdownView::resizeEvent(QResizeEvent* event) {
@@ -289,8 +335,19 @@ void MarkdownView::mousePressEvent(QMouseEvent* event) {
         }
     }
     if (event->button() == Qt::LeftButton) {
-        const QPointF docPos = event->position() + QPointF(horizontalScrollBar()->value(),
-                                                           verticalScrollBar()->value());
+        const QPointF docPos = documentPosition(event->position());
+        if (!isReadOnly()) {
+            // Dragging a column border resizes the column.
+            const MdLayout::TableHit hit = layout_->tableAt(docPos);
+            if (hit.border >= 0) {
+                dragTable_ = hit.first;
+                dragBorder_ = hit.border;
+                dragStartX_ = docPos.x();
+                dragWidths_ = layout_->tableColumnWidths(hit.first);
+                event->accept();
+                return;
+            }
+        }
         if (layout_->remoteImageAt(docPos)) {
             // MD-07: in this document, or always.
             auto* menu = new QMenu(this);
@@ -377,8 +434,17 @@ void MarkdownView::insertFromMimeData(const QMimeData* source) {
         if (!link.isEmpty()) textCursor().insertText(QStringLiteral("![](%1)").arg(link));
         return;
     }
-    // Markdown is plain text: never insert rich text.
-    if (source->hasText()) insertPlainText(source->text());
+    // Markdown is plain text: never insert rich text. In a table cell, it stays in the cell.
+    if (source->hasText()) {
+        const QTextCursor c = textCursor();
+        const MdLayout::Cell cell = layout_->tableCellAt(c.position());
+        if (!layout_->sourceMode() && cell.valid() && layout_->tableShowsGrid(c.blockNumber()) &&
+            layout_->tableFirst(document()->findBlock(c.anchor()).blockNumber()) == cell.first) {
+            insertIntoCell(source->text());
+        } else {
+            insertPlainText(source->text());
+        }
+    }
 }
 
 // Absolute path for `fileName` in the attachments folder, not taken yet ("" without a document).
@@ -474,6 +540,7 @@ QString linePrefix(const QString& text) {
 void MarkdownView::keyPressEvent(QKeyEvent* event) {
     // Never interfere with an input method composition (e.g. Enter confirming a candidate).
     const bool composing = !textCursor().block().layout()->preeditAreaText().isEmpty();
+    if (!composing && !isReadOnly() && tableKey(event)) return;
     if (!composing && !isReadOnly()) {
         if (event->matches(QKeySequence::Bold)) {
             toggleBold();
@@ -768,6 +835,615 @@ void MarkdownView::indentLines(bool indent) {
         selection.setPosition(end.position() + end.length() - 1 - endColumnFromEnd, QTextCursor::KeepAnchor);
         setTextCursor(selection);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tables: edited in their cells, like a word processor's, while the text stays Markdown.
+
+QPointF MarkdownView::documentPosition(const QPointF& viewportPosition) const {
+    return viewportPosition + QPointF(horizontalScrollBar()->value(), verticalScrollBar()->value());
+}
+
+void MarkdownView::setTablesAsSource(bool on) {
+    layout_->setTablesAsSource(on);
+}
+
+bool MarkdownView::tablesAsSource() const {
+    return layout_->tablesAsSource();
+}
+
+// Replaces the text of a line, touching only the characters that change.
+void MarkdownView::replaceLine(QTextCursor& cursor, int blockNumber, const QString& text) {
+    const QTextBlock block = document()->findBlockByNumber(blockNumber);
+    const QString old = block.text();
+    if (!block.isValid() || old == text) return;
+    int head = 0;
+    while (head < old.size() && head < text.size() && old.at(head) == text.at(head)) ++head;
+    int tail = 0;
+    while (tail < old.size() - head && tail < text.size() - head &&
+           old.at(old.size() - 1 - tail) == text.at(text.size() - 1 - tail))
+        ++tail;
+    cursor.setPosition(block.position() + head);
+    cursor.setPosition(block.position() + int(old.size()) - tail, QTextCursor::KeepAnchor);
+    cursor.insertText(text.mid(head, text.size() - head - tail));
+}
+
+void MarkdownView::goToTableCell(int first, int row, int column, bool select) {
+    const MdLayout::Cell cell = layout_->tableCell(first, row, column);
+    if (!cell.valid()) return;
+    QTextCursor c = textCursor();
+    if (select && cell.end > cell.begin) {
+        c.setPosition(cell.begin);
+        c.setPosition(cell.end, QTextCursor::KeepAnchor);
+    } else {
+        c.setPosition(select ? cell.begin : cell.end);
+    }
+    setTextCursor(c);
+    ensureCursorVisible();
+}
+
+// Up from the header or Down from the last row: the line above or below the table (a new one
+// when the table ends the document).
+void MarkdownView::leaveTable(int first, bool down, bool keepAnchor) {
+    const QTextCursor::MoveMode mode = keepAnchor ? QTextCursor::KeepAnchor : QTextCursor::MoveAnchor;
+    QTextCursor c = textCursor();
+    if (down) {
+        const QTextBlock last = document()->findBlockByNumber(layout_->tableLast(first));
+        const QTextBlock after = last.next();
+        if (after.isValid()) {
+            c.setPosition(after.position(), mode);
+        } else if (!keepAnchor) {
+            QTextCursor edit(document());
+            edit.setPosition(last.position() + last.length() - 1);
+            edit.insertText(QStringLiteral("\n"));
+            c.setPosition(edit.position());
+        }
+    } else {
+        int n = first - 1;
+        if (n > 0 && n == layout_->tableOptionsBlock(first)) --n;
+        if (n < 0) return;
+        const QTextBlock before = document()->findBlockByNumber(n);
+        c.setPosition(before.position() + before.length() - 1, mode);
+    }
+    setTextCursor(c);
+    ensureCursorVisible();
+}
+
+// Backspace, Delete or typing over a selection of several cells empties their text and keeps
+// the pipes. Returns false when the selection is inside one cell (or not in a table).
+bool MarkdownView::clearTableSelection() {
+    QTextCursor c = textCursor();
+    if (!c.hasSelection()) return false;
+    const int from = c.selectionStart();
+    const int to = c.selectionEnd();
+    const MdLayout::Cell a = layout_->tableCellAt(from);
+    const MdLayout::Cell b = layout_->tableCellAt(to);
+    if (!a.valid() || !b.valid() || a.first != b.first) return false;
+    if (a.row == b.row && a.column == b.column && from >= a.begin && to <= a.end) return false;
+    const int columns = layout_->tableColumnCount(a.first);
+    QList<std::pair<int, int>> ranges;
+    for (int r = a.row; r <= b.row; ++r) {
+        for (int k = 0; k < columns; ++k) {
+            const MdLayout::Cell cell = layout_->tableCell(a.first, r, k);
+            const int s = std::max(from, cell.begin);
+            const int e = std::min(to, cell.end);
+            if (e > s) ranges.append({s, e});
+        }
+    }
+    QTextCursor edit(document());
+    edit.beginEditBlock();
+    for (auto it = ranges.crbegin(); it != ranges.crend(); ++it) {
+        edit.setPosition(it->first);
+        edit.setPosition(it->second, QTextCursor::KeepAnchor);
+        edit.removeSelectedText();
+    }
+    edit.endEditBlock();
+    const MdLayout::Cell start = layout_->tableCellAt(from);
+    c.setPosition(start.valid() ? std::clamp(from, start.begin, start.end) : from);
+    setTextCursor(c);
+    return true;
+}
+
+// Text typed or pasted into the cell under the caret: one line, pipes escaped. An empty cell
+// gets it between spaces ("| text |"); a cell that the row lacks is added first.
+void MarkdownView::insertIntoCell(const QString& typed) {
+    bool joined = clearTableSelection();
+    QTextCursor c = textCursor();
+    MdLayout::Cell cell = layout_->tableCellAt(c.position());
+    if (!cell.valid()) {
+        c.insertText(typed);
+        return;
+    }
+    if (cell.missing) {
+        QTextCursor pad(document());
+        if (joined) pad.joinPreviousEditBlock();
+        else pad.beginEditBlock();
+        replaceLine(pad, c.blockNumber(), table::padRow(c.block().text(), layout_->tableColumnCount(cell.first)));
+        pad.endEditBlock();
+        joined = true;
+        cell = layout_->tableCell(cell.first, cell.row, cell.column);
+        c = textCursor();
+    }
+    const QString text = table::cellText(typed);
+    if (joined) c.joinPreviousEditBlock();
+    else c.beginEditBlock();
+    if (c.hasSelection()) c.removeSelectedText();
+    if (cell.begin == cell.end) {
+        const QTextBlock block = document()->findBlock(cell.begin);
+        const QString line = block.text();
+        int s = cell.begin - block.position();
+        while (s > 0 && line.at(s - 1) == u' ') --s;
+        c.setPosition(block.position() + s);
+        c.setPosition(cell.begin, QTextCursor::KeepAnchor);
+        c.insertText(u' ' + text + u' ');
+        c.setPosition(block.position() + s + 1 + int(text.size()));
+    } else {
+        c.setPosition(std::clamp(c.position(), cell.begin, cell.end));
+        c.insertText(text);
+    }
+    c.endEditBlock();
+    setTextCursor(c);
+}
+
+// Keys in a table drawn as a grid. Returns true when handled.
+bool MarkdownView::tableKey(QKeyEvent* event) {
+    QTextCursor c = textCursor();
+    if (layout_->sourceMode() || !layout_->tableShowsGrid(c.blockNumber())) return false;
+    MdLayout::Cell cell = layout_->tableCellAt(c.position());
+    if (!cell.valid() || layout_->tableFirst(document()->findBlock(c.anchor()).blockNumber()) != cell.first) return false;
+    const Qt::KeyboardModifiers mods = event->modifiers() & ~Qt::KeypadModifier;
+    const bool shift = mods == Qt::ShiftModifier;
+    const QTextCursor::MoveMode mode = shift ? QTextCursor::KeepAnchor : QTextCursor::MoveAnchor;
+    const int rows = layout_->tableRowCount(cell.first);
+    const int columns = layout_->tableColumnCount(cell.first);
+    // The caret between two cells (where only a click outside the text or a search puts it)
+    // goes into the cell first, so that nothing is typed among the pipes.
+    if (!c.hasSelection() && (c.position() < cell.begin || c.position() > cell.end)) {
+        c.setPosition(std::clamp(c.position(), cell.begin, cell.end));
+        setTextCursor(c);
+    }
+    auto moveTo = [&](int position) {
+        c.setPosition(position, mode);
+        setTextCursor(c);
+        ensureCursorVisible();
+    };
+
+    switch (event->key()) {
+    case Qt::Key_Tab:
+        if (mods != Qt::NoModifier) break;
+        if (cell.column + 1 < columns) {
+            goToTableCell(cell.first, cell.row, cell.column + 1, true);
+        } else if (cell.row + 1 < rows) {
+            goToTableCell(cell.first, cell.row + 1, 0, true);
+        } else {
+            insertTableRow(cell.first, cell.row, true);  // Tab in the last cell adds a row
+            goToTableCell(cell.first, cell.row + 1, 0, false);
+        }
+        return true;
+    case Qt::Key_Backtab:
+        if (cell.column > 0) goToTableCell(cell.first, cell.row, cell.column - 1, true);
+        else if (cell.row > 0) goToTableCell(cell.first, cell.row - 1, columns - 1, true);
+        return true;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        // The cell below (a new row after the last one); Shift+Enter, the cell above.
+        if (mods == Qt::ShiftModifier) {
+            if (cell.row > 0) goToTableCell(cell.first, cell.row - 1, cell.column, false);
+            return true;
+        }
+        if (mods != Qt::NoModifier) break;
+        if (cell.row + 1 >= rows) insertTableRow(cell.first, cell.row, true);
+        goToTableCell(cell.first, cell.row + 1, cell.column, false);
+        return true;
+    case Qt::Key_Up:
+    case Qt::Key_Down: {
+        if (mods != Qt::NoModifier && mods != Qt::ShiftModifier) break;
+        const bool down = event->key() == Qt::Key_Down;
+        const int target = layout_->tableVerticalMove(c.position(), down);
+        if (target >= 0) moveTo(target);
+        else leaveTable(cell.first, down, shift);
+        return true;
+    }
+    case Qt::Key_Left:
+    case Qt::Key_Right: {
+        if (mods != Qt::NoModifier && mods != Qt::ShiftModifier) break;
+        if (c.hasSelection() && !shift) break;  // collapses the selection, as usual
+        const bool right = event->key() == Qt::Key_Right;
+        if (right ? c.position() < cell.end : c.position() > cell.begin) break;  // inside the text
+        int r = cell.row;
+        int k = cell.column + (right ? 1 : -1);
+        if (k >= columns) {
+            k = 0;
+            ++r;
+        } else if (k < 0) {
+            k = columns - 1;
+            --r;
+        }
+        if (r < 0 || r >= rows) {
+            leaveTable(cell.first, right, shift);
+            return true;
+        }
+        const MdLayout::Cell next = layout_->tableCell(cell.first, r, k);
+        moveTo(right ? next.begin : next.end);
+        return true;
+    }
+    case Qt::Key_Backspace:
+    case Qt::Key_Delete:
+        if (c.hasSelection()) return clearTableSelection();
+        if (mods & (Qt::ControlModifier | Qt::MetaModifier)) break;
+        // The pipes stay: nothing to delete at the edges of a cell.
+        if (event->key() == Qt::Key_Backspace ? c.position() <= cell.begin : c.position() >= cell.end) return true;
+        break;
+    default:
+        break;
+    }
+
+    const QString text = event->text();
+    if (!text.isEmpty() && text.at(0).isPrint() && !(mods & (Qt::ControlModifier | Qt::MetaModifier))) {
+        cell = layout_->tableCellAt(c.position());
+        const bool plain = !text.contains(u'|') && !cell.missing && cell.begin < cell.end &&
+                           !(c.hasSelection() && layout_->tableCellAt(c.anchor()).column != cell.column);
+        if (plain) return false;  // typed as usual
+        insertIntoCell(text);
+        return true;
+    }
+    return false;
+}
+
+void MarkdownView::insertTable(int columns, int rows) {
+    QTextCursor c = textCursor();
+    const QTextBlock block = c.block();
+    const QString prefix = table::linePrefix(block.text());
+    const QStringList lines =
+        table::newTable(columns, rows, prefix, [](int n) { return tr("Column %1").arg(n); });
+    c.beginEditBlock();
+    int header = block.blockNumber();
+    if (block.text().trimmed().isEmpty() || block.text() == prefix) {
+        replaceLine(c, header, lines.join(u'\n'));
+    } else {
+        // After the current line, apart from it.
+        c.setPosition(block.position() + block.length() - 1);
+        c.insertText(QStringLiteral("\n") + prefix + QStringLiteral("\n") + lines.join(u'\n'));
+        header += 2;
+    }
+    // A line of text right after a table would be one more row.
+    const QTextBlock last = document()->findBlockByNumber(header + int(lines.size()) - 1);
+    if (last.next().isValid() && !last.next().text().trimmed().isEmpty()) {
+        c.setPosition(last.position() + last.length() - 1);
+        c.insertText(QStringLiteral("\n"));
+    }
+    c.endEditBlock();
+    goToTableCell(header, 0, 0, true);
+}
+
+void MarkdownView::insertTableRow(int first, int row, bool below) {
+    const int rows = layout_->tableRowCount(first);
+    const int columns = layout_->tableColumnCount(first);
+    if (rows == 0 || row < 0 || row >= rows) return;
+    const QString line = table::emptyRow(document()->findBlockByNumber(first).text(), columns);
+    QTextCursor c(document());
+    c.beginEditBlock();
+    if (below || row == 0) {  // nothing goes above the header
+        const QTextBlock b = document()->findBlockByNumber(row == 0 ? first + 1 : first + 1 + row);
+        c.setPosition(b.position() + b.length() - 1);
+        c.insertText(QStringLiteral("\n") + line);
+    } else {
+        const QTextBlock b = document()->findBlockByNumber(first + 1 + row);
+        c.setPosition(b.position());
+        c.insertText(line + QStringLiteral("\n"));
+    }
+    c.endEditBlock();
+}
+
+void MarkdownView::removeTableRow(int first, int row) {
+    if (row < 1 || row >= layout_->tableRowCount(first)) return;  // the header stays
+    const QTextBlock b = document()->findBlockByNumber(first + 1 + row);
+    QTextCursor c(document());
+    c.beginEditBlock();
+    c.setPosition(b.position() - 1);
+    c.setPosition(b.position() + b.length() - 1, QTextCursor::KeepAnchor);
+    c.removeSelectedText();
+    c.endEditBlock();
+}
+
+void MarkdownView::insertTableColumn(int first, int column, bool right) {
+    const int last = layout_->tableLast(first);
+    const int columns = layout_->tableColumnCount(first);
+    if (last < 0 || column < 0 || column >= columns) return;
+    const int at = right ? column + 1 : column;
+    table::Options options = layout_->tableOptions(first);
+    QTextCursor c(document());
+    c.beginEditBlock();
+    for (int n = first; n <= last; ++n)
+        replaceLine(c, n, table::insertColumn(document()->findBlockByNumber(n).text(), at, n == first + 1));
+    if (!options.widths.isEmpty()) {
+        // The new column takes half of the one it was added beside.
+        while (options.widths.size() < columns) options.widths.append(options.widths.last());
+        options.widths[column] /= 2;
+        options.widths.insert(at, options.widths[column]);
+        setTableOptions(first, options);
+    }
+    c.endEditBlock();
+}
+
+void MarkdownView::removeTableColumn(int first, int column) {
+    const int last = layout_->tableLast(first);
+    const int columns = layout_->tableColumnCount(first);
+    if (last < 0 || columns < 2 || column < 0 || column >= columns) return;
+    table::Options options = layout_->tableOptions(first);
+    QTextCursor c(document());
+    c.beginEditBlock();
+    for (int n = first; n <= last; ++n) replaceLine(c, n, table::removeColumn(document()->findBlockByNumber(n).text(), column));
+    if (column < options.widths.size()) {
+        options.widths.removeAt(column);
+        setTableOptions(first, options);
+    }
+    c.endEditBlock();
+}
+
+void MarkdownView::setTableColumnAlignment(int first, int column, Align align) {
+    if (layout_->tableFirst(first) != first) return;
+    QTextCursor c(document());
+    c.beginEditBlock();
+    replaceLine(c, first + 1, table::setAlignment(document()->findBlockByNumber(first + 1).text(), column, align));
+    c.endEditBlock();
+}
+
+// Writes the options line above the table (or removes it when the options are the default).
+void MarkdownView::setTableOptions(int first, const table::Options& options) {
+    if (layout_->tableFirst(first) != first) return;
+    const int optionsBlock = layout_->tableOptionsBlock(first);
+    const QTextBlock header = document()->findBlockByNumber(first);
+    const QString prefix = table::linePrefix(header.text());
+    QTextCursor c(document());
+    c.beginEditBlock();
+    if (optionsBlock >= 0) {
+        const QTextBlock line = document()->findBlockByNumber(optionsBlock);
+        if (options.isDefault()) {
+            c.setPosition(line.position());
+            c.setPosition(header.position(), QTextCursor::KeepAnchor);
+            c.removeSelectedText();
+        } else {
+            replaceLine(c, optionsBlock, table::optionsLine(options, prefix));
+        }
+    } else if (!options.isDefault()) {
+        c.setPosition(header.position());
+        c.insertText(table::optionsLine(options, prefix) + QStringLiteral("\n"));
+    }
+    c.endEditBlock();
+}
+
+void MarkdownView::tidyTable(int first) {
+    const int last = layout_->tableLast(first);
+    if (last < 0) return;
+    QStringList lines;
+    for (int n = first; n <= last; ++n) lines.append(document()->findBlockByNumber(n).text());
+    const QStringList tidied = table::tidy(lines);
+    QTextCursor c(document());
+    c.beginEditBlock();
+    for (int n = first; n <= last; ++n) replaceLine(c, n, tidied.value(n - first));
+    c.endEditBlock();
+}
+
+void MarkdownView::removeTable(int first) {
+    const int last = layout_->tableLast(first);
+    if (last < 0) return;
+    const int optionsBlock = layout_->tableOptionsBlock(first);
+    const QTextBlock from = document()->findBlockByNumber(optionsBlock >= 0 ? optionsBlock : first);
+    const QTextBlock to = document()->findBlockByNumber(last);
+    QTextCursor c(document());
+    c.beginEditBlock();
+    int start = from.position();
+    int end = to.position() + to.length() - 1;
+    if (to.next().isValid()) ++end;  // the line break after it
+    else if (start > 0) --start;     // or the one before
+    c.setPosition(start);
+    c.setPosition(end, QTextCursor::KeepAnchor);
+    c.removeSelectedText();
+    c.endEditBlock();
+}
+
+QMenu* MarkdownView::createTableMenu(int first, int row, int column, QWidget* parent) {
+    auto* menu = new QMenu(tr("Table"), parent);
+    menu->setObjectName(QStringLiteral("tableMenu"));
+    const int rows = layout_->tableRowCount(first);
+    const int columns = layout_->tableColumnCount(first);
+    row = std::clamp(row, 0, std::max(0, rows - 1));
+    column = std::clamp(column, 0, std::max(0, columns - 1));
+    const table::Options options = layout_->tableOptions(first);
+    auto add = [&](QMenu* to, const char* name, const QString& text, std::function<void()> fn) {
+        QAction* action = to->addAction(text);
+        action->setObjectName(QLatin1StringView(name));
+        connect(action, &QAction::triggered, this, [fn] { fn(); });
+        return action;
+    };
+
+    QAction* wrap = add(menu, "tableWrap", tr("Wrap Text in Cells"), [this, first, options] {
+        table::Options changed = options;
+        changed.wrap = !changed.wrap;
+        setTableOptions(first, changed);
+    });
+    wrap->setCheckable(true);
+    wrap->setChecked(options.wrap);
+    QAction* source = add(menu, "tableAsSource", tr("Edit Tables as Markdown"), [this] { setTablesAsSource(!tablesAsSource()); });
+    source->setCheckable(true);
+    source->setChecked(tablesAsSource());
+    menu->addSeparator();
+    add(menu, "tableRowAbove", tr("Insert Row Above"), [this, first, row] { insertTableRow(first, row, false); })
+        ->setEnabled(row > 0);
+    add(menu, "tableRowBelow", tr("Insert Row Below"), [this, first, row] { insertTableRow(first, row, true); });
+    add(menu, "tableColumnLeft", tr("Insert Column Left"), [this, first, column] { insertTableColumn(first, column, false); });
+    add(menu, "tableColumnRight", tr("Insert Column Right"), [this, first, column] { insertTableColumn(first, column, true); });
+    menu->addSeparator();
+    add(menu, "tableDeleteRow", tr("Delete Row"), [this, first, row] { removeTableRow(first, row); })->setEnabled(row > 0);
+    add(menu, "tableDeleteColumn", tr("Delete Column"), [this, first, column] { removeTableColumn(first, column); })
+        ->setEnabled(columns > 1);
+    add(menu, "tableDelete", tr("Delete Table"), [this, first] { removeTable(first); });
+    menu->addSeparator();
+
+    QMenu* align = menu->addMenu(tr("Align Column"));
+    align->setObjectName(QStringLiteral("tableAlignMenu"));
+    const LineInfo* header = layout_->lineInfo(first);
+    const Align current = header && column < header->cells.size() ? header->cells.at(column).align : Align::None;
+    const std::pair<Align, QString> aligns[] = {{Align::None, tr("Default")},
+                                                {Align::Left, tr("Left")},
+                                                {Align::Center, tr("Center")},
+                                                {Align::Right, tr("Right")}};
+    auto* group = new QActionGroup(align);
+    for (const auto& [value, label] : aligns) {
+        QAction* action = add(align, "tableAlign", label, [this, first, column, value] { setTableColumnAlignment(first, column, value); });
+        action->setCheckable(true);
+        action->setChecked(value == current);
+        group->addAction(action);
+    }
+
+    QMenu* widths = menu->addMenu(tr("Column Widths"));
+    widths->setObjectName(QStringLiteral("tableWidthsMenu"));
+    add(widths, "tableFitWidths", tr("Fit to Contents"), [this, first, options] {
+        table::Options changed = options;
+        changed.widths.clear();
+        setTableOptions(first, changed);
+    })->setEnabled(!options.widths.isEmpty());
+    const QList<qreal> pixels = layout_->tableColumnWidths(first);
+    const qreal available = layout_->contentWidth();
+    add(widths, "tableEvenWidths", tr("Distribute Evenly"), [this, first, options, pixels, available] {
+        qreal total = 0;
+        for (qreal w : pixels) total += w;
+        table::Options changed = options;
+        changed.widths.clear();
+        for (qsizetype c = 0; c < pixels.size(); ++c) changed.widths.append(std::round(total / available * 1000 / pixels.size()) / 10);
+        setTableOptions(first, changed);
+    });
+    add(widths, "tableFullWidth", tr("Full Width"), [this, first, options, pixels] {
+        qreal total = 0;
+        for (qreal w : pixels) total += w;
+        table::Options changed = options;
+        changed.widths.clear();
+        for (qreal w : pixels) changed.widths.append(std::round(w / std::max<qreal>(1, total) * 1000) / 10);
+        setTableOptions(first, changed);
+    });
+    menu->addSeparator();
+    add(menu, "tableTidy", tr("Tidy Up Markdown"), [this, first] { tidyTable(first); });
+    return menu;
+}
+
+void MarkdownView::showTableButton(int first) {
+    if (first < 0 || layout_->sourceMode() || isReadOnly()) {
+        if (tableButton_) tableButton_->hide();
+        buttonTable_ = -1;
+        return;
+    }
+    if (!tableButton_) {
+        tableButton_ = new QToolButton(viewport());
+        tableButton_->setObjectName(QStringLiteral("tableButton"));
+        tableButton_->setText(QStringLiteral("⋯"));
+        tableButton_->setToolTip(tr("Table Options"));
+        tableButton_->setAutoRaise(true);
+        tableButton_->setFocusPolicy(Qt::NoFocus);
+        tableButton_->setCursor(Qt::ArrowCursor);
+        tableButton_->setFixedSize(24, 24);
+        connect(tableButton_, &QToolButton::clicked, this, [this] {
+            if (buttonTable_ < 0) return;
+            int row = hoverRow_;
+            int column = hoverColumn_;
+            const MdLayout::Cell caret = layout_->tableCellAt(textCursor().position());
+            if (caret.valid() && caret.first == buttonTable_) {
+                row = caret.row;
+                column = caret.column;
+            }
+            QMenu* menu = createTableMenu(buttonTable_, row, column, this);
+            menu->setAttribute(Qt::WA_DeleteOnClose);
+            menu->popup(tableButton_->mapToGlobal(QPoint(0, tableButton_->height())));
+        });
+    }
+    buttonTable_ = first;
+    // Beside the top right corner of the table, or above it when there is no room beside it.
+    const QRectF rect = layout_->tableRect(first);
+    const QSize size = tableButton_->size();
+    QPointF at = rect.topRight() + QPointF(6, 0);
+    if (at.x() + size.width() + 16 > viewport()->width() + horizontalScrollBar()->value())  // 16: overlay scroll bars
+        at = rect.topRight() - QPointF(size.width(), size.height() + 2);
+    at -= QPointF(horizontalScrollBar()->value(), verticalScrollBar()->value());
+    tableButton_->move(at.toPoint());
+    tableButton_->show();
+    tableButton_->raise();
+}
+
+void MarkdownView::mouseReleaseEvent(QMouseEvent* event) {
+    if (dragTable_ >= 0) {
+        // The new widths go into the table's options line, as percentages of the text width.
+        const int first = dragTable_;
+        dragTable_ = -1;
+        const QList<qreal> widths = layout_->tableColumnWidths(first);
+        layout_->previewTableWidths(first, {});
+        if (widths != dragWidths_) {
+            const qreal available = layout_->contentWidth();
+            table::Options options = layout_->tableOptions(first);
+            options.widths.clear();
+            for (qreal w : widths) options.widths.append(std::round(w / available * 1000) / 10);
+            setTableOptions(first, options);
+        }
+        event->accept();
+        return;
+    }
+    QTextEdit::mouseReleaseEvent(event);
+}
+
+void MarkdownView::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && !isReadOnly()) {
+        // Double click on a column border: the widths follow the text again.
+        const MdLayout::TableHit hit = layout_->tableAt(documentPosition(event->position()));
+        if (hit.border >= 0) {
+            table::Options options = layout_->tableOptions(hit.first);
+            options.widths.clear();
+            setTableOptions(hit.first, options);
+            event->accept();
+            return;
+        }
+    }
+    QTextEdit::mouseDoubleClickEvent(event);
+}
+
+void MarkdownView::contextMenuEvent(QContextMenuEvent* event) {
+    const QPoint at = event->reason() == QContextMenuEvent::Mouse ? event->pos() : cursorRect().center();
+    QMenu* menu = createStandardContextMenu(documentPosition(at).toPoint());
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    if (!layout_->sourceMode() && !isReadOnly()) {
+        const MdLayout::TableHit hit = layout_->tableAt(documentPosition(at));
+        int first = hit.first;
+        int row = hit.row;
+        int column = hit.column;
+        if (!hit.valid()) {
+            const MdLayout::Cell cell = layout_->tableCellAt(cursorForPosition(at).position());
+            first = cell.first;
+            row = cell.row;
+            column = cell.column;
+        }
+        QAction* top = menu->actions().value(0);
+        if (first >= 0) {
+            QMenu* tableMenu = createTableMenu(first, row, column, menu);
+            menu->insertActions(top, tableMenu->actions());
+        } else {
+            auto* insert = new QAction(tr("Insert Table"), menu);
+            insert->setObjectName(QStringLiteral("insertTable"));
+            connect(insert, &QAction::triggered, this, [this] { insertTable(); });
+            menu->insertAction(top, insert);
+        }
+        menu->insertSeparator(top);
+    }
+    menu->popup(event->globalPos());
+}
+
+bool MarkdownView::viewportEvent(QEvent* event) {
+    if (event->type() == QEvent::ToolTip) {
+        // The whole text of a cell that does not fit in its column.
+        auto* help = static_cast<QHelpEvent*>(event);
+        const QString text = layout_->clippedCellText(documentPosition(help->pos()));
+        if (text.isEmpty()) QToolTip::hideText();
+        else QToolTip::showText(help->globalPos(), text, viewport());
+        return true;
+    }
+    return QTextEdit::viewportEvent(event);
 }
 
 }  // namespace plumamd

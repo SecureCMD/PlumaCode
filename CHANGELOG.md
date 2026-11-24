@@ -2,6 +2,11 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Tables you edit in their cells:** a Markdown table stays a grid while the caret is in it. Type in the cells; Tab and Shift+Tab go from cell to cell (Tab in the last cell adds a row), Enter and Shift+Enter go down and up, the arrows cross cells, and Backspace or Delete never remove a pipe; a pipe you type or paste is escaped. A cell that does not fit ends in "…" and shows all its text in a tooltip.
+- **Table options:** right-click a table, or click the **⋯** button beside it: wrap text in the cells (rows grow to show all of it), insert and delete rows and columns, align a column, fit the widths to the text, make the columns even or the table full width, tidy up the Markdown, delete the table, or edit tables as Markdown as before. Drag a column's right border to resize it; double-click it to fit the text again. Wrapping and widths are kept in an HTML comment above the table that other Markdown programs ignore. **Insert Table** is in the context menu outside tables.
+
 ## 2.0.0
 
 The second major version: groups of tabs in a grid, independent windows, MS-DOS-style keys, changed lines in the margin and a theme editor.
