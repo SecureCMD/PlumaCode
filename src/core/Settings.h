@@ -36,6 +36,10 @@ struct Settings {
     bool hotExit = true;
     // K-06: the line of function keys at the bottom. None ("auto"): shown with the DOS theme.
     std::optional<bool> functionKeyBar;
+    // MB-01 to MB-03: what goes at the right of the menu bar ("clock"), and the clock's format
+    // (QDateTime's; empty: the system's short day, month and time).
+    QStringList menuBarItems;
+    QString clockFormat;
     // DG-01, DG-07, DG-14: the change marks in the margin, up to a document size (MB), and
     // which git reads the files' versions: the one inside PlumaCode or the system's.
     bool gutterDiff = true;

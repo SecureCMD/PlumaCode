@@ -38,6 +38,7 @@ class SessionStore;
 class WindowManager;
 class InfoBar;
 class FunctionKeyBar;
+class MenuBarExtras;
 class QFileSystemWatcher;
 class QMimeData;
 class ThemeEditor;
@@ -243,6 +244,7 @@ public:
     void focusZone(int step);
     // K-06: the line of function keys (shown or not by "functionKeyBar").
     FunctionKeyBar* functionKeyBar() const { return functionKeys_; }
+    MenuBarExtras* menuBarExtras() const { return menuBarExtras_; }
     // T-01 to T-08: the theme editor panel (created when first used), and editing the theme in
     // use with it. While it is open every window shows its theme (setThemePreview()).
     ThemeEditor* themeEditor();
@@ -391,6 +393,7 @@ private:
     QShortcut* restoreGroups_ = nullptr;  // Esc while a group is maximized
     QMenuBar* windowMenuBar_ = nullptr;   // K-09, macOS
     FunctionKeyBar* functionKeys_ = nullptr;
+    MenuBarExtras* menuBarExtras_ = nullptr;  // MB-01
     QuickPanel* documentsPanel_ = nullptr;
     QuickPanel* windowsPanel_ = nullptr;
     QuickPanel* keysPanel_ = nullptr;
@@ -415,6 +418,7 @@ private:
     void zoneChanged();
     void announceZone();
     void applyFunctionKeyBar();
+    void applyMenuBarExtras();
     void updateFunctionKeys();
     bool optionAlone_ = false;            // K-08: Option pressed, nothing else yet
     QMenu* mirrorMenu(QMenu* source, QWidget* parent);

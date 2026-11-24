@@ -175,6 +175,20 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     else if (!bar.isUndefined() && bar.toString() != QLatin1String("auto"))
         r.problem("functionKeyBar", QCoreApplication::translate("Settings", "must be true, false or \"auto\""));
     r.boolean("hotExit", s.hotExit);
+    {
+        QStringList items = s.menuBarItems;
+        r.strings("menuBarItems", items);
+        static const QStringList known{QStringLiteral("clock")};
+        QStringList kept;
+        for (const QString& item : items) {
+            if (!known.contains(item))
+                r.problem("menuBarItems", QCoreApplication::translate("Settings", "\"%1\" is not something the menu bar can show").arg(item));
+            else if (!kept.contains(item))
+                kept.append(item);
+        }
+        s.menuBarItems = kept;
+    }
+    r.string("clockFormat", s.clockFormat);
     r.strings("folderExcludePatterns", s.folderExcludePatterns);
     r.strings("fileExcludePatterns", s.fileExcludePatterns);
 
