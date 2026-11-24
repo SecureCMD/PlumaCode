@@ -4,10 +4,10 @@
 #include "ui/RemoteDialogs.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
-#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -178,18 +178,40 @@ void askSshQuestion(const Connection::Question& question, const Connection::Answ
         box->open();
         return;
     }
-    auto* dialog = new QInputDialog(parent);
+    // A password, passphrase or code. "Show" lets the user check what they typed.
+    auto* dialog = new QDialog(parent);
+    dialog->setObjectName(QStringLiteral("sshSecret"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(QObject::tr("Connect to %1").arg(question.destination));
-    dialog->setLabelText(question.prompt);
-    dialog->setTextEchoMode(QLineEdit::Password);
-    auto answered = std::make_shared<bool>(false);
-    QObject::connect(dialog, &QInputDialog::textValueSelected, dialog, [answer, answered](const QString& text) {
-        *answered = true;
-        answer(text);
+    auto* layout = new QVBoxLayout(dialog);
+    if (question.retry) {
+        auto* refused = new QLabel(QObject::tr("That was not accepted. Try again."), dialog);
+        refused->setObjectName(QStringLiteral("sshRefused"));
+        QFont bold = refused->font();
+        bold.setBold(true);
+        refused->setFont(bold);
+        layout->addWidget(refused);
+    }
+    auto* label = new QLabel(question.prompt, dialog);
+    label->setWordWrap(true);
+    layout->addWidget(label);
+    auto* field = new QLineEdit(dialog);
+    field->setEchoMode(QLineEdit::Password);
+    field->setMinimumWidth(300);
+    label->setBuddy(field);
+    layout->addWidget(field);
+    auto* show = new QCheckBox(QObject::tr("Show"), dialog);
+    show->setObjectName(QStringLiteral("sshShow"));
+    QObject::connect(show, &QCheckBox::toggled, field,
+                     [field](bool on) { field->setEchoMode(on ? QLineEdit::Normal : QLineEdit::Password); });
+    layout->addWidget(show);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
+    layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    QObject::connect(dialog, &QDialog::finished, dialog, [answer, field](int result) {
+        answer(result == QDialog::Accepted ? std::optional<QString>(field->text()) : std::nullopt);
     });
-    QObject::connect(dialog, &QDialog::finished, dialog, [answer, answered](int) {
-        if (!*answered) answer(std::nullopt);
-    });
+    field->setFocus();
     dialog->open();
 }
