@@ -73,6 +73,7 @@
 #include "ui/FindInFilesPanel.h"
 #include "ui/FinderIntegrationDialog.h"
 #include "ui/FunctionKeyBar.h"
+#include "ui/MenuBarExtras.h"
 #include "ui/GoToLineBar.h"
 #include "ui/InfoBar.h"
 #include "ui/NewFileDialog.h"
@@ -229,6 +230,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     functionKeys_->hide();
     frameLayout->addWidget(functionKeys_);
     applyFunctionKeyBar();
+    // MB-01: at the right of the menu bar inside the window, which full screen keeps.
+    menuBarExtras_ = new MenuBarExtras(windowMenuBar());
+    windowMenuBar()->setCornerWidget(menuBarExtras_, Qt::TopRightCorner);
+    applyMenuBarExtras();
     setCentralWidget(frame);
     indexer_ = new plumacode::FileIndexer(this);
     indexer_->setFilter(folderFilter());
@@ -333,6 +338,7 @@ void MainWindow::applySettings() {
     resolveTheme();
     applyChrome();
     applyFunctionKeyBar();
+    applyMenuBarExtras();
     for (DocumentTab* tab : allTabs()) tab->applySettings(settings_->settings(), theme_, zoom_);
     applyWordWrap();
     indexer_->setFilter(folderFilter());
@@ -1331,6 +1337,15 @@ void MainWindow::applyFunctionKeyBar() {
     const bool shown = s.functionKeyBar.value_or(s.theme == plumacode::Settings::ThemeChoice::Dos);
     functionKeys_->setVisible(shown);
     updateFunctionKeys();
+}
+
+void MainWindow::applyMenuBarExtras() {
+    if (!menuBarExtras_) return;
+    const plumacode::Settings& s = settings_->settings();
+    menuBarExtras_->setItems(s.menuBarItems, s.clockFormat);
+    // The corner widget is laid out with the bar: tell it the size changed.
+    windowMenuBar()->adjustSize();
+    windowMenuBar()->updateGeometry();
 }
 
 void MainWindow::updateFunctionKeys() {

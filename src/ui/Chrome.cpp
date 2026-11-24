@@ -27,6 +27,8 @@ QMenu::item { padding: 1px 16px; }
 QMenu::item:selected { background: ${menuText}; color: ${menu}; }
 QMenu::item:disabled { color: #555555; }
 QMenu::separator { height: 1px; background: ${menuText}; margin: 3px 6px; }
+/* MB-04: the clock and whatever else is at the right of the menu bar. */
+MenuBarExtras, MenuBarExtras QLabel { background: transparent; color: ${menuText}; }
 
 QTabWidget { background: ${background}; }
 QTabWidget::pane { border: none; top: -1px; }
