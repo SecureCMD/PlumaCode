@@ -1617,6 +1617,13 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     </message>
 </context>
 <context>
+    <name>MenuBarExtras</name>
+    <message>
+        <source>Clock</source>
+        <translation>Reloj</translation>
+    </message>
+</context>
+<context>
     <name>NewFileDialog</name>
     <message>
         <source>New File in “%1”</source>
@@ -1800,6 +1807,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>must be &quot;system&quot; or &quot;dos&quot;</source>
         <translation>debe ser &quot;system&quot; o &quot;dos&quot;</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is not something the menu bar can show</source>
+        <translation>la barra de menús no sabe mostrar «%1»</translation>
     </message>
 </context>
 <context>

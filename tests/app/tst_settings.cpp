@@ -120,6 +120,19 @@ private slots:
         QVERIFY(!d.markdown.remoteImagesAlways);
     }
 
+    // MB-01, MB-03: the menu bar's items; an unknown one is reported and left out.
+    void menuBarItems() {
+        QVERIFY(Settings::defaults().menuBarItems.isEmpty());
+        QVERIFY(Settings::defaults().clockFormat.isEmpty());
+        QStringList problems;
+        const auto s = parse(R"({"menuBarItems": ["clock", "weather", "clock"], "clockFormat": "HH:mm"})", &problems);
+        QVERIFY(s);
+        QCOMPARE(s->menuBarItems, QStringList{QStringLiteral("clock")});
+        QCOMPARE(s->clockFormat, QStringLiteral("HH:mm"));
+        QCOMPARE(problems.size(), 1);
+        QVERIFY2(problems.first().contains(QLatin1String("weather")), qPrintable(problems.first()));
+    }
+
     void userValuesOverrideTheDefaults() {
         QStringList problems;
         const auto s = parse(R"({
