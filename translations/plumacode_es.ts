@@ -1661,6 +1661,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>CR (classic Mac OS)</source>
         <translation>CR (Mac OS clásico)</translation>
     </message>
+    <message>
+        <source>That was not accepted. Try again.</source>
+        <translation>No se ha aceptado. Inténtalo de nuevo.</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Mostrar</translation>
+    </message>
 </context>
 <context>
     <name>QuickPanel</name>
