@@ -80,6 +80,8 @@ qt_add_library(plumamd STATIC
     markdown/MdInlines.h
     markdown/MdLines.cpp
     markdown/MdLines.h
+    markdown/MdTable.cpp
+    markdown/MdTable.h
     markdown/MdOutline.cpp
     markdown/MdOutline.h
     markdown/MdParser.cpp
