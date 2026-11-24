@@ -7,6 +7,10 @@
 
 #include "core/TextFile.h"
 #include "core/Theme.h"
+#include "markdown/MdTable.h"
+
+class QMenu;
+class QToolButton;
 
 namespace plumamd {
 
@@ -78,6 +82,25 @@ public:
     // MD-07: loads this document's remote images (the user asked).
     void loadRemoteImages();
 
+    // Tables, edited in their cells (Tab, Enter and the arrows go from cell to cell) or, with
+    // setTablesAsSource(true), as Markdown. `first` is the block of the header row; row 0 is the
+    // header. Each command is one undo step.
+    void insertTable(int columns = 3, int rows = 2);
+    void insertTableRow(int first, int row, bool below);
+    void removeTableRow(int first, int row);
+    void insertTableColumn(int first, int column, bool right);
+    void removeTableColumn(int first, int column);
+    void setTableColumnAlignment(int first, int column, Align align);
+    void setTableOptions(int first, const table::Options& options);
+    void tidyTable(int first);
+    void removeTable(int first);
+    void setTablesAsSource(bool on);
+    bool tablesAsSource() const;
+    // The table menu (the context menu of a table and its options button) for a cell.
+    QMenu* createTableMenu(int first, int row, int column, QWidget* parent);
+    // Moves the caret to a cell; `select` selects its text.
+    void goToTableCell(int first, int row, int column, bool select);
+
 signals:
     // Cmd/Ctrl+click on a link (MD-08). `url` is as written in the document.
     void linkActivated(const QString& url);
@@ -89,6 +112,10 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
+    bool viewportEvent(QEvent* event) override;
     bool canInsertFromMimeData(const QMimeData* source) const override;
     void insertFromMimeData(const QMimeData* source) override;
     void changeEvent(QEvent* event) override;
@@ -102,12 +129,30 @@ private:
     QString storeAttachment(const QImage& image);
     QString copyAttachment(const QString& file);
     QString attachmentPath(const QString& fileName) const;
+    // Tables
+    bool tableKey(QKeyEvent* event);
+    void insertIntoCell(const QString& text);
+    bool clearTableSelection();
+    void leaveTable(int first, bool down, bool keepAnchor);
+    void replaceLine(QTextCursor& cursor, int blockNumber, const QString& text);
+    void showTableButton(int first);
+    QPointF documentPosition(const QPointF& viewportPosition) const;
 
     MdLayout* layout_ = nullptr;
     plumacode::TextFormat format_;
     bool followSystemTheme_ = true;
     QString filePath_;
     QString attachmentsFolder_ = QStringLiteral("attachments");
+    // Resizing a column by dragging its right border.
+    int dragTable_ = -1;
+    int dragBorder_ = -1;
+    qreal dragStartX_ = 0;
+    QList<qreal> dragWidths_;
+    // The options button beside the table under the mouse.
+    QToolButton* tableButton_ = nullptr;
+    int buttonTable_ = -1;
+    int hoverRow_ = 0;
+    int hoverColumn_ = 0;
 };
 
 }  // namespace plumamd

@@ -78,6 +78,9 @@ public:
         QString destination;
         QString prompt;
         bool secret = true;
+        // ssh turned down the previous answer and asks again ("Permission denied, please try
+        // again").
+        bool retry = false;
     };
     using Answer = std::function<void(std::optional<QString> reply)>;
     using AskHandler = std::function<void(const Question& question, Answer answer)>;
@@ -124,6 +127,8 @@ public:
 
     // While ssh waits for an answer to a question, the time limit to get through stops.
     void setAsking(bool asking);
+    // Whether ssh, in this attempt, has turned down an answer and asked again.
+    bool answerRefused();
 
 signals:
     void stateChanged();

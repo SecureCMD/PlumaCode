@@ -157,6 +157,7 @@ private:
             return;
         }
         Connection* connection = Connection::to(question.destination);
+        question.retry = question.secret && connection->answerRefused();
         connection->setAsking(true);
         askHandler()(question, [reply, connection = QPointer<Connection>(connection)](std::optional<QString> answer) {
             if (connection) connection->setAsking(false);
@@ -239,6 +240,13 @@ void Connection::setAsking(bool asking) {
     if (state_ != State::Connecting || !process_) return;
     if (asking) timeout_->stop();
     else timeout_->start(currentOptions().connectTimeoutMs);
+}
+
+bool Connection::answerRefused() {
+    if (!process_) return false;
+    // ssh wrote it before asking again, but it may still be waiting to be read.
+    stderr_ += process_->readAllStandardError();
+    return stderr_.contains("Permission denied, please try again") || stderr_.contains("Sorry, try again");
 }
 
 void Connection::stopProcess() {
