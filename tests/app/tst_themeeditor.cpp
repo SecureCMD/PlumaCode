@@ -16,6 +16,7 @@
 #include <QFile>
 #include <QMouseEvent>
 #include <QTemporaryDir>
+#include <QScrollBar>
 #include <QTest>
 #include <QTreeWidget>
 
@@ -141,6 +142,35 @@ private slots:
                      text.contains("\"statusBar\": \"#AA0000\""),
                  text.constData());
         QTRY_COMPARE(w.theme().ui.statusBar, plumacode::Rgb(0xAA0000));
+    }
+
+    // The scroll bars' colours and width, apart from the window's: saved, shown live, and
+    // "What Is This?" on a scroll bar picks them.
+    void scrollBars() {
+        const QString file = config_ + QStringLiteral("/themes/bars.jsonc");
+        QVERIFY(writeFile(file, "{\n    \"name\": \"Bars\",\n    \"base\": \"dos\",\n}\n"));
+        QVERIFY(writeFile(config_ + QStringLiteral("/settings.jsonc"), "{ \"theme\": \"themes/bars.jsonc\" }"));
+        Window w;
+        w.resize(600, 400);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.styleSheet().contains(QLatin1String("width: 16px")));
+        w.editTheme();
+        ThemeEditor* editor = w.themeEditor();
+        const QStringList track{QStringLiteral("ui"), QStringLiteral("scrollBar")};
+        QCOMPARE(editor->value(track).value<plumacode::Rgb>(), w.theme().ui.highlight);  // follows until set
+        editor->setValue(track, QVariant::fromValue<plumacode::Rgb>(0x223344));
+        editor->setValue({QStringLiteral("ui"), QStringLiteral("scrollBarHandle")}, QVariant::fromValue<plumacode::Rgb>(0x556677));
+        editor->setValue({QStringLiteral("ui"), QStringLiteral("scrollBarWidth")}, 9.0);
+        QTRY_VERIFY(w.styleSheet().contains(QLatin1String("width: 9px")));
+        QVERIFY(w.styleSheet().contains(QLatin1String("#223344")) && w.styleSheet().contains(QLatin1String("#556677")));
+        emit editor->saveRequested();
+        const QByteArray text = readFile(file);
+        QVERIFY2(text.contains("\"scrollBar\": \"#223344\"") && text.contains("\"scrollBarHandle\": \"#556677\"") &&
+                     text.contains("\"scrollBarWidth\": 9"),
+                 text.constData());
+        QScrollBar* bar = w.currentDocument()->editor()->verticalScrollBar();
+        QCOMPARE(w.themePathAt(bar, bar->mapToGlobal(QPoint(2, 2))), track);
     }
 
     // T-05: "What Is This?": the next click chooses what paints that place.

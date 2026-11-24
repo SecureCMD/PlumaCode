@@ -85,7 +85,7 @@ struct Theme {
         double fontSize = 0;  // pixels; 0: the system's
         Rgb background = 0x0000AA;  // tab bar, side bar, lists
         Rgb text = 0xAAAAAA;
-        Rgb highlight = 0x00AAAA;  // selected item, scroll bar track
+        Rgb highlight = 0x00AAAA;  // selected item
         Rgb highlightText = 0x000000;
         Rgb panel = 0xAAAAAA;  // find bar, go to line, palette, info bars: the dialogs
         Rgb panelText = 0x000000;
@@ -101,6 +101,13 @@ struct Theme {
         Rgb menuText = 0x000000;
         Rgb border = 0xAAAAAA;  // frames (drawn double, like box-drawing lines)
         Rgb activeBorder = 0xFFFFFF;  // G-14: the frame of the current group, when there are several
+        // The scroll bars: the track, the handle and the width in pixels. Unset (here and in the
+        // themes this one is based on), the track takes `highlight` and the handle `background`.
+        std::optional<Rgb> scrollBar;
+        std::optional<Rgb> scrollBarHandle;
+        double scrollBarWidth = 16;
+        Rgb scrollBarColor() const { return scrollBar.value_or(highlight); }
+        Rgb scrollBarHandleColor() const { return scrollBarHandle.value_or(background); }
     } ui;
 
     const TextStyle& style(Token token) const { return syntax[size_t(token)]; }
