@@ -24,6 +24,7 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTabBar>
@@ -1538,6 +1539,7 @@ QString MainWindow::askThemeName(const QString& suggested) {
 QStringList MainWindow::themePathAt(QWidget* widget, const QPoint& global) const {
     // T-05: what part of the theme paints what is under the mouse.
     for (QWidget* w = widget; w; w = w->parentWidget()) {
+        if (qobject_cast<QScrollBar*>(w)) return {QStringLiteral("ui"), QStringLiteral("scrollBar")};
         if (auto* editor = qobject_cast<EditorView*>(w)) {
             const QPoint at = editor->viewport()->mapFromGlobal(global);
             if (at.x() < 0) return {QStringLiteral("editor"), QStringLiteral("lineNumber")};

@@ -2359,6 +2359,18 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Editor font size</source>
         <translation>Tamaño de la fuente del editor</translation>
     </message>
+    <message>
+        <source>Scroll bars</source>
+        <translation>Barras de desplazamiento</translation>
+    </message>
+    <message>
+        <source>Scroll bars&apos; handle</source>
+        <translation>Cursor de las barras de desplazamiento</translation>
+    </message>
+    <message>
+        <source>Scroll bars&apos; width</source>
+        <translation>Ancho de las barras de desplazamiento</translation>
+    </message>
 </context>
 <context>
     <name>UrlRequest</name>

@@ -22,6 +22,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/Jsonc.h"
@@ -269,6 +270,24 @@ void ThemeEditor::buildEntries() {
     PC_UI(tr("Frames"), border);
     PC_UI(tr("Current group's frame"), activeBorder);
 #undef PC_UI
+    entries_.append({window, tr("Scroll bars"), {QStringLiteral("ui"), QStringLiteral("scrollBar")}, K::Colour,
+                     [](const Theme& t) { return QVariant::fromValue<Rgb>(t.ui.scrollBarColor()); },
+                     [](Theme& t, const QVariant& v) {
+                         t.ui.scrollBar = v.value<Rgb>();
+                         t.ui.styled = true;
+                     }});
+    entries_.append({window, tr("Scroll bars' handle"), {QStringLiteral("ui"), QStringLiteral("scrollBarHandle")}, K::Colour,
+                     [](const Theme& t) { return QVariant::fromValue<Rgb>(t.ui.scrollBarHandleColor()); },
+                     [](Theme& t, const QVariant& v) {
+                         t.ui.scrollBarHandle = v.value<Rgb>();
+                         t.ui.styled = true;
+                     }});
+    entries_.append({window, tr("Scroll bars' width"), {QStringLiteral("ui"), QStringLiteral("scrollBarWidth")}, K::Number,
+                     [](const Theme& t) { return QVariant(t.ui.scrollBarWidth); },
+                     [](Theme& t, const QVariant& v) {
+                         t.ui.scrollBarWidth = std::clamp(v.toDouble(), 2.0, 64.0);
+                         t.ui.styled = true;
+                     }});
 
     const QString fonts = tr("Fonts");
     entries_.append({fonts, tr("Editor font"), {QStringLiteral("editor"), QStringLiteral("fontFamily")}, K::Font,
