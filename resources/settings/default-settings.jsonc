@@ -42,6 +42,13 @@
     // Commander: true, false, or "auto" (shown with the DOS theme).
     "functionKeyBar": "auto",
 
+    // What the window shows at the right of its menu bar, in order. "clock": the date and the
+    // time, which stay there in full screen too. For example: ["clock"].
+    "menuBarItems": [],
+    // The clock's format, as in Qt's QDateTime ("HH:mm", "ddd d MMM HH:mm:ss"…). Empty: the
+    // system's short day, month and time.
+    "clockFormat": "",
+
     // Marks in the margin for the lines changed: against the file's version in git (what
     // `git add` left), or, outside git, against the file as saved. Not for documents larger
     // than "gutterDiffMaxSize" megabytes.

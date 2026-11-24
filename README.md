@@ -111,6 +111,8 @@ Alongside Sublime's keys, the whole window works as in an MS-DOS program:
 - With the DOS theme a line at the bottom shows what each key does where the focus is, as in
   Norton Commander; a click does it too. `"functionKeyBar": true` or `false` shows or hides it
   with any theme.
+- `"menuBarItems": ["clock"]` shows the date and time at the right of the menu bar, which stays
+  in full screen too; `"clockFormat"` changes how (`"HH:mm"`, `"ddd d MMM HH:mm:ss"`…).
 
 Closing PlumaCode never asks about unsaved changes: they are kept, with the open tabs, and
 come back the next time it starts (set `"hotExit": false` to be asked instead). Recently
@@ -363,7 +365,7 @@ for macOS next to it; commit the results.
 | `tst_linediff` | The changed lines between two versions of a text: added, modified, deleted, several changes, too different, 10 MB quickly |
 | `tst_changemarks` | The change marks: against the saved file and against git (libgit2 and the system's git), `git add` moves them, untracked files have none, every view shows them, Next/Previous Change, a git that cannot run, the size limit |
 | `tst_themeeditor` | The theme editor: changes in every window at once, undo, redo, discard, saving a built-in theme as a new file with only the changes (and choosing it), changing a theme of your own in place with its comments, What Is This?, closing without saving |
-| `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents |
+| `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents, the clock in the menu bar (format, the exact minute, on and off live) |
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
 | `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, and the session (including 1.0's) |
 | `tst_windows` | Several windows: new windows, open in a new window, each path from the system to its window, shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |

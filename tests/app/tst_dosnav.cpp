@@ -17,6 +17,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QTemporaryDir>
+#include <QLabel>
 #include <QTest>
 #include <QToolButton>
 #include <QTreeView>
@@ -29,6 +30,7 @@
 #include "ui/DosFileDialog.h"
 #include "ui/FunctionKeyBar.h"
 #include "ui/MainWindow.h"
+#include "ui/MenuBarExtras.h"
 #include "ui/QuickPanel.h"
 #include "ui/SideBar.h"
 #include "ui/StatusBar.h"
@@ -171,6 +173,54 @@ private slots:
         QVERIFY(writeFile(settings_, R"({"theme": "light"})"));
         w.settings()->reload();
         QTRY_VERIFY(!bar->isVisible());
+    }
+
+    // MB-01 to MB-04: the clock at the right of the menu bar, from the settings, live.
+    void menuBarClock() {
+        // The text: the system's short day, month and time, or the format given.
+        const QLocale es(QLocale::Spanish, QLocale::Spain);
+        const QDateTime at(QDate(2026, 11, 24), QTime(14, 5, 30, 250));
+        const QString text = MenuBarExtras::clockText(at, QString(), es);
+        QVERIFY2(text.startsWith(QLatin1String("mar 24 nov ")) && text.endsWith(QLatin1String("14:05")), qPrintable(text));
+        QCOMPARE(MenuBarExtras::clockText(at, QStringLiteral("HH:mm:ss"), es), QStringLiteral("14:05:30"));
+        QCOMPARE(MenuBarExtras::clockText(at, QStringLiteral("'Hoy es' d"), es), QStringLiteral("Hoy es 24"));
+        // It changes right at the next minute, or second when the format has seconds.
+        QCOMPARE(MenuBarExtras::msUntilChange(at, QString()), 29750);
+        QCOMPARE(MenuBarExtras::msUntilChange(at, QStringLiteral("HH:mm:ss")), 750);
+        QCOMPARE(MenuBarExtras::msUntilChange(at, QStringLiteral("'s' HH:mm")), 29750);  // quoted
+
+        MainWindow w;
+        w.resize(800, 500);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        MenuBarExtras* extras = w.menuBarExtras();
+        QVERIFY(extras);
+        QVERIFY(!extras->isVisible());  // nothing by default
+        QVERIFY(writeFile(settings_, R"({"menuBarItems": ["clock"], "clockFormat": "HH:mm:ss"})"));
+        w.settings()->reload();
+        QTRY_VERIFY(extras->isVisible());
+        QLabel* clock = extras->clock();
+        QVERIFY(clock);
+        QCOMPARE(clock->accessibleName(), QStringLiteral("Clock"));
+        QVERIFY(!clock->toolTip().isEmpty());
+        // It shows the time now, and keeps it.
+        const QString first = clock->text();
+        QVERIFY2(QTime::fromString(first, QStringLiteral("HH:mm:ss")).isValid(), qPrintable(first));
+        QTRY_VERIFY_WITH_TIMEOUT(clock->text() != first, 2500);
+        // At the right of the menu bar, inside the window.
+        auto* bar = qobject_cast<QMenuBar*>(extras->parentWidget());
+        QVERIFY(bar);
+        QCOMPARE(bar->cornerWidget(Qt::TopRightCorner), extras);
+        QTRY_VERIFY(extras->width() > 0);
+        QVERIFY(extras->geometry().right() >= bar->width() - 20);
+        // Its own format; then gone.
+        QVERIFY(writeFile(settings_, R"({"menuBarItems": ["clock"], "clockFormat": "'reloj'"})"));
+        w.settings()->reload();
+        QTRY_COMPARE(clock->text(), QStringLiteral("reloj"));
+        QVERIFY(writeFile(settings_, R"({"menuBarItems": []})"));
+        w.settings()->reload();
+        QTRY_VERIFY(!extras->isVisible());
+        QVERIFY(!extras->clock());
     }
 
     // K-11: F5 lists the window's open documents; choosing one shows it.

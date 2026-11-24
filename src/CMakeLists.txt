@@ -152,6 +152,8 @@ qt_add_library(plumaapp STATIC
     ui/DosFileDialog.h
     ui/FunctionKeyBar.cpp
     ui/FunctionKeyBar.h
+    ui/MenuBarExtras.cpp
+    ui/MenuBarExtras.h
     ui/GoToLineBar.cpp
     ui/GroupGrid.cpp
     ui/GroupGrid.h
