@@ -66,6 +66,8 @@ class TestRemote : public QObject {
     QTemporaryDir tmp_;
     QString root_;      // the "server's" files
     QString answer_;    // what the password question gets ("" cancels)
+    QStringList answers_;  // answers to give first, one per question
+    int retries_ = 0;      // questions asked again after a refused answer
     int questions_ = 0;
 
     QString path(const QString& destination, const QString& relative = {}) const {
@@ -110,10 +112,12 @@ private slots:
         Connection::setOptions(options);
         Connection::setAskHandler([this](const Connection::Question& q, const Connection::Answer& answer) {
             ++questions_;
+            retries_ += q.retry ? 1 : 0;
             QVERIFY(q.secret);
             QVERIFY(q.prompt.contains(QLatin1String("password")));
             // Answered later, from the event loop, as a dialog would.
-            QTimer::singleShot(10, [answer, reply = answer_] {
+            QTimer::singleShot(10, [this, answer] {
+                const QString reply = answers_.isEmpty() ? answer_ : answers_.takeFirst();
                 answer(reply.isEmpty() ? std::nullopt : std::optional<QString>(reply));
             });
         });
@@ -385,7 +389,17 @@ private slots:
         Connection* c = connected(QStringLiteral("password-ok"));
         QVERIFY(c);
         QCOMPARE(questions_, 1);
+        QCOMPARE(retries_, 0);
         c->close();
+
+        // A wrong answer: ssh asks again, and the question says the last one was refused.
+        answers_ = {QStringLiteral("wrong")};
+        questions_ = 0;
+        Connection* again = connected(QStringLiteral("password-again"));
+        QVERIFY(again);
+        QCOMPARE(questions_, 2);
+        QCOMPARE(retries_, 1);
+        again->close();
 
         answer_.clear();  // cancelled
         Connection* refused = Connection::to(QStringLiteral("password-cancelled"));
