@@ -42,6 +42,13 @@ public:
     QString query() const;
     void close();
     bool isOpen() const { return !isHidden(); }
+    // Held as Atom's and VS Code's recent-file switchers are: while `modifier` is held (the
+    // Ctrl of Ctrl+Tab), letting it go accepts the highlighted item. Set after open(); none
+    // after close().
+    void holdWith(Qt::KeyboardModifier modifier) { hold_ = modifier; }
+    // Highlights the item `rows` below (above when negative), wrapping around.
+    void step(int rows) { move(rows); }
+    void setCurrentRow(int row);
 
     QLineEdit* field() const { return field_; }
     // The items shown, best first.
@@ -71,5 +78,6 @@ private:
     QString lastPattern_;
     QList<qsizetype> candidates_;
     bool lineSuffix_ = false;
+    Qt::KeyboardModifier hold_ = Qt::NoModifier;
     QPointer<QWidget> returnFocus_;
 };

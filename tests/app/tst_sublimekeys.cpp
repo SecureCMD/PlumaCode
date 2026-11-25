@@ -173,14 +173,15 @@ private:
              [](Window& w) { QCOMPARE(w.currentDocument()->path(), w.savePath); }},
             {"close tab", "Ctrl+W", "Ctrl+W", nullptr, nullptr, "a.txt", [](Window& w) { w.newDocument(); },
              [](Window& w) { QCOMPARE(w.documents().size(), 1); }},
-            {"next tab", "Ctrl+Alt+Right", "Ctrl+Tab", nullptr, nullptr, "a.txt",
+            // Ctrl+Tab is the recent documents elsewhere (RD-01), as in VS Code.
+            {"next tab", "Ctrl+Alt+Right", "Ctrl+PgDown", nullptr, nullptr, "a.txt",
              [](Window& w) {
                  w.newDocument();
                  w.tabs()->setCurrentIndex(0);
                  w.currentDocument()->editor()->setFocus();
              },
              [](Window& w) { QCOMPARE(w.tabs()->currentIndex(), 1); }},
-            {"previous tab", "Ctrl+Alt+Left", "Ctrl+Shift+Tab", nullptr, nullptr, "a.txt",
+            {"previous tab", "Ctrl+Alt+Left", "Ctrl+PgUp", nullptr, nullptr, "a.txt",
              [](Window& w) {
                  w.newDocument();
                  w.currentDocument()->editor()->setFocus();

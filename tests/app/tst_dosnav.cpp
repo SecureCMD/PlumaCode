@@ -246,6 +246,91 @@ private slots:
         QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("a.txt"));
     }
 
+    // RD-01: Ctrl+Tab (Control+Tab on macOS) lists the documents by last use, as Atom does:
+    // hold the key, Tab to go on, let go to choose; a quick press goes back to the last one.
+    void recentDocuments() {
+        MainWindow w;
+        w.resize(900, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        for (const char* name : {"a.txt", "b.txt", "c.txt", "d.txt"}) {
+            QVERIFY(writeFile(folder_ + u'/' + QLatin1String(name), "x"));
+            QVERIFY(w.openFile(folder_ + u'/' + QLatin1String(name)));
+        }
+        auto names = [&] {
+            QStringList out;
+            for (DocumentTab* tab : w.recentTabs()) out << tab->fileName();
+            return out;
+        };
+        auto shown = [](QuickPanel* panel) {
+            QStringList out;
+            for (const QuickPanel::Item& item : panel->shown()) out << item.text;
+            return out;
+        };
+        // Used a, then c: by last use, then the ones never shown.
+        QCOMPARE(w.tabs()->count(), 4);
+        w.tabs()->setCurrentIndex(0);
+        w.tabs()->setCurrentIndex(2);
+        QStringList expected{QStringLiteral("c.txt"), QStringLiteral("a.txt"), QStringLiteral("d.txt"), QStringLiteral("b.txt")};
+        QCOMPARE(names(), expected);
+
+        const QKeySequence keys = w.commands().action(QStringLiteral("show_recent_documents"))->shortcut();
+        QCOMPARE(keys, QKeySequence(QStringLiteral("Meta+Tab")));  // Control+Tab on macOS, Ctrl+Tab elsewhere
+#ifdef Q_OS_MACOS
+        const Qt::KeyboardModifier ctrl = Qt::MetaModifier;
+        const Qt::Key ctrlKey = Qt::Key_Meta;
+#else
+        const Qt::KeyboardModifier ctrl = Qt::ControlModifier;
+        const Qt::Key ctrlKey = Qt::Key_Control;
+#endif
+        // A quick press: back to the one before (a), and again to c.
+        QWidget* editor = w.currentDocument()->editor();
+        editor->setFocus();
+        QTest::keyClick(editor, Qt::Key_Tab, ctrl);
+        QuickPanel* panel = w.recentDocumentsPanel();
+        QVERIFY(panel && panel->isOpen());
+        QCOMPARE(shown(panel), expected);
+        QCOMPARE(panel->currentRow(), 1);
+        QTest::keyRelease(panel->field(), ctrlKey, Qt::NoModifier);
+        QVERIFY(!panel->isOpen());
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("a.txt"));
+        QTRY_VERIFY(w.currentDocument()->editor()->hasFocus() || !w.isActiveWindow());
+        QTest::keyClick(w.currentDocument()->editor(), Qt::Key_Tab, ctrl);
+        QTest::keyRelease(panel->field(), ctrlKey, Qt::NoModifier);
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("c.txt"));
+
+        // Held: Tab twice more goes two further down (d), Shift+Tab one back (a).
+        QTest::keyClick(w.currentDocument()->editor(), Qt::Key_Tab, ctrl);
+        // (keyPress: a key click with Ctrl would also let Ctrl go.)
+        QTest::keyPress(panel->field(), Qt::Key_Tab, ctrl);
+        QTest::keyPress(panel->field(), Qt::Key_Tab, ctrl);
+        QVERIFY(panel->isOpen());
+        QCOMPARE(panel->currentRow(), 3);
+        QTest::keyPress(panel->field(), Qt::Key_Backtab, ctrl | Qt::ShiftModifier);
+        QCOMPARE(panel->currentRow(), 2);
+        QTest::keyRelease(panel->field(), ctrlKey, Qt::NoModifier);
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("d.txt"));
+        QCOMPARE(names().first(), QStringLiteral("d.txt"));
+
+        // From the palette or a menu, nothing held: typing filters, Enter chooses, Esc leaves.
+        run(w, "show_recent_documents");
+        QVERIFY(panel->isOpen());
+        QTest::keyClicks(panel->field(), QStringLiteral("b."));
+        QCOMPARE(shown(panel), QStringList{QStringLiteral("b.txt")});
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("b.txt"));
+        run(w, "show_recent_documents_back");  // the least recent first
+        QCOMPARE(panel->currentRow(), 3);
+        QTest::keyClick(panel->field(), Qt::Key_Escape);
+        QVERIFY(!panel->isOpen());
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("b.txt"));
+
+        // A closed document leaves the list.
+        QVERIFY(w.closeTab(w.currentDocument()));
+        QVERIFY(!names().contains(QStringLiteral("b.txt")));
+        QCOMPARE(names().size(), 3);
+    }
+
     // K-10: F1 shows the keys of the zone with the focus first, then every command's.
     void keysHelp() {
         MainWindow w;
