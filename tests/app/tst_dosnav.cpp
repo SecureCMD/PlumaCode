@@ -275,11 +275,12 @@ private slots:
         QCOMPARE(names(), expected);
 
         const QKeySequence keys = w.commands().action(QStringLiteral("show_recent_documents"))->shortcut();
-        QCOMPARE(keys, QKeySequence(QStringLiteral("Meta+Tab")));  // Control+Tab on macOS, Ctrl+Tab elsewhere
 #ifdef Q_OS_MACOS
+        QCOMPARE(keys, QKeySequence(QStringLiteral("Meta+Tab")));  // the Control key
         const Qt::KeyboardModifier ctrl = Qt::MetaModifier;
         const Qt::Key ctrlKey = Qt::Key_Meta;
 #else
+        QCOMPARE(keys, QKeySequence(QStringLiteral("Ctrl+Tab")));
         const Qt::KeyboardModifier ctrl = Qt::ControlModifier;
         const Qt::Key ctrlKey = Qt::Key_Control;
 #endif
