@@ -55,13 +55,11 @@ bool trigger(QMenu* menu, const QStringList& path) {
 class ScriptedWindow : public MainWindow {
 public:
     Answer saveAnswer = Answer::Cancel;
-    bool openBinary = false;
     bool saveAsUtf8 = false;
     QString savePath;
     QStringList openPaths;
     QStringList errors;
     int saveQuestions = 0;
-    int binaryQuestions = 0;
     int savePathQuestions = 0;
 
     void close(QCloseEvent* event) { closeEvent(event); }
@@ -70,10 +68,6 @@ protected:
     Answer askToSave(DocumentTab*) override {
         ++saveQuestions;
         return saveAnswer;
-    }
-    bool askOpenBinary(const QString&) override {
-        ++binaryQuestions;
-        return openBinary;
     }
     bool askSaveAsUtf8(DocumentTab*, const QString&) override { return saveAsUtf8; }
     QString askSavePath(DocumentTab*) override {
@@ -99,7 +93,7 @@ private slots:
     void closingAsksAboutUnsavedChanges();
     void closingTheLastTabLeavesAnEmptyDocument();
     void windowCloseCanBeCancelled();
-    void binaryFilesAsk();
+    void binaryFilesOpenInHex();
     void missingFileStartsANewDocumentThere();
     void untitledSaveAsksForAPath();
     void saveAsCannotTakeAnotherTabsFile();
@@ -249,19 +243,15 @@ void TestMainWindow::windowCloseCanBeCancelled() {
     QCOMPARE(w.saveQuestions, 3);  // one question per modified document
 }
 
-void TestMainWindow::binaryFilesAsk() {
+// HX-02: a binary file opens in the hex editor, without asking.
+void TestMainWindow::binaryFilesOpenInHex() {
     ScriptedWindow w;
     const QString path = file(QStringLiteral("data.bin"), QByteArray("\0\1\2", 3));
-    w.openBinary = false;
-    QVERIFY(!w.openFile(path));
-    QCOMPARE(w.binaryQuestions, 1);
-    QVERIFY(w.errors.isEmpty());  // declining is not an error
-    QCOMPARE(w.tabs()->count(), 1);
-    QVERIFY(w.currentDocument()->isPristine());
-
-    w.openBinary = true;
     QVERIFY(w.openFile(path));
-    QCOMPARE(w.currentDocument()->editor()->content(), QByteArray("\0\1\2", 3));
+    QVERIFY(w.errors.isEmpty());
+    QCOMPARE(w.tabs()->count(), 1);  // in place of the empty document
+    QVERIFY(w.currentDocument()->isHexView());
+    QCOMPARE(w.currentDocument()->content(), QByteArray("\0\1\2", 3));
 }
 
 void TestMainWindow::missingFileStartsANewDocumentThere() {

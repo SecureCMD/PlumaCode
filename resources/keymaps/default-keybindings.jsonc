@@ -106,6 +106,8 @@
     { "keys": "Ctrl+K, V", "command": "markdown_preview_side" },
     { "keys": "Ctrl+Shift+O", "command": "toggle_outline" },
     { "keys": "Alt+Z", "command": "toggle_word_wrap" },
+    { "keys": "Ctrl+K, H", "command": "toggle_hex" },
+    { "keys": "Insert", "command": "toggle_overwrite" },
     { "keys": "Ctrl++", "command": "zoom_in" },
     { "keys": "Ctrl+=", "command": "zoom_in" },
     { "keys": "Ctrl+-", "command": "zoom_out" },

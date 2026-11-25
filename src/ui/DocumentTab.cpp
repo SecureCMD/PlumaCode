@@ -4,6 +4,7 @@
 #include "ui/DocumentTab.h"
 
 #include <QAccessible>
+#include <QApplication>
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -33,6 +34,8 @@
 #include "remote/RemotePath.h"
 #include "markdown/MarkdownView.h"
 #include "markdown/MdLayout.h"
+#include "ui/HexEditor.h"
+#include "ui/HexView.h"
 #include "ui/InfoBar.h"
 #include "ui/MarkdownTarget.h"
 
@@ -250,14 +253,17 @@ QList<DocumentTab*> DocumentTab::views() const {
 }
 
 QWidget* DocumentTab::viewport() const {
+    if (hexActive_) return hex_->view()->viewport();
     return markdownActive_ ? markdown_->viewport() : editor_->viewport();
 }
 
 QWidget* DocumentTab::activeView() const {
+    if (hexActive_) return hex_->view();
     return markdownActive_ ? static_cast<QWidget*>(markdown_) : editor_;
 }
 
 TextTarget* DocumentTab::textTarget() const {
+    if (hexActive_) return nullptr;  // the hex editor has its own find and go-to bar (HX-07, HX-08)
     return markdownActive_ ? static_cast<TextTarget*>(markdownTarget_.get()) : editor_;
 }
 
@@ -274,18 +280,25 @@ bool DocumentTab::wantsMarkdownView(qint64 size) const {
 }
 
 QByteArray DocumentTab::content() const {
+    if (hexActive_) return hex_->view()->buffer().bytes();
     return markdownActive_ ? markdown_->text().toUtf8() : editor_->content();
 }
 
 int DocumentTab::caretLine() const {
+    if (hexActive_) return 0;
     return markdownActive_ ? markdown_->textCursor().blockNumber() + 1 : editor_->caretLine();
 }
 
 int DocumentTab::caretColumn() const {
+    if (hexActive_) return 0;
     return markdownActive_ ? markdown_->textCursor().positionInBlock() + 1 : editor_->caretColumn();
 }
 
 qsizetype DocumentTab::selectedCharacters() const {
+    if (hexActive_) {
+        const auto [start, end] = hex_->view()->selection();
+        return qsizetype(end - start);
+    }
     if (!markdownActive_) return editor_->selectedCharacters();
     const QString selected = markdown_->textCursor().selectedText();
     return selected.size() - std::count_if(selected.cbegin(), selected.cend(), [](QChar c) { return c.isHighSurrogate(); });
@@ -353,7 +366,7 @@ bool DocumentTab::isMarkdown() const {
 
 bool DocumentTab::toggleMarkdownMode(bool evenIfLarge) {
     if (primary_) return false;  // a view stays in the code editor (G-03)
-    if (isLoading()) return false;
+    if (isLoading() || hexActive_) return false;
     if (markdownActive_) {
         markdown_->setSourceMode(!markdown_->sourceMode());
         emit formatChanged();
@@ -407,6 +420,7 @@ void DocumentTab::setZoom(int zoom) {
     zoom_ = zoom;
     editor_->setZoom(zoom);
     applyMarkdownAppearance();
+    applyHexAppearance();
 }
 
 qint64 DocumentTab::backgroundLoadThreshold() {
@@ -438,7 +452,12 @@ DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, b
         return fail(LoadResult::Error);
     }
     const bool binary = !encoding && plumacode::looksBinary(file.peek(kBinaryProbeBytes));
-    if (binary && !allowBinary) return LoadResult::Binary;
+    if (binary && !allowBinary) {
+        // HX-02: a binary file opens in the hex editor.
+        file.close();
+        const LoadResult result = loadHex(QFileInfo(path).absoluteFilePath(), std::nullopt, stamp, message);
+        return result == LoadResult::Ok ? result : fail(result);
+    }
 
     plumacode::DecodeOptions options;
     options.encoding = encoding;
@@ -491,7 +510,7 @@ DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, b
 
 // R-14: a file on a server is downloaded (with progress, the editor read-only meanwhile) and
 // then decoded as a local one. Nothing waits for the network: the result comes with
-// loadFinished(), or binaryRefused(). A file that is not there starts a new document.
+// loadFinished(). A file that is not there starts a new document.
 DocumentTab::LoadResult DocumentTab::loadRemote(const QString& absolute, bool allowBinary, std::optional<Encoding> encoding) {
     const std::optional<ViewState> view = viewFor(absolute);
     cancelLoad();
@@ -520,12 +539,13 @@ DocumentTab::LoadResult DocumentTab::loadRemote(const QString& absolute, bool al
                 return;
             }
             const bool binary = !encoding && plumacode::looksBinary(QByteArrayView(bytes).first(std::min(bytes.size(), kBinaryProbeBytes)));
+            QString message;
             if (binary && !allowBinary) {
                 endLoading();
-                emit binaryRefused(absolute);
+                const LoadResult loaded = loadHex(absolute, std::move(bytes), info, message);
+                emit loadFinished(loaded == LoadResult::Ok, message);
                 return;
             }
-            QString message;
             if (!binary && isMarkdownLanguage(LanguageRegistry::forPath(absolute)) && wantsMarkdownView(bytes.size())) {
                 endLoading();
                 const LoadResult loaded = loadMarkdown(absolute, bytes, encoding, info, view, message);
@@ -682,6 +702,25 @@ void DocumentTab::decodeInBackground(const std::shared_ptr<LoadJob>& job, Scinti
 DocumentTab::LoadResult DocumentTab::reload(QString* error) {
     if (primary_) return primary_->reload(error);
     if (isUntitled()) return LoadResult::Error;
+    if (hexActive_) {
+        // In the hex editor again, whatever the file is.
+        if (plumacode::paths::isRemote(path_)) {
+            QString message;
+            const QString absolute = path_;
+            plumacode::FileSystem::forPath(absolute)->readFile(
+                absolute, this, [](qint64, qint64) {},
+                [this, absolute](QByteArray bytes, plumacode::FileInfo info, plumacode::FileResult result) {
+                    QString message = result.message;
+                    const bool ok = result.ok() && loadHex(absolute, std::move(bytes), info, message) == LoadResult::Ok;
+                    emit loadFinished(ok, message);
+                });
+            return LoadResult::Loading;
+        }
+        QString message;
+        const LoadResult result = loadHex(path_, std::nullopt, localStamp(path_), message);
+        if (error) *error = message;
+        return result;
+    }
     return load(path_, error, verbatim_, forcedEncoding_);
 }
 
@@ -708,6 +747,7 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
     viewDirty_ = false;
     saveFailed_ = false;
     if (markdownActive_) showCode({});
+    if (hexActive_) leaveHex();
     editor_->adoptDocument(document);
     emit documentReplaced();
     if (isMarkdownLanguage(LanguageRegistry::forPath(path_)) && !wantsMarkdownView(stamp.size))
@@ -744,6 +784,7 @@ void DocumentTab::startNew(const QString& path) {
     stamp_ = {};
     viewDirty_ = false;
     if (markdownActive_) showCode({});
+    if (hexActive_) leaveHex();
     editor_->setContent({});
     applyIndentation(false);
     setLanguage(path_.isEmpty() ? LanguageRegistry::plainText() : LanguageRegistry::forPath(path_));
@@ -754,8 +795,8 @@ void DocumentTab::startNew(const QString& path) {
 }
 
 void DocumentTab::restore(const QString& path, const plumacode::TextFormat& format, const QString& language,
-                          const QByteArray& utf8, const DiskStamp& stamp) {
-    if (primary_) return primary_->restore(path, format, language, utf8, stamp);
+                          const QByteArray& utf8, const DiskStamp& stamp, bool hex) {
+    if (primary_) return primary_->restore(path, format, language, utf8, stamp, hex);
     cancelLoad();
     path_ = path;
     format_ = format;
@@ -765,6 +806,17 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
     missing_ = false;
     viewDirty_ = false;
     if (markdownActive_) showCode({});
+    if (hexActive_) leaveHex();
+    if (hex) {
+        // HX-10: unsaved bytes come back in the hex editor.
+        editor_->setContent({});
+        setLanguage(path_.isEmpty() ? LanguageRegistry::plainText() : LanguageRegistry::forPath(path_));
+        showHex(plumacode::ByteBuffer(utf8));
+        recovered_ = true;
+        emit formatChanged();
+        emit modifiedChanged();
+        return;
+    }
     editor_->setContent(utf8);
     Language chosen = LanguageRegistry::forFile(path_, firstLine());
     for (const Language& l : LanguageRegistry::all())
@@ -784,15 +836,19 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, b
         return SaveResult::Busy;
     }
     QByteArray bytes;
-    if (format_.encoding == Encoding::Utf8 && format_.lineEnding == LineEnding::LF) {
-        bytes = content();  // the buffer is already in the file's format
-    } else {
-        std::optional<QByteArray> encoded = plumacode::encodeText(QString::fromUtf8(content()), format_);
-        if (!encoded) {
-            if (error)
-                *error = tr("The text cannot be saved as %1.").arg(QLatin1StringView(plumacode::encodingName(format_.encoding)));
-            return SaveResult::Unencodable;
+    if (hexActive_) {
+        // HX-09: the bytes as they are. A large file is read as it is shown: all of it first,
+        // before writing over it.
+        plumacode::ByteBuffer& buffer = hex_->view()->buffer();
+        QString message;
+        if (!buffer.detachFromFile(&message)) {
+            if (error) *error = message;
+            return SaveResult::Error;
         }
+        bytes = buffer.bytes();
+    } else {
+        std::optional<QByteArray> encoded = encodedText(error);
+        if (!encoded) return SaveResult::Unencodable;
         bytes = std::move(*encoded);
     }
     const QString absolute = plumacode::paths::absolute(path);
@@ -812,6 +868,7 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, b
     }
     editor_->markSaved();
     if (markdownActive_) markdown_->document()->setModified(false);
+    if (hexActive_) hex_->view()->buffer().markSaved();
     written(absolute, localStamp(absolute));
     return SaveResult::Ok;
 }
@@ -824,6 +881,7 @@ void DocumentTab::saveRemote(const QString& absolute, const QByteArray& bytes, c
     saving_ = true;
     editor_->markSaved();
     if (markdownActive_) markdown_->document()->setModified(false);
+    if (hexActive_) hex_->view()->buffer().markSaved();
     emit modifiedChanged();
     plumacode::FileSystem::forPath(absolute)->writeFile(
         absolute, bytes, expected, this, [this, absolute](plumacode::FileInfo info, plumacode::FileResult result) {
@@ -891,6 +949,7 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
         changes_->setOptions(options);
     }
     applyMarkdownAppearance();
+    applyHexAppearance();
     emit formatChanged();  // the status bar shows the indentation
 }
 
@@ -913,13 +972,15 @@ QString DocumentTab::fileName() const {
 
 bool DocumentTab::isPristine() const {
     if (primary_ || !views().isEmpty()) return false;  // a document shown twice is not replaced
-    const bool empty = markdownActive_ ? markdown_->document()->isEmpty() : editor_->send(SCI_GETLENGTH) == 0;
+    const bool empty = hexActive_ ? hex_->view()->buffer().isEmpty()
+                       : markdownActive_ ? markdown_->document()->isEmpty() : editor_->send(SCI_GETLENGTH) == 0;
     return path_.isEmpty() && !isLoading() && !isModified() && empty;
 }
 
 bool DocumentTab::isModified() const {
     if (primary_) return primary_->isModified();
-    const bool edited = markdownActive_ ? markdown_->document()->isModified() : editor_->isModified();
+    const bool edited = hexActive_ ? hex_->view()->buffer().isModified()
+                        : markdownActive_ ? markdown_->document()->isModified() : editor_->isModified();
     return formatDirty_ || recovered_ || missing_ || viewDirty_ || saving_ || saveFailed_ || edited;
 }
 
@@ -1018,10 +1079,136 @@ void DocumentTab::setFormatDirty(bool dirty) {
 void DocumentTab::setReadOnly(bool readOnly) {
     editor_->send(SCI_SETREADONLY, readOnly ? 1 : 0);
     if (markdown_) markdown_->setReadOnly(readOnly);
+    if (hex_) hex_->view()->setReadOnly(readOnly);
 }
 
 void DocumentTab::setAccessibleTitle(const QString& title) {
     accessibleTitle_ = title;
     editor_->setAccessibleName(title);
     if (markdown_) markdown_->setAccessibleName(title);
+    if (hex_) hex_->view()->setAccessibleName(title);
+}
+
+// --- Hex editor (HX-09) --------------------------------------------------------------------
+
+DocumentTab::LoadResult DocumentTab::loadHex(const QString& absolute, std::optional<QByteArray> bytes, const DiskStamp& stamp,
+                                             QString& message) {
+    std::optional<plumacode::ByteBuffer> buffer =
+        bytes ? std::optional(plumacode::ByteBuffer(std::move(*bytes))) : plumacode::ByteBuffer::fromFile(absolute, &message);
+    if (!buffer) return LoadResult::Error;
+    cancelLoad();
+    const bool samePath = absolute == path_;
+    path_ = absolute;
+    format_ = {};
+    forcedEncoding_.reset();
+    verbatim_ = false;
+    stamp_ = stamp;
+    recovered_ = false;
+    missing_ = false;
+    viewDirty_ = false;
+    saveFailed_ = false;
+    if (markdownActive_) showCode({});
+    editor_->setContent({});
+    if (!samePath) setLanguage(LanguageRegistry::forPath(path_));
+    const qint64 caret = samePath && hexActive_ ? hex_->view()->caret() : 0;
+    showHex(std::move(*buffer));
+    if (caret > 0) hex_->view()->setCaret(caret);  // a reload stays where it was
+    setFormatDirty(false);
+    emit formatChanged();
+    emit modifiedChanged();
+    return LoadResult::Ok;
+}
+
+void DocumentTab::showHex(plumacode::ByteBuffer buffer) {
+    if (!hex_) {
+        hex_ = new HexEditor(this);
+        hex_->hide();
+        layout()->addWidget(hex_);
+        HexView* view = hex_->view();
+        view->setAccessibleName(accessibleTitle_);
+        connect(view, &HexView::caretMoved, this, &DocumentTab::caretMoved);
+        connect(view, &HexView::contentChanged, this, &DocumentTab::contentChanged);
+        connect(view, &HexView::modifiedChanged, this, &DocumentTab::modifiedChanged);
+        applyHexAppearance();
+    }
+    const bool hadFocus = editor_->hasFocus() || (markdown_ && markdown_->hasFocus());
+    if (markdownActive_) {
+        markdown_->hide();
+        markdown_->setMarkdown({}, {});
+        markdownActive_ = false;
+    }
+    hex_->view()->setBuffer(std::move(buffer));
+    hexActive_ = true;
+    editor_->hide();
+    hex_->show();
+    setFocusProxy(hex_);
+    if (hadFocus) hex_->setFocus();
+}
+
+void DocumentTab::leaveHex() {
+    const bool hadFocus = hex_->isAncestorOf(QApplication::focusWidget());
+    hexActive_ = false;
+    hex_->closeBar();
+    hex_->hide();
+    hex_->view()->setBuffer(plumacode::ByteBuffer());  // the code editor does not keep a second copy
+    editor_->show();
+    setFocusProxy(editor_);
+    if (hadFocus) editor_->setFocus();
+}
+
+void DocumentTab::applyHexAppearance() {
+    if (!hex_) return;
+    // The code editor's font: the theme's, else the settings'.
+    hex_->view()->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? settings_.fontFamily : theme_.editor.fontFamily,
+                                theme_.editor.fontSize > 0 ? theme_.editor.fontSize : settings_.fontSize, zoom_);
+    hex_->view()->setBytesPerRow(settings_.hexBytesPerRow);
+}
+
+std::optional<QByteArray> DocumentTab::encodedText(QString* error) const {
+    if (format_.encoding == Encoding::Utf8 && format_.lineEnding == LineEnding::LF) return content();  // already the file's format
+    std::optional<QByteArray> encoded = plumacode::encodeText(QString::fromUtf8(content()), format_);
+    if (!encoded && error)
+        *error = tr("The text cannot be saved as %1.").arg(QLatin1StringView(plumacode::encodingName(format_.encoding)));
+    return encoded;
+}
+
+bool DocumentTab::toggleHexMode(QString* error) {
+    auto refuse = [&](const QString& why) {
+        if (error) *error = why;
+        return false;
+    };
+    if (primary_) return refuse(tr("A second view of a document cannot be shown in hexadecimal."));
+    if (isLoading() || saving_ || waiting_) return refuse(tr("Wait until the file has loaded or saved."));
+    if (!views().isEmpty()) return refuse(tr("Close the other views of this document first."));
+    const bool dirty = isModified();
+    if (!hexActive_) {
+        // The bytes the file would have if saved now.
+        std::optional<QByteArray> bytes = encodedText(error);
+        if (!bytes) return false;
+        editor_->setContent({});
+        showHex(plumacode::ByteBuffer(std::move(*bytes)));
+    } else {
+        // Back to text, decoded as a file being opened: a binary one verbatim (F-10).
+        const QByteArray bytes = hex_->view()->buffer().bytes();
+        const bool binary = plumacode::looksBinary(QByteArrayView(bytes).first(std::min(bytes.size(), kBinaryProbeBytes)));
+        plumacode::DecodeOptions options;
+        options.verbatim = binary;
+        QByteArray utf8;
+        const std::optional<plumacode::TextFormat> format = plumacode::decodeToUtf8(bytes, options, [&](QByteArrayView piece, qsizetype) {
+            utf8.append(piece);
+            return true;
+        });
+        if (!format) return refuse(tr("The bytes cannot be shown as text."));
+        leaveHex();
+        editor_->setContent(utf8);
+        format_ = *format;
+        verbatim_ = binary;
+        forcedEncoding_.reset();
+        applyIndentation(detectIndentation_);
+    }
+    viewDirty_ = dirty;  // the unsaved changes went along
+    emit formatChanged();
+    emit modifiedChanged();
+    emit caretMoved();
+    return true;
 }

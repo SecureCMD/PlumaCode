@@ -62,17 +62,11 @@ QByteArray readFile(const QString& path) {
 
 class Window : public MainWindow {
 public:
-    bool openBinary = false;
-    int binaryQuestions = 0;
     QStringList errors;
     QString savePath;
 
 protected:
     QString askSavePath(DocumentTab*) override { return savePath; }
-    bool askOpenBinary(const QString&) override {
-        ++binaryQuestions;
-        return openBinary;
-    }
     void showError(const QString&, const QString& text) override { errors.append(text); }
 };
 
@@ -263,14 +257,10 @@ private slots:
     // F-10: a binary file asks first; a missing one starts a new document, created on save.
     void binaryAndNew() {
         Window w;
+        // HX-02: a binary file on a server opens in the hex editor too.
         QVERIFY(w.openFile(remote(QStringLiteral("data.bin"))));
-        QTRY_COMPARE_WITH_TIMEOUT(w.binaryQuestions, 1, kTimeout);
-        QTRY_VERIFY_WITH_TIMEOUT(w.documents().size() == 1 && w.currentDocument()->isPristine(), kTimeout);
-
-        w.openBinary = true;
-        QVERIFY(w.openFile(remote(QStringLiteral("data.bin"))));
-        QTRY_COMPARE_WITH_TIMEOUT(w.binaryQuestions, 2, kTimeout);
         QVERIFY(loaded(w.currentDocument()));
+        QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument()->isHexView(), kTimeout);
         QCOMPARE(w.currentDocument()->content().size(), 10);
 
         QVERIFY(w.openFile(remote(QStringLiteral("new/fresh.md"))));

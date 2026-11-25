@@ -33,6 +33,7 @@ struct Settings {
     bool detectIndentation = true;
     bool autoCloseBrackets = true;
     bool wordWrap = false;  // E-08: long lines wrap at the window's edge
+    int hexBytesPerRow = 16;  // HX-01: 0 fits as many as the width allows, in eights
     bool hotExit = true;
     // K-06: the line of function keys at the bottom. None ("auto"): shown with the DOS theme.
     std::optional<bool> functionKeyBar;

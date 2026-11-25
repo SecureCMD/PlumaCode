@@ -128,6 +128,22 @@
         <source>Show Preview Anyway</source>
         <translation>Mostrar la vista previa igualmente</translation>
     </message>
+    <message>
+        <source>A second view of a document cannot be shown in hexadecimal.</source>
+        <translation>Una segunda vista de un documento no se puede mostrar en hexadecimal.</translation>
+    </message>
+    <message>
+        <source>Wait until the file has loaded or saved.</source>
+        <translation>Espera a que el archivo termine de cargarse o guardarse.</translation>
+    </message>
+    <message>
+        <source>Close the other views of this document first.</source>
+        <translation>Cierra primero las otras vistas de este documento.</translation>
+    </message>
+    <message>
+        <source>The bytes cannot be shown as text.</source>
+        <translation>Los bytes no se pueden mostrar como texto.</translation>
+    </message>
 </context>
 <context>
     <name>DosFileDialog</name>
@@ -431,6 +447,61 @@
     <message>
         <source>1 – %1, or line:column</source>
         <translation>1 – %1, o línea:columna</translation>
+    </message>
+</context>
+<context>
+    <name>HexEditor</name>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Find bytes</source>
+        <translation>Buscar bytes</translation>
+    </message>
+    <message>
+        <source>He&amp;x</source>
+        <translation>He&amp;x</translation>
+    </message>
+    <message>
+        <source>Hex digits (4D 5A) rather than text</source>
+        <translation>Dígitos hexadecimales (4D 5A) en lugar de texto</translation>
+    </message>
+    <message>
+        <source>Match &amp;Case</source>
+        <translation>&amp;Mayúsculas y minúsculas</translation>
+    </message>
+    <message>
+        <source>&amp;Previous</source>
+        <translation>&amp;Anterior</translation>
+    </message>
+    <message>
+        <source>&amp;Next</source>
+        <translation>&amp;Siguiente</translation>
+    </message>
+    <message>
+        <source>Go to offset</source>
+        <translation>Ir al desplazamiento</translation>
+    </message>
+    <message>
+        <source>Offset:</source>
+        <translation>Desplazamiento:</translation>
+    </message>
+    <message>
+        <source>Write whole bytes as pairs of hex digits: 4D 5A 90.</source>
+        <translation>Escribe bytes enteros como pares de dígitos hexadecimales: 4D 5A 90.</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>No encontrado</translation>
+    </message>
+    <message>
+        <source>0 – 0x%1: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here</source>
+        <translation>0 – 0x%1: 0x1F o 1Fh en hexadecimal, 31 en decimal, +16 o -16 desde aquí</translation>
+    </message>
+    <message>
+        <source>Not an offset of this file.</source>
+        <translation>No es un desplazamiento de este archivo.</translation>
     </message>
 </context>
 <context>
@@ -1028,18 +1099,6 @@
         <translation>Si no los guardas, se perderán.</translation>
     </message>
     <message>
-        <source>%1 looks like a binary file.</source>
-        <translation>%1 parece un archivo binario.</translation>
-    </message>
-    <message>
-        <source>Opening it as text may show unreadable characters, and saving it may damage it.</source>
-        <translation>Abrirlo como texto puede mostrar caracteres ilegibles, y guardarlo puede estropearlo.</translation>
-    </message>
-    <message>
-        <source>Open Anyway</source>
-        <translation>Abrir de todos modos</translation>
-    </message>
-    <message>
         <source>Save %1 as UTF-8 instead?</source>
         <translation>¿Guardar %1 en UTF-8?</translation>
     </message>
@@ -1627,6 +1686,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Recent document</source>
         <translation>Documento reciente</translation>
     </message>
+    <message>
+        <source>Hexadecimal</source>
+        <translation>Hexadecimal</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -1975,6 +2038,33 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Source</source>
         <translation>Fuente</translation>
+    </message>
+    <message>
+        <source>Offset 0x%1 (%2)</source>
+        <translation>Desplazamiento 0x%1 (%2)</translation>
+    </message>
+    <message>
+        <source> — Byte %1 (%2)</source>
+        <translation> — Byte %1 (%2)</translation>
+    </message>
+    <message numerus="yes">
+        <source> — %n bytes selected</source>
+        <translation>
+            <numerusform> — %n byte seleccionado</numerusform>
+            <numerusform> — %n bytes seleccionados</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source> — Overwrite</source>
+        <translation> — Sobrescribir</translation>
+    </message>
+    <message>
+        <source> — Insert</source>
+        <translation> — Insertar</translation>
+    </message>
+    <message>
+        <source>Hexadecimal</source>
+        <translation>Hexadecimal</translation>
     </message>
 </context>
 <context>

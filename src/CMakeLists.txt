@@ -2,6 +2,8 @@ add_subdirectory(shared)
 
 # plumacore: platform-independent building blocks shared by the editors.
 qt_add_library(plumacore STATIC
+    core/ByteBuffer.cpp
+    core/ByteBuffer.h
     core/Indentation.cpp
     core/Indentation.h
     core/FuzzyMatcher.cpp
@@ -152,6 +154,10 @@ qt_add_library(plumaapp STATIC
     ui/DosFileDialog.h
     ui/FunctionKeyBar.cpp
     ui/FunctionKeyBar.h
+    ui/HexEditor.cpp
+    ui/HexEditor.h
+    ui/HexView.cpp
+    ui/HexView.h
     ui/MenuBarExtras.cpp
     ui/MenuBarExtras.h
     ui/GoToLineBar.cpp
