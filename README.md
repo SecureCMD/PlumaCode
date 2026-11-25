@@ -111,8 +111,10 @@ Alongside Sublime's keys, the whole window works as in an MS-DOS program:
 - With the DOS theme a line at the bottom shows what each key does where the focus is, as in
   Norton Commander; a click does it too. `"functionKeyBar": true` or `false` shows or hides it
   with any theme.
-- `"menuBarItems": ["clock"]` shows the date and time at the right of the menu bar, which stays
-  in full screen too; `"clockFormat"` changes how (`"HH:mm"`, `"ddd d MMM HH:mm:ss"`…).
+- The date and time at the right of the menu bar, which stays in full screen too: as the
+  system's clock writes them (on macOS, with its options in Control Centre → Clock) and in the
+  system's time zone. `"clockFormat"` changes how (`"HH:mm"`, `"ddd d MMM HH:mm:ss"`…);
+  `"menuBarItems": []` hides them.
 
 Closing PlumaCode never asks about unsaved changes: they are kept, with the open tabs, and
 come back the next time it starts (set `"hotExit": false` to be asked instead). Recently
