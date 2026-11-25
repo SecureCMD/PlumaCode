@@ -19,6 +19,7 @@
 #include <QTemporaryDir>
 #include <QLabel>
 #include <QTest>
+#include <QTimeZone>
 #include <QToolButton>
 #include <QTreeView>
 
@@ -31,6 +32,9 @@
 #include "ui/FunctionKeyBar.h"
 #include "ui/MainWindow.h"
 #include "ui/MenuBarExtras.h"
+#ifdef Q_OS_MACOS
+#include "macos/MacClock.h"
+#endif
 #include "ui/QuickPanel.h"
 #include "ui/SideBar.h"
 #include "ui/StatusBar.h"
@@ -195,12 +199,13 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         MenuBarExtras* extras = w.menuBarExtras();
         QVERIFY(extras);
-        QVERIFY(!extras->isVisible());  // nothing by default
-        QVERIFY(writeFile(settings_, R"({"menuBarItems": ["clock"], "clockFormat": "HH:mm:ss"})"));
-        w.settings()->reload();
-        QTRY_VERIFY(extras->isVisible());
+        QTRY_VERIFY(extras->isVisible());  // the clock, by default
         QLabel* clock = extras->clock();
         QVERIFY(clock);
+        QVERIFY(!clock->text().isEmpty());
+        QVERIFY(writeFile(settings_, R"({"menuBarItems": ["clock"], "clockFormat": "HH:mm:ss"})"));
+        w.settings()->reload();
+        QTRY_VERIFY(QTime::fromString(clock->text(), QStringLiteral("HH:mm:ss")).isValid());
         QCOMPARE(clock->accessibleName(), QStringLiteral("Clock"));
         QVERIFY(!clock->toolTip().isEmpty());
         // It shows the time now, and keeps it.
@@ -222,6 +227,30 @@ private slots:
         QTRY_VERIFY(!extras->isVisible());
         QVERIFY(!extras->clock());
     }
+
+#ifdef Q_OS_MACOS
+    // MB-05: on macOS, as the system's clock: its options, the region's order, the time zone.
+    void macClock() {
+        const QDateTime utc(QDate(2026, 11, 24), QTime(13, 5, 30), QTimeZone::UTC);
+        mac::ClockOptions o;
+        QCOMPARE(mac::clockText(utc, o, QStringLiteral("es_ES"), QStringLiteral("Europe/Madrid")), QStringLiteral("mar 24 nov 14:05"));
+        QCOMPARE(mac::clockText(utc, o, QStringLiteral("es_ES"), QStringLiteral("Asia/Tokyo")), QStringLiteral("mar 24 nov 22:05"));
+        QCOMPARE(mac::clockText(utc, o, QStringLiteral("es_ES"), QStringLiteral("Pacific/Kiritimati")), QStringLiteral("mié 25 nov 3:05"));
+        o.date = false;
+        o.seconds = true;
+        QCOMPARE(mac::clockText(utc, o, QStringLiteral("es_ES"), QStringLiteral("Europe/Madrid")), QStringLiteral("mar 14:05:30"));
+        o = {};
+        o.hours24 = 0;  // 12 hours, with AM/PM and without
+        const QString pm = mac::clockText(utc, o, QStringLiteral("en_US"), QStringLiteral("Europe/Madrid"));
+        QVERIFY2(pm.startsWith(QLatin1String("Tue Nov 24 2:05")) && pm.endsWith(QLatin1String("PM")), qPrintable(pm));
+        o.amPm = false;
+        QCOMPARE(mac::clockText(utc, o, QStringLiteral("en_US"), QStringLiteral("Europe/Madrid")), QStringLiteral("Tue Nov 24 2:05"));
+        o = {};
+        o.hours24 = 1;
+        o.dayOfWeek = false;
+        QCOMPARE(mac::clockText(utc, o, QStringLiteral("en_US"), QStringLiteral("America/New_York")), QStringLiteral("Nov 24 08:05"));
+    }
+#endif
 
     // K-11: F5 lists the window's open documents; choosing one shows it.
     void openDocuments() {

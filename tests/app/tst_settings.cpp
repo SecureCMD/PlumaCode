@@ -122,7 +122,7 @@ private slots:
 
     // MB-01, MB-03: the menu bar's items; an unknown one is reported and left out.
     void menuBarItems() {
-        QVERIFY(Settings::defaults().menuBarItems.isEmpty());
+        QCOMPARE(Settings::defaults().menuBarItems, QStringList{QStringLiteral("clock")});  // on by default
         QVERIFY(Settings::defaults().clockFormat.isEmpty());
         QStringList problems;
         const auto s = parse(R"({"menuBarItems": ["clock", "weather", "clock"], "clockFormat": "HH:mm"})", &problems);
@@ -131,6 +131,9 @@ private slots:
         QCOMPARE(s->clockFormat, QStringLiteral("HH:mm"));
         QCOMPARE(problems.size(), 1);
         QVERIFY2(problems.first().contains(QLatin1String("weather")), qPrintable(problems.first()));
+        // An empty list turns the clock off.
+        const auto none = parse(R"({"menuBarItems": []})", &problems);
+        QVERIFY(none && none->menuBarItems.isEmpty());
     }
 
     void userValuesOverrideTheDefaults() {
