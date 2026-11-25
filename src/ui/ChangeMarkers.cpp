@@ -203,7 +203,7 @@ void ChangeMarkers::recompute() {
         clear({});
         return;
     }
-    if (tab_->isMarkdownView()) {  // DG-08: the preview has no margin
+    if (tab_->isMarkdownView() || tab_->isHexView()) {  // DG-08: the preview has no margin, nor has the hex editor
         clear({});
         return;
     }

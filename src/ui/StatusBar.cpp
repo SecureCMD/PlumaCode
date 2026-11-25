@@ -11,6 +11,8 @@
 #include "editor/EditorView.h"
 #include "remote/Connection.h"
 #include "ui/DocumentTab.h"
+#include "ui/HexEditor.h"
+#include "ui/HexView.h"
 
 using plumacode::Encoding;
 using plumacode::LineEnding;
@@ -143,7 +145,10 @@ void StatusBar::updateFormat() {
         markdownMode_->hide();
         return;
     }
-    indentation_->setVisible(!tab_->isMarkdownView());  // the Markdown view indents lists itself
+    const bool hex = tab_->isHexView();  // HX-09: bytes, without encoding or line endings
+    indentation_->setVisible(!tab_->isMarkdownView() && !hex);  // the Markdown view indents lists itself
+    encoding_->setVisible(!hex);
+    lineEnding_->setVisible(!hex);
     indentation_->setText(indentationText());
     encoding_->setText(encodingText());
     lineEnding_->setText(lineEndingText());
@@ -152,7 +157,7 @@ void StatusBar::updateFormat() {
                                       QLatin1StringView(plumacode::lineEndingName(tab_->format().lineEnding)))
                                 : QString());
     language_->setText(languageText());
-    markdownMode_->setVisible(tab_->isMarkdown());
+    markdownMode_->setVisible(tab_->isMarkdown() && !hex);
     markdownMode_->setText(markdownModeText());
 }
 
@@ -163,6 +168,20 @@ QString StatusBar::markdownModeText() const {
 
 QString StatusBar::positionText() const {
     if (!tab_) return {};
+    if (HexEditor* hex = tab_->hexEditor()) {
+        // HX-04: the offset, in hex and decimal, and the byte there.
+        const HexView* view = hex->view();
+        const qint64 at = view->caret();
+        QString text = tr("Offset 0x%1 (%2)").arg(QString::number(at, 16).toUpper()).arg(at);
+        if (at < view->buffer().size()) {
+            const uchar byte = view->buffer().at(at);
+            text += tr(" — Byte %1 (%2)").arg(QStringLiteral("%1").arg(byte, 2, 16, QLatin1Char('0')).toUpper()).arg(byte);
+        }
+        if (const auto [start, end] = view->selection(); end > start)
+            text += tr(" — %n bytes selected", nullptr, int(std::min<qint64>(end - start, std::numeric_limits<int>::max())));
+        text += view->overwriteMode() ? tr(" — Overwrite") : tr(" — Insert");
+        return text;
+    }
     QString text = tr("Line %1, Column %2").arg(tab_->caretLine()).arg(tab_->caretColumn());
     if (const qsizetype selected = tab_->selectedCharacters(); selected > 0)
         text += tr(" — %n selected", nullptr, int(selected));
@@ -188,6 +207,7 @@ QString StatusBar::lineEndingText() const {
 
 QString StatusBar::languageText() const {
     if (!tab_) return {};
+    if (tab_->isHexView()) return tr("Hexadecimal");
     if (tab_->isMarkdownView()) return tab_->markdownSourceMode() ? tr("Markdown — Source") : tr("Markdown — Preview");
     return tab_->language().name;
 }

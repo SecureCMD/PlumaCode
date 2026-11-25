@@ -78,10 +78,6 @@ protected:
         errors << QStringLiteral("asked to save");
         return Answer::Discard;
     }
-    bool askOpenBinary(const QString&) override {
-        errors << QStringLiteral("asked about a binary");
-        return false;
-    }
     bool askSaveAsUtf8(DocumentTab*, const QString& reason) override {
         errors << reason;
         return false;

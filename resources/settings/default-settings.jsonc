@@ -42,6 +42,10 @@
     // Commander: true, false, or "auto" (shown with the DOS theme).
     "functionKeyBar": "auto",
 
+    // Bytes per row in the hex editor, where binary files open (View → Hexadecimal switches any
+    // document). 0: as many as fit in the window, in eights.
+    "hexBytesPerRow": 16,
+
     // What the window shows at the right of its menu bar, in order. "clock": the date and the
     // time, which stay there in full screen too. [] shows nothing.
     "menuBarItems": ["clock"],

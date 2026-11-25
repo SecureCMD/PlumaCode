@@ -213,6 +213,23 @@ file is saved exactly as written: PlumaCode never reformats it.
 - Files over 5 MB open as source; the bar above them offers the preview anyway.
 - `"markdown"` in the settings also sets the default mode, the column width and the font.
 
+## Hex editor
+
+Binary files open in the hex editor: each row shows its offset, its bytes in hexadecimal and the
+same bytes as text. **View → Hexadecimal** (Ctrl+K, H) shows any document there and back as
+text, with its unsaved changes; the bytes are those the file would have if saved now.
+
+- Type hex digits in the hex column, or characters in the text one; Tab goes from one to the
+  other. **Insert** (or View → Overwrite) switches between writing over the bytes and inserting
+  them; Delete and Backspace remove bytes. What you typed or pasted shows in another colour.
+- The arrows, Page Up/Down, Home/End and Ctrl+Home/End move; Shift selects. Copy gives hex
+  digits from the hex column (`4D 5A 90`) and text from the text one; pasting hex digits into
+  the hex column gives those bytes.
+- **Find** looks for bytes, as hex digits or as text; **Go to Line** goes to an offset (`0x1F`,
+  `1Fh`, `31`, or `+16`/`-16` from the caret). The status bar shows the offset and the byte.
+- Files of any size open at once: over 64 MB they are read as they are shown.
+  `"hexBytesPerRow"` sets the bytes per row (16; 0 fits the window).
+
 ## Folders on servers (SSH)
 
 **File → Connect to Server…** opens a folder on another machine over SSH: type a host from your
@@ -365,6 +382,8 @@ for macOS next to it; commit the results.
 | `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
+| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session |
+| `tst_bytebuffer` | The hex editor's bytes: edits anywhere against a plain array, undo and redo, the saved state, large files read by blocks, search across edits |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
 | `tst_bench2` | The 2.0's targets: a new window with 10 000 files painted in < 150 ms, memory per window and per view, a theme change in 4 windows of 8 groups in < 100 ms, typing with 100 MB in 4 groups within 16 ms |
