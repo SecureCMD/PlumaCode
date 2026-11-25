@@ -1078,6 +1078,9 @@ void MainWindow::createMenus() {
     command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
     command(view, "prev_zone", tr("Pre&vious Zone"), [this] { focusZone(-1); });
     command(view, "show_open_documents", tr("Open &Documents…"), [this] { showOpenDocuments(); });
+    // RD-01: as Atom's and VS Code's Ctrl+Tab: hold Ctrl, Tab to go on, let go to choose.
+    command(view, "show_recent_documents", tr("Recent Documents…"), [this] { showRecentDocuments(1); });
+    command(view, "show_recent_documents_back", tr("Recent Documents, Least Recent First…"), [this] { showRecentDocuments(-1); });
     command(view, "focus_side_bar", tr("Focus Side Bar"), [this] {
         if (!sideBar_ || folder_.isEmpty()) return;
         setSideBarVisible(true);
@@ -2010,6 +2013,56 @@ void MainWindow::showOpenDocuments() {
                       tab == currentDocument() ? 1 : 0, 0});
     }
     documentsPanel_->open(items, tr("Document"));
+}
+
+QList<DocumentTab*> MainWindow::recentTabs() const {
+    // The tabs used, most recent first, then those never shown yet in the order of the tabs.
+    QList<DocumentTab*> list;
+    const QList<DocumentTab*> all = allTabs();
+    for (const QPointer<DocumentTab>& tab : recentTabs_)
+        if (tab && all.contains(tab.data())) list.append(tab.data());
+    for (DocumentTab* tab : all)
+        if (!list.contains(tab)) list.append(tab);
+    return list;
+}
+
+void MainWindow::showRecentDocuments(int step) {
+    // Pressed again while open (Tab with Ctrl still held): the next one, or the one before.
+    if (recentPanel_ && recentPanel_->isOpen()) {
+        recentPanel_->step(step);
+        return;
+    }
+    if (!recentPanel_) {
+        recentPanel_ = new QuickPanel(this);
+        connect(recentPanel_, &QuickPanel::accepted, this, [this](int id) {
+            DocumentTab* tab = id >= 0 && id < recentShown_.size() ? recentShown_[id].data() : nullptr;
+            if (!tab || !allTabs().contains(tab)) return;
+            showTab(tab);
+            tab->setFocus();
+        });
+    }
+    const QList<DocumentTab*> tabs = recentTabs();
+    recentShown_.clear();
+    QList<QuickPanel::Item> items;
+    for (int i = 0; i < tabs.size(); ++i) {
+        DocumentTab* tab = tabs[i];
+        recentShown_.append(tab);
+        QString detail = tab->isUntitled() ? QString() : plumacode::paths::display(tab->path());
+        if (groupCount() > 1) detail = tr("Group %1").arg(grid_->groups().indexOf(groupOf(tab)) + 1) + QStringLiteral("  ") + detail;
+        // Ranked by `recent` while nothing is typed: the order of use.
+        items.append({tab->fileName() + (tab->isModified() ? QStringLiteral(" ●") : QString()), detail, i, int(tabs.size() - i), 0});
+    }
+    // The modifier of the keys that opened it (Ctrl of Ctrl+Tab): letting it go chooses.
+    const Qt::KeyboardModifiers held = QGuiApplication::keyboardModifiers() & ~Qt::ShiftModifier;
+    recentPanel_->open(items, tr("Recent document"));
+    for (Qt::KeyboardModifier m : {Qt::ControlModifier, Qt::MetaModifier, Qt::AltModifier})
+        if (held & m) {
+            recentPanel_->holdWith(m);
+            break;
+        }
+    // The one used before this one (back and forth between two with a quick Ctrl+Tab), or
+    // the least recent going backwards.
+    recentPanel_->setCurrentRow(step > 0 ? std::min<int>(1, int(tabs.size()) - 1) : int(tabs.size()) - 1);
 }
 
 void MainWindow::openMenuBar() {
@@ -3016,7 +3069,12 @@ void MainWindow::currentChanged() {
         if (!folder_.isEmpty() || docs.size() > 1 || (docs.size() == 1 && !docs.first()->isPristine())) hideStartScreen();
     }
     DocumentTab* tab = currentDocument();
-    if (tab) checkDisk(tab);
+    if (tab) {
+        checkDisk(tab);
+        // RD-01: the order of use.
+        recentTabs_.removeIf([tab](const QPointer<DocumentTab>& t) { return !t || t == tab; });
+        recentTabs_.prepend(tab);
+    }
     statusBar_->setDocument(tab);
     TextTarget* target = tab ? tab->textTarget() : nullptr;
     if (findBar_) findBar_->setTarget(target);

@@ -6,6 +6,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 - **Scroll bars in the theme editor:** their track, handle and width, apart from the window's colours (`ui.scrollBar`, `ui.scrollBarHandle`, `ui.scrollBarWidth`). Unset, they look as before.
 - **A clock in the menu bar:** `"menuBarItems": ["clock"]` shows the date and time at the right of the window's menu bar, so they stay in view in full screen; `"clockFormat"` sets their format (Qt's date and time format), and the tooltip shows the full date.
+- **Recent documents, as in Atom:** Ctrl+Tab (Control+Tab on macOS) lists the window's documents by last use. Keep Ctrl down and press Tab to go down the list (Shift+Tab goes up), and let go to switch; a quick Ctrl+Tab goes back to the last one. Also **View → Recent Documents…**, where typing filters. The next and previous tab are still Ctrl+PgDown and Ctrl+PgUp (Command+Option+→ and ← on macOS).
 
 ## 2.0.1
 
