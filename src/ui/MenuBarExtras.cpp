@@ -12,6 +12,13 @@
 
 #include <algorithm>
 
+#ifdef Q_OS_MACOS
+#include "macos/MacClock.h"
+#endif
+#ifdef Q_OS_UNIX
+#include <ctime>
+#endif
+
 namespace {
 
 // Whether `format` shows seconds: an unquoted "s".
@@ -96,12 +103,23 @@ QSize MenuBarExtras::sizeHint() const {
 
 void MenuBarExtras::tick() {
     if (!clock_) return;
+#ifdef Q_OS_UNIX
+    ::tzset();  // MB-05: the system's time zone now, if it changed
+#endif
     const QDateTime now = QDateTime::currentDateTime();
-    const QString text = clockText(now, clockFormat_);
-    clock_->setText(text);
+    QString changes = clockFormat_;  // what decides whether it changes every second
+#ifdef Q_OS_MACOS
+    // MB-05: as the system's own clock, with its options.
+    if (clockFormat_.isEmpty()) {
+        const mac::ClockOptions options = mac::clockOptions();
+        clock_->setText(mac::clockText(now, options));
+        if (options.seconds) changes = QStringLiteral("ss");
+    } else
+#endif
+        clock_->setText(clockText(now, clockFormat_));
     const QString full = QLocale::system().toString(now, QLocale::LongFormat);
     clock_->setToolTip(full);
     clock_->setAccessibleDescription(full);
     // Just after the change, so the minute shown is never late.
-    timer_->start(msUntilChange(now, clockFormat_) + 15);
+    timer_->start(msUntilChange(now, changes) + 15);
 }
