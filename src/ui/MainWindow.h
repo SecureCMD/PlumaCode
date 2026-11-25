@@ -95,6 +95,7 @@ public:
         QByteArray text;  // UTF-8
         DocumentTab::DiskStamp stamp;
         QString windowFolder;  // WS-08: the folder of the window it was in ("" for none)
+        bool hex = false;      // HX-10: in the hex editor; `text` are its bytes
     };
     void restoreDocuments(const QList<RecoveredDocument>& recovered);
 
@@ -336,7 +337,6 @@ protected:
     void changeEvent(QEvent* event) override;
     // User prompts. Virtual so that tests can answer them.
     virtual Answer askToSave(DocumentTab* tab);
-    virtual bool askOpenBinary(const QString& path);
     virtual bool askSaveAsUtf8(DocumentTab* tab, const QString& reason);
     virtual QString askSavePath(DocumentTab* tab);
     virtual QStringList askOpenPaths();
@@ -402,6 +402,7 @@ private:
     MenuBarExtras* menuBarExtras_ = nullptr;  // MB-01
     QuickPanel* documentsPanel_ = nullptr;
     QuickPanel* recentPanel_ = nullptr;
+    QAction* hexAction_ = nullptr;  // HX-09, checked for a document in the hex editor
     QList<QPointer<DocumentTab>> recentTabs_;    // by last use, most recent first
     QList<QPointer<DocumentTab>> recentShown_;   // what recentPanel_ lists, by its ids
     QuickPanel* windowsPanel_ = nullptr;

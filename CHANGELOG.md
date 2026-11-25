@@ -7,6 +7,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Scroll bars in the theme editor:** their track, handle and width, apart from the window's colours (`ui.scrollBar`, `ui.scrollBarHandle`, `ui.scrollBarWidth`). Unset, they look as before.
 - **A clock in the menu bar:** the date and time at the right of the window's menu bar, so they stay in view in full screen. They are written as the system's clock writes them, in its time zone; on macOS with the options of Control Centre → Clock (date, day of the week, 24-hour time, AM/PM, seconds). `"clockFormat"` sets a format of your own (Qt's date and time format), and `"menuBarItems": []` hides the clock.
 - **Recent documents, as in Atom:** Ctrl+Tab (Control+Tab on macOS) lists the window's documents by last use. Keep Ctrl down and press Tab to go down the list (Shift+Tab goes up), and let go to switch; a quick Ctrl+Tab goes back to the last one. Also **View → Recent Documents…**, where typing filters. The next and previous tab are still Ctrl+PgDown and Ctrl+PgUp (Command+Option+→ and ← on macOS).
+- **A hex editor:** binary files open in it, and **View → Hexadecimal** (Ctrl+K, H) shows any document there and back as text, keeping unsaved changes. Offsets, bytes in hex and as text; type digits or characters, over the bytes or inserting them (Insert); select, copy and paste as hex or text, undo; find bytes as hex or text, and go to an offset. Files of any size open at once. Opening a binary file no longer asks first.
 
 ## 2.0.1
 
