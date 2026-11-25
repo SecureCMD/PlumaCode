@@ -1615,6 +1615,18 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Themes (*.jsonc *.json *.tmTheme)</source>
         <translation>Temas (*.jsonc *.json *.tmTheme)</translation>
     </message>
+    <message>
+        <source>Recent Documents…</source>
+        <translation>Documentos recientes…</translation>
+    </message>
+    <message>
+        <source>Recent Documents, Least Recent First…</source>
+        <translation>Documentos recientes, del menos reciente…</translation>
+    </message>
+    <message>
+        <source>Recent document</source>
+        <translation>Documento reciente</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>

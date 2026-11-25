@@ -266,6 +266,9 @@ public:
     QuickPanel* windowListPanel() const { return windowsPanel_; }
     // K-11: the window's open documents in a list (F5).
     void showOpenDocuments();
+    // RD-01: the window's documents by last use, as Atom's Ctrl+Tab; `step` 1 starts on the
+    // one used before this, -1 on the least recent.
+    void showRecentDocuments(int step);
     // DG-04: the caret to the next (or previous) changed lines.
     void goToChange(bool forward);
     // G-10: a preview of the current Markdown document in the group at the right (made if
@@ -283,6 +286,9 @@ public:
     void showChange();
     void closeChange();
     QuickPanel* openDocumentsPanel() const { return documentsPanel_; }
+    QuickPanel* recentDocumentsPanel() const { return recentPanel_; }
+    // RD-01: the tabs by last use, the current one first (tests).
+    QList<DocumentTab*> recentTabs() const;
     // K-10: the keys of the zone with the focus and of every command (F1).
     void showKeysHelp();
     QuickPanel* keysHelpPanel() const { return keysPanel_; }
@@ -395,6 +401,9 @@ private:
     FunctionKeyBar* functionKeys_ = nullptr;
     MenuBarExtras* menuBarExtras_ = nullptr;  // MB-01
     QuickPanel* documentsPanel_ = nullptr;
+    QuickPanel* recentPanel_ = nullptr;
+    QList<QPointer<DocumentTab>> recentTabs_;    // by last use, most recent first
+    QList<QPointer<DocumentTab>> recentShown_;   // what recentPanel_ lists, by its ids
     QuickPanel* windowsPanel_ = nullptr;
     QuickPanel* keysPanel_ = nullptr;
     QWidget* startScreen_ = nullptr;
