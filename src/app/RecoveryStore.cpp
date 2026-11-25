@@ -35,6 +35,7 @@ QJsonObject describe(const DocumentTab* tab) {
         {QStringLiteral("lineEnding"), int(f.lineEnding)},
         {QStringLiteral("mixedLineEndings"), f.mixedLineEndings},
         {QStringLiteral("language"), tab->language().name},
+        {QStringLiteral("hex"), tab->isHexView()},
         {QStringLiteral("diskExists"), stamp.exists},
         {QStringLiteral("diskSize"), stamp.size},
         // Milliseconds for versions before 0.4; nanoseconds, as servers give them, since.
@@ -62,6 +63,7 @@ std::optional<MainWindow::RecoveredDocument> readEntry(const QDir& session, cons
     const qint64 ms = o.value(QStringLiteral("diskModified")).toInteger(-1);
     doc.stamp.modified = ns >= 0 ? ns : ms >= 0 ? ms * 1000000 : 0;
     doc.text = text.readAll();
+    doc.hex = o.value(QStringLiteral("hex")).toBool();
     return doc;
 }
 

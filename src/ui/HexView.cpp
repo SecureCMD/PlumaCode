@@ -1,0 +1,647 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#include "ui/HexView.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QFontDatabase>
+#include <QInputMethodEvent>
+#include <QKeyEvent>
+#include <QMimeData>
+#include <QPainter>
+#include <QScrollBar>
+#include <QStringDecoder>
+
+#include <algorithm>
+
+#include "editor/PixelFonts.h"
+
+namespace {
+
+// The bytes themselves, on the clipboard next to their text: pasting them back gives them
+// exactly, whatever the text column made of them.
+const QString kBytesMime = QStringLiteral("application/x-plumacode-bytes");
+
+constexpr int kMergeHex = 1;   // typing digits is one undo step
+constexpr int kMergeText = 2;  // and typing text another
+
+QColor color(plumacode::Rgb rgb) {
+    return QColor::fromRgb(QRgb(rgb));
+}
+
+bool printable(uchar c) {
+    return c >= 0x20 && c < 0x7F;
+}
+
+int hexDigit(QChar c) {
+    const char16_t u = c.unicode();
+    if (u >= '0' && u <= '9') return u - '0';
+    if (u >= 'a' && u <= 'f') return u - 'a' + 10;
+    if (u >= 'A' && u <= 'F') return u - 'A' + 10;
+    return -1;
+}
+
+}  // namespace
+
+HexView::HexView(QWidget* parent) : QAbstractScrollArea(parent) {
+    setFocusPolicy(Qt::StrongFocus);
+    setAttribute(Qt::WA_InputMethodEnabled);
+    viewport()->setCursor(Qt::IBeamCursor);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    verticalScrollBar()->setSingleStep(1);
+    font_ = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    relayout();
+}
+
+void HexView::setBuffer(plumacode::ByteBuffer buffer) {
+    buffer_ = std::move(buffer);
+    caret_ = 0;
+    anchor_ = -1;
+    nibble_ = 0;
+    wasModified_ = buffer_.isModified();
+    relayout();
+    verticalScrollBar()->setValue(0);
+    viewport()->update();
+    emit caretMoved();
+}
+
+void HexView::setAppearance(const plumacode::Theme& theme, const QString& fontFamily, double fontSize, int zoom) {
+    theme_ = theme;
+    QFont font = fontFamily.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::FixedFont) : QFont(fontFamily);
+    if (pixelfonts::cellHeight(fontFamily) > 0) {
+        // A pixel font only at whole multiples of its size, as the code editor draws it.
+        pixelfonts::ensureLoaded(fontFamily);
+        font = QFont(fontFamily);
+        font.setPixelSize(pixelfonts::crispPixelSize(fontFamily, fontSize, logicalDpiY(), zoom));
+        font.setStyleStrategy(QFont::NoAntialias);
+    } else {
+        font.setPointSizeF(std::max(4.0, fontSize + zoom));
+    }
+    font.setStyleHint(QFont::Monospace);
+    font.setFixedPitch(true);
+    font_ = font;
+    QPalette p = palette();
+    p.setColor(QPalette::Base, color(theme.editor.background));
+    p.setColor(QPalette::Window, color(theme.editor.background));
+    setPalette(p);
+    viewport()->setAutoFillBackground(true);
+    relayout();
+}
+
+void HexView::setBytesPerRow(int bytes) {
+    requestedPerRow_ = std::clamp(bytes, 0, 64);
+    relayout();
+}
+
+void HexView::setReadOnly(bool readOnly) {
+    readOnly_ = readOnly;
+    if (readOnly) caret_ = std::min(caret_, std::max<qint64>(0, buffer_.size() - 1));
+    viewport()->update();
+}
+
+void HexView::setOverwriteMode(bool overwrite) {
+    if (overwrite_ == overwrite) return;
+    overwrite_ = overwrite;
+    buffer_.closeStep();
+    viewport()->update();
+    emit overwriteModeChanged();
+    emit caretMoved();
+}
+
+void HexView::setPane(Pane pane) {
+    if (pane_ == pane) return;
+    pane_ = pane;
+    nibble_ = 0;
+    buffer_.closeStep();
+    viewport()->update();
+    emit caretMoved();
+}
+
+std::pair<qint64, qint64> HexView::selection() const {
+    if (anchor_ < 0) return {caret_, caret_};
+    const qint64 start = std::min(anchor_, caret_);
+    const qint64 end = std::min(std::max(anchor_, caret_) + 1, buffer_.size());
+    return {start, std::max(start, end)};
+}
+
+void HexView::setCaret(qint64 offset, qint64 anchor) {
+    caret_ = std::clamp<qint64>(offset, 0, readOnly_ ? std::max<qint64>(0, buffer_.size() - 1) : buffer_.size());
+    anchor_ = anchor;
+    nibble_ = 0;
+    buffer_.closeStep();
+    ensureVisible();
+    viewport()->update();
+    emit caretMoved();
+}
+
+void HexView::select(qint64 start, qint64 end) {
+    if (end <= start) setCaret(start);
+    else setCaret(end - 1, start);
+}
+
+// --- Layout -------------------------------------------------------------------------------
+
+void HexView::relayout() {
+    const QFontMetrics metrics(font_);
+    Layout& l = layout_;
+    l.charWidth = std::max(1, metrics.horizontalAdvance(QLatin1Char('0')));
+    l.lineHeight = std::max(1, metrics.height());
+    l.ascent = metrics.ascent();
+    // Offsets with as many digits as the size needs, eight at least.
+    l.digits = 8;
+    while (l.digits < 16 && (buffer_.size() >> (4 * l.digits)) > 0) l.digits += 2;
+    auto widthFor = [&](int n) { return (l.digits + 2 + n * 3 + (n - 1) / 8 + 1 + n + 2) * l.charWidth; };
+    if (requestedPerRow_ > 0) {
+        perRow_ = requestedPerRow_;
+    } else {
+        perRow_ = 8;
+        while (perRow_ < 64 && widthFor(perRow_ + 8) <= viewport()->width()) perRow_ += 8;
+    }
+    l.offsetX = l.charWidth;
+    l.hexX = l.offsetX + (l.digits + 2) * l.charWidth;
+    l.textX = l.hexX + (perRow_ * 3 + (perRow_ - 1) / 8 + 1) * l.charWidth;
+    l.width = l.textX + (perRow_ + 1) * l.charWidth;
+    updateScrollBar();
+    viewport()->update();
+}
+
+int HexView::perRow() const {
+    return perRow_;
+}
+
+qint64 HexView::rows() const {
+    // A row more for the place after the last byte, where bytes are added.
+    return buffer_.size() / perRow_ + 1;
+}
+
+qint64 HexView::firstRow() const {
+    return verticalScrollBar()->value();
+}
+
+int HexView::visibleRows() const {
+    return std::max(1, viewport()->height() / layout_.lineHeight);
+}
+
+int HexView::hexColumnX(int column) const {
+    return layout_.hexX + (column * 3 + column / 8) * layout_.charWidth;
+}
+
+void HexView::updateScrollBar() {
+    QScrollBar* v = verticalScrollBar();
+    const qint64 max = std::max<qint64>(0, rows() - visibleRows());
+    v->setRange(0, int(std::min<qint64>(max, std::numeric_limits<int>::max())));
+    v->setPageStep(visibleRows());
+    QScrollBar* h = horizontalScrollBar();
+    h->setRange(0, std::max(0, layout_.width - viewport()->width()));
+    h->setPageStep(viewport()->width());
+    h->setSingleStep(layout_.charWidth);
+}
+
+QRect HexView::byteRect(qint64 offset, Pane pane) const {
+    const qint64 row = offset / perRow_ - firstRow();
+    const int column = int(offset % perRow_);
+    const int y = int(row) * layout_.lineHeight;
+    const int dx = -horizontalScrollBar()->value();
+    if (pane == Pane::Hex) return QRect(hexColumnX(column) + dx, y, 2 * layout_.charWidth, layout_.lineHeight);
+    return QRect(layout_.textX + column * layout_.charWidth + dx, y, layout_.charWidth, layout_.lineHeight);
+}
+
+std::optional<std::pair<qint64, HexView::Pane>> HexView::hitTest(QPoint point) const {
+    const qint64 row = firstRow() + std::max(0, point.y()) / layout_.lineHeight;
+    const int x = point.x() + horizontalScrollBar()->value();
+    const int cw = layout_.charWidth;
+    std::optional<std::pair<int, Pane>> hit;
+    if (x >= layout_.hexX - cw / 2 && x < layout_.textX - cw) {
+        // The byte whose two digits (and the space after them) are under x.
+        int best = 0;
+        for (int c = 0; c < perRow_; ++c)
+            if (hexColumnX(c) <= x) best = c;
+        hit = {best, Pane::Hex};
+    } else if (x >= layout_.textX - cw) {
+        hit = {std::clamp((x - layout_.textX) / cw, 0, perRow_ - 1), Pane::Text};
+    }
+    if (!hit) return std::nullopt;
+    const qint64 last = readOnly_ ? std::max<qint64>(0, buffer_.size() - 1) : buffer_.size();
+    return std::pair{std::min(row * perRow_ + hit->first, last), hit->second};
+}
+
+void HexView::ensureVisible() {
+    const qint64 row = caret_ / perRow_;
+    QScrollBar* v = verticalScrollBar();
+    if (row < firstRow()) v->setValue(int(row));
+    else if (row >= firstRow() + visibleRows()) v->setValue(int(row - visibleRows() + 1));
+    const QRect r = byteRect(caret_, pane_).translated(horizontalScrollBar()->value(), 0);
+    QScrollBar* h = horizontalScrollBar();
+    if (r.left() < h->value()) h->setValue(r.left() - layout_.charWidth);
+    else if (r.right() > h->value() + viewport()->width()) h->setValue(r.right() - viewport()->width() + layout_.charWidth);
+}
+
+QSize HexView::sizeHint() const {
+    return {layout_.width + verticalScrollBar()->sizeHint().width(), 20 * layout_.lineHeight};
+}
+
+void HexView::resizeEvent(QResizeEvent* event) {
+    QAbstractScrollArea::resizeEvent(event);
+    relayout();
+}
+
+void HexView::scrollContentsBy(int, int) {
+    viewport()->update();
+}
+
+// --- Painting -----------------------------------------------------------------------------
+
+void HexView::paintEvent(QPaintEvent*) {
+    QPainter p(viewport());
+    p.setFont(font_);
+    const auto& e = theme_.editor;
+    const int lh = layout_.lineHeight;
+    const int cw = layout_.charWidth;
+    const int dx = -horizontalScrollBar()->value();
+    p.fillRect(viewport()->rect(), color(e.background));
+    // The offsets' column, as the code editor's line numbers.
+    p.fillRect(QRect(0, 0, layout_.hexX - cw + dx, viewport()->height()), color(e.lineNumberBackground));
+
+    const auto [selStart, selEnd] = selection();
+    const qint64 first = firstRow();
+    const int count = visibleRows() + 1;
+    const QByteArray bytes = buffer_.read(first * perRow_, qint64(count) * perRow_);
+    const bool focused = hasFocus();
+    const QColor caretColor = color(e.caret);
+    QColor dim = color(e.foreground);
+    dim.setAlphaF(0.45f);
+
+    for (int r = 0; r < count; ++r) {
+        const qint64 row = first + r;
+        if (row >= rows()) break;
+        const int y = r * lh;
+        const qint64 rowStart = row * perRow_;
+        if (caret_ / perRow_ == row && !hasSelection())
+            p.fillRect(QRect(layout_.hexX - cw + dx, y, layout_.width, lh), color(e.currentLine));
+        p.setPen(color(e.lineNumber));
+        p.drawText(layout_.offsetX + dx, y + layout_.ascent,
+                   QStringLiteral("%1").arg(rowStart, layout_.digits, 16, QLatin1Char('0')).toUpper());
+        for (int c = 0; c < perRow_; ++c) {
+            const qint64 offset = rowStart + c;
+            if (offset >= buffer_.size()) break;
+            const uchar byte = uchar(bytes[qsizetype(r * perRow_ + c)]);
+            const QRect hex = byteRect(offset, Pane::Hex);
+            const QRect text = byteRect(offset, Pane::Text);
+            if (offset >= selStart && offset < selEnd) {
+                // Over the space after the digits too, unless it is the last one selected.
+                const QRect band = offset + 1 < selEnd && c + 1 < perRow_ ? QRect(hex.left(), y, hexColumnX(c + 1) - hexColumnX(c), lh) : hex;
+                p.fillRect(band, color(e.selection));
+                p.fillRect(text, color(e.selection));
+            }
+            // HX-04: what was typed or pasted, in the colour of changed lines.
+            const bool edited = buffer_.isEdited(offset);
+            p.setPen(edited ? color(e.diffModified) : color(e.foreground));
+            static const char digits[] = "0123456789ABCDEF";
+            p.drawText(hex.left(), y + layout_.ascent, QString(QLatin1Char(digits[byte >> 4])) + QLatin1Char(digits[byte & 15]));
+            if (!printable(byte) && !edited) p.setPen(dim);
+            p.drawText(text.left(), y + layout_.ascent, QString(printable(byte) ? QLatin1Char(char(byte)) : QLatin1Char('.')));
+        }
+    }
+
+    // The caret: a block on the digit or character in its column, a frame in the other one.
+    // Inserting, a bar before the byte.
+    const QRect inHex = byteRect(caret_, Pane::Hex);
+    const QRect inText = byteRect(caret_, Pane::Text);
+    const QRect active = pane_ == Pane::Hex ? QRect(inHex.left() + nibble_ * cw, inHex.top(), cw, lh) : inText;
+    const QRect other = pane_ == Pane::Hex ? inText : inHex;
+    p.setPen(caretColor);
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(other.adjusted(0, 0, -1, -1));
+    if (!focused) {
+        p.drawRect(active.adjusted(0, 0, -1, -1));
+    } else if (overwrite_) {
+        p.fillRect(active, caretColor);
+        const uchar byte = caret_ < buffer_.size() ? buffer_.at(caret_) : 0;
+        if (caret_ < buffer_.size()) {
+            static const char digits[] = "0123456789ABCDEF";
+            const QChar ch = pane_ == Pane::Hex ? QLatin1Char(digits[nibble_ ? byte & 15 : byte >> 4])
+                                                : (printable(byte) ? QLatin1Char(char(byte)) : QLatin1Char('.'));
+            p.setPen(color(e.background));
+            p.drawText(active.left(), active.top() + layout_.ascent, QString(ch));
+        }
+    } else {
+        p.fillRect(QRect(active.left(), active.top(), std::max(2, cw / 4), lh), caretColor);
+    }
+}
+
+// --- Editing ------------------------------------------------------------------------------
+
+bool HexView::editable() const {
+    return !readOnly_;
+}
+
+void HexView::edited(qint64 caret) {
+    caret_ = std::clamp<qint64>(caret, 0, buffer_.size());
+    anchor_ = -1;
+    relayout();  // the offsets may need more digits, the rows grew
+    ensureVisible();
+    viewport()->update();
+    emit contentChanged();
+    if (buffer_.isModified() != wasModified_) {
+        wasModified_ = buffer_.isModified();
+        emit modifiedChanged();
+    }
+    emit caretMoved();
+}
+
+void HexView::typeHexDigit(int digit) {
+    if (!editable()) return;
+    if (hasSelection()) {
+        const auto [start, end] = selection();
+        if (!overwrite_) {
+            buffer_.closeStep();
+            buffer_.remove(start, end - start);
+        }
+        caret_ = start;
+        anchor_ = -1;
+        nibble_ = 0;
+    }
+    const qint64 at = caret_;
+    if (overwrite_ || nibble_ == 1) {
+        const uchar old = at < buffer_.size() ? buffer_.at(at) : 0;
+        const uchar byte = nibble_ == 0 ? uchar((digit << 4) | (old & 0x0F)) : uchar((old & 0xF0) | digit);
+        buffer_.overwrite(at, QByteArrayView(reinterpret_cast<const char*>(&byte), 1), kMergeHex);
+    } else {
+        const char byte = char(digit << 4);
+        buffer_.insert(at, QByteArrayView(&byte, 1), kMergeHex);
+    }
+    const bool second = nibble_ == 1;
+    nibble_ = second ? 0 : 1;
+    edited(second ? at + 1 : at);
+    nibble_ = second ? 0 : 1;
+}
+
+void HexView::typeBytes(const QByteArray& bytes) {
+    if (!editable() || bytes.isEmpty()) return;
+    qint64 at = caret_;
+    if (hasSelection()) {
+        const auto [start, end] = selection();
+        buffer_.closeStep();
+        buffer_.replace(start, end - start, bytes, kMergeText);
+        at = start;
+    } else if (overwrite_) {
+        if (nibble_ == 1) buffer_.closeStep();
+        buffer_.overwrite(at, bytes, kMergeText);
+    } else {
+        buffer_.insert(at, bytes, kMergeText);
+    }
+    nibble_ = 0;
+    edited(at + bytes.size());
+}
+
+void HexView::deleteSelection() {
+    if (!editable() || !hasSelection()) return;
+    const auto [start, end] = selection();
+    buffer_.closeStep();
+    buffer_.remove(start, end - start);
+    buffer_.closeStep();
+    nibble_ = 0;
+    edited(start);
+}
+
+void HexView::undo() {
+    const std::optional<plumacode::ByteBuffer::Step> step = buffer_.undo();
+    if (!step) return;
+    nibble_ = 0;
+    edited(step->position);
+    if (step->inserted > 0) select(step->position, step->position + step->inserted);
+}
+
+void HexView::redo() {
+    const std::optional<plumacode::ByteBuffer::Step> step = buffer_.redo();
+    if (!step) return;
+    nibble_ = 0;
+    edited(step->position + step->inserted);
+}
+
+QString HexView::hexText(QByteArrayView bytes) {
+    QString out;
+    out.reserve(bytes.size() * 3);
+    static const char digits[] = "0123456789ABCDEF";
+    for (qsizetype i = 0; i < bytes.size(); ++i) {
+        if (i > 0) out += QLatin1Char(' ');
+        const uchar b = uchar(bytes[i]);
+        out += QLatin1Char(digits[b >> 4]);
+        out += QLatin1Char(digits[b & 15]);
+    }
+    return out;
+}
+
+std::optional<QByteArray> HexView::parseHex(const QString& text) {
+    QByteArray out;
+    int high = -1;
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const QChar c = text[i];
+        // "0x" before a byte, and spaces, commas, colons or dashes between them.
+        if (c == u'0' && i + 1 < text.size() && (text[i + 1] == u'x' || text[i + 1] == u'X') && high < 0) {
+            ++i;
+            continue;
+        }
+        if (c.isSpace() || c == u',' || c == u':' || c == u'-' || c == u';') {
+            if (high >= 0) return std::nullopt;  // half a byte
+            continue;
+        }
+        const int d = hexDigit(c);
+        if (d < 0) return std::nullopt;
+        if (high < 0) {
+            high = d;
+        } else {
+            out.append(char((high << 4) | d));
+            high = -1;
+        }
+    }
+    if (high >= 0 || out.isEmpty()) return std::nullopt;
+    return out;
+}
+
+void HexView::copy() {
+    if (!hasSelection()) return;
+    const auto [start, end] = selection();
+    const QByteArray bytes = buffer_.read(start, end - start);
+    auto* mime = new QMimeData;
+    if (pane_ == Pane::Hex) {
+        mime->setText(hexText(bytes));
+    } else {
+        // As text: UTF-8 when it is, else one character per byte.
+        QStringDecoder utf8(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+        QString text = utf8(bytes);
+        if (utf8.hasError()) text = QString::fromLatin1(bytes);
+        mime->setText(text);
+    }
+    mime->setData(kBytesMime, bytes);
+    QApplication::clipboard()->setMimeData(mime);
+}
+
+void HexView::cut() {
+    if (!editable() || !hasSelection()) return;
+    copy();
+    deleteSelection();
+}
+
+void HexView::paste() {
+    if (!editable()) return;
+    const QMimeData* mime = QApplication::clipboard()->mimeData();
+    if (!mime) return;
+    QByteArray bytes;
+    if (mime->hasFormat(kBytesMime)) {
+        bytes = mime->data(kBytesMime);
+    } else if (mime->hasText()) {
+        const QString text = mime->text();
+        const std::optional<QByteArray> hex = pane_ == Pane::Hex ? parseHex(text) : std::nullopt;
+        bytes = hex ? *hex : text.toUtf8();
+    }
+    if (bytes.isEmpty()) return;
+    buffer_.closeStep();
+    typeBytes(bytes);
+    buffer_.closeStep();
+}
+
+void HexView::selectAll() {
+    if (buffer_.isEmpty()) return;
+    setCaret(buffer_.size() - 1, 0);
+}
+
+bool HexView::find(const QByteArray& pattern, bool forward, bool ignoreCase) {
+    if (pattern.isEmpty()) return false;
+    const auto [start, end] = selection();
+    const qint64 from = forward ? (hasSelection() ? start + 1 : caret_) : (hasSelection() ? start : caret_);
+    std::optional<qint64> found = buffer_.find(pattern, from, forward, ignoreCase);
+    if (!found) found = buffer_.find(pattern, forward ? 0 : buffer_.size(), forward, ignoreCase);  // around
+    if (!found) return false;
+    select(*found, *found + pattern.size());
+    return true;
+}
+
+// --- Keys and mouse -----------------------------------------------------------------------
+
+bool HexView::focusNextPrevChild(bool) {
+    return false;  // Tab goes from column to column
+}
+
+void HexView::moveCaret(qint64 offset, bool extend) {
+    const qint64 last = readOnly_ ? std::max<qint64>(0, buffer_.size() - 1) : buffer_.size();
+    offset = std::clamp<qint64>(offset, 0, last);
+    if (extend) {
+        if (anchor_ < 0) anchor_ = caret_;
+    } else {
+        anchor_ = -1;
+    }
+    caret_ = offset;
+    nibble_ = 0;
+    buffer_.closeStep();
+    ensureVisible();
+    viewport()->update();
+    emit caretMoved();
+}
+
+void HexView::keyPressEvent(QKeyEvent* event) {
+    const bool extend = event->modifiers() & Qt::ShiftModifier;
+    const bool control = event->modifiers() & Qt::ControlModifier;
+    const qint64 row = caret_ - caret_ % perRow_;
+    const qint64 page = qint64(perRow_) * std::max(1, visibleRows() - 1);
+    switch (event->key()) {
+    case Qt::Key_Left: moveCaret(caret_ - 1, extend); return;
+    case Qt::Key_Right: moveCaret(caret_ + 1, extend); return;
+    case Qt::Key_Up: moveCaret(control ? 0 : caret_ >= perRow_ ? caret_ - perRow_ : caret_, extend); return;
+    case Qt::Key_Down: moveCaret(control ? buffer_.size() : caret_ + perRow_ <= buffer_.size() ? caret_ + perRow_ : caret_, extend); return;
+    case Qt::Key_PageUp: moveCaret(std::max<qint64>(caret_ % perRow_, caret_ - page), extend); return;
+    case Qt::Key_PageDown: moveCaret(caret_ + page <= buffer_.size() ? caret_ + page : caret_, extend); return;
+    case Qt::Key_Home: moveCaret(control ? 0 : row, extend); return;
+    case Qt::Key_End: moveCaret(control ? buffer_.size() : std::min(row + perRow_ - 1, buffer_.size()), extend); return;
+    case Qt::Key_Tab:
+    case Qt::Key_Backtab: setPane(pane_ == Pane::Hex ? Pane::Text : Pane::Hex); return;
+    case Qt::Key_Insert:
+        if (event->modifiers() == Qt::NoModifier) setOverwriteMode(!overwrite_);
+        return;
+    case Qt::Key_Escape:
+        if (hasSelection()) {
+            moveCaret(caret_, false);
+            return;
+        }
+        event->ignore();
+        return;
+    case Qt::Key_Delete:
+        if (!editable()) return;
+        if (hasSelection()) {
+            deleteSelection();
+        } else if (caret_ < buffer_.size()) {
+            buffer_.closeStep();
+            buffer_.remove(caret_, 1);
+            nibble_ = 0;
+            edited(caret_);
+        }
+        return;
+    case Qt::Key_Backspace:
+        if (!editable()) return;
+        if (hasSelection()) {
+            deleteSelection();
+        } else if (caret_ > 0) {
+            buffer_.closeStep();
+            buffer_.remove(caret_ - 1, 1);
+            nibble_ = 0;
+            edited(caret_ - 1);
+        }
+        return;
+    default: break;
+    }
+    const QString text = event->text();
+    if (text.isEmpty() || (event->modifiers() & (Qt::ControlModifier | Qt::MetaModifier)) || !text.at(0).isPrint()) {
+        event->ignore();
+        return;
+    }
+    if (pane_ == Pane::Hex) {
+        const int d = hexDigit(text.at(0));
+        if (d >= 0 && text.size() == 1) typeHexDigit(d);
+        return;  // other characters do nothing in the hex column
+    }
+    typeBytes(text.toUtf8());
+}
+
+void HexView::inputMethodEvent(QInputMethodEvent* event) {
+    // Composed characters (dead keys, accents) in the text column.
+    const QString text = event->commitString();
+    if (!text.isEmpty() && pane_ == Pane::Text) typeBytes(text.toUtf8());
+    event->accept();
+}
+
+void HexView::mousePressEvent(QMouseEvent* event) {
+    if (event->button() != Qt::LeftButton) return QAbstractScrollArea::mousePressEvent(event);
+    const auto hit = hitTest(event->position().toPoint());
+    if (!hit) return;
+    if (pane_ != hit->second) {
+        pane_ = hit->second;
+        nibble_ = 0;
+    }
+    moveCaret(hit->first, event->modifiers() & Qt::ShiftModifier);
+    dragging_ = true;
+}
+
+void HexView::mouseMoveEvent(QMouseEvent* event) {
+    if (!dragging_ || !(event->buttons() & Qt::LeftButton)) {
+        dragging_ = false;
+        return;
+    }
+    QPoint point = event->position().toPoint();
+    // Above or below the view, it scrolls.
+    if (point.y() < 0) verticalScrollBar()->setValue(verticalScrollBar()->value() - 1);
+    else if (point.y() > viewport()->height()) verticalScrollBar()->setValue(verticalScrollBar()->value() + 1);
+    point.setY(std::clamp(point.y(), 0, viewport()->height() - 1));
+    if (const auto hit = hitTest(point)) moveCaret(hit->first, true);
+}
+
+void HexView::focusInEvent(QFocusEvent* event) {
+    QAbstractScrollArea::focusInEvent(event);
+    viewport()->update();
+}
+
+void HexView::focusOutEvent(QFocusEvent* event) {
+    QAbstractScrollArea::focusOutEvent(event);
+    buffer_.closeStep();
+    viewport()->update();
+}
