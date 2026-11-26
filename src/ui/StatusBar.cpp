@@ -173,6 +173,9 @@ QString StatusBar::positionText() const {
         const HexView* view = hex->view();
         const qint64 at = view->caret();
         QString text = tr("Offset 0x%1 (%2)").arg(QString::number(at, 16).toUpper()).arg(at);
+        // HX-26: the address first, with a base address.
+        if (const quint64 base = view->baseAddress())
+            text = tr("Address 0x%1 — ").arg(QString::number(base + quint64(at), 16).toUpper()) + text;
         if (at < view->buffer().size()) {
             const uchar byte = view->buffer().at(at);
             text += tr(" — Byte %1 (%2)").arg(QStringLiteral("%1").arg(byte, 2, 16, QLatin1Char('0')).toUpper()).arg(byte);

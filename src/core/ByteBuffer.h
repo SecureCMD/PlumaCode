@@ -63,7 +63,8 @@ public:
     // `length` bytes from `position` (fewer at the end).
     QByteArray read(qint64 position, qint64 length) const;
     QByteArray bytes() const { return read(0, size_); }
-    // Whether the byte at `position` was typed or pasted (it is not the original's).
+    // Whether the byte at `position` was typed or pasted since the bytes were opened or last
+    // saved (HX-36).
     bool isEdited(qint64 position) const;
 
     // One step of the history: at `position`, `removed` bytes became `inserted` bytes.
@@ -134,6 +135,7 @@ private:
     // Each state of the bytes has a number; the saved one is kept to tell isModified().
     qint64 depth_ = 0;
     qint64 savedDepth_ = 0;
+    qsizetype savedAdded_ = 0;  // added_'s size at markSaved(): what was typed before is saved
     qint64 nextDepth_ = 0;
     std::vector<qint64> undoDepths_;  // the state each undo_ entry goes back to
     std::vector<qint64> redoDepths_;

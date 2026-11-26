@@ -171,6 +171,8 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     if (const int encoding = r.choice("hexTextEncoding", {QStringLiteral("ascii"), QStringLiteral("latin1"), QStringLiteral("utf8"), QStringLiteral("ebcdic")});
         encoding >= 0)
         s.hexDisplay.encoding = hextools::allTextEncodings()[size_t(encoding)];
+    r.boolean("hexBits", s.hexDisplay.binary);
+    r.boolean("hexByteColours", s.hexDisplay.byteClasses);
     r.boolean("indentUsingSpaces", s.indentUsingSpaces);
     r.boolean("detectIndentation", s.detectIndentation);
     r.boolean("autoCloseBrackets", s.autoCloseBrackets);

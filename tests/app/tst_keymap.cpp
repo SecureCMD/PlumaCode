@@ -99,6 +99,10 @@ private slots:
                                   QStringLiteral("hex_group_8"), QStringLiteral("hex_decimal_offsets"),
                                   QStringLiteral("hex_encoding_ascii"), QStringLiteral("hex_encoding_latin1"),
                                   QStringLiteral("hex_encoding_utf8"), QStringLiteral("hex_encoding_ebcdic"),
+                                  // HX-26, HX-35, HX-37.
+                                  QStringLiteral("hex_base_address"), QStringLiteral("hex_follow_16"),
+                                  QStringLiteral("hex_follow_32"), QStringLiteral("hex_follow_64"), QStringLiteral("hex_back"),
+                                  QStringLiteral("hex_forward"), QStringLiteral("hex_binary"), QStringLiteral("hex_byte_colours"),
                                   // HX-17.
                                   QStringLiteral("hex_add_bookmark"), QStringLiteral("hex_next_bookmark"),
                                   QStringLiteral("hex_prev_bookmark"), QStringLiteral("hex_clear_bookmarks"),

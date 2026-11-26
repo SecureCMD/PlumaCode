@@ -20,6 +20,25 @@
 
 namespace {
 
+// A byte's digits in the hex column: two hex digits, or eight bits (HX-37).
+QString byteDigits(uchar byte, bool binary) {
+    static const char digits[] = "0123456789ABCDEF";
+    if (!binary) return QString(QLatin1Char(digits[byte >> 4])) + QLatin1Char(digits[byte & 15]);
+    QString bits(8, QLatin1Char('0'));
+    for (int i = 0; i < 8; ++i)
+        if (byte & (0x80 >> i)) bits[i] = QLatin1Char('1');
+    return bits;
+}
+
+// HX-35: 0 zero, 1 printable ASCII, 2 white space and control, 3 above 0x7F.
+int byteClass(uchar byte) {
+    if (byte == 0) return 0;
+    if (byte >= 0x20 && byte < 0x7F) return 1;
+    if (byte < 0x20 || byte == 0x7F) return 2;
+    return 3;
+}
+
+
 // The bytes themselves, on the clipboard next to their text: pasting them back gives them
 // exactly, whatever the text column made of them.
 const QString kBytesMime = QStringLiteral("application/x-plumacode-bytes");
@@ -62,7 +81,8 @@ HexView::HexView(QWidget* parent) : QAbstractScrollArea(parent) {
 
 QString HexView::describeCaret() const {
     auto offset = [this](qint64 at) {
-        return display_.decimalOffsets ? QString::number(at) : QStringLiteral("0x") + QString::number(at, 16).toUpper();
+        const quint64 address = base_ + quint64(at);
+        return display_.decimalOffsets ? QString::number(address) : QStringLiteral("0x") + QString::number(address, 16).toUpper();
     };
     if (hasSelection()) {
         const auto [start, end] = selection();
@@ -85,6 +105,8 @@ void HexView::setBuffer(plumacode::ByteBuffer buffer) {
     caret_ = 0;
     anchor_ = -1;
     nibble_ = 0;
+    backStack_.clear();
+    forwardStack_.clear();
     wasModified_ = buffer_.isModified();
     relayout();
     verticalScrollBar()->setValue(0);
@@ -126,7 +148,9 @@ void HexView::setDisplay(const Display& display) {
     if (d.group != 1 && d.group != 2 && d.group != 4 && d.group != 8) d.group = 1;
     if (d == display_) return;
     display_ = d;
+    nibble_ = 0;
     relayout();
+    emit offsetsChanged();
 }
 
 void HexView::setReadOnly(bool readOnly) {
@@ -372,9 +396,10 @@ void HexView::relayout() {
     l.ascent = metrics.ascent();
     // Offsets with as many digits as the size needs, eight at least.
     l.digits = 8;
-    if (display_.decimalOffsets) l.digits = std::max(8, int(QString::number(buffer_.size()).size()));
+    const quint64 lastAddress = base_ + quint64(buffer_.size());
+    if (display_.decimalOffsets) l.digits = std::max(8, int(QString::number(lastAddress).size()));
     else
-        while (l.digits < 16 && (buffer_.size() >> (4 * l.digits)) > 0) l.digits += 2;
+        while (l.digits < 16 && (lastAddress >> (4 * l.digits)) > 0) l.digits += 2;
     auto widthFor = [&](int n) { return (l.digits + 2 + hexWidthChars(n) + 2 + n + 2) * l.charWidth; };
     if (requestedPerRow_ > 0) {
         perRow_ = requestedPerRow_;
@@ -408,18 +433,58 @@ int HexView::visibleRows() const {
 }
 
 QString HexView::offsetText(qint64 offset) const {
-    return QStringLiteral("%1").arg(offset, layout_.digits, display_.decimalOffsets ? 10 : 16, QLatin1Char('0')).toUpper();
+    return QStringLiteral("%1").arg(base_ + quint64(offset), layout_.digits, display_.decimalOffsets ? 10 : 16, QLatin1Char('0')).toUpper();
+}
+
+void HexView::setBaseAddress(quint64 base) {
+    if (base == base_) return;
+    base_ = base;
+    relayout();
+    emit offsetsChanged();
+    emit caretMoved();
+}
+
+std::optional<quint64> HexView::pointerAt(qint64 offset, int width, bool bigEndian) const {
+    if (width < 1 || width > 8 || offset < 0 || offset + width > buffer_.size()) return std::nullopt;
+    const QByteArray bytes = buffer_.read(offset, width);
+    quint64 value = 0;
+    for (int i = 0; i < width; ++i) {
+        const uchar b = uchar(bytes[bigEndian ? i : width - 1 - i]);
+        value = (value << 8) | b;
+    }
+    return value;
+}
+
+void HexView::jumpTo(qint64 offset) {
+    if (backStack_.isEmpty() || backStack_.last() != caret_) backStack_.append(caret_);
+    if (backStack_.size() > 100) backStack_.removeFirst();
+    forwardStack_.clear();
+    setCaret(offset);
+}
+
+bool HexView::back() {
+    if (backStack_.isEmpty()) return false;
+    forwardStack_.append(caret_);
+    setCaret(std::min(backStack_.takeLast(), buffer_.size()));
+    return true;
+}
+
+bool HexView::forward() {
+    if (forwardStack_.isEmpty()) return false;
+    backStack_.append(caret_);
+    setCaret(std::min(forwardStack_.takeLast(), buffer_.size()));
+    return true;
 }
 
 int HexView::hexColumnChars(int column) const {
-    // Two digits a byte, a space between groups, and another every eight bytes (when the groups
-    // are smaller).
+    // Two digits a byte (8 in binary, HX-37), a space between groups, and another every eight
+    // bytes (when the groups are smaller).
     const int g = display_.group;
-    return column * 2 + column / g + (g < 8 ? column / 8 : 0);
+    return column * digitsPerByte() + column / g + (g < 8 ? column / 8 : 0);
 }
 
 int HexView::hexWidthChars(int bytes) const {
-    return bytes <= 0 ? 0 : hexColumnChars(bytes - 1) + 2;
+    return bytes <= 0 ? 0 : hexColumnChars(bytes - 1) + digitsPerByte();
 }
 
 int HexView::hexColumnX(int column) const {
@@ -449,7 +514,7 @@ QRect HexView::byteRect(qint64 offset, Pane pane) const {
     const int column = int(offset % perRow_);
     const int y = int(row) * layout_.lineHeight;
     const int dx = -horizontalScrollBar()->value();
-    if (pane == Pane::Hex) return QRect(hexColumnX(column) + dx, y, 2 * layout_.charWidth, layout_.lineHeight);
+    if (pane == Pane::Hex) return QRect(hexColumnX(column) + dx, y, digitsPerByte() * layout_.charWidth, layout_.lineHeight);
     return QRect(layout_.textX + column * layout_.charWidth + dx, y, layout_.charWidth, layout_.lineHeight);
 }
 
@@ -539,6 +604,16 @@ void HexView::paintEvent(QPaintEvent*) {
     const QColor caretColor = color(e.caret);
     QColor dim = color(e.foreground);
     dim.setAlphaF(0.45f);
+    QColor editedTint = color(e.diffModified);
+    editedTint.setAlpha(40);
+    // HX-35: zero, printable ASCII, white space and control, above 0x7F.
+    auto syntax = [&](plumacode::Token token, QColor fallback) {
+        const auto& style = theme_.syntax[size_t(token)];
+        return style.hasColor ? color(style.color) : fallback;
+    };
+    const std::array<QColor, 4> classColour{dim, syntax(plumacode::Token::String, color(e.foreground)),
+                                            syntax(plumacode::Token::Keyword, color(e.diffModified)),
+                                            syntax(plumacode::Token::Number, color(e.diffDeleted))};
 
     for (int r = 0; r < count; ++r) {
         const qint64 row = first + r;
@@ -596,21 +671,28 @@ void HexView::paintEvent(QPaintEvent*) {
                 p.fillRect(band, color(e.selection));
                 p.fillRect(text, color(e.selection));
             }
-            // HX-04: what was typed or pasted, in the colour of changed lines.
+            // HX-04, HX-36: what was typed or pasted since opening or saving, in the colour of
+            // changed lines, on a light band of it.
             const bool edited = buffer_.isEdited(offset);
-            p.setPen(edited ? color(e.diffModified) : color(e.foreground));
-            static const char digits[] = "0123456789ABCDEF";
+            if (edited && !(offset >= selStart && offset < selEnd)) {
+                p.fillRect(hex, editedTint);
+                p.fillRect(text, editedTint);
+            }
+            QColor pen = color(e.foreground);
+            if (edited) pen = color(e.diffModified);
+            else if (display_.byteClasses) pen = classColour[byteClass(byte)];
+            p.setPen(pen);
             if (!buffer_.isComplete() && !buffer_.isAvailable(offset)) {
                 // HX-21: still on its way from the server.
                 p.setPen(dim);
-                p.drawText(hex.left(), y + layout_.ascent, QStringLiteral("··"));
+                p.drawText(hex.left(), y + layout_.ascent, display_.binary ? QStringLiteral("········") : QStringLiteral("··"));
                 continue;
             }
-            p.drawText(hex.left(), y + layout_.ascent, QString(QLatin1Char(digits[byte >> 4])) + QLatin1Char(digits[byte & 15]));
+            p.drawText(hex.left(), y + layout_.ascent, byteDigits(byte, display_.binary));
             const size_t cell = size_t(r) * size_t(perRow_) + size_t(c);
             const plumacode::hextools::TextCell none{QStringLiteral("."), false};
             const plumacode::hextools::TextCell& t = cell < cells.size() ? cells[cell] : none;
-            if (!t.printable && !edited) p.setPen(dim);
+            if (!t.printable && !edited && !display_.byteClasses) p.setPen(dim);
             if (!t.text.isEmpty()) p.drawText(text.left(), y + layout_.ascent, t.text);
         }
     }
@@ -630,8 +712,7 @@ void HexView::paintEvent(QPaintEvent*) {
         p.fillRect(active, caretColor);
         const uchar byte = caret_ < buffer_.size() ? buffer_.at(caret_) : 0;
         if (caret_ < buffer_.size()) {
-            static const char digits[] = "0123456789ABCDEF";
-            const QString ch = pane_ == Pane::Hex ? QString(QLatin1Char(digits[nibble_ ? byte & 15 : byte >> 4])) : textCell(caret_).text;
+            const QString ch = pane_ == Pane::Hex ? byteDigits(byte, display_.binary).mid(nibble_, 1) : textCell(caret_).text;
             p.setPen(color(e.background));
             p.drawText(active.left(), active.top() + layout_.ascent, ch);
         }
@@ -705,18 +786,23 @@ void HexView::typeHexDigit(int digit) {
         nibble_ = 0;
     }
     const qint64 at = caret_;
-    if (overwrite_ || nibble_ == 1) {
+    // A hex digit is half a byte; in binary (HX-37) a digit is one bit, the highest first.
+    const int last = digitsPerByte() - 1;
+    const int shift = display_.binary ? 7 - nibble_ : (nibble_ == 0 ? 4 : 0);
+    const uchar mask = uchar((display_.binary ? 1 : 15) << shift);
+    if (overwrite_ || nibble_ > 0) {
         const uchar old = at < buffer_.size() ? buffer_.at(at) : 0;
-        const uchar byte = nibble_ == 0 ? uchar((digit << 4) | (old & 0x0F)) : uchar((old & 0xF0) | digit);
+        const uchar byte = uchar((old & ~mask) | (digit << shift));
         buffer_.overwrite(at, QByteArrayView(reinterpret_cast<const char*>(&byte), 1), kMergeHex);
     } else {
-        const char byte = char(digit << 4);
+        const char byte = char(digit << shift);
         buffer_.insert(at, QByteArrayView(&byte, 1), kMergeHex);
     }
-    const bool second = nibble_ == 1;
-    nibble_ = second ? 0 : 1;
-    edited(second ? at + 1 : at);
-    nibble_ = second ? 0 : 1;
+    const bool done = nibble_ == last;
+    const int next = done ? 0 : nibble_ + 1;
+    nibble_ = next;
+    edited(done ? at + 1 : at);
+    nibble_ = next;
 }
 
 void HexView::typeBytes(const QByteArray& bytes) {
@@ -728,7 +814,7 @@ void HexView::typeBytes(const QByteArray& bytes) {
         buffer_.replace(start, end - start, bytes, kMergeText);
         at = start;
     } else if (overwrite_) {
-        if (nibble_ == 1) buffer_.closeStep();
+        if (nibble_ > 0) buffer_.closeStep();
         buffer_.overwrite(at, bytes, kMergeText);
     } else {
         buffer_.insert(at, bytes, kMergeText);
@@ -962,7 +1048,7 @@ void HexView::keyPressEvent(QKeyEvent* event) {
     }
     if (pane_ == Pane::Hex) {
         const int d = hexDigit(text.at(0));
-        if (d >= 0 && text.size() == 1) typeHexDigit(d);
+        if (d >= 0 && text.size() == 1 && (!display_.binary || d < 2)) typeHexDigit(d);
         return;  // other characters do nothing in the hex column
     }
     typeText(text);

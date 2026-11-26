@@ -127,7 +127,21 @@ public:
     // character, or the selection. Said a moment after the caret stops, while it has the focus.
     QString describeCaret() const;
 
-    // The offset as the offsets' column writes it (HX-18: in hex or decimal).
+    // HX-26: where the file's first byte is in memory (a firmware's load address); the offsets'
+    // column, the lists and Go to use addresses. 0: none.
+    void setBaseAddress(quint64 base);
+    quint64 baseAddress() const { return base_; }
+    // The `width`-byte unsigned value at `offset`; nullopt when there are not that many bytes.
+    std::optional<quint64> pointerAt(qint64 offset, int width, bool bigEndian) const;
+    // Puts the caret on `offset` remembering where it was, for back() and forward().
+    void jumpTo(qint64 offset);
+    bool back();
+    bool forward();
+    bool canGoBack() const { return !backStack_.isEmpty(); }
+    bool canGoForward() const { return !forwardStack_.isEmpty(); }
+
+    // The offset as the offsets' column writes it (HX-18: in hex or decimal; HX-26: plus the
+    // base address).
     QString offsetText(qint64 offset) const;
     // Where a byte is drawn (tests, What Is This?).
     QRect byteRect(qint64 offset, Pane pane) const;
@@ -139,6 +153,8 @@ signals:
     void modifiedChanged();
     void overwriteModeChanged();
     void bookmarksChanged();
+    // The base address or the display changed: offsets are written otherwise.
+    void offsetsChanged();
     // setBuffer(): other bytes altogether.
     void bufferReset();
     // HX-21: more of a file on a server came; all of it.
@@ -178,6 +194,7 @@ private:
     // Characters from the hex column's start to the byte at `column`, and the column's width.
     int hexColumnChars(int column) const;
     int hexWidthChars(int bytes) const;
+    int digitsPerByte() const { return display_.binary ? 8 : 2; }
     // What the text column shows at `offset` (HX-18).
     plumacode::hextools::TextCell textCell(qint64 offset) const;
     // The byte under `point`, and in which pane; nullopt outside them.
@@ -209,9 +226,12 @@ private:
     int requestedPerRow_ = 16;
     Display display_;
     int perRow_ = 16;
+    quint64 base_ = 0;
+    QList<qint64> backStack_;
+    QList<qint64> forwardStack_;
     qint64 caret_ = 0;
     qint64 anchor_ = -1;
-    int nibble_ = 0;  // 1: the next digit is the byte's low half
+    int nibble_ = 0;  // the digit of the byte the caret is on: 1, the low half (in binary, 0..7 the bit from the top)
     Pane pane_ = Pane::Hex;
     bool overwrite_ = true;
     bool readOnly_ = false;

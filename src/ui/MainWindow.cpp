@@ -645,6 +645,8 @@ void MainWindow::applyHexDisplay() {
     for (QAction* a : std::as_const(hexGroupActions_)) a->setChecked(a->data().toInt() == d.group);
     for (QAction* a : std::as_const(hexEncodingActions_)) a->setChecked(a->data().toInt() == int(d.encoding));
     if (hexDecimalAction_) hexDecimalAction_->setChecked(d.decimalOffsets);
+    if (hexBinaryAction_) hexBinaryAction_->setChecked(d.binary);
+    if (hexClassesAction_) hexClassesAction_->setChecked(d.byteClasses);
 }
 
 bool MainWindow::hexInspector() const {
@@ -1103,9 +1105,24 @@ void MainWindow::createMenus() {
         if (!h->view()->goToBookmark(false)) statusBar_->showMessage(tr("No more bookmarks."), 3000);
     });
     hexCommand(bytes, "hex_clear_bookmarks", tr("C&lear Bookmarks"), [](HexEditor* h) { h->view()->setBookmarks({}); });
+    // HX-26: addresses and pointers.
+    QMenu* addresses = bytes->addMenu(tr("Addre&sses"));
+    hexCommand(addresses, "hex_base_address", tr("Set &Base Address…"), &HexEditor::openBaseAddress);
+    addresses->addSeparator();
+    hexCommand(addresses, "hex_follow_16", tr("Follow &16-bit Pointer"), [](HexEditor* h) { h->followPointer(2); });
+    hexCommand(addresses, "hex_follow_32", tr("Follow &32-bit Pointer"), [](HexEditor* h) { h->followPointer(4); });
+    hexCommand(addresses, "hex_follow_64", tr("Follow &64-bit Pointer"), [](HexEditor* h) { h->followPointer(8); });
+    addresses->addSeparator();
+    hexCommand(addresses, "hex_back", tr("Go Bac&k"), [this](HexEditor* h) {
+        if (!h->view()->back()) statusBar_->showMessage(tr("Nowhere to go back to."), 3000);
+    });
+    hexCommand(addresses, "hex_forward", tr("Go &Forward"), [this](HexEditor* h) {
+        if (!h->view()->forward()) statusBar_->showMessage(tr("Nowhere to go forward to."), 3000);
+    });
     // HX-18: how the window's hex editors show the bytes.
     bytes->addSeparator();
-    QMenu* group = bytes->addMenu(tr("&Group By"));
+    QMenu* show = bytes->addMenu(tr("Sho&w"));
+    QMenu* group = show->addMenu(tr("&Group By"));
     auto* groups = new QActionGroup(group);
     for (const auto& [n, id, text] : {std::tuple{1, "hex_group_1", tr("&1 Byte")}, std::tuple{2, "hex_group_2", tr("&2 Bytes")},
                                       std::tuple{4, "hex_group_4", tr("&4 Bytes")}, std::tuple{8, "hex_group_8", tr("&8 Bytes")}}) {
@@ -1120,13 +1137,13 @@ void MainWindow::createMenus() {
         groups->addAction(a);
         hexGroupActions_.append(a);
     }
-    hexDecimalAction_ = hexCommand(bytes, "hex_decimal_offsets", tr("Decimal Off&sets"), [this](HexEditor*) {
+    hexDecimalAction_ = hexCommand(show, "hex_decimal_offsets", tr("Decimal Off&sets"), [this](HexEditor*) {
         plumacode::hextools::Display d = hexDisplay();
         d.decimalOffsets = !d.decimalOffsets;
         setHexDisplay(d);
     });
     hexDecimalAction_->setCheckable(true);
-    QMenu* encoding = bytes->addMenu(tr("Text &Encoding"));
+    QMenu* encoding = show->addMenu(tr("Text &Encoding"));
     auto* encodings = new QActionGroup(encoding);
     using plumacode::hextools::TextEncoding;
     for (const auto& [e, id, text] : {std::tuple{TextEncoding::Ascii, "hex_encoding_ascii", tr("&ASCII")},
@@ -1144,6 +1161,19 @@ void MainWindow::createMenus() {
         encodings->addAction(a);
         hexEncodingActions_.append(a);
     }
+    // HX-37, HX-35.
+    hexBinaryAction_ = hexCommand(show, "hex_binary", tr("&Bits"), [this](HexEditor*) {
+        plumacode::hextools::Display d = hexDisplay();
+        d.binary = !d.binary;
+        setHexDisplay(d);
+    });
+    hexBinaryAction_->setCheckable(true);
+    hexClassesAction_ = hexCommand(show, "hex_byte_colours", tr("Colour by Byte &Kind"), [this](HexEditor*) {
+        plumacode::hextools::Display d = hexDisplay();
+        d.byteClasses = !d.byteClasses;
+        setHexDisplay(d);
+    });
+    hexClassesAction_->setCheckable(true);
 
     // E-02. Esc goes back to a single selection (Scintilla's own key).
     QMenu* selection = menuBar()->addMenu(tr("&Selection"));
@@ -3417,6 +3447,7 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
             s.view.caret = qsizetype(v->caret());
             s.view.anchor = v->hasSelection() ? qsizetype(v->caret() == start ? end - 1 : start) : qsizetype(v->caret());
             s.bookmarks = v->bookmarks();
+            s.baseAddress = v->baseAddress();
         }
         s.group = groupIndex;
         s.selected = selected;
@@ -3465,11 +3496,13 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             // The caret and scrolling, once the text is there.
             const TextTarget::ViewState view = s.view;
             const QList<plumacode::hextools::Bookmark> bookmarks = s.bookmarks;
-            auto place = [this, tab, view, bookmarks] {
+            const quint64 baseAddress = s.baseAddress;
+            auto place = [this, tab, view, bookmarks, baseAddress] {
                 applyRememberedMarkdownMode(tab);
                 if (TextTarget* target = tab->textTarget()) target->restoreViewState(view);
                 if (HexEditor* h = tab->hexEditor()) {
                     h->view()->setBookmarks(bookmarks);
+                    h->view()->setBaseAddress(baseAddress);
                     h->view()->setCaret(view.caret, view.anchor != view.caret ? qint64(view.anchor) : -1);
                 }
             };
