@@ -61,6 +61,9 @@ public:
     void remove(qint64 position, qint64 length) { replace(position, length, {}); }
     // Writes over the bytes at `position`, growing the buffer past its end.
     void overwrite(qint64 position, QByteArrayView bytes, int merge = 0);
+    // HX-19: the `length` bytes at each of `positions` (ascending, not overlapping) become
+    // `with`, as one undo step.
+    void replaceAll(const std::vector<qint64>& positions, qint64 length, QByteArrayView with);
     // Ends the step being typed: the next edit starts a new one.
     void closeStep() { mergeKey_ = 0; }
 
@@ -77,8 +80,10 @@ public:
     quint64 version() const { return version_; }
 
     // HX-07: the first match of `pattern` at or after `from` (forward), or the last one that
-    // starts before `from` (backward). `ignoreCase` folds ASCII letters only.
-    std::optional<qint64> find(QByteArrayView pattern, qint64 from, bool forward = true, bool ignoreCase = false) const;
+    // starts before `from` (backward). `ignoreCase` folds ASCII letters only. HX-19: with a
+    // `mask` (as long as the pattern), only the bits set in it are compared ("4D ?? 90").
+    std::optional<qint64> find(QByteArrayView pattern, qint64 from, bool forward = true, bool ignoreCase = false,
+                               QByteArrayView mask = {}) const;
 
 private:
     struct Source;
@@ -93,6 +98,9 @@ private:
     };
 
     void setPieces(std::vector<Piece> pieces);
+    // The pieces with `remove` bytes at `position` replaced by `insert`, without history.
+    std::vector<Piece> spliced(const std::vector<Piece>& pieces, qint64 position, qint64 remove, QByteArrayView insert);
+    void pushStep(const Step& step);
     // The piece with `position` and where it starts.
     std::pair<qsizetype, qint64> locate(qint64 position) const;
     void copyFrom(const Piece& piece, qint64 offset, qint64 length, char* out) const;

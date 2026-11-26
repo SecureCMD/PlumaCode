@@ -50,6 +50,13 @@
     // a character and a date (Edit → Bytes → Data Inspector shows or hides it in the window).
     "hexInspector": true,
 
+    // How the hex editor shows the bytes (Edit → Bytes changes it in the window): together in
+    // the hex column by 1, 2, 4 or 8; the offsets in "hex" or "decimal"; and the text column in
+    // "ascii", "latin1", "utf8" or "ebcdic" (code page 037), also for what you type there.
+    "hexGroupSize": 1,
+    "hexOffsets": "hex",
+    "hexTextEncoding": "ascii",
+
     // What the window shows at the right of its menu bar, in order. "clock": the date and the
     // time, which stay there in full screen too. [] shows nothing.
     "menuBarItems": ["clock"],

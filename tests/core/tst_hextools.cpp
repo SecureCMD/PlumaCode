@@ -3,6 +3,7 @@
 //
 // HX-11, HX-13, HX-14, HX-15: the hex editor's tools: the inspector's values both ways,
 // checksums against known ones, the operations on bytes, and bytes as code.
+// HX-18, HX-19: the text column's encodings, and hex patterns with wildcards.
 
 #include <QCryptographicHash>
 #include <QTest>
@@ -141,6 +142,54 @@ private slots:
         QCOMPARE(*swapped(QByteArray("abcdefgh"), 4), QByteArray("dcbahgfe"));
         QCOMPARE(*swapped(QByteArray("abcdefgh"), 8), QByteArray("hgfedcba"));
         QVERIFY(!swapped(QByteArray("abc"), 2));
+    }
+
+    void textColumn() {
+        auto texts = [](TextEncoding e, const QByteArray& b, qsizetype from, qsizetype count) {
+            QStringList out;
+            for (const TextCell& c : textCells(e, b, from, count)) out << (c.printable ? c.text : QStringLiteral("·"));
+            return out.join(u'|');
+        };
+        const QByteArray b("A\xC3\xA9\x01\xE2\x82\xAC\xFFz", 9);
+        QCOMPARE(texts(TextEncoding::Ascii, b, 0, 9), QStringLiteral("A|·|·|·|·|·|·|·|z"));
+        QCOMPARE(texts(TextEncoding::Latin1, b, 0, 9), QStringLiteral("A|Ã|©|·|â|·|¬|ÿ|z"));
+        // UTF-8: the character at its first byte, nothing at the others.
+        QCOMPARE(texts(TextEncoding::Utf8, b, 0, 9), QStringLiteral("A|é||·|€|||·|z"));
+        // From the middle of a character: its bytes there are blank, as it began before.
+        QCOMPARE(texts(TextEncoding::Utf8, b, 5, 4), QStringLiteral("||·|z"));
+        QCOMPARE(texts(TextEncoding::Utf8, b, 2, 1), QStringLiteral(""));
+        // A character cut short by the end is not one.
+        QCOMPARE(texts(TextEncoding::Utf8, QByteArray("\xE2\x82"), 0, 2), QStringLiteral("·|·"));
+        // EBCDIC: "Hello" is C8 85 93 93 96.
+        QCOMPARE(texts(TextEncoding::Ebcdic, QByteArray::fromHex("C885939396404B00"), 0, 8), QStringLiteral("H|e|l|l|o| |.|·"));
+
+        QCOMPARE(*encodeText(TextEncoding::Ebcdic, QStringLiteral("Hello")), QByteArray::fromHex("C885939396"));
+        QCOMPARE(decodeText(TextEncoding::Ebcdic, QByteArray::fromHex("C885939396")), QStringLiteral("Hello"));
+        QVERIFY(!encodeText(TextEncoding::Ebcdic, QStringLiteral("€")));
+        QCOMPARE(*encodeText(TextEncoding::Latin1, QStringLiteral("é")), QByteArray("\xE9"));
+        QVERIFY(!encodeText(TextEncoding::Latin1, QStringLiteral("€")));
+        QCOMPARE(*encodeText(TextEncoding::Utf8, QStringLiteral("é")), QByteArray("\xC3\xA9"));
+        QCOMPARE(*encodeText(TextEncoding::Ascii, QStringLiteral("é")), QByteArray("\xC3\xA9"));
+        QCOMPARE(decodeText(TextEncoding::Ascii, QByteArray("\xE9")), QStringLiteral("é"));  // not UTF-8: Latin-1
+        QCOMPARE(decodeText(TextEncoding::Latin1, QByteArray("\xC3\xA9")), QStringLiteral("Ã©"));
+        // Every EBCDIC byte has its character, and back.
+        for (int i = 0; i < 256; ++i) {
+            const QByteArray one(1, char(i));
+            QCOMPARE(*encodeText(TextEncoding::Ebcdic, decodeText(TextEncoding::Ebcdic, one)), one);
+        }
+        for (const TextEncoding e : allTextEncodings()) QCOMPARE(*textEncodingFromId(textEncodingId(e)), e);
+        QVERIFY(!textEncodingFromId(QStringLiteral("klingon")));
+    }
+
+    void wildcards() {
+        const BytePattern p = *parseHexPattern(QStringLiteral("4D ?? 9? 0x?A"));
+        QCOMPARE(p.bytes, QByteArray::fromHex("4D00900A"));
+        QCOMPARE(p.mask, QByteArray::fromHex("FF00F00F"));
+        QVERIFY(p.hasWildcards());
+        QVERIFY(!parseHexPattern(QStringLiteral("4D 5A"))->hasWildcards());
+        QVERIFY(!parseHexPattern(QStringLiteral("4D ?")));
+        QVERIFY(!parseHexPattern(QStringLiteral("4G")));
+        QVERIFY(!parseHexPattern(QString()));
     }
 
     void asCode() {

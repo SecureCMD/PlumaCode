@@ -113,6 +113,15 @@ SessionStore::Session readWindow(const QJsonObject& o, const QDir& dir) {
     if (const QJsonValue wrap = workspace.value(QStringLiteral("wordWrap")); wrap.isBool()) session.workspace.wordWrap = wrap.toBool();
     if (const QJsonValue inspector = workspace.value(QStringLiteral("hexInspector")); inspector.isBool())
         session.workspace.hexInspector = inspector.toBool();
+    if (const QJsonValue display = workspace.value(QStringLiteral("hexDisplay")); display.isObject()) {
+        const QJsonObject o = display.toObject();
+        plumacode::hextools::Display d;
+        d.group = o.value(QStringLiteral("group")).toInt(1);
+        d.decimalOffsets = o.value(QStringLiteral("decimalOffsets")).toBool();
+        d.encoding = plumacode::hextools::textEncodingFromId(o.value(QStringLiteral("encoding")).toString())
+                         .value_or(plumacode::hextools::TextEncoding::Ascii);
+        session.workspace.hexDisplay = d;
+    }
     session.workspace.expanded = strings(workspace.value(QStringLiteral("expanded")));
     const QJsonArray tabs = o.value(QStringLiteral("tabs")).toArray();
     for (const QJsonValue& value : tabs) {
@@ -196,6 +205,11 @@ bool SessionStore::save(const QList<MainWindow*>& windows, bool withUnsaved) {
         if (!w.expanded.isEmpty()) workspace.insert(QStringLiteral("expanded"), QJsonArray::fromStringList(w.expanded));
         if (w.wordWrap) workspace.insert(QStringLiteral("wordWrap"), *w.wordWrap);
         if (w.hexInspector) workspace.insert(QStringLiteral("hexInspector"), *w.hexInspector);
+        if (w.hexDisplay)
+            workspace.insert(QStringLiteral("hexDisplay"),
+                             QJsonObject{{QStringLiteral("group"), w.hexDisplay->group},
+                                         {QStringLiteral("decimalOffsets"), w.hexDisplay->decimalOffsets},
+                                         {QStringLiteral("encoding"), plumacode::hextools::textEncodingId(w.hexDisplay->encoding)}});
         windowList.append(QJsonObject{
             {QStringLiteral("geometry"), QString::fromLatin1(window->saveGeometry().toBase64())},
             {QStringLiteral("current"), current},

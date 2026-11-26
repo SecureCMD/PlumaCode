@@ -98,7 +98,9 @@ private slots:
         QVERIFY(after.contains(QStringLiteral("&Archivo")));
         // The same in both languages: names, and what reads the same in Spanish.
         const QStringList same = {QStringLiteral("&Zoom"), QStringLiteral("LF (Unix, macOS)"), QStringLiteral("CRLF (Windows)"),
-                                 QStringLiteral("&Bytes"), QStringLiteral("&Base64")};
+                                 QStringLiteral("&Bytes"), QStringLiteral("&Base64"),
+                                 QStringLiteral("&ASCII"), QStringLiteral("&Latin-1"), QStringLiteral("&UTF-8"),
+                                 QStringLiteral("&EBCDIC (037)")};
         QStringList untranslated;
         for (qsizetype i = 0; i < before.size(); ++i)
             if (before[i] == after[i] && !same.contains(before[i]) && !before[i].isEmpty()) untranslated << before[i];

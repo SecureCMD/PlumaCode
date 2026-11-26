@@ -160,6 +160,16 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.integer("tabSize", s.tabSize, 1, 16);
     r.integer("hexBytesPerRow", s.hexBytesPerRow, 0, 64);
     r.boolean("hexInspector", s.hexInspector);
+    if (const QJsonValue group = r.take("hexGroupSize"); !group.isUndefined()) {
+        const int n = group.toInt(-1);
+        if (n == 1 || n == 2 || n == 4 || n == 8) s.hexDisplay.group = n;
+        else r.problem("hexGroupSize", QCoreApplication::translate("Settings", "must be 1, 2, 4 or 8"));
+    }
+    if (const int offsets = r.choice("hexOffsets", {QStringLiteral("hex"), QStringLiteral("decimal")}); offsets >= 0)
+        s.hexDisplay.decimalOffsets = offsets == 1;
+    if (const int encoding = r.choice("hexTextEncoding", {QStringLiteral("ascii"), QStringLiteral("latin1"), QStringLiteral("utf8"), QStringLiteral("ebcdic")});
+        encoding >= 0)
+        s.hexDisplay.encoding = hextools::allTextEncodings()[size_t(encoding)];
     r.boolean("indentUsingSpaces", s.indentUsingSpaces);
     r.boolean("detectIndentation", s.detectIndentation);
     r.boolean("autoCloseBrackets", s.autoCloseBrackets);
