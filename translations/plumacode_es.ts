@@ -619,6 +619,49 @@
     </message>
 </context>
 <context>
+    <name>HexInspector</name>
+    <message>
+        <source>&amp;Big Endian</source>
+        <translation>&amp;Big endian</translation>
+    </message>
+    <message>
+        <source>The most significant byte first (else the least, as on x86 and ARM)</source>
+        <translation>El byte más significativo primero (si no, el menos, como en x86 y ARM)</translation>
+    </message>
+    <message>
+        <source>Data Inspector</source>
+        <translation>Inspector de datos</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tipo</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valor</translation>
+    </message>
+    <message>
+        <source>Binary</source>
+        <translation>Binario</translation>
+    </message>
+    <message>
+        <source>UTF-8 character</source>
+        <translation>Carácter UTF-8</translation>
+    </message>
+    <message>
+        <source>Unix time (32-bit)</source>
+        <translation>Fecha Unix (32 bits)</translation>
+    </message>
+    <message>
+        <source>Unix time (64-bit)</source>
+        <translation>Fecha Unix (64 bits)</translation>
+    </message>
+    <message>
+        <source>Not a %1 value.</source>
+        <translation>No es un valor %1 válido.</translation>
+    </message>
+</context>
+<context>
     <name>Jsonc</name>
     <message>
         <source>line %1: %2</source>
@@ -3000,49 +3043,6 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Remote image not loaded: %1 — click to load remote images</source>
         <translation>Imagen remota no cargada: %1 — haz clic para cargar las imágenes remotas</translation>
-    </message>
-</context>
-<context>
-    <name>HexInspector</name>
-    <message>
-        <source>&amp;Big Endian</source>
-        <translation>&amp;Big endian</translation>
-    </message>
-    <message>
-        <source>The most significant byte first (else the least, as on x86 and ARM)</source>
-        <translation>El byte más significativo primero (si no, el menos, como en x86 y ARM)</translation>
-    </message>
-    <message>
-        <source>Data Inspector</source>
-        <translation>Inspector de datos</translation>
-    </message>
-    <message>
-        <source>Type</source>
-        <translation>Tipo</translation>
-    </message>
-    <message>
-        <source>Value</source>
-        <translation>Valor</translation>
-    </message>
-    <message>
-        <source>Binary</source>
-        <translation>Binario</translation>
-    </message>
-    <message>
-        <source>UTF-8 character</source>
-        <translation>Carácter UTF-8</translation>
-    </message>
-    <message>
-        <source>Unix time (32-bit)</source>
-        <translation>Fecha Unix (32 bits)</translation>
-    </message>
-    <message>
-        <source>Unix time (64-bit)</source>
-        <translation>Fecha Unix (64 bits)</translation>
-    </message>
-    <message>
-        <source>Not a %1 value.</source>
-        <translation>No es un valor %1 válido.</translation>
     </message>
 </context>
 </TS>
