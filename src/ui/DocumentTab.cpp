@@ -1130,6 +1130,7 @@ void DocumentTab::showHex(plumacode::ByteBuffer buffer) {
         connect(view, &HexView::contentChanged, this, &DocumentTab::contentChanged);
         connect(view, &HexView::modifiedChanged, this, &DocumentTab::modifiedChanged);
         applyHexAppearance();
+        hex_->setInspectorVisible(hexInspector_);
     }
     const bool hadFocus = editor_->hasFocus() || (markdown_ && markdown_->hasFocus());
     if (markdownActive_) {
@@ -1154,6 +1155,11 @@ void DocumentTab::leaveHex() {
     editor_->show();
     setFocusProxy(editor_);
     if (hadFocus) editor_->setFocus();
+}
+
+void DocumentTab::setHexInspectorVisible(bool visible) {
+    hexInspector_ = visible;
+    if (hex_) hex_->setInspectorVisible(visible);
 }
 
 void DocumentTab::applyHexAppearance() {

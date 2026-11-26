@@ -4,10 +4,14 @@
 // HX-01..HX-10: the hex editor: the view's keys and columns, overwrite and insert, the
 // clipboard, find and go to an offset, text and hex back and forth, saving, the window's
 // commands and status bar, and the session.
+// HX-11, HX-13..HX-15: the data inspector, checksums, the operations on bytes, copy as code.
 
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QCryptographicHash>
+#include <QDialog>
 #include <QClipboard>
 #include <QDir>
 #include <QElapsedTimer>
@@ -17,12 +21,14 @@
 #include <QMimeData>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTreeWidget>
 
 #include "app/SettingsStore.h"
 #include "core/ByteBuffer.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/HexEditor.h"
+#include "ui/HexInspector.h"
 #include "ui/HexView.h"
 #include "ui/MainWindow.h"
 #include "ui/StatusBar.h"
@@ -351,6 +357,235 @@ private slots:
         run(w, "toggle_hex");
         QVERIFY(!text->isHexView());
         QCOMPARE(text->editor()->content(), QByteArray("abc\n"));
+    }
+
+    // HX-11: the inspector shows the bytes at the caret, in either order, and writes a value
+    // typed over one, as one undo step, keeping the caret.
+    void inspector() {
+        using plumacode::hextools::Value;
+        HexEditor e;
+        e.resize(1000, 400);
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(QByteArray::fromHex("0100000000000000FF")));
+        HexInspector* i = e.inspector();
+        QCOMPARE(i->valueText(Value::UInt8), QStringLiteral("1"));
+        QCOMPARE(i->valueText(Value::UInt32), QStringLiteral("1"));
+        QCOMPARE(i->valueText(Value::Binary), QStringLiteral("00000001"));
+        i->setBigEndian(true);
+        QCOMPARE(i->valueText(Value::UInt32), QStringLiteral("16777216"));
+        QCOMPARE(i->valueText(Value::UInt16), QStringLiteral("256"));
+        i->setBigEndian(false);
+        v->setCaret(8);
+        QCOMPARE(i->valueText(Value::Int8), QStringLiteral("-1"));
+        QCOMPARE(i->valueText(Value::UInt16), QString());  // a single byte left
+
+        v->setCaret(0);
+        QVERIFY(i->setValue(Value::Int32, QStringLiteral("-2")));
+        QCOMPARE(v->buffer().bytes(), QByteArray::fromHex("FEFFFFFF00000000FF"));
+        QCOMPARE(v->caret(), 0);
+        QCOMPARE(i->valueText(Value::Int32), QStringLiteral("-2"));
+        QVERIFY(v->buffer().isModified());
+        // Through the table, as typed there.
+        QTreeWidget* t = i->table();
+        QTreeWidgetItem* row = nullptr;
+        for (int r = 0; r < t->topLevelItemCount(); ++r)
+            if (t->topLevelItem(r)->text(0) == QLatin1String("uint16")) row = t->topLevelItem(r);
+        QVERIFY(row && (row->flags() & Qt::ItemIsEditable));
+        row->setText(1, QStringLiteral("0x4D5A"));
+        QCOMPARE(v->buffer().read(0, 2), QByteArray::fromHex("5A4D"));
+        // A UTF-8 character takes its own bytes, replacing the one there.
+        QVERIFY(i->setValue(Value::Utf8, QStringLiteral("€")));
+        QCOMPARE(v->buffer().read(0, 4), QByteArray::fromHex("E282AC4D"));
+        // Not a value: nothing changes, and it says so.
+        QVERIFY(!i->setValue(Value::UInt8, QStringLiteral("300")));
+        QVERIFY(!i->message()->isHidden());
+        QCOMPARE(v->buffer().read(0, 1), QByteArray::fromHex("E2"));
+        v->undo();
+        QCOMPARE(v->buffer().read(0, 3), QByteArray::fromHex("5A4DFF"));
+        v->undo();
+        v->undo();
+        QCOMPARE(v->buffer().bytes(), QByteArray::fromHex("0100000000000000FF"));
+        QVERIFY(!v->buffer().isModified());
+        // Read-only (loading): not editable.
+        v->setReadOnly(true);
+        i->refresh();
+        QVERIFY(!(row->flags() & Qt::ItemIsEditable));
+        e.setInspectorVisible(false);
+        QVERIFY(!e.isInspectorVisible());
+    }
+
+    // HX-14: fill, insert, the operations, reverse and swap: one undo step each, the result
+    // selected; without a selection they say what is missing.
+    void bytesTools() {
+        using plumacode::hextools::Operation;
+        HexEditor e;
+        e.resize(1000, 400);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(QByteArray::fromHex("00112233445566778899")));
+        QVERIFY(!e.fillSelection(QByteArray::fromHex("AA")));
+        QCOMPARE(e.message()->text(), QStringLiteral("Select the bytes first."));
+        v->select(2, 7);
+        QVERIFY(e.fillSelection(QByteArray::fromHex("AB CD")));
+        QCOMPARE(v->buffer().bytes(), QByteArray::fromHex("0011ABCDABCDAB778899"));
+        QCOMPARE(v->selection(), std::make_pair(qint64(2), qint64(7)));
+        v->undo();
+        QCOMPARE(v->buffer().bytes(), QByteArray::fromHex("00112233445566778899"));
+
+        v->select(0, 4);
+        QVERIFY(e.applyOperation(Operation::Xor, QByteArray::fromHex("FF")));
+        QCOMPARE(v->buffer().read(0, 5), QByteArray::fromHex("FFEEDDCC44"));
+        QVERIFY(e.applyOperation(Operation::Xor, QByteArray::fromHex("FF")));  // the result stays selected
+        QCOMPARE(v->buffer().read(0, 5), QByteArray::fromHex("0011223344"));
+        QVERIFY(e.applyOperation(Operation::Add, QByteArray::fromHex("01")));
+        QCOMPARE(v->buffer().read(0, 4), QByteArray::fromHex("01122334"));
+        v->undo();
+        v->undo();
+        v->undo();
+        QVERIFY(!v->buffer().isModified());
+
+        v->select(0, 4);
+        QVERIFY(e.reverseSelection());
+        QCOMPARE(v->buffer().read(0, 4), QByteArray::fromHex("33221100"));
+        v->undo();
+        v->select(0, 4);
+        QVERIFY(e.swapSelection(2));
+        QCOMPARE(v->buffer().read(0, 4), QByteArray::fromHex("11003322"));
+        v->undo();
+        v->select(0, 3);
+        QVERIFY(!e.swapSelection(2));
+        QCOMPARE(e.message()->text(), QStringLiteral("The selection is not a whole number of 16-bit values."));
+
+        // Insert: at the caret (or the selection's start), even when writing over.
+        v->setCaret(1);
+        QVERIFY(e.insertBytes(3, QByteArray::fromHex("EE")));
+        QCOMPARE(v->buffer().read(0, 6), QByteArray::fromHex("00EEEEEE1122"));
+        QCOMPARE(v->buffer().size(), 13);
+        v->undo();
+        QCOMPARE(v->buffer().size(), 10);
+
+        // Through the bar: Enter applies, and it closes.
+        v->select(8, 10);
+        e.openBytesBar(HexEditor::BytesTool::Fill);
+        QVERIFY(e.bytesPatternField()->isVisible());
+        QVERIFY(!e.bytesCountField()->isVisible());
+        e.bytesPatternField()->setText(QStringLiteral("4"));  // half a byte
+        QTest::keyClick(e.bytesPatternField(), Qt::Key_Return);
+        QVERIFY(e.isBarOpen());
+        QVERIFY(e.message()->text().contains(QLatin1String("pairs of hex digits")));
+        e.bytesPatternField()->setText(QStringLiteral("42"));
+        QTest::keyClick(e.bytesPatternField(), Qt::Key_Return);
+        QVERIFY(!e.isBarOpen());
+        QCOMPARE(v->buffer().read(8, 2), QByteArray("BB"));
+        v->setCaret(0);
+        e.openBytesBar(HexEditor::BytesTool::Insert);
+        QVERIFY(e.bytesCountField()->isVisible());
+        QCOMPARE(e.bytesPatternField()->text(), QStringLiteral("42"));
+        e.bytesPatternField()->setText(QStringLiteral("00"));
+        e.bytesCountField()->setText(QStringLiteral("0x2"));
+        QVERIFY(e.applyBytesBar());
+        QCOMPARE(v->buffer().read(0, 3), QByteArray::fromHex("000000"));
+        QCOMPARE(v->buffer().size(), 12);
+        e.openBytesBar(HexEditor::BytesTool::Insert);
+        e.bytesCountField()->setText(QStringLiteral("-2"));
+        QVERIFY(!e.applyBytesBar());
+        QTest::keyClick(e.bytesCountField(), Qt::Key_Escape);
+        QVERIFY(!e.isBarOpen());
+    }
+
+    // HX-13, HX-15: checksums of the selection or of all, and the selection as code.
+    void checksumsAndCopyAs() {
+        using plumacode::hextools::CodeFormat;
+        HexEditor e;
+        e.resize(1000, 400);
+        HexView* v = e.view();
+        const QByteArray bytes("The quick brown fox jumps over the lazy dog");
+        v->setBuffer(ByteBuffer(bytes));
+        QVERIFY(!e.copyAs(CodeFormat::C));
+        v->select(0, 3);
+        QVERIFY(e.copyAs(CodeFormat::C));
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("unsigned char data[3] = {\n    0x54, 0x68, 0x65\n};"));
+        QVERIFY(e.copyAs(CodeFormat::Base64));
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("VGhl"));
+
+        e.showChecksums();
+        QDialog* d = e.checksumsDialog();
+        QVERIFY(d && d->isVisible());
+        auto* table = d->findChild<QTreeWidget*>(QStringLiteral("hexChecksumsTable"));
+        QVERIFY(table);
+        QCOMPARE(table->topLevelItemCount(), 5);
+        QCOMPARE(table->topLevelItem(1)->text(0), QStringLiteral("MD5"));
+        QCOMPARE(table->topLevelItem(1)->text(1), QString::fromLatin1(QCryptographicHash::hash("The", QCryptographicHash::Md5).toHex()));
+        // Nothing selected: the whole document.
+        v->setCaret(0);
+        e.showChecksums();
+        QVERIFY(e.checksumsDialog() != d || !d);
+        table = e.checksumsDialog()->findChild<QTreeWidget*>(QStringLiteral("hexChecksumsTable"));
+        QCOMPARE(table->topLevelItem(0)->text(1), QStringLiteral("414fa339"));
+        QCOMPARE(table->topLevelItem(3)->text(1), QStringLiteral("d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592"));
+        e.checksumsDialog()->close();
+    }
+
+    // HX-11..HX-15 in the window: the Bytes menu only for a document in hex; the inspector
+    // shown or hidden in all documents, as the setting says until changed in the window, and
+    // then kept in the session.
+    void windowTools() {
+        const QString bin = dir_.filePath(QStringLiteral("t/data.bin"));
+        QVERIFY(writeFile(bin, QByteArray::fromHex("0102030400")));
+        const QString txt = dir_.filePath(QStringLiteral("t/notes.txt"));
+        QVERIFY(writeFile(txt, "abc\n"));
+        MainWindow w;
+        w.resize(1000, 500);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QAction* fill = w.commands().action(QStringLiteral("hex_fill"));
+        QAction* inspector = w.commands().action(QStringLiteral("toggle_hex_inspector"));
+        QVERIFY(fill && inspector);
+        QVERIFY(inspector->isChecked());
+        QVERIFY(w.openFile(txt));
+        QVERIFY(!fill->isEnabled());
+        QVERIFY(w.openFile(bin));
+        QVERIFY(fill->isEnabled());
+        HexEditor* h = w.currentDocument()->hexEditor();
+        QVERIFY(h->isInspectorVisible());
+        run(w, "select_all");
+        run(w, "hex_swap_32");  // 5 bytes are not 32-bit values
+        QCOMPARE(w.currentDocument()->content(), QByteArray::fromHex("0102030400"));
+        QVERIFY(h->message()->isVisible());
+        h->view()->select(0, 4);
+        run(w, "hex_swap_32");
+        QCOMPARE(w.currentDocument()->content(), QByteArray::fromHex("0403020100"));
+        run(w, "hex_operation");
+        QVERIFY(h->bytesPatternField()->isVisible());
+        QCOMPARE(h->bytesToolBox()->currentText(), QStringLiteral("XOR with"));
+        h->closeBar();
+        run(w, "hex_copy_as_hex");
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("04030201"));
+
+        run(w, "toggle_hex_inspector");
+        QVERIFY(!inspector->isChecked());
+        QVERIFY(!h->isInspectorVisible());
+        QCOMPARE(w.workspace().hexInspector, std::optional<bool>(false));
+        // To text and back: the palette does not offer the Bytes menu for text.
+        run(w, "toggle_hex");
+        QVERIFY(!fill->isEnabled());
+        run(w, "toggle_hex");
+        QVERIFY(fill->isEnabled());
+        QVERIFY(!w.currentDocument()->hexEditor()->isInspectorVisible());
+
+        MainWindow w2;
+        w2.restoreWorkspace(w.workspace());
+        QVERIFY(!w2.commands().action(QStringLiteral("toggle_hex_inspector"))->isChecked());
+        QVERIFY(w2.openFile(bin));
+        QVERIFY(!w2.currentDocument()->hexEditor()->isInspectorVisible());
+
+        // The setting, when the window has not chosen.
+        QVERIFY(writeFile(settings_, R"({"hexInspector": false})"));
+        MainWindow w3;
+        QVERIFY(!w3.commands().action(QStringLiteral("toggle_hex_inspector"))->isChecked());
+        QVERIFY(w3.openFile(bin));
+        QVERIFY(!w3.currentDocument()->hexEditor()->isInspectorVisible());
     }
 
     // HX-10: a document left in hex with unsaved bytes comes back so in the next session.
