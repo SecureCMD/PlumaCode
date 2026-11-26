@@ -65,6 +65,12 @@ public:
     int findMode() const;
     // HX-08.
     void openGoTo();
+    // HX-26: the same bar, asking for the base address.
+    void openBaseAddress();
+    // Goes to where the `width`-byte value at the caret points (in the inspector's byte order,
+    // less the base address), remembering where it was; false (with a message) when it is not
+    // in the file.
+    bool followPointer(int width);
     void closeBar();
     bool isBarOpen() const;
 
@@ -129,8 +135,9 @@ public:
     void showChecksums();
     QDialog* checksumsDialog() const { return checksumsDialog_; }
 
-    // "0x1F", "1f h", "31", "+16", "-0x10": the offset, from `caret` for + and -.
-    static std::optional<qint64> parseOffset(const QString& text, qint64 caret);
+    // "0x1F", "1f h", "31", "+16", "-0x10": the offset, from `caret` for + and -. HX-26: with a
+    // base address, a number without a sign is an address (nullopt below the base).
+    static std::optional<qint64> parseOffset(const QString& text, qint64 caret, quint64 base = 0);
     // The pattern of the find field (nullopt when it is not one), and of the replace field.
     std::optional<plumacode::hextools::BytePattern> pattern() const;
     std::optional<QByteArray> replacement() const;
@@ -152,6 +159,9 @@ protected:
 private:
     void goTo();
     void say(const QString& text);
+    // "0x" + the offset as the view writes it, or the decimal one alone.
+    QString offsetLabel(const QString& offset) const;
+    void relabelOffsets();
     // HX-21: true (and `retry` once the whole file is read) for a file on a server not all here.
     bool needsAll(std::function<void()> retry);
     void modeChanged();
@@ -171,6 +181,8 @@ private:
     QWidget* goToBar_ = nullptr;
     QLineEdit* findField_ = nullptr;
     QLineEdit* goToField_ = nullptr;
+    QLabel* goToLabel_ = nullptr;
+    bool settingBase_ = false;
     QComboBox* mode_ = nullptr;
     QCheckBox* bigEndian_ = nullptr;
     QCheckBox* matchCase_ = nullptr;

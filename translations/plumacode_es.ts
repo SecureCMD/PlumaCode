@@ -891,6 +891,45 @@
         <source>Reading the whole file from the server first; try again when it is here.</source>
         <translation>Primero se lee el archivo entero del servidor; vuelve a intentarlo cuando esté.</translation>
     </message>
+    <message>
+        <source>Address:</source>
+        <translation>Dirección:</translation>
+    </message>
+    <message>
+        <source>0x%1 – 0x%2: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here</source>
+        <translation>0x%1 – 0x%2: 0x1F o 1Fh en hex, 31 en decimal, +16 o -16 desde aquí</translation>
+    </message>
+    <message>
+        <source>Base address:</source>
+        <translation>Dirección base:</translation>
+    </message>
+    <message>
+        <source>Base address</source>
+        <translation>Dirección base</translation>
+    </message>
+    <message>
+        <source>Where the file&apos;s first byte is in memory, as 0x08000000; 0 for none</source>
+        <translation>Dónde está en memoria el primer byte del archivo, como 0x08000000; 0 para ninguna</translation>
+    </message>
+    <message>
+        <source>Not an address.</source>
+        <translation>No es una dirección.</translation>
+    </message>
+    <message>
+        <source>Not an address in this file.</source>
+        <translation>No es una dirección de este archivo.</translation>
+    </message>
+    <message numerus="yes">
+        <source>There are not %n bytes at the caret.</source>
+        <translation>
+            <numerusform>No hay %n byte en el cursor.</numerusform>
+            <numerusform>No hay %n bytes desde el cursor.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>0x%1 is not in this file.</source>
+        <translation>0x%1 no está en este archivo.</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -2354,6 +2393,54 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Str&amp;ucture</source>
         <translation>Estr&amp;uctura</translation>
     </message>
+    <message>
+        <source>Addre&amp;sses</source>
+        <translation>Dir&amp;ecciones</translation>
+    </message>
+    <message>
+        <source>Set &amp;Base Address…</source>
+        <translation>Fijar la dirección &amp;base…</translation>
+    </message>
+    <message>
+        <source>Follow &amp;16-bit Pointer</source>
+        <translation>Seguir puntero de &amp;16 bits</translation>
+    </message>
+    <message>
+        <source>Follow &amp;32-bit Pointer</source>
+        <translation>Seguir puntero de &amp;32 bits</translation>
+    </message>
+    <message>
+        <source>Follow &amp;64-bit Pointer</source>
+        <translation>Seguir puntero de &amp;64 bits</translation>
+    </message>
+    <message>
+        <source>Go Bac&amp;k</source>
+        <translation>&amp;Atrás</translation>
+    </message>
+    <message>
+        <source>Nowhere to go back to.</source>
+        <translation>No hay adónde volver.</translation>
+    </message>
+    <message>
+        <source>Go &amp;Forward</source>
+        <translation>A&amp;delante</translation>
+    </message>
+    <message>
+        <source>Nowhere to go forward to.</source>
+        <translation>No hay adónde avanzar.</translation>
+    </message>
+    <message>
+        <source>&amp;Bits</source>
+        <translation>&amp;Bits</translation>
+    </message>
+    <message>
+        <source>Colour by Byte &amp;Kind</source>
+        <translation>Color por &amp;clase de byte</translation>
+    </message>
+    <message>
+        <source>Sho&amp;w</source>
+        <translation>&amp;Presentación</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -2733,6 +2820,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Hexadecimal</source>
         <translation>Hexadecimal</translation>
+    </message>
+    <message>
+        <source>Address 0x%1 — </source>
+        <translation>Dirección 0x%1 — </translation>
     </message>
 </context>
 <context>
