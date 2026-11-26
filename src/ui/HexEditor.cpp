@@ -28,6 +28,7 @@
 #include <QVBoxLayout>
 
 #include "ui/HexInspector.h"
+#include "ui/HexDisassembly.h"
 #include "ui/HexMinimap.h"
 #include "ui/HexPicture.h"
 #include "ui/HexView.h"
@@ -171,6 +172,9 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     // HX-31.
     picture_ = new HexPicture(view_, side_);
     side_->addTab(picture_, tr("Image"));
+    // HX-24.
+    disassembly_ = new HexDisassembly(view_, side_);
+    side_->addTab(disassembly_, tr("Disassembly"));
     connect(side_, &QTabWidget::currentChanged, this, [this] {
         if (side_->currentWidget() == picture_) picture_->refresh();
     });
@@ -1135,6 +1139,15 @@ void HexEditor::showStatistics() {
     layout->addWidget(buttons);
     statisticsDialog_ = dialog;
     dialog->show();
+}
+
+void HexEditor::showDisassembly() {
+    setInspectorVisible(true);
+    side_->setCurrentWidget(disassembly_);
+    const auto [s, e] = view_->selection();
+    // At the start of an executable, from its entry point.
+    if (e <= s && view_->caret() == 0 && disassembly_->fromEntryPoint()) return;
+    disassembly_->disassembleFrom(e > s ? s : view_->caret());
 }
 
 void HexEditor::showPicture() {

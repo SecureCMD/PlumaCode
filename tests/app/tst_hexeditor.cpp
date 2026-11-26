@@ -16,6 +16,7 @@
 #include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDialog>
 #include <QClipboard>
@@ -42,6 +43,7 @@
 #include "core/HexRecords.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
+#include "ui/HexDisassembly.h"
 #include "ui/HexEditor.h"
 #include "ui/HexInspector.h"
 #include "ui/HexMinimap.h"
@@ -1609,6 +1611,50 @@ private slots:
         HexView::setAlignLimit(qint64(64) << 20);
         a.setPartner(nullptr);
         QVERIFY(!b.alignment());
+    }
+
+    // HX-24: the Disassembly tab: an executable from its entry point, an architecture chosen,
+    // instructions selecting their bytes, Go to Target.
+    void disassembly() {
+        HexEditor e;
+        e.resize(1100, 500);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        QFile self(QCoreApplication::applicationFilePath());
+        QVERIFY(self.open(QIODevice::ReadOnly));
+        v->setBuffer(ByteBuffer(self.readAll()));
+        e.showDisassembly();  // the caret at 0: from the entry point
+        HexDisassembly* d = e.disassembly();
+        QVERIFY(d->isVisible());
+        QVERIFY(d->executable() && d->executable()->entryOffset);
+        QVERIFY(!d->instructions().empty());
+        QCOMPARE(d->instructions().front().offset, *d->executable()->entryOffset);
+        QCOMPARE(d->list()->topLevelItemCount(), int(d->instructions().size()));
+        d->list()->setCurrentItem(d->list()->topLevelItem(1));
+        QCOMPARE(v->selection().first, d->instructions()[1].offset);
+
+        // Plain bytes: no architecture until one is chosen; x86-64 with a call 5 bytes on.
+        v->setBuffer(ByteBuffer(QByteArray::fromHex("90E80500000090909090909090C3")));
+        e.showDisassembly();
+        QVERIFY(d->instructions().empty());
+        QVERIFY(d->message()->text().contains(QStringLiteral("architecture")));
+        d->setArch(plumacode::disasm::Arch::X86_64);
+        QCOMPARE(d->instructions().size(), size_t(10));
+        QCOMPARE(d->list()->topLevelItem(1)->text(2), QStringLiteral("call 0xb"));
+        d->list()->setCurrentItem(d->list()->topLevelItem(1));
+        QVERIFY(d->goToTarget());
+        QCOMPARE(v->caret(), 11);
+        QCOMPARE(d->instructions().front().offset, 11);
+        QVERIFY(v->back());  // Go Back returns to the call
+        QVERIFY(v->caret() >= 1 && v->caret() <= 6);
+        // With a base address, the addresses follow it.
+        v->setBaseAddress(0x400000);
+        d->disassembleFrom(0);
+        QCOMPARE(d->list()->topLevelItem(1)->text(2), QStringLiteral("call 0x40000b"));
+        d->list()->setCurrentItem(d->list()->topLevelItem(1));
+        QVERIFY(d->goToTarget());
+        QCOMPARE(v->caret(), 11);
     }
 
     // HX-17: the bookmarks and the caret of a document in hex, through the session.
