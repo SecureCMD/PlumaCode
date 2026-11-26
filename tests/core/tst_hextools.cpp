@@ -7,6 +7,8 @@
 // entropy and its map, strings.
 
 #include <QCryptographicHash>
+#include <QElapsedTimer>
+#include <QRandomGenerator>
 #include <QTest>
 
 #include "core/ByteBuffer.h"
@@ -250,6 +252,108 @@ private slots:
         QCOMPARE(across[0].text, QStringLiteral("abcdef"));
         QCOMPARE(across[1].length, 500);
         QCOMPARE(across[1].text.size(), 200);
+    }
+
+    // HX-25: the runs cover both files in order, equal runs are equal, and edits stay small.
+    void alignment() {
+        QRandomGenerator random(20261126);
+        auto randomBytes = [&](qsizetype n) {
+            QByteArray b(n, Qt::Uninitialized);
+            for (char& c : b) c = char(random.bounded(256));
+            return b;
+        };
+        auto check = [](const QByteArray& a, const QByteArray& b, const std::vector<DiffRun>& runs) {
+            qint64 x = 0, y = 0;
+            for (const DiffRun& r : runs) {
+                QCOMPARE(r.aStart, x);
+                QCOMPARE(r.bStart, y);
+                if (r.kind == DiffRun::Equal) QCOMPARE(a.mid(r.aStart, r.aLength), b.mid(r.bStart, r.bLength));
+                if (r.kind == DiffRun::Equal || r.kind == DiffRun::Changed) QCOMPARE(r.aLength, r.bLength);
+                if (r.kind == DiffRun::Deleted) QCOMPARE(r.bLength, 0);
+                if (r.kind == DiffRun::Inserted) QCOMPARE(r.aLength, 0);
+                QVERIFY(r.aLength + r.bLength > 0);
+                x += r.aLength;
+                y += r.bLength;
+            }
+            QCOMPARE(x, a.size());
+            QCOMPARE(y, b.size());
+        };
+        auto differing = [](const std::vector<DiffRun>& runs) {
+            qint64 n = 0;
+            for (const DiffRun& r : runs) n += r.kind == DiffRun::Equal ? 0 : std::max(r.aLength, r.bLength);
+            return n;
+        };
+
+        const QByteArray a = randomBytes(200000);
+        auto runs = alignBytes(a, a);
+        QCOMPARE(runs->size(), size_t(1));
+        // Bytes inserted at 1000: equal, inserted, equal; not the whole rest.
+        QByteArray b = a;
+        b.insert(1000, "INSERTED");
+        runs = alignBytes(a, b);
+        check(a, b, *runs);
+        QCOMPARE(runs->size(), size_t(3));
+        QCOMPARE((*runs)[1], (DiffRun{DiffRun::Inserted, 1000, 0, 1000, 8}));
+        // Deleted, the other way.
+        runs = alignBytes(b, a);
+        QCOMPARE((*runs)[1], (DiffRun{DiffRun::Deleted, 1000, 8, 1000, 0}));
+        // Changed in place.
+        b = a;
+        b.replace(5000, 4, "XXXX");
+        runs = alignBytes(a, b);
+        check(a, b, *runs);
+        QVERIFY(differing(*runs) <= 4);
+        // Many edits of every kind, at random: covered, and the differences about the edits.
+        for (int round = 0; round < 20; ++round) {
+            QByteArray x = randomBytes(random.bounded(1, 300000));
+            QByteArray y = x;
+            qint64 edited = 0;
+            for (int k = 0; k < 10; ++k) {
+                const qsizetype at = random.bounded(int(y.size()) + 1);
+                const int n = random.bounded(1, 200);
+                switch (random.bounded(3)) {
+                case 0: y.insert(at, randomBytes(n)); break;
+                case 1: y.remove(at, n); break;
+                default: y.replace(at, n, randomBytes(n)); break;
+                }
+                edited += 2 * n;
+            }
+            runs = alignBytes(x, y);
+            check(x, y, *runs);
+            QVERIFY2(differing(*runs) <= edited + 64 * 10, qPrintable(QString::number(differing(*runs))));
+        }
+        // Small and repetitive: byte by byte.
+        runs = alignBytes("abcabcabc", "abcXabcabcY");
+        check("abcabcabc", "abcXabcabcY", *runs);
+        QCOMPARE(differing(*runs), 2);
+        // Nothing in common: changed, the rest only in one.
+        runs = alignBytes(QByteArray(10000, 'a'), QByteArray(12000, 'b'));
+        check(QByteArray(10000, 'a'), QByteArray(12000, 'b'), *runs);
+        QCOMPARE(differing(*runs), 12000);
+        QCOMPARE(alignBytes({}, "abc")->size(), size_t(1));
+        // Cancelled.
+        const QByteArray big = randomBytes(4 << 20);
+        QCOMPARE(alignBytes(big, randomBytes(4 << 20), [](qint64) { return false; }), std::nullopt);
+    }
+
+    // HX-25: 32 MB with a hundred edits aligns in well under the time a person waits.
+    void alignmentSpeed() {
+        QRandomGenerator random(7);
+        QByteArray a(32 << 20, Qt::Uninitialized);
+        for (char& c : a) c = char(random.bounded(256));
+        QByteArray b = a;
+        for (int k = 0; k < 100; ++k) {
+            const qsizetype at = random.bounded(int(b.size()));
+            if (k % 2) b.insert(at, QByteArray(random.bounded(1, 500), 'x'));
+            else b.remove(at, random.bounded(1, 500));
+        }
+        QElapsedTimer t;
+        t.start();
+        const auto runs = alignBytes(a, b);
+        const qint64 ms = t.elapsed();
+        qInfo("aligned 32 MB in %lld ms, %zu runs", ms, runs->size());
+        QVERIFY(runs->size() < 1000);
+        QVERIFY2(ms < 20000, qPrintable(QString::number(ms)));
     }
 
     void asCode() {

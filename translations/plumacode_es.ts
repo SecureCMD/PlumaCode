@@ -561,6 +561,77 @@
     </message>
 </context>
 <context>
+    <name>HexDisassembly</name>
+    <message>
+        <source>Architecture</source>
+        <translation>Arquitectura</translation>
+    </message>
+    <message>
+        <source>The executable&apos;s</source>
+        <translation>La del ejecutable</translation>
+    </message>
+    <message>
+        <source>AT&amp;&amp;T</source>
+        <translation>AT&amp;&amp;T</translation>
+    </message>
+    <message>
+        <source>x86 in AT&amp;&amp;T syntax instead of Intel&apos;s.</source>
+        <translation>x86 con la sintaxis de AT&amp;&amp;T en lugar de la de Intel.</translation>
+    </message>
+    <message>
+        <source>From the Caret</source>
+        <translation>Desde el cursor</translation>
+    </message>
+    <message>
+        <source>Entry Point</source>
+        <translation>Punto de entrada</translation>
+    </message>
+    <message>
+        <source>Go to Target</source>
+        <translation>Ir al destino</translation>
+    </message>
+    <message>
+        <source>Disassembly</source>
+        <translation>Desensamblado</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Dirección</translation>
+    </message>
+    <message>
+        <source>Bytes</source>
+        <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Instruction</source>
+        <translation>Instrucción</translation>
+    </message>
+    <message>
+        <source>These bytes are not an ELF, PE or Mach-O executable with an entry point.</source>
+        <translation>Estos bytes no son un ejecutable ELF, PE o Mach-O con punto de entrada.</translation>
+    </message>
+    <message>
+        <source>0x%1 is not in this file.</source>
+        <translation>0x%1 no está en este archivo.</translation>
+    </message>
+    <message>
+        <source>Choose the architecture: these bytes do not say it.</source>
+        <translation>Elige la arquitectura: estos bytes no la dicen.</translation>
+    </message>
+    <message>
+        <source>Not read from the server yet.</source>
+        <translation>Aún no se ha leído del servidor.</translation>
+    </message>
+    <message>
+        <source>%1: %2 instructions from 0x%3.</source>
+        <translation>%1: %2 instrucciones desde 0x%3.</translation>
+    </message>
+    <message>
+        <source>Addresses as the %1 file loads them.</source>
+        <translation>Direcciones tal como las carga el archivo %1.</translation>
+    </message>
+</context>
+<context>
     <name>HexEditor</name>
     <message>
         <source>Find</source>
@@ -959,10 +1030,6 @@
         <translation>Aquí hay algo mal, o se acaba el archivo</translation>
     </message>
     <message>
-        <source>Not a format PlumaCode knows: PNG, ZIP, ELF, PE or Mach-O.</source>
-        <translation>No es un formato que PlumaCode conozca: PNG, ZIP, ELF, PE o Mach-O.</translation>
-    </message>
-    <message>
         <source>The bytes are not %1.</source>
         <translation>Los bytes no son %1.</translation>
     </message>
@@ -1117,6 +1184,150 @@
         <source>Patched: %1 bytes, from %2.</source>
         <translation>Parcheado: %1 bytes, antes %2.</translation>
     </message>
+    <message>
+        <source>Character table with %1 entries.</source>
+        <translation>Tabla de caracteres con %1 entradas.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Buscando…</translation>
+    </message>
+    <message>
+        <source>Relative Search</source>
+        <translation>Buscar por diferencias</translation>
+    </message>
+    <message>
+        <source>Finds text in an encoding you do not know, when its letters are in alphabetical order: the bytes must differ from each other as the letters do. Type a word you expect, such as a name in a game.</source>
+        <translation>Encuentra texto en una codificación que no conoces, cuando sus letras van en orden alfabético: los bytes tienen que diferir entre sí como las letras. Escribe una palabra que esperes, como un nombre en un juego.</translation>
+    </message>
+    <message>
+        <source>A word of 3 letters or more, as LINK or Hello</source>
+        <translation>Una palabra de 3 letras o más, como LINK o Hola</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <translation>Letras</translation>
+    </message>
+    <message>
+        <source>Text with that table</source>
+        <translation>Texto con esa tabla</translation>
+    </message>
+    <message>
+        <source>&amp;Use as Character Table</source>
+        <translation>&amp;Usar como tabla de caracteres</translation>
+    </message>
+    <message>
+        <source>Type at least 3 letters.</source>
+        <translation>Escribe al menos 3 letras.</translation>
+    </message>
+    <message>
+        <source>Not found.</source>
+        <translation>No se encuentra.</translation>
+    </message>
+    <message>
+        <source>Matches: %1. Enter or a double-click goes to one.</source>
+        <translation>Coincidencias: %1. Intro o un doble clic va a una.</translation>
+    </message>
+    <message>
+        <source>The text column uses that table now (Edit → Bytes → Show → No Character Table goes back).</source>
+        <translation>La columna de texto usa ahora esa tabla (Editar → Bytes → Presentación → Sin tabla de caracteres vuelve atrás).</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>Imagen</translation>
+    </message>
+    <message>
+        <source>Disassembly</source>
+        <translation>Desensamblado</translation>
+    </message>
+    <message>
+        <source>Line %1: %2</source>
+        <translation>Línea %1: %2</translation>
+    </message>
+    <message>
+        <source>Up to 64 MB at a time: select part of the file.</source>
+        <translation>Hasta 64 MB de una vez: selecciona una parte del archivo.</translation>
+    </message>
+    <message>
+        <source>Scanning…</source>
+        <translation>Analizando…</translation>
+    </message>
+    <message>
+        <source>Rules that match: %1 of %2.</source>
+        <translation>Reglas que coinciden: %1 de %2.</translation>
+    </message>
+    <message>
+        <source>YARA Rules</source>
+        <translation>Reglas YARA</translation>
+    </message>
+    <message>
+        <source>Rules</source>
+        <translation>Reglas</translation>
+    </message>
+    <message>
+        <source>Rule or string</source>
+        <translation>Regla o cadena</translation>
+    </message>
+    <message>
+        <source>&amp;Open Rules…</source>
+        <translation>&amp;Abrir reglas…</translation>
+    </message>
+    <message>
+        <source>&amp;Scan</source>
+        <translation>Ana&amp;lizar</translation>
+    </message>
+    <message>
+        <source>&amp;Bookmark Matches</source>
+        <translation>&amp;Marcar las coincidencias</translation>
+    </message>
+    <message>
+        <source>Open Rules</source>
+        <translation>Abrir reglas</translation>
+    </message>
+    <message>
+        <source>YARA rules (*.yar *.yara);;All files (*)</source>
+        <translation>Reglas YARA (*.yar *.yara);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>matches</source>
+        <translation>coincide</translation>
+    </message>
+    <message>
+        <source>does not match</source>
+        <translation>no coincide</translation>
+    </message>
+    <message>
+        <source>Bookmarks added: %1.</source>
+        <translation>Marcadores añadidos: %1.</translation>
+    </message>
+    <message>
+        <source>Template…</source>
+        <translation>Plantilla…</translation>
+    </message>
+    <message>
+        <source>Read the bytes with a template of your own (a .hexstruct file). Those in the templates folder of your settings and in the open folder&apos;s .plumacode/templates are listed under Format.</source>
+        <translation>Lee los bytes con una plantilla tuya (un archivo .hexstruct). Las de la carpeta templates de tu configuración y las de .plumacode/templates de la carpeta abierta salen en Formato.</translation>
+    </message>
+    <message>
+        <source>Template</source>
+        <translation>Plantilla</translation>
+    </message>
+    <message>
+        <source>Templates (*.hexstruct);;All files (*)</source>
+        <translation>Plantillas (*.hexstruct);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>%1, line %2: %3</source>
+        <translation>%1, línea %2: %3</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Not a format PlumaCode knows (Format lists them), nor one of your templates (Template…).</source>
+        <translation>No es un formato que PlumaCode conozca (Formato los lista) ni una de tus plantillas (Plantilla…).</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -1196,6 +1407,271 @@
     </message>
 </context>
 <context>
+    <name>HexPattern</name>
+    <message>
+        <source>A comment is not closed.</source>
+        <translation>Un comentario no está cerrado.</translation>
+    </message>
+    <message>
+        <source>A name expected.</source>
+        <translation>Se esperaba un nombre.</translation>
+    </message>
+    <message>
+        <source>“%1” expected.</source>
+        <translation>Se esperaba «%1».</translation>
+    </message>
+    <message>
+        <source>Only #pragma is known.</source>
+        <translation>Solo se conoce #pragma.</translation>
+    </message>
+    <message>
+        <source>#pragma endian is big or little.</source>
+        <translation>#pragma endian es big o little.</translation>
+    </message>
+    <message>
+        <source>#pragma magic is hex bytes, and @ an offset.</source>
+        <translation>#pragma magic son bytes en hex, y @ un desplazamiento.</translation>
+    </message>
+    <message>
+        <source>Unknown #pragma “%1”.</source>
+        <translation>#pragma desconocido: «%1».</translation>
+    </message>
+    <message>
+        <source>Unknown type “%1” (types are declared before they are used).</source>
+        <translation>Tipo desconocido: «%1» (los tipos se declaran antes de usarlos).</translation>
+    </message>
+    <message>
+        <source>Type “%1” is declared twice.</source>
+        <translation>El tipo «%1» está declarado dos veces.</translation>
+    </message>
+    <message>
+        <source>“}” expected.</source>
+        <translation>Se esperaba «}».</translation>
+    </message>
+    <message>
+        <source>An enum is of an integer type.</source>
+        <translation>Un enum es de un tipo entero.</translation>
+    </message>
+    <message>
+        <source>A bit field has 1 to 64 bits.</source>
+        <translation>Un campo de bits tiene de 1 a 64 bits.</translation>
+    </message>
+    <message>
+        <source>A bitfield has 1 to 64 bits in all.</source>
+        <translation>Un bitfield tiene de 1 a 64 bits en total.</translation>
+    </message>
+    <message>
+        <source>A number expected.</source>
+        <translation>Se esperaba un número.</translation>
+    </message>
+    <message>
+        <source>Only char arrays may end at a zero byte ([]).</source>
+        <translation>Solo los arrays de char pueden acabar en un byte cero ([]).</translation>
+    </message>
+    <message>
+        <source>A character is one between quotes: &apos;A&apos;.</source>
+        <translation>Un carácter es uno entre comillas: &apos;A&apos;.</translation>
+    </message>
+    <message>
+        <source>Not a number: “%1”.</source>
+        <translation>No es un número: «%1».</translation>
+    </message>
+    <message>
+        <source>“%1” is not an enum.</source>
+        <translation>«%1» no es un enum.</translation>
+    </message>
+    <message>
+        <source>“%1” has no “%2”.</source>
+        <translation>«%1» no tiene «%2».</translation>
+    </message>
+    <message>
+        <source>“%1” has not been read (yet).</source>
+        <translation>«%1» no se ha leído (todavía).</translation>
+    </message>
+    <message>
+        <source>There is no “%1” in it.</source>
+        <translation>No hay ningún «%1» en él.</translation>
+    </message>
+    <message>
+        <source>Index %1 is outside the array.</source>
+        <translation>El índice %1 está fuera del array.</translation>
+    </message>
+    <message>
+        <source>“%1” needs integers.</source>
+        <translation>«%1» necesita enteros.</translation>
+    </message>
+    <message>
+        <source>Division by zero.</source>
+        <translation>División por cero.</translation>
+    </message>
+    <message>
+        <source>Unknown operator “%1”.</source>
+        <translation>Operador desconocido: «%1».</translation>
+    </message>
+    <message>
+        <source>More than %1 fields: stopped.</source>
+        <translation>Más de %1 campos: parado.</translation>
+    </message>
+    <message>
+        <source>“%1” is beyond the end of the file.</source>
+        <translation>«%1» está más allá del final del archivo.</translation>
+    </message>
+    <message>
+        <source>Structs nested more than %1 deep.</source>
+        <translation>Structs anidados más de %1 niveles.</translation>
+    </message>
+    <message>
+        <source>The padding goes beyond the end of the file.</source>
+        <translation>El relleno va más allá del final del archivo.</translation>
+    </message>
+    <message>
+        <source>“%1” is placed outside the file.</source>
+        <translation>«%1» está colocado fuera del archivo.</translation>
+    </message>
+    <message>
+        <source>No zero byte ends “%1”.</source>
+        <translation>Ningún byte cero termina «%1».</translation>
+    </message>
+    <message>
+        <source>“%1” has %2 elements.</source>
+        <translation>«%1» tiene %2 elementos.</translation>
+    </message>
+    <message>
+        <source>“%1” has %2 elements; at most %3.</source>
+        <translation>«%1» tiene %2 elementos; como mucho %3.</translation>
+    </message>
+    <message>
+        <source>The template places nothing: add a field, as “Header header @ 0;”.</source>
+        <translation>La plantilla no coloca nada: añade un campo, como «Header header @ 0;».</translation>
+    </message>
+</context>
+<context>
+    <name>HexPicture</name>
+    <message>
+        <source>Pixels</source>
+        <translation>Píxeles</translation>
+    </message>
+    <message>
+        <source>Grey, 1 byte</source>
+        <translation>Gris, 1 byte</translation>
+    </message>
+    <message>
+        <source>RGB, 3 bytes</source>
+        <translation>RGB, 3 bytes</translation>
+    </message>
+    <message>
+        <source>RGBA, 4 bytes</source>
+        <translation>RGBA, 4 bytes</translation>
+    </message>
+    <message>
+        <source>1 bit</source>
+        <translation>1 bit</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Ancho</translation>
+    </message>
+    <message>
+        <source> px</source>
+        <translation> px</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>From the Caret</source>
+        <translation>Desde el cursor</translation>
+    </message>
+    <message>
+        <source>Start the image at the caret (or the selection).</source>
+        <translation>Empieza la imagen en el cursor (o en la selección).</translation>
+    </message>
+    <message>
+        <source>No bytes from 0x%1.</source>
+        <translation>No hay bytes desde 0x%1.</translation>
+    </message>
+    <message>
+        <source>From 0x%1, %2 bytes, %3×%4 pixels.</source>
+        <translation>Desde 0x%1, %2 bytes, %3×%4 píxeles.</translation>
+    </message>
+    <message>
+        <source>The rest does not fit; From the Caret starts further on.</source>
+        <translation>El resto no cabe; «Desde el cursor» empieza más adelante.</translation>
+    </message>
+</context>
+<context>
+    <name>HexRecords</name>
+    <message>
+        <source>Not Intel HEX or S-record: the first line starts with neither “:” nor “S”.</source>
+        <translation>No es Intel HEX ni S-record: la primera línea no empieza por «:» ni por «S».</translation>
+    </message>
+    <message>
+        <source>There are records after the end record.</source>
+        <translation>Hay registros después del registro de fin.</translation>
+    </message>
+    <message>
+        <source>An Intel HEX line starts with “:”.</source>
+        <translation>Una línea Intel HEX empieza por «:».</translation>
+    </message>
+    <message>
+        <source>Not hex digits, or too short.</source>
+        <translation>No son dígitos hex, o es demasiado corta.</translation>
+    </message>
+    <message>
+        <source>The byte count does not match the line.</source>
+        <translation>El número de bytes no cuadra con la línea.</translation>
+    </message>
+    <message>
+        <source>Wrong checksum.</source>
+        <translation>La suma de control no es correcta.</translation>
+    </message>
+    <message>
+        <source>Records overlap at address 0x%1.</source>
+        <translation>Hay registros que se solapan en la dirección 0x%1.</translation>
+    </message>
+    <message>
+        <source>A segment address record has 2 bytes.</source>
+        <translation>Un registro de dirección de segmento tiene 2 bytes.</translation>
+    </message>
+    <message>
+        <source>A start address record has 4 bytes.</source>
+        <translation>Un registro de dirección de inicio tiene 4 bytes.</translation>
+    </message>
+    <message>
+        <source>A linear address record has 2 bytes.</source>
+        <translation>Un registro de dirección lineal tiene 2 bytes.</translation>
+    </message>
+    <message>
+        <source>Unknown record type %1.</source>
+        <translation>Tipo de registro desconocido: %1.</translation>
+    </message>
+    <message>
+        <source>An S-record line starts with “S” and its type.</source>
+        <translation>Una línea S-record empieza por «S» y su tipo.</translation>
+    </message>
+    <message>
+        <source>Unknown record type S%1.</source>
+        <translation>Tipo de registro desconocido: S%1.</translation>
+    </message>
+    <message>
+        <source>There are no data records.</source>
+        <translation>No hay registros de datos.</translation>
+    </message>
+    <message>
+        <source>The addresses span %1 MB, more than %2 MB.</source>
+        <translation>Las direcciones abarcan %1 MB, más de %2 MB.</translation>
+    </message>
+    <message>
+        <source>Intel HEX has addresses of 32 bits: up to 0xFFFFFFFF.</source>
+        <translation>Intel HEX tiene direcciones de 32 bits: hasta 0xFFFFFFFF.</translation>
+    </message>
+    <message>
+        <source>S-record has addresses of 32 bits: up to 0xFFFFFFFF.</source>
+        <translation>S-record tiene direcciones de 32 bits: hasta 0xFFFFFFFF.</translation>
+    </message>
+</context>
+<context>
     <name>HexTemplates</name>
     <message>
         <source>(the file ends here)</source>
@@ -1233,6 +1709,25 @@
         <source>A load command that does not fit</source>
         <translation>Un comando de carga que no cabe</translation>
     </message>
+    <message>
+        <source>overflow, freelist or unused</source>
+        <translation>desbordamiento, libre o sin usar</translation>
+    </message>
+</context>
+<context>
+    <name>HexTools</name>
+    <message>
+        <source>Line %1 is not “hex digits=text”.</source>
+        <translation>La línea %1 no es «dígitos hex=texto».</translation>
+    </message>
+    <message>
+        <source>Line %1: “%2” are not hex digits.</source>
+        <translation>Línea %1: «%2» no son dígitos hex.</translation>
+    </message>
+    <message>
+        <source>There are no characters in the table.</source>
+        <translation>La tabla no tiene caracteres.</translation>
+    </message>
 </context>
 <context>
     <name>HexView</name>
@@ -1263,6 +1758,137 @@
     <message>
         <source>Offset %1: not read from the server yet</source>
         <translation>Desplazamiento %1: aún no leído del servidor</translation>
+    </message>
+</context>
+<context>
+    <name>HexYara</name>
+    <message>
+        <source>Modules and includes (“%1”) are not supported.</source>
+        <translation>Los módulos y los includes («%1») no están admitidos.</translation>
+    </message>
+    <message>
+        <source>“rule” expected.</source>
+        <translation>Se esperaba «rule».</translation>
+    </message>
+    <message>
+        <source>A comment is not closed.</source>
+        <translation>Un comentario no está cerrado.</translation>
+    </message>
+    <message>
+        <source>A name expected.</source>
+        <translation>Se esperaba un nombre.</translation>
+    </message>
+    <message>
+        <source>“%1” expected.</source>
+        <translation>Se esperaba «%1».</translation>
+    </message>
+    <message>
+        <source>Rule “%1” is defined twice.</source>
+        <translation>La regla «%1» está definida dos veces.</translation>
+    </message>
+    <message>
+        <source>Unknown section “%1”.</source>
+        <translation>Sección desconocida: «%1».</translation>
+    </message>
+    <message>
+        <source>Rule “%1” has no condition.</source>
+        <translation>La regla «%1» no tiene condición.</translation>
+    </message>
+    <message>
+        <source>A text is not closed.</source>
+        <translation>Un texto no está cerrado.</translation>
+    </message>
+    <message>
+        <source>“\x” needs two hex digits.</source>
+        <translation>«\x» necesita dos dígitos hex.</translation>
+    </message>
+    <message>
+        <source>Unknown escape “\%1”.</source>
+        <translation>Escape desconocido: «\%1».</translation>
+    </message>
+    <message>
+        <source>A hex string is not closed.</source>
+        <translation>Una cadena hex no está cerrada.</translation>
+    </message>
+    <message>
+        <source>A jump is not closed.</source>
+        <translation>Un salto no está cerrado.</translation>
+    </message>
+    <message>
+        <source>A jump is [n], [n-m] or [n-].</source>
+        <translation>Un salto es [n], [n-m] o [n-].</translation>
+    </message>
+    <message>
+        <source>Not a hex byte: “%1%2”.</source>
+        <translation>No es un byte hex: «%1%2».</translation>
+    </message>
+    <message>
+        <source>An empty hex string.</source>
+        <translation>Una cadena hex vacía.</translation>
+    </message>
+    <message>
+        <source>String %1 is defined twice.</source>
+        <translation>La cadena %1 está definida dos veces.</translation>
+    </message>
+    <message>
+        <source>An empty text string.</source>
+        <translation>Una cadena de texto vacía.</translation>
+    </message>
+    <message>
+        <source>A regular expression is not closed.</source>
+        <translation>Una expresión regular no está cerrada.</translation>
+    </message>
+    <message>
+        <source>A string is “text”, { hex } or /regex/.</source>
+        <translation>Una cadena es «texto», { hex } o /regex/.</translation>
+    </message>
+    <message>
+        <source>The modifier “%1” is not supported.</source>
+        <translation>El modificador «%1» no está admitido.</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>There is no string %1.</source>
+        <translation>No hay ninguna cadena %1.</translation>
+    </message>
+    <message>
+        <source>Not a number: “%1”.</source>
+        <translation>No es un número: «%1».</translation>
+    </message>
+    <message>
+        <source>“them” in a rule without strings.</source>
+        <translation>«them» en una regla sin cadenas.</translation>
+    </message>
+    <message>
+        <source>A string ($name) expected.</source>
+        <translation>Se esperaba una cadena ($nombre).</translation>
+    </message>
+    <message>
+        <source>No string starts with %1.</source>
+        <translation>Ninguna cadena empieza por %1.</translation>
+    </message>
+    <message>
+        <source>“of” expected.</source>
+        <translation>Se esperaba «of».</translation>
+    </message>
+    <message>
+        <source>“..” expected.</source>
+        <translation>Se esperaba «..».</translation>
+    </message>
+    <message>
+        <source>“%1” is not supported.</source>
+        <translation>«%1» no está admitido.</translation>
+    </message>
+    <message>
+        <source>Unknown name “%1”.</source>
+        <translation>Nombre desconocido: «%1».</translation>
+    </message>
+    <message>
+        <source>There are no rules.</source>
+        <translation>No hay reglas.</translation>
     </message>
 </context>
 <context>
@@ -2762,6 +3388,93 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Patches (*.ips *.bps);;All files (*)</source>
         <translation>Parches (*.ips *.bps);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>Relative Searc&amp;h…</source>
+        <translation>Buscar por di&amp;ferencias…</translation>
+    </message>
+    <message>
+        <source>&amp;Open Intel HEX or S-Record…</source>
+        <translation>Abrir Intel HEX o S-&amp;record…</translation>
+    </message>
+    <message>
+        <source>Open Intel HEX or S-Record</source>
+        <translation>Abrir Intel HEX o S-record</translation>
+    </message>
+    <message>
+        <source>Firmware (*.hex *.ihex *.ihx *.srec *.s19 *.s28 *.s37 *.mot);;All files (*)</source>
+        <translation>Firmware (*.hex *.ihex *.ihx *.srec *.s19 *.s28 *.s37 *.mot);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>Export as Intel HEX</source>
+        <translation>Exportar como Intel HEX</translation>
+    </message>
+    <message>
+        <source>Export as S-Record</source>
+        <translation>Exportar como S-record</translation>
+    </message>
+    <message>
+        <source>Export as Intel &amp;HEX…</source>
+        <translation>Exportar como Intel &amp;HEX…</translation>
+    </message>
+    <message>
+        <source>Export as S-Re&amp;cord…</source>
+        <translation>Exportar como &amp;S-record…</translation>
+    </message>
+    <message>
+        <source>Character &amp;Table…</source>
+        <translation>Tabla de caracte&amp;res…</translation>
+    </message>
+    <message>
+        <source>Character Table</source>
+        <translation>Tabla de caracteres</translation>
+    </message>
+    <message>
+        <source>Character tables (*.tbl);;All files (*)</source>
+        <translation>Tablas de caracteres (*.tbl);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>&amp;No Character Table</source>
+        <translation>&amp;Sin tabla de caracteres</translation>
+    </message>
+    <message>
+        <source>Could not read %1: %2</source>
+        <translation>No se pudo leer %1: %2</translation>
+    </message>
+    <message>
+        <source>%1, line %2: %3</source>
+        <translation>%1, línea %2: %3</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: from 0x%2 to 0x%3, in %n range(s); gaps filled with FF.</source>
+        <translation>
+            <numerusform>%1: de 0x%2 a 0x%3, en %n tramo; los huecos, rellenos con FF.</numerusform>
+            <numerusform>%1: de 0x%2 a 0x%3, en %n tramos; los huecos, rellenos con FF.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Bytes as &amp;Image</source>
+        <translation>Bytes como &amp;imagen</translation>
+    </message>
+    <message>
+        <source>Aligning the two files…</source>
+        <translation>Alineando los dos archivos…</translation>
+    </message>
+    <message>
+        <source>Changed: %1 bytes; only at the left: %2; only at the right: %3. Find → Next Change goes from one to the next.</source>
+        <translation>Cambiados: %1 bytes; solo a la izquierda: %2; solo a la derecha: %3. Buscar → Cambio siguiente va de uno a otro.</translation>
+    </message>
+    <message>
+        <source>&amp;Disassemble</source>
+        <translation>&amp;Desensamblar</translation>
+    </message>
+    <message>
+        <source>&amp;YARA Rules…</source>
+        <translation>Reglas &amp;YARA…</translation>
     </message>
 </context>
 <context>

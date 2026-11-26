@@ -8,8 +8,16 @@ qt_add_library(plumacore STATIC
     core/HexTools.h
     core/HexTemplates.cpp
     core/HexTemplates.h
+    core/HexTemplatesInternal.h
+    core/HexTemplatesMore.cpp
     core/HexPatches.cpp
     core/HexPatches.h
+    core/HexRecords.cpp
+    core/HexRecords.h
+    core/HexYara.cpp
+    core/HexYara.h
+    core/HexPattern.cpp
+    core/HexPattern.h
     core/Indentation.cpp
     core/Indentation.h
     core/FuzzyMatcher.cpp
@@ -74,12 +82,16 @@ else()
     target_compile_options(plumacore PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# plumacodecs: HX-28, compressing and decoding bytes, with the zlib libgit2 bundles and liblzma.
+# plumacodecs: the hex editor's tools with libraries of their own: HX-28, compressing and decoding
+# bytes, with the zlib libgit2 bundles and liblzma; HX-24, disassembling, with Capstone.
 include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
 include("${PROJECT_SOURCE_DIR}/cmake/Xz.cmake")
-qt_add_library(plumacodecs STATIC core/HexCodecs.cpp core/HexCodecs.h)
-target_link_libraries(plumacodecs PUBLIC plumacore PRIVATE plumacode_libgit2 liblzma)
-target_include_directories(plumacodecs SYSTEM PRIVATE "${libgit2_SOURCE_DIR}/deps/zlib" "${xz_SOURCE_DIR}/src/liblzma/api")
+# HX-24: and the disassembler, with Capstone.
+include("${PROJECT_SOURCE_DIR}/cmake/Capstone.cmake")
+qt_add_library(plumacodecs STATIC core/HexCodecs.cpp core/HexCodecs.h core/HexDisasm.cpp core/HexDisasm.h)
+target_link_libraries(plumacodecs PUBLIC plumacore PRIVATE plumacode_libgit2 liblzma capstone_static)
+target_include_directories(plumacodecs SYSTEM PRIVATE "${libgit2_SOURCE_DIR}/deps/zlib" "${xz_SOURCE_DIR}/src/liblzma/api"
+                                                      "${capstone_SOURCE_DIR}/include")
 if(MSVC)
     target_compile_options(plumacodecs PRIVATE /W4 /permissive- /utf-8)
 else()
@@ -175,6 +187,10 @@ qt_add_library(plumaapp STATIC
     ui/HexEditor.cpp
     ui/HexEditor.h
     ui/HexEditorTools.cpp
+    ui/HexPicture.cpp
+    ui/HexPicture.h
+    ui/HexDisassembly.cpp
+    ui/HexDisassembly.h
     ui/HexInspector.cpp
     ui/HexInspector.h
     ui/HexMinimap.cpp
