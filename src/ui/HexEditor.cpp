@@ -16,6 +16,7 @@
 #include <QToolTip>
 #include <QPainter>
 #include <QTabWidget>
+#include <QTimer>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -137,6 +138,71 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
         view_->select(start, start + item->data(1, Qt::UserRole).toLongLong());
     });
     connect(stringList_, &QTreeWidget::itemActivated, this, [this] { view_->setFocus(); });
+
+    // HX-16: the file's structure.
+    structureTab_ = new QWidget(side_);
+    auto* structure = new QVBoxLayout(structureTab_);
+    structure->setContentsMargins(4, 4, 4, 4);
+    auto* structureBar = new QHBoxLayout;
+    structureFormat_ = new QComboBox(structureTab_);
+    structureFormat_->setAccessibleName(tr("Format"));
+    structureFormat_->addItem(tr("As the file says"), -1);
+    for (const plumacode::templates::Format f : plumacode::templates::allFormats())
+        structureFormat_->addItem(plumacode::templates::formatName(f), int(f));
+    structureColours_ = new QCheckBox(tr("Colours"), structureTab_);
+    structureColours_->setToolTip(tr("Tint each part of the file on its bytes"));
+    structureColours_->setChecked(true);
+    structureBar->addWidget(structureFormat_, 1);
+    structureBar->addWidget(structureColours_);
+    structure->addLayout(structureBar);
+    structureTree_ = new QTreeWidget(structureTab_);
+    structureTree_->setObjectName(QStringLiteral("hexStructure"));
+    structureTree_->setAccessibleName(tr("Structure"));
+    structureTree_->setColumnCount(4);
+    structureTree_->setHeaderLabels({tr("Part"), tr("Value"), tr("Offset"), tr("Bytes")});
+    structureTree_->setUniformRowHeights(true);
+    structureTree_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    structure->addWidget(structureTree_, 1);
+    structureMessage_ = new QLabel(structureTab_);
+    structureMessage_->setWordWrap(true);
+    structure->addWidget(structureMessage_);
+    side_->addTab(structureTab_, tr("Structure"));
+    structureTimer_ = new QTimer(this);
+    structureTimer_->setSingleShot(true);
+    structureTimer_->setInterval(800);
+    connect(structureTimer_, &QTimer::timeout, this, &HexEditor::readStructure);
+    connect(structureFormat_, &QComboBox::currentIndexChanged, this, &HexEditor::readStructure);
+    connect(structureColours_, &QCheckBox::toggled, this, &HexEditor::colourStructure);
+    // A new file: read at once if its first bytes say a format (for the colours); after an edit,
+    // again after a pause.
+    connect(view_, &HexView::bufferReset, this, [this] {
+        structureRead_ = false;
+        structure_.clear();
+        structureTree_->clear();
+        view_->setRegions({});
+        const std::optional<plumacode::templates::Format> format = plumacode::templates::detect(view_->buffer());
+        side_->setTabText(side_->indexOf(structureTab_),
+                          format ? tr("Structure (%1)").arg(plumacode::templates::formatName(*format)) : tr("Structure"));
+        if (format || structureFormat_->currentData().toInt() >= 0) structureTimer_->start(0);
+    });
+    connect(view_, &HexView::contentChanged, this, [this] {
+        if (structureRead_) structureTimer_->start();
+    });
+    connect(structureTree_, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem* item) {
+        // The children, made when first shown: a file can have thousands of parts.
+        if (item->childCount() != 1 || !item->child(0)->data(0, Qt::UserRole).isNull()) return;
+        delete item->takeChild(0);
+        const auto* field = reinterpret_cast<const plumacode::templates::Field*>(item->data(0, Qt::UserRole).value<quintptr>());
+        QList<QTreeWidgetItem*> children;
+        for (const plumacode::templates::Field& c : field->children) children.append(structureItem(c));
+        item->addChildren(children);
+    });
+    connect(structureTree_, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
+        if (!item || item->data(0, Qt::UserRole).isNull()) return;
+        const auto* field = reinterpret_cast<const plumacode::templates::Field*>(item->data(0, Qt::UserRole).value<quintptr>());
+        if (field->length > 0) view_->select(field->offset, field->offset + field->length);
+        else view_->setCaret(field->offset);
+    });
 
     minimap_ = new HexMinimap(view_, this);
     top->addWidget(minimap_);
@@ -1004,4 +1070,66 @@ int HexEditor::extractStrings() {
     stringMessage_->setText(qint64(found->size()) > kLimit ? tr("The first %1 strings %2.").arg(QLocale().toString(kLimit), where)
                                                            : tr("Strings %1: %2.").arg(where, QLocale().toString(qint64(found->size()))));
     return int(shown);
+}
+
+// --- HX-16 ---------------------------------------------------------------------------------
+
+namespace {
+// The parts' colours, in turn.
+const quint32 kPartColours[] = {0x61AFEF, 0x98C379, 0xE5C07B, 0xC678DD, 0x56B6C2, 0xD19A66, 0xE06C75, 0xABB2BF};
+}  // namespace
+
+QTreeWidgetItem* HexEditor::structureItem(const plumacode::templates::Field& field) const {
+    const QString offset = view_->offsetText(field.offset);
+    auto* item = new QTreeWidgetItem({field.name, field.value, view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset,
+                                      QLocale().toString(field.length)});
+    item->setData(0, Qt::UserRole, quintptr(&field));
+    item->setToolTip(1, field.value);
+    if (field.problem) {
+        for (int c = 0; c < 4; ++c) item->setForeground(c, QColor(0xE0, 0x40, 0x40));
+        item->setToolTip(0, tr("Something is wrong here, or the file ends"));
+    }
+    if (!field.children.empty()) item->addChild(new QTreeWidgetItem({QStringLiteral("…")}));  // made when expanded
+    return item;
+}
+
+int HexEditor::readStructure() {
+    structureTimer_->stop();
+    const int chosen = structureFormat_->currentData().toInt();
+    std::optional<plumacode::templates::Format> format;
+    if (chosen >= 0) format = plumacode::templates::Format(chosen);
+    else format = plumacode::templates::detect(view_->buffer());
+    structureTree_->clear();
+    structure_.clear();
+    structureRead_ = true;
+    if (format) structure_ = plumacode::templates::parse(view_->buffer(), *format);
+    QList<QTreeWidgetItem*> items;
+    for (size_t i = 0; i < structure_.size(); ++i) {
+        QTreeWidgetItem* item = structureItem(structure_[i]);
+        QPixmap swatch(10, 10);
+        swatch.fill(QColor::fromRgb(QRgb(kPartColours[i % std::size(kPartColours)])));
+        item->setIcon(0, QIcon(swatch));
+        items.append(item);
+    }
+    structureTree_->addTopLevelItems(items);
+    if (!format) structureMessage_->setText(tr("Not a format PlumaCode knows: PNG, ZIP, ELF, PE or Mach-O."));
+    else if (structure_.empty()) structureMessage_->setText(tr("The bytes are not %1.").arg(plumacode::templates::formatName(*format)));
+    else structureMessage_->setText(QString());
+    colourStructure();
+    return int(structure_.size());
+}
+
+void HexEditor::colourStructure() {
+    QList<HexView::Region> regions;
+    if (structureColours_->isChecked())
+        for (size_t i = 0; i < structure_.size(); ++i)
+            regions.append({structure_[i].offset, structure_[i].length, kPartColours[i % std::size(kPartColours)]});
+    view_->setRegions(regions);
+}
+
+void HexEditor::showStructure() {
+    setInspectorVisible(true);
+    side_->setCurrentWidget(structureTab_);
+    if (!structureRead_) readStructure();
+    structureTree_->setFocus();
 }
