@@ -2,7 +2,7 @@
 // Copyright (c) 2026 SecureCMD
 //
 // HX-03, HX-07: the hex editor's bytes: edits anywhere, undo and redo, the saved state, large
-// files read as shown, and search.
+// files read as shown, and search. HX-19: search with wildcards, and replacing all as one step.
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -171,6 +171,57 @@ private slots:
         QCOMPARE(b->bytes(), original);
         QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
         QVERIFY(!ByteBuffer::fromFile(dir.filePath(QStringLiteral("missing"))));
+    }
+    void wildcardsAndReplaceAll() {
+        ByteBuffer b(QByteArray::fromHex("4D5A90004D5B91004D5A9F00"));
+        const QByteArray mask = QByteArray::fromHex("FF00F0");
+        const QByteArray pattern = QByteArray::fromHex("4D0090");
+        QCOMPARE(b.find(pattern, 0, true, false, mask), std::optional<qint64>(0));
+        QCOMPARE(b.find(pattern, 1, true, false, mask), std::optional<qint64>(4));
+        QCOMPARE(b.find(pattern, 5, true, false, mask), std::optional<qint64>(8));
+        QCOMPARE(b.find(pattern, 9, true, false, mask), std::nullopt);
+        QCOMPARE(b.find(pattern, 12, false, false, mask), std::optional<qint64>(8));
+        QCOMPARE(b.find(pattern, 8, false, false, mask), std::optional<qint64>(4));
+        // All wildcards: anywhere.
+        QCOMPARE(b.find(QByteArray(2, '\0'), 3, true, false, QByteArray(2, '\0')), std::optional<qint64>(3));
+        // A mask of another length is no pattern.
+        QCOMPARE(b.find(pattern, 0, true, false, QByteArray(2, char(0xFF))), std::nullopt);
+        // Case folds under a mask too.
+        ByteBuffer t(QByteArray("xxHeLLo"));
+        QCOMPARE(t.find("he?lo", 0, true, true, QByteArray::fromHex("FFFF00FFFF")), std::optional<qint64>(2));
+
+        // Replace all: one step, shorter and longer.
+        b.replaceAll({0, 8}, 3, "AB");
+        QCOMPARE(b.bytes(), QByteArray::fromHex("4142004D5B9100414200"));
+        QVERIFY(b.isModified());
+        b.undo();
+        QCOMPARE(b.bytes(), QByteArray::fromHex("4D5A90004D5B91004D5A9F00"));
+        QVERIFY(!b.isModified());
+        b.redo();
+        QCOMPARE(b.bytes(), QByteArray::fromHex("4142004D5B9100414200"));
+        b.undo();
+        b.replaceAll({0, 4, 8}, 1, "xyz");
+        QCOMPARE(b.bytes(), QByteArray("xyz\x5A\x90\x00xyz\x5B\x91\x00xyz\x5A\x9F\x00", 18));
+        QVERIFY(b.isEdited(0) && b.isEdited(8) && !b.isEdited(3));
+        b.undo();
+        b.replaceAll({1, 5}, 2, "");
+        QCOMPARE(b.bytes(), QByteArray::fromHex("4D004D004D5A9F00"));
+
+        // Many, against a plain array, over pieces already edited.
+        QByteArray plain(20000, 'a');
+        for (int i = 0; i < plain.size(); i += 7) plain[i] = 'b';
+        ByteBuffer big(plain);
+        big.overwrite(100, "bbbb");
+        plain.replace(100, 4, "bbbb");
+        std::vector<qint64> at;
+        for (qint64 i = 0; i < plain.size(); ++i)
+            if (plain[i] == 'b') at.push_back(i);
+        big.replaceAll(at, 1, "XY");
+        QByteArray expected;
+        for (const char c : plain) expected += c == 'b' ? QByteArray("XY") : QByteArray(1, c);
+        QCOMPARE(big.bytes(), expected);
+        big.undo();
+        QCOMPARE(big.bytes(), plain);
     }
 };
 

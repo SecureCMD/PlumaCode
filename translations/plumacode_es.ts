@@ -456,18 +456,6 @@
         <translation>Buscar</translation>
     </message>
     <message>
-        <source>Find bytes</source>
-        <translation>Buscar bytes</translation>
-    </message>
-    <message>
-        <source>He&amp;x</source>
-        <translation>He&amp;x</translation>
-    </message>
-    <message>
-        <source>Hex digits (4D 5A) rather than text</source>
-        <translation>Dígitos hexadecimales (4D 5A) en lugar de texto</translation>
-    </message>
-    <message>
         <source>Match &amp;Case</source>
         <translation>&amp;Mayúsculas y minúsculas</translation>
     </message>
@@ -591,20 +579,6 @@
         <source>Checksums</source>
         <translation>Sumas de control</translation>
     </message>
-    <message numerus="yes">
-        <source>The selection: 0x%1 to 0x%2, %n byte(s)</source>
-        <translation>
-            <numerusform>La selección: de 0x%1 a 0x%2, %n byte</numerusform>
-            <numerusform>La selección: de 0x%1 a 0x%2, %n bytes</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>The whole document: %n byte(s)</source>
-        <translation>
-            <numerusform>Todo el documento: %n byte</numerusform>
-            <numerusform>Todo el documento: %n bytes</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Algorithm</source>
         <translation>Algoritmo</translation>
@@ -616,6 +590,98 @@
     <message>
         <source>&amp;Copy</source>
         <translation>&amp;Copiar</translation>
+    </message>
+    <message>
+        <source>Find as</source>
+        <translation>Buscar como</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Hex</source>
+        <translation>Hex</translation>
+    </message>
+    <message>
+        <source>&amp;Big Endian</source>
+        <translation>&amp;Big endian</translation>
+    </message>
+    <message>
+        <source>Find &amp;All</source>
+        <translation>Buscar &amp;todo</translation>
+    </message>
+    <message>
+        <source>Replace with</source>
+        <translation>Reemplazar por</translation>
+    </message>
+    <message>
+        <source>Replace with (empty: remove)</source>
+        <translation>Reemplazar por (vacío: quitar)</translation>
+    </message>
+    <message>
+        <source>&amp;Replace</source>
+        <translation>&amp;Reemplazar</translation>
+    </message>
+    <message>
+        <source>Replace A&amp;ll</source>
+        <translation>Reemplazar t&amp;odo</translation>
+    </message>
+    <message>
+        <source>Matches</source>
+        <translation>Coincidencias</translation>
+    </message>
+    <message>
+        <source>Offset</source>
+        <translation>Desplazamiento</translation>
+    </message>
+    <message>
+        <source>Find text</source>
+        <translation>Buscar texto</translation>
+    </message>
+    <message>
+        <source>Find hex digits: 4D 5A, or 4D ?? 90 with ? for any digit</source>
+        <translation>Buscar dígitos hex: 4D 5A, o 4D ?? 90 con ? para cualquier dígito</translation>
+    </message>
+    <message>
+        <source>Find a %1 value</source>
+        <translation>Buscar un valor %1</translation>
+    </message>
+    <message>
+        <source>Write whole bytes as pairs of hex digits: 4D 5A 90, or ?? for any byte.</source>
+        <translation>Escribe bytes enteros como pares de dígitos hex: 4D 5A 90, o ?? para cualquier byte.</translation>
+    </message>
+    <message>
+        <source>The text column&apos;s encoding has no bytes for this text.</source>
+        <translation>La codificación de la columna de texto no tiene bytes para este texto.</translation>
+    </message>
+    <message>
+        <source>Not a %1 value.</source>
+        <translation>No es un valor %1 válido.</translation>
+    </message>
+    <message>
+        <source>The replacement is not one: %1</source>
+        <translation>El reemplazo no es válido: %1</translation>
+    </message>
+    <message>
+        <source>Replaced: %1.</source>
+        <translation>Reemplazados: %1.</translation>
+    </message>
+    <message>
+        <source>The first %1 matches.</source>
+        <translation>Las primeras %1 coincidencias.</translation>
+    </message>
+    <message>
+        <source>Matches: %1.</source>
+        <translation>Coincidencias: %1.</translation>
+    </message>
+    <message>
+        <source>The selection, from 0x%1 to 0x%2. Bytes: %3</source>
+        <translation>La selección, de 0x%1 a 0x%2. Bytes: %3</translation>
+    </message>
+    <message>
+        <source>The whole document. Bytes: %1</source>
+        <translation>Todo el documento. Bytes: %1</translation>
     </message>
 </context>
 <context>
@@ -1911,6 +1977,50 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>&amp;Data Inspector</source>
         <translation>Inspector de &amp;datos</translation>
     </message>
+    <message>
+        <source>&amp;Group By</source>
+        <translation>&amp;Agrupar</translation>
+    </message>
+    <message>
+        <source>&amp;1 Byte</source>
+        <translation>De &amp;1 byte</translation>
+    </message>
+    <message>
+        <source>&amp;2 Bytes</source>
+        <translation>De &amp;2 bytes</translation>
+    </message>
+    <message>
+        <source>&amp;4 Bytes</source>
+        <translation>De &amp;4 bytes</translation>
+    </message>
+    <message>
+        <source>&amp;8 Bytes</source>
+        <translation>De &amp;8 bytes</translation>
+    </message>
+    <message>
+        <source>Decimal Off&amp;sets</source>
+        <translation>Desplazamientos en d&amp;ecimal</translation>
+    </message>
+    <message>
+        <source>Text &amp;Encoding</source>
+        <translation>Codificación del &amp;texto</translation>
+    </message>
+    <message>
+        <source>&amp;ASCII</source>
+        <translation>&amp;ASCII</translation>
+    </message>
+    <message>
+        <source>&amp;Latin-1</source>
+        <translation>&amp;Latin-1</translation>
+    </message>
+    <message>
+        <source>&amp;UTF-8</source>
+        <translation>&amp;UTF-8</translation>
+    </message>
+    <message>
+        <source>&amp;EBCDIC (037)</source>
+        <translation>&amp;EBCDIC (037)</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -2107,6 +2217,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>&quot;%1&quot; is not something the menu bar can show</source>
         <translation>la barra de menús no sabe mostrar «%1»</translation>
+    </message>
+    <message>
+        <source>must be 1, 2, 4 or 8</source>
+        <translation>debe ser 1, 2, 4 u 8</translation>
     </message>
 </context>
 <context>

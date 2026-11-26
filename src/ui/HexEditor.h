@@ -5,6 +5,8 @@
 // and goes to an offset (hexadecimal with 0x, decimal, or +/- from the caret).
 // HX-11: the data inspector at its right. HX-13..HX-15: the tools on the selected bytes:
 // checksums, fill, insert, XOR/AND/OR/add/subtract, reverse and swap, copy as code.
+// HX-19: find as text, as hex digits with wildcards ("4D ?? 90") or as a number; find all,
+// with a list of the matches; replace one or all.
 
 #pragma once
 
@@ -17,6 +19,7 @@
 class HexInspector;
 class HexView;
 class QComboBox;
+class QTreeWidget;
 
 class QCheckBox;
 class QLabel;
@@ -33,8 +36,23 @@ public:
 
     // Find (HX-07): the bar with the selected bytes, if any, as the pattern.
     void openFind();
+    // HX-19: the bar with its row to replace.
+    void openReplace();
     // Finds the bar's pattern again; false when there is none or nothing matches.
     bool findNext(bool forward = true);
+    // HX-19: the selected match becomes the replacement, and the next one is found; else only
+    // finds. True when it replaced.
+    bool replaceNext();
+    // All the matches replaced, as one undo step; how many.
+    int replaceAll();
+    // All the matches (the first 10,000), listed below the bar; how many.
+    int findAll();
+
+    // What the bar finds: as text (in the text column's encoding), hex digits with "?" for
+    // any digit, or a number of one of the inspector's types.
+    enum class FindMode { Text = -1, Hex = -2 };  // else a plumacode::hextools::Value
+    void setFindMode(int mode);
+    int findMode() const;
     // HX-08.
     void openGoTo();
     void closeBar();
@@ -67,12 +85,16 @@ public:
 
     // "0x1F", "1f h", "31", "+16", "-0x10": the offset, from `caret` for + and -.
     static std::optional<qint64> parseOffset(const QString& text, qint64 caret);
-    // The pattern of the find field: hex digits, or the text's UTF-8 bytes.
-    std::optional<QByteArray> pattern() const;
+    // The pattern of the find field (nullopt when it is not one), and of the replace field.
+    std::optional<plumacode::hextools::BytePattern> pattern() const;
+    std::optional<QByteArray> replacement() const;
 
     QLineEdit* findField() const { return findField_; }
     QLineEdit* goToField() const { return goToField_; }
-    QCheckBox* hexBox() const { return hex_; }
+    QComboBox* modeBox() const { return mode_; }
+    QCheckBox* bigEndianBox() const { return bigEndian_; }
+    QLineEdit* replaceField() const { return replaceField_; }
+    QTreeWidget* results() const { return results_; }
     QLabel* message() const { return message_; }
     QComboBox* bytesToolBox() const { return bytesTool_; }
     QLineEdit* bytesPatternField() const { return bytesPattern_; }
@@ -84,6 +106,12 @@ protected:
 private:
     void goTo();
     void say(const QString& text);
+    void modeChanged();
+    // Why the find field is not a pattern, said below the bar.
+    void explainPattern();
+    // The matches from the start, not overlapping; at most `limit`.
+    std::vector<qint64> matches(const plumacode::hextools::BytePattern& pattern, qint64 limit) const;
+    bool ignoreCase() const;
     // The selection, or a message saying to select bytes first.
     std::optional<std::pair<qint64, qint64>> selectedRange();
 
@@ -92,8 +120,12 @@ private:
     QWidget* goToBar_ = nullptr;
     QLineEdit* findField_ = nullptr;
     QLineEdit* goToField_ = nullptr;
-    QCheckBox* hex_ = nullptr;
+    QComboBox* mode_ = nullptr;
+    QCheckBox* bigEndian_ = nullptr;
     QCheckBox* matchCase_ = nullptr;
+    QWidget* replaceRow_ = nullptr;
+    QLineEdit* replaceField_ = nullptr;
+    QTreeWidget* results_ = nullptr;
     QLabel* message_ = nullptr;
     HexInspector* inspector_ = nullptr;
     QWidget* bytesBar_ = nullptr;

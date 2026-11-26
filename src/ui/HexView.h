@@ -14,6 +14,7 @@
 #include <QByteArray>
 
 #include "core/ByteBuffer.h"
+#include "core/HexTools.h"
 #include "core/Theme.h"
 
 class HexView : public QAbstractScrollArea {
@@ -21,6 +22,8 @@ class HexView : public QAbstractScrollArea {
 
 public:
     enum class Pane { Hex, Text };
+    // HX-18: how the bytes are shown.
+    using Display = plumacode::hextools::Display;
 
     explicit HexView(QWidget* parent = nullptr);
 
@@ -33,6 +36,8 @@ public:
     // HX-01: bytes per row; 0 fits as many as the width allows, in eights.
     void setBytesPerRow(int bytes);
     int bytesPerRow() const { return perRow_; }
+    void setDisplay(const Display& display);
+    const Display& display() const { return display_; }
 
     void setReadOnly(bool readOnly);
     bool isReadOnly() const { return readOnly_; }
@@ -60,7 +65,9 @@ public:
     void deleteSelection();
     // HX-07: selects the next (or previous) match after the caret, wrapping around. False when
     // there is none.
-    bool find(const QByteArray& pattern, bool forward, bool ignoreCase);
+    bool find(const QByteArray& pattern, bool forward, bool ignoreCase, const QByteArray& mask = {});
+    // HX-19: the `length` bytes at each of `positions` become `bytes`, as one undo step.
+    bool replaceAll(const std::vector<qint64>& positions, qint64 length, const QByteArray& bytes);
     // HX-11, HX-14: `remove` bytes at `start` become `bytes`, as one undo step, and are
     // selected (unless `select` is false: the caret stays). False when read-only.
     bool replaceRange(qint64 start, qint64 remove, const QByteArray& bytes, bool select = true);
@@ -71,6 +78,8 @@ public:
     static QString hexText(QByteArrayView bytes);
     static std::optional<QByteArray> parseHex(const QString& text);
 
+    // The offset as the offsets' column writes it (HX-18: in hex or decimal).
+    QString offsetText(qint64 offset) const;
     // Where a byte is drawn (tests, What Is This?).
     QRect byteRect(qint64 offset, Pane pane) const;
     QSize sizeHint() const override;
@@ -110,6 +119,11 @@ private:
     qint64 firstRow() const;
     int visibleRows() const;
     int hexColumnX(int column) const;
+    // Characters from the hex column's start to the byte at `column`, and the column's width.
+    int hexColumnChars(int column) const;
+    int hexWidthChars(int bytes) const;
+    // What the text column shows at `offset` (HX-18).
+    plumacode::hextools::TextCell textCell(qint64 offset) const;
     // The byte under `point`, and in which pane; nullopt outside them.
     std::optional<std::pair<qint64, Pane>> hitTest(QPoint point) const;
     void moveCaret(qint64 offset, bool extend);
@@ -117,6 +131,7 @@ private:
     void edited(qint64 caret);
     void typeHexDigit(int digit);
     void typeBytes(const QByteArray& bytes);
+    void typeText(const QString& text);
     bool editable() const;
     void updateScrollBar();
 
@@ -125,6 +140,7 @@ private:
     QFont font_;
     plumacode::Theme theme_;
     int requestedPerRow_ = 16;
+    Display display_;
     int perRow_ = 16;
     qint64 caret_ = 0;
     qint64 anchor_ = -1;

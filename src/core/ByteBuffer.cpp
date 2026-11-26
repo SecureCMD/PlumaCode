@@ -197,20 +197,70 @@ void ByteBuffer::replace(qint64 position, qint64 remove, QByteArrayView insert, 
             merged = true;
         }
     }
-    if (!merged) {
-        undo_.push_back({pieces_, {position, remove, qint64(insert.size())}});
-        undoDepths_.push_back(depth_);
-    }
+    if (!merged) pushStep({position, remove, qint64(insert.size())});
     redo_.clear();
     redoDepths_.clear();
     mergeKey_ = merge;
     depth_ = ++nextDepth_;
+    setPieces(spliced(pieces_, position, remove, insert));
+}
 
+void ByteBuffer::pushStep(const Step& step) {
+    undo_.push_back({pieces_, step});
+    undoDepths_.push_back(depth_);
+}
+
+void ByteBuffer::replaceAll(const std::vector<qint64>& positions, qint64 length, QByteArrayView with) {
+    if (positions.empty() || (length == 0 && with.isEmpty())) return;
+    const qint64 first = positions.front();
+    const qint64 last = positions.back();
+    if (first < 0 || last + length > size_) return;
+    // One step over the whole range they cover.
+    const qint64 removed = last + length - first;
+    pushStep({first, removed, removed + qint64(positions.size()) * (with.size() - length)});
+    redo_.clear();
+    redoDepths_.clear();
+    mergeKey_ = 0;
+    depth_ = ++nextDepth_;
+    // In one pass over the pieces (a splice for each would be quadratic with many matches);
+    // the new bytes are added once and every match points to them.
+    const Piece inserted{true, qint64(added_.size()), qint64(with.size())};
+    added_.append(with.data(), with.size());
+    std::vector<Piece> pieces;
+    pieces.reserve(pieces_.size() + 2 * positions.size() + 1);
+    size_t index = 0;
+    qint64 pieceStart = 0;
+    qint64 cursor = 0;
+    auto copyTo = [&](qint64 to) {  // the original pieces' bytes from `cursor` to `to`
+        while (cursor < to && index < pieces_.size()) {
+            const Piece& piece = pieces_[index];
+            const qint64 pieceEnd = pieceStart + piece.length;
+            if (pieceEnd <= cursor) {
+                pieceStart = pieceEnd;
+                ++index;
+                continue;
+            }
+            const qint64 n = std::min(pieceEnd, to) - cursor;
+            pieces.push_back({piece.added, piece.start + (cursor - pieceStart), n});
+            cursor += n;
+        }
+    };
+    for (const qint64 position : positions) {
+        copyTo(position);
+        if (inserted.length > 0) pieces.push_back(inserted);
+        cursor = position + length;
+    }
+    copyTo(size_);
+    setPieces(std::move(pieces));
+}
+
+std::vector<ByteBuffer::Piece> ByteBuffer::spliced(const std::vector<Piece>& old, qint64 position, qint64 remove,
+                                                   QByteArrayView insert) {
     // The pieces before `position`, the new bytes, and those after the removed ones.
     std::vector<Piece> pieces;
-    pieces.reserve(pieces_.size() + 2);
+    pieces.reserve(old.size() + 2);
     qint64 at = 0;
-    for (const Piece& piece : pieces_) {
+    for (const Piece& piece : old) {
         const qint64 end = at + piece.length;
         if (end <= position) {
             pieces.push_back(piece);
@@ -230,7 +280,7 @@ void ByteBuffer::replace(qint64 position, qint64 remove, QByteArrayView insert, 
     }
     const qint64 resume = position + remove;
     at = 0;
-    for (const Piece& piece : pieces_) {
+    for (const Piece& piece : old) {
         const qint64 end = at + piece.length;
         if (end > resume) {
             const qint64 skip = std::max<qint64>(0, resume - at);
@@ -238,7 +288,7 @@ void ByteBuffer::replace(qint64 position, qint64 remove, QByteArrayView insert, 
         }
         at = end;
     }
-    setPieces(std::move(pieces));
+    return pieces;
 }
 
 void ByteBuffer::overwrite(qint64 position, QByteArrayView bytes, int merge) {
@@ -277,14 +327,51 @@ void ByteBuffer::markSaved() {
     mergeKey_ = 0;  // typing after saving is a new step, so undoing it comes back to the saved bytes
 }
 
-std::optional<qint64> ByteBuffer::find(QByteArrayView pattern, qint64 from, bool forward, bool ignoreCase) const {
+std::optional<qint64> ByteBuffer::find(QByteArrayView pattern, qint64 from, bool forward, bool ignoreCase,
+                                       QByteArrayView mask) const {
     const qint64 n = pattern.size();
     if (n == 0 || n > size_) return std::nullopt;
+    if (!mask.isEmpty() && mask.size() != n) return std::nullopt;
     QByteArray needle = pattern.toByteArray();
     if (ignoreCase) std::transform(needle.begin(), needle.end(), needle.begin(), fold);
+    // HX-19: with wildcards, compared byte by byte under the mask, jumping to where the first
+    // whole byte of the pattern is.
+    const bool masked = !mask.isEmpty() && std::any_of(mask.begin(), mask.end(), [](char m) { return uchar(m) != 0xFF; });
+    if (masked)
+        for (qsizetype i = 0; i < n; ++i) needle[i] = char(uchar(needle[i]) & uchar(mask[i]));
+    qsizetype anchor = -1;
+    if (masked)
+        for (qsizetype i = 0; i < n && anchor < 0; ++i)
+            if (uchar(mask[i]) == 0xFF) anchor = i;
+    auto matchesAt = [&](const QByteArray& chunk, qsizetype at) {
+        for (qsizetype k = 0; k < n; ++k)
+            if ((uchar(chunk[at + k]) & uchar(mask[k])) != uchar(needle[k])) return false;
+        return true;
+    };
     auto search = [&](QByteArray chunk, bool last) -> qsizetype {
         if (ignoreCase) std::transform(chunk.begin(), chunk.end(), chunk.begin(), fold);
-        return last ? chunk.lastIndexOf(needle) : chunk.indexOf(needle);
+        if (!masked) return last ? chunk.lastIndexOf(needle) : chunk.indexOf(needle);
+        const qsizetype limit = chunk.size() - n;
+        if (last) {
+            for (qsizetype at = limit; at >= 0; --at) {
+                if (anchor >= 0) {
+                    const qsizetype hit = chunk.lastIndexOf(needle[anchor], at + anchor);
+                    if (hit < anchor) return -1;
+                    at = hit - anchor;
+                }
+                if (matchesAt(chunk, at)) return at;
+            }
+            return -1;
+        }
+        for (qsizetype at = 0; at <= limit; ++at) {
+            if (anchor >= 0) {
+                const qsizetype hit = chunk.indexOf(needle[anchor], at + anchor);
+                if (hit < 0 || hit - anchor > limit) return -1;
+                at = hit - anchor;
+            }
+            if (matchesAt(chunk, at)) return at;
+        }
+        return -1;
     };
     if (forward) {
         // Chunks that overlap by the pattern's length less one, so no match is cut in two.
