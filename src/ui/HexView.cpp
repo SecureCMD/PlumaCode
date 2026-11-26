@@ -69,6 +69,7 @@ QString HexView::describeCaret() const {
         return tr("Selection from offset %2 to %3, length %1").arg(QString::number(end - start), offset(start), offset(end - 1));
     }
     if (caret_ >= buffer_.size()) return tr("End of the bytes, offset %1").arg(offset(caret_));
+    if (!buffer_.isAvailable(caret_)) return tr("Offset %1: not read from the server yet").arg(offset(caret_));
     const uchar byte = buffer_.at(caret_);
     const plumacode::hextools::TextCell cell = textCell(caret_);
     QString character;
@@ -599,6 +600,12 @@ void HexView::paintEvent(QPaintEvent*) {
             const bool edited = buffer_.isEdited(offset);
             p.setPen(edited ? color(e.diffModified) : color(e.foreground));
             static const char digits[] = "0123456789ABCDEF";
+            if (!buffer_.isComplete() && !buffer_.isAvailable(offset)) {
+                // HX-21: still on its way from the server.
+                p.setPen(dim);
+                p.drawText(hex.left(), y + layout_.ascent, QStringLiteral("··"));
+                continue;
+            }
             p.drawText(hex.left(), y + layout_.ascent, QString(QLatin1Char(digits[byte >> 4])) + QLatin1Char(digits[byte & 15]));
             const size_t cell = size_t(r) * size_t(perRow_) + size_t(c);
             const plumacode::hextools::TextCell none{QStringLiteral("."), false};
@@ -636,7 +643,30 @@ void HexView::paintEvent(QPaintEvent*) {
 // --- Editing ------------------------------------------------------------------------------
 
 bool HexView::editable() const {
-    return !readOnly_;
+    return !readOnly_ && buffer_.isComplete();
+}
+
+// --- HX-21 --------------------------------------------------------------------------------
+
+void HexView::whenComplete(std::function<void()> then) {
+    if (buffer_.isComplete()) {
+        if (then) then();
+        return;
+    }
+    if (fetchAll_) fetchAll_(std::move(then));
+}
+
+void HexView::bytesArrived() {
+    viewport()->update();
+    emit bytesReceived();
+}
+
+bool HexView::completeWith(QByteArray whole) {
+    if (!buffer_.completeWith(std::move(whole))) return false;
+    viewport()->update();
+    emit bufferCompleted();
+    emit caretMoved();
+    return true;
 }
 
 void HexView::edited(qint64 caret) {
@@ -653,8 +683,17 @@ void HexView::edited(qint64 caret) {
     emit caretMoved();
 }
 
+bool HexView::readyToEdit() {
+    // HX-21: a file on a server is edited once it is all here: trying starts reading the rest.
+    if (!readOnly_ && !buffer_.isComplete()) {
+        whenComplete({});
+        QApplication::beep();
+    }
+    return editable();
+}
+
 void HexView::typeHexDigit(int digit) {
-    if (!editable()) return;
+    if (!readyToEdit()) return;
     if (hasSelection()) {
         const auto [start, end] = selection();
         if (!overwrite_) {
@@ -681,7 +720,7 @@ void HexView::typeHexDigit(int digit) {
 }
 
 void HexView::typeBytes(const QByteArray& bytes) {
-    if (!editable() || bytes.isEmpty()) return;
+    if (bytes.isEmpty() || !readyToEdit()) return;
     qint64 at = caret_;
     if (hasSelection()) {
         const auto [start, end] = selection();
@@ -766,6 +805,10 @@ std::optional<QByteArray> HexView::parseHex(const QString& text) {
 void HexView::copy() {
     if (!hasSelection()) return;
     const auto [start, end] = selection();
+    if (!buffer_.isAvailable(start, end - start)) {
+        whenComplete([this] { copy(); });  // HX-21: the rest of it from the server first
+        return;
+    }
     const QByteArray bytes = buffer_.read(start, end - start);
     auto* mime = new QMimeData;
     // As text, in the text column's encoding (ASCII: UTF-8 when it is, else a character a byte).
@@ -781,7 +824,7 @@ void HexView::cut() {
 }
 
 void HexView::paste() {
-    if (!editable()) return;
+    if (!readyToEdit()) return;
     const QMimeData* mime = QApplication::clipboard()->mimeData();
     if (!mime) return;
     QByteArray bytes;
@@ -889,7 +932,7 @@ void HexView::keyPressEvent(QKeyEvent* event) {
         event->ignore();
         return;
     case Qt::Key_Delete:
-        if (!editable()) return;
+        if (!readyToEdit()) return;
         if (hasSelection()) {
             deleteSelection();
         } else if (caret_ < buffer_.size()) {
@@ -900,7 +943,7 @@ void HexView::keyPressEvent(QKeyEvent* event) {
         }
         return;
     case Qt::Key_Backspace:
-        if (!editable()) return;
+        if (!readyToEdit()) return;
         if (hasSelection()) {
             deleteSelection();
         } else if (caret_ > 0) {

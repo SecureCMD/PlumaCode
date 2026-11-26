@@ -47,6 +47,7 @@ HexInspector::HexInspector(HexView* view, QWidget* parent) : QWidget(parent), vi
     connect(bigEndian_, &QCheckBox::toggled, this, &HexInspector::refresh);
     connect(view_, &HexView::caretMoved, this, &HexInspector::refresh);
     connect(view_, &HexView::contentChanged, this, &HexInspector::refresh);
+    connect(view_, &HexView::bytesReceived, this, &HexInspector::refresh);  // HX-21
     connect(table_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* row, int column) {
         if (updating_ || column != 1) return;
         setValue(Value(row->data(0, Qt::UserRole).toInt()), row->text(1));
@@ -127,7 +128,9 @@ void HexInspector::refresh() {
     for (int i = 0; i < table_->topLevelItemCount(); ++i) {
         QTreeWidgetItem* row = table_->topLevelItem(i);
         const auto value = Value(row->data(0, Qt::UserRole).toInt());
-        const std::optional<QString> text = hextools::formatValue(value, bytes, big);
+        // HX-21: nothing for bytes still on their way from the server.
+        const bool here = view_->buffer().isAvailable(offset(), hextools::valueSize(value));
+        const std::optional<QString> text = here ? hextools::formatValue(value, bytes, big) : std::nullopt;
         row->setText(1, text.value_or(QString()));
         row->setForeground(1, text ? palette().text() : palette().placeholderText());
         Qt::ItemFlags flags = Qt::ItemIsEnabled | Qt::ItemIsSelectable;

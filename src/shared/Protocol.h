@@ -26,6 +26,9 @@
 //                                                     Done
 //   ReadFile     str path                             StatReply   (before reading), Data… bytes,
 //                                                     Done
+//   ReadRange    str path, u64 offset, u64 length     StatReply, Data… (at most `length` bytes
+//                                                     from `offset`, fewer at the end), Done
+//                                                     — HX-21; `length` at most kMaxRange
 //   WriteFile    str path, u8 check, stat expected,   StatReply   (after writing), Done
 //                bytes content                        — atomic, keeps the permissions; with
 //                                                       `check`, Error Conflict if the file is
@@ -67,6 +70,7 @@ namespace plumacode::shared::protocol {
 
 inline constexpr uint32_t kVersion = 2;
 inline constexpr uint32_t kMaxFrame = 1u << 30;
+inline constexpr uint64_t kMaxRange = 64u << 20;
 
 enum Type : uint8_t {
     Hello = 1,
@@ -81,6 +85,7 @@ enum Type : uint8_t {
     FindInFiles = 10,
     Cancel = 11,
     Quit = 12,
+    ReadRange = 13,
 
     HelloReply = 0x81,
     StatReply = 0x82,
