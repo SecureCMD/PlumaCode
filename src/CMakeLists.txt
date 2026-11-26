@@ -160,6 +160,8 @@ qt_add_library(plumaapp STATIC
     ui/HexEditor.h
     ui/HexInspector.cpp
     ui/HexInspector.h
+    ui/HexMinimap.cpp
+    ui/HexMinimap.h
     ui/HexView.cpp
     ui/HexView.h
     ui/MenuBarExtras.cpp

@@ -7,7 +7,9 @@
 // HX-11, HX-13..HX-15: the data inspector, checksums, the operations on bytes, copy as code.
 // HX-18, HX-19: grouping, decimal offsets and the text column's encoding; find with wildcards
 // or numbers, find all, replace. HX-12: two files compared byte by byte. HX-17: bookmarks.
+// HX-20: the entropy map, statistics and strings. HX-22: what a screen reader hears.
 
+#include <QAccessible>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -20,6 +22,7 @@
 #include <QFile>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QSpinBox>
 #include <QLineEdit>
 #include <QMimeData>
 #include <QScrollBar>
@@ -34,6 +37,7 @@
 #include "ui/DocumentTab.h"
 #include "ui/HexEditor.h"
 #include "ui/HexInspector.h"
+#include "ui/HexMinimap.h"
 #include "ui/HexView.h"
 #include "ui/MainWindow.h"
 #include "ui/StatusBar.h"
@@ -690,6 +694,99 @@ private slots:
         QCOMPARE(v->bookmarks()[0].start, 0x40);
         QVERIFY(e.sidePanel()->tabText(1).contains(QLatin1String("1")));
         v->grab();
+    }
+
+    // HX-20: the entropy map follows the bytes; statistics of the selection or all; the strings
+    // listed, and choosing one selects it.
+    void analysis() {
+        HexEditor e;
+        e.resize(1100, 500);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        QByteArray bytes(64 * 1024, '\0');
+        bytes.replace(100, 13, "Hello, world!");
+        for (int i = 32 * 1024; i < bytes.size(); ++i) bytes[i] = char((i * 2654435761u) >> 13);  // noise
+        v->setBuffer(ByteBuffer(bytes));
+        HexMinimap* map = e.minimap();
+        QVERIFY(map->isVisible());
+        map->refresh();
+        const auto& entropies = map->entropies();
+        QCOMPARE(int(entropies.size()), map->height());
+        QVERIFY(entropies.front() < 1.0);
+        QVERIFY(entropies.back() > 6.0);
+        QVERIFY(HexMinimap::colour(0) != HexMinimap::colour(8));
+        // A click near the bottom scrolls there.
+        QTest::mouseClick(map, Qt::LeftButton, {}, QPoint(5, map->height() - 2));
+        QVERIFY(v->verticalScrollBar()->value() > v->verticalScrollBar()->maximum() / 2);
+        map->grab();
+        e.setMinimapVisible(false);
+        QVERIFY(!map->isVisible());
+
+        v->select(0, 4);
+        e.showStatistics();
+        QDialog* d = e.statisticsDialog();
+        QVERIFY(d && d->isVisible());
+        QVERIFY(d->findChild<QLabel*>(QStringLiteral("hexEntropy"))->text().startsWith(QStringLiteral("Entropy: %1 bits").arg(QLocale().toString(0.0, 'f', 3))));
+        QVERIFY(d->findChild<QWidget*>(QStringLiteral("hexHistogram")));
+        d->grab();
+        v->setCaret(0);
+        e.showStatistics();
+        QVERIFY(e.statisticsDialog()->findChild<QLabel*>(QStringLiteral("hexEntropy"))->text().contains(QLatin1String("bits per byte")));
+        e.statisticsDialog()->close();
+
+        e.showStrings();
+        QVERIFY(e.stringList()->isVisible());
+        QTreeWidget* list = e.stringList();
+        QVERIFY(list->topLevelItemCount() >= 1);
+        QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("0x00000064"));
+        QCOMPARE(list->topLevelItem(0)->text(1), QStringLiteral("Hello, world!"));
+        list->setCurrentItem(list->topLevelItem(0));
+        QCOMPARE(v->selection(), std::make_pair(qint64(100), qint64(113)));
+        // In the selection only, and longer ones only.
+        e.stringMinimum()->setValue(20);
+        v->setCaret(0);
+        QCOMPARE(e.extractStrings(), 0);
+    }
+
+    // HX-22: the caret's offset, byte and character, or the selection, as a screen reader says
+    // them; announced once the caret stops, with the focus.
+    void screenReader() {
+        HexView v;
+        v.resize(700, 200);
+        v.setBuffer(ByteBuffer(QByteArray("Az \x01", 4)));
+        QCOMPARE(v.describeCaret(), QStringLiteral("Offset 0x0: 41, A"));
+        v.setCaret(2);
+        QCOMPARE(v.describeCaret(), QStringLiteral("Offset 0x2: 20, space"));
+        v.setCaret(3);
+        QCOMPARE(v.describeCaret(), QStringLiteral("Offset 0x3: 01, not a character"));
+        v.setCaret(4);
+        QCOMPARE(v.describeCaret(), QStringLiteral("End of the bytes, offset 0x4"));
+        v.select(1, 3);
+        QCOMPARE(v.describeCaret(), QStringLiteral("Selection from offset 0x1 to 0x2, length 2"));
+        v.setDisplay({1, true, plumacode::hextools::TextEncoding::Ascii});
+        QCOMPARE(v.describeCaret(), QStringLiteral("Selection from offset 1 to 2, length 2"));
+
+        v.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&v));
+        v.activateWindow();
+        if (!QTest::qWaitForWindowActive(&v, 1000)) QSKIP("the window cannot become active on this desktop");
+        v.setFocus();
+        QVERIFY(v.hasFocus());
+        static QStringList heard;
+        heard.clear();
+        QAccessible::installUpdateHandler([](QAccessibleEvent* event) {
+            if (event->type() == QAccessible::Announcement)
+                heard << static_cast<QAccessibleAnnouncementEvent*>(event)->message();
+        });
+        QAccessible::setActive(true);
+        v.setCaret(0);
+        QTest::keyClick(&v, Qt::Key_Right);
+        QTest::keyClick(&v, Qt::Key_Right);
+        QTRY_COMPARE(heard.size(), 1);  // once, where it stopped
+        QCOMPARE(heard.first(), QStringLiteral("Offset 2: 20, space"));
+        QAccessible::installUpdateHandler(nullptr);
+        QAccessible::setActive(false);
     }
 
     // HX-11: the inspector shows the bytes at the caret, in either order, and writes a value

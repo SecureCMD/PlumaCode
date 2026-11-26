@@ -11,6 +11,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Hex editor tools:** a data inspector beside the bytes (integers of 8 to 64 bits, float and double, a UTF-8 character, Unix dates, bits; little or big endian; type a value to write it). **Edit → Bytes**: fill the selection, insert bytes, XOR/AND/OR/add/subtract a pattern, reverse or swap the byte order, copy as hex, a C array, Python bytes, Base64 or an escaped string, and checksums (CRC-32, MD5, SHA-1, SHA-256, SHA-512).
 - **Hex editor search and display:** find hex digits with wildcards (`4D ?? 90`) or a number of any of the inspector's types, list all the matches, and replace one or all of them (Find → Replace). Edit → Bytes groups the hex column by 1, 2, 4 or 8 bytes, shows the offsets in decimal, and shows the text column in ASCII, Latin-1, UTF-8 or EBCDIC.
 - **Compare binary files:** Compare With… on a document in hex shows the other in hex beside it, scrolling together, with the bytes that differ tinted and Next/Previous Change going from one difference to the next.
+- **Hex analysis:** an entropy map of the whole file beside the bytes, byte statistics with a histogram, and the strings in the file (ASCII or UTF-16) listed beside the inspector. With a screen reader, moving the caret says the offset, the byte and its character.
 - **Bookmarks in the hex editor:** mark ranges of bytes with a colour and a note (Edit → Bytes → Add Bookmark…), list them beside the inspector, go from one to the next; the session keeps them.
 
 ## 2.0.1

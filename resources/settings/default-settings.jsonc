@@ -50,6 +50,10 @@
     // a character and a date (Edit → Bytes → Data Inspector shows or hides it in the window).
     "hexInspector": true,
 
+    // The strip at the right of the hex editor with the entropy of the whole file: dark where a
+    // byte repeats, green for text and code, red for compressed or encrypted data.
+    "hexMinimap": true,
+
     // How the hex editor shows the bytes (Edit → Bytes changes it in the window): together in
     // the hex column by 1, 2, 4 or 8; the offsets in "hex" or "decimal"; and the text column in
     // "ascii", "latin1", "utf8" or "ebcdic" (code page 037), also for what you type there.

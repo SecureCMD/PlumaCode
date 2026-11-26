@@ -11,6 +11,9 @@
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QMouseEvent>
+#include <QSpinBox>
+#include <QToolTip>
 #include <QPainter>
 #include <QTabWidget>
 #include <QKeyEvent>
@@ -24,9 +27,51 @@
 #include <QVBoxLayout>
 
 #include "ui/HexInspector.h"
+#include "ui/HexMinimap.h"
 #include "ui/HexView.h"
 
 namespace hextools = plumacode::hextools;
+
+namespace {
+
+// HX-20: 256 bars, one a byte value, as tall as how often it is; the value and its count in a
+// tooltip.
+class HistogramChart : public QWidget {
+public:
+    HistogramChart(const hextools::Histogram& histogram, QWidget* parent) : QWidget(parent), histogram_(histogram) {
+        setMouseTracking(true);
+        setMinimumSize(512 + 2, 160);
+        for (const qint64 n : histogram_) max_ = std::max(max_, n);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.fillRect(rect(), palette().base());
+        const double barWidth = (width() - 2) / 256.0;
+        const QColor bar = palette().color(QPalette::Active, QPalette::Highlight);  // not grey when inactive
+        for (int i = 0; i < 256; ++i) {
+            if (histogram_[size_t(i)] == 0 || max_ == 0) continue;
+            const int h = std::max(1, int(double(histogram_[size_t(i)]) / double(max_) * (height() - 2)));
+            p.fillRect(QRectF(1 + i * barWidth, height() - 1 - h, std::max(1.0, barWidth - 0.5), h), bar);
+        }
+        p.setPen(palette().color(QPalette::Mid));
+        p.drawRect(rect().adjusted(0, 0, -1, -1));
+    }
+    void mouseMoveEvent(QMouseEvent* event) override {
+        const int i = std::clamp(int((event->position().x() - 1) / ((width() - 2) / 256.0)), 0, 255);
+        QToolTip::showText(event->globalPosition().toPoint(),
+                           HexEditor::tr("%1 (%2): %3").arg(QStringLiteral("%1").arg(i, 2, 16, QLatin1Char('0')).toUpper(),
+                                                           QString::number(i), QLocale().toString(histogram_[size_t(i)])),
+                           this);
+    }
+
+private:
+    hextools::Histogram histogram_;
+    qint64 max_ = 0;
+};
+
+}  // namespace
 
 HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
@@ -54,6 +99,47 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     bookmarkList_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     bookmarkList_->installEventFilter(this);
     side_->addTab(bookmarkList_, tr("Bookmarks"));
+    // HX-20: the strings in the file.
+    stringsTab_ = new QWidget(side_);
+    auto* strings = new QVBoxLayout(stringsTab_);
+    strings->setContentsMargins(4, 4, 4, 4);
+    auto* stringsBar = new QHBoxLayout;
+    stringMinimum_ = new QSpinBox(stringsTab_);
+    stringMinimum_->setRange(2, 64);
+    stringMinimum_->setValue(4);
+    stringMinimum_->setAccessibleName(tr("Shortest string"));
+    stringMinimum_->setSuffix(tr(" characters"));
+    stringUtf16_ = new QCheckBox(tr("UTF-16"), stringsTab_);
+    stringUtf16_->setToolTip(tr("Characters of two bytes, as Windows programs keep their texts"));
+    auto* findStrings = new QPushButton(tr("&Find"), stringsTab_);
+    stringsBar->addWidget(stringMinimum_);
+    stringsBar->addWidget(stringUtf16_);
+    stringsBar->addStretch(1);
+    stringsBar->addWidget(findStrings);
+    strings->addLayout(stringsBar);
+    stringList_ = new QTreeWidget(stringsTab_);
+    stringList_->setObjectName(QStringLiteral("hexStrings"));
+    stringList_->setAccessibleName(tr("Strings"));
+    stringList_->setColumnCount(2);
+    stringList_->setHeaderLabels({tr("Offset"), tr("Text")});
+    stringList_->setRootIsDecorated(false);
+    stringList_->setUniformRowHeights(true);
+    stringList_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    strings->addWidget(stringList_, 1);
+    stringMessage_ = new QLabel(stringsTab_);
+    stringMessage_->setWordWrap(true);
+    strings->addWidget(stringMessage_);
+    side_->addTab(stringsTab_, tr("Strings"));
+    connect(findStrings, &QPushButton::clicked, this, &HexEditor::extractStrings);
+    connect(stringList_, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
+        if (!item) return;
+        const qint64 start = item->data(0, Qt::UserRole).toLongLong();
+        view_->select(start, start + item->data(1, Qt::UserRole).toLongLong());
+    });
+    connect(stringList_, &QTreeWidget::itemActivated, this, [this] { view_->setFocus(); });
+
+    minimap_ = new HexMinimap(view_, this);
+    top->addWidget(minimap_);
     top->addWidget(side_);
     connect(view_, &HexView::bookmarksChanged, this, &HexEditor::listBookmarks);
     connect(bookmarkList_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item, int column) {
@@ -792,4 +878,130 @@ void HexEditor::listBookmarks() {
     if (current >= 0 && current < bookmarkList_->topLevelItemCount()) bookmarkList_->setCurrentItem(bookmarkList_->topLevelItem(current));
     listingBookmarks_ = false;
     side_->setTabText(1, view_->bookmarks().isEmpty() ? tr("Bookmarks") : tr("Bookmarks (%1)").arg(view_->bookmarks().size()));
+}
+
+// --- HX-20 ---------------------------------------------------------------------------------
+
+void HexEditor::setMinimapVisible(bool visible) {
+    minimap_->setVisible(visible);
+    if (visible) minimap_->refresh();
+}
+
+void HexEditor::showStatistics() {
+    const auto [selStart, selEnd] = view_->selection();
+    const bool selected = selEnd > selStart;
+    const qint64 start = selected ? selStart : 0;
+    const qint64 end = selected ? selEnd : view_->buffer().size();
+    std::optional<hextools::Histogram> h;
+    const qint64 total = end - start;
+    if (total < (32 << 20)) {
+        h = hextools::histogram(view_->buffer(), start, end);
+    } else {
+        QProgressDialog progress(tr("Counting the bytes…"), tr("Cancel"), 0, 1000, this);
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(300);
+        h = hextools::histogram(view_->buffer(), start, end, [&](qint64 done) {
+            progress.setValue(int(done * 1000 / total));
+            QApplication::processEvents();
+            return !progress.wasCanceled();
+        });
+    }
+    if (!h) return;
+    if (statisticsDialog_) statisticsDialog_->close();
+
+    auto* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setObjectName(QStringLiteral("hexStatistics"));
+    dialog->setWindowTitle(tr("Byte Statistics"));
+    auto* layout = new QVBoxLayout(dialog);
+    const QString size = QLocale().toString(total);
+    layout->addWidget(new QLabel(selected ? tr("The selection, from 0x%1 to 0x%2. Bytes: %3")
+                                                .arg(QString::number(start, 16).toUpper(), QString::number(end - 1, 16).toUpper(), size)
+                                          : tr("The whole document. Bytes: %1").arg(size),
+                                 dialog));
+    const double bits = hextools::entropy(*h);
+    QString kind;
+    if (total == 0) kind = QString();
+    else if (bits > 7.5) kind = tr("as compressed or encrypted data");
+    else if (bits < 1.0) kind = tr("mostly the same byte");
+    auto* entropy = new QLabel(tr("Entropy: %1 bits per byte%2").arg(QLocale().toString(bits, 'f', 3), kind.isEmpty() ? QString() : QStringLiteral(", ") + kind), dialog);
+    entropy->setObjectName(QStringLiteral("hexEntropy"));
+    layout->addWidget(entropy);
+    qint64 printable = 0;
+    for (int i = 0x20; i < 0x7F; ++i) printable += (*h)[size_t(i)];
+    printable += (*h)[size_t('\t')] + (*h)[size_t('\n')] + (*h)[size_t('\r')];
+    int common = 0;
+    for (int i = 1; i < 256; ++i)
+        if ((*h)[size_t(i)] > (*h)[size_t(common)]) common = i;
+    auto percent = [total](qint64 n) { return total ? QLocale().toString(100.0 * double(n) / double(total), 'f', 1) : QStringLiteral("0"); };
+    auto* counts = new QLabel(tr("Zero bytes: %1%. Text (printable ASCII): %2%. The most frequent: %3, %4%.")
+                                  .arg(percent((*h)[0]), percent(printable),
+                                       QStringLiteral("%1").arg(common, 2, 16, QLatin1Char('0')).toUpper(), percent((*h)[size_t(common)])),
+                              dialog);
+    counts->setWordWrap(true);
+    layout->addWidget(counts);
+    auto* chart = new HistogramChart(*h, dialog);
+    chart->setObjectName(QStringLiteral("hexHistogram"));
+    layout->addWidget(chart, 1);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
+    layout->addWidget(buttons);
+    statisticsDialog_ = dialog;
+    dialog->show();
+}
+
+void HexEditor::showStrings() {
+    setInspectorVisible(true);
+    side_->setCurrentWidget(stringsTab_);
+    extractStrings();
+    stringList_->setFocus();
+}
+
+int HexEditor::extractStrings() {
+    const auto [selStart, selEnd] = view_->selection();
+    const bool selected = selEnd > selStart;
+    const qint64 start = selected ? selStart : 0;
+    const qint64 end = selected ? selEnd : view_->buffer().size();
+    const qint64 total = end - start;
+    constexpr qint64 kLimit = 100000;
+    std::optional<std::vector<hextools::FoundString>> found;
+    if (total < (32 << 20)) {
+        found = hextools::findStrings(view_->buffer(), start, end, stringMinimum_->value(), stringUtf16_->isChecked(), kLimit + 1);
+    } else {
+        QProgressDialog progress(tr("Looking for strings…"), tr("Cancel"), 0, 1000, this);
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(300);
+        found = hextools::findStrings(view_->buffer(), start, end, stringMinimum_->value(), stringUtf16_->isChecked(), kLimit + 1,
+                                      [&](qint64 done) {
+                                          progress.setValue(int(done * 1000 / total));
+                                          QApplication::processEvents();
+                                          return !progress.wasCanceled();
+                                      });
+    }
+    stringList_->clear();
+    if (!found) {
+        stringMessage_->setText(tr("Cancelled."));
+        return 0;
+    }
+    const qint64 shown = std::min<qint64>(qint64(found->size()), kLimit);
+    QList<QTreeWidgetItem*> items;
+    items.reserve(shown);
+    const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    for (qint64 i = 0; i < shown; ++i) {
+        const hextools::FoundString& f = (*found)[size_t(i)];
+        const QString offset = view_->offsetText(f.offset);
+        QString text = f.text;
+        if (f.length / (f.utf16 ? 2 : 1) > text.size()) text += QStringLiteral("…");
+        auto* item = new QTreeWidgetItem({view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset, text});
+        item->setData(0, Qt::UserRole, f.offset);
+        item->setData(1, Qt::UserRole, f.length);
+        item->setFont(0, mono);
+        item->setToolTip(1, text);
+        items.append(item);
+    }
+    stringList_->addTopLevelItems(items);
+    const QString where = selected ? tr("in the selection") : tr("in the document");
+    stringMessage_->setText(qint64(found->size()) > kLimit ? tr("The first %1 strings %2.").arg(QLocale().toString(kLimit), where)
+                                                           : tr("Strings %1: %2.").arg(where, QLocale().toString(qint64(found->size()))));
+    return int(shown);
 }

@@ -3,6 +3,7 @@
 
 #include "ui/HexView.h"
 
+#include <QAccessible>
 #include <QApplication>
 #include <QClipboard>
 #include <QFontDatabase>
@@ -48,6 +49,34 @@ HexView::HexView(QWidget* parent) : QAbstractScrollArea(parent) {
     verticalScrollBar()->setSingleStep(1);
     font_ = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     relayout();
+    // HX-22: the caret's place, said once it stops (not for each key held down).
+    announce_.setSingleShot(true);
+    announce_.setInterval(150);
+    connect(this, &HexView::caretMoved, &announce_, qOverload<>(&QTimer::start));
+    connect(&announce_, &QTimer::timeout, this, [this] {
+        if (!hasFocus()) return;
+        QAccessibleAnnouncementEvent event(this, describeCaret());
+        QAccessible::updateAccessibility(&event);
+    });
+}
+
+QString HexView::describeCaret() const {
+    auto offset = [this](qint64 at) {
+        return display_.decimalOffsets ? QString::number(at) : QStringLiteral("0x") + QString::number(at, 16).toUpper();
+    };
+    if (hasSelection()) {
+        const auto [start, end] = selection();
+        return tr("Selection from offset %2 to %3, length %1").arg(QString::number(end - start), offset(start), offset(end - 1));
+    }
+    if (caret_ >= buffer_.size()) return tr("End of the bytes, offset %1").arg(offset(caret_));
+    const uchar byte = buffer_.at(caret_);
+    const plumacode::hextools::TextCell cell = textCell(caret_);
+    QString character;
+    if (cell.printable && !cell.text.isEmpty()) character = cell.text == QLatin1String(" ") ? tr("space") : cell.text;
+    else if (cell.printable) character = tr("part of a character");
+    else character = tr("not a character");
+    const QString hex = QStringLiteral("%1").arg(byte, 2, 16, QLatin1Char('0')).toUpper();
+    return tr("Offset %1: %2, %3").arg(offset(caret_), hex, character);
 }
 
 void HexView::setBuffer(plumacode::ByteBuffer buffer) {
@@ -59,6 +88,7 @@ void HexView::setBuffer(plumacode::ByteBuffer buffer) {
     relayout();
     verticalScrollBar()->setValue(0);
     viewport()->update();
+    emit bufferReset();
     emit caretMoved();
 }
 
