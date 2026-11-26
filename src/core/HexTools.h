@@ -10,6 +10,7 @@
 //   HX-15  bytes as code: hex digits, a C array, Python bytes, Base64, an escaped string.
 //   HX-18  the text column in ASCII, Latin-1, UTF-8 or EBCDIC.
 //   HX-19  patterns of hex digits with wildcards ("4D ?? 9?").
+//   HX-17  bookmarks: ranges of bytes with a colour and a note.
 
 #pragma once
 
@@ -117,6 +118,21 @@ std::vector<TextCell> textCells(TextEncoding encoding, QByteArrayView bytes, qsi
 std::optional<QByteArray> encodeText(TextEncoding encoding, const QString& text);
 // Bytes as text, for the clipboard (ASCII: UTF-8 when they are, else one character a byte).
 QString decodeText(TextEncoding encoding, QByteArrayView bytes);
+
+// --- HX-17 ---------------------------------------------------------------------------------
+
+// A range of bytes with a colour (one of kBookmarkColours) and a note. They stay at their
+// offsets when bytes are added or removed before them, as in HxD.
+struct Bookmark {
+    qint64 start = 0;
+    qint64 length = 1;
+    int colour = 0;
+    QString note;
+    bool operator==(const Bookmark&) const = default;
+};
+constexpr int kBookmarkColours = 6;
+// Yellow, green, blue, red, purple, orange: tints that read on light and dark themes.
+quint32 bookmarkColour(int index);
 
 // --- HX-19 ---------------------------------------------------------------------------------
 

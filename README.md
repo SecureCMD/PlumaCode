@@ -225,8 +225,11 @@ text, with its unsaved changes; the bytes are those the file would have if saved
 - The arrows, Page Up/Down, Home/End and Ctrl+Home/End move; Shift selects. Copy gives hex
   digits from the hex column (`4D 5A 90`) and text from the text one; pasting hex digits into
   the hex column gives those bytes.
-- **Find** looks for bytes, as hex digits or as text; **Go to Line** goes to an offset (`0x1F`,
-  `1Fh`, `31`, or `+16`/`-16` from the caret). The status bar shows the offset and the byte.
+- **Find** looks for bytes as text, as hex digits with `?` for any digit (`4D ?? 90`), or as a
+  number (int8 to uint64, float, double, a Unix date; in either byte order). **Find All** lists
+  every match; **Replace** (Find → Replace) changes one or all of them, as one undo step.
+  **Go to Line** goes to an offset (`0x1F`, `1Fh`, `31`, or `+16`/`-16` from the caret). The
+  status bar shows the offset and the byte.
 - Files of any size open at once: over 64 MB they are read as they are shown.
   `"hexBytesPerRow"` sets the bytes per row (16; 0 fits the window).
 - The **data inspector**, at the right, shows the bytes at the caret as integers of 8 to 64 bits
@@ -238,6 +241,18 @@ text, with its unsaved changes; the bytes are those the file would have if saved
   values, copy them as hex digits, a C array, Python bytes, Base64 or an escaped string, and
   their **checksums** (CRC-32, MD5, SHA-1, SHA-256, SHA-512; of the whole file when nothing is
   selected).
+- **Edit → Bytes** also sets how the window's hex editors show the bytes: grouped by 1, 2, 4 or
+  8 in the hex column, offsets in decimal, and the text column in ASCII, Latin-1, UTF-8 or EBCDIC
+  (what you type there, copy or find as text uses it too). `"hexGroupSize"`, `"hexOffsets"` and
+  `"hexTextEncoding"` set them from the start.
+- **Compare binary files:** View → Compare With… on a document in hex (or with a binary file)
+  opens the other beside it in hex too. They scroll together, the bytes that differ are tinted
+  (those only one has, in another colour), the status bar says how many differ, and Find → Next
+  Change and Previous Change go from one run of differences to the next.
+- **Bookmarks:** Edit → Bytes → Add Bookmark… marks the selection (or the byte at the caret) with
+  a colour and a note, shown when the mouse is over it. They are listed in the Bookmarks tab
+  beside the inspector (Enter goes to one, double-click its note to change it, Delete removes
+  it); Next and Previous Bookmark go through them. The session keeps them, and the caret.
 
 ## Folders on servers (SSH)
 
@@ -391,9 +406,9 @@ for macOS next to it; commit the results.
 | `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
-| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex |
-| `tst_hextools` | The hex editor's tools: the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code |
-| `tst_bytebuffer` | The hex editor's bytes: edits anywhere against a plain array, undo and redo, the saved state, large files read by blocks, search across edits |
+| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session |
+| `tst_hextools` | The hex editor's tools: the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards |
+| `tst_bytebuffer` | The hex editor's bytes: edits anywhere against a plain array, undo and redo, the saved state, large files read by blocks, search across edits, with wildcards, and replacing all as one step |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
 | `tst_bench2` | The 2.0's targets: a new window with 10 000 files painted in < 150 ms, memory per window and per view, a theme change in 4 windows of 8 groups in < 100 ms, typing with 100 MB in 4 groups within 16 ms |
