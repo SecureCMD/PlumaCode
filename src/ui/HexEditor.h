@@ -25,6 +25,7 @@
 #include "core/HexTools.h"
 
 class HexInspector;
+class HexDisassembly;
 class HexMinimap;
 class HexPicture;
 class QSpinBox;
@@ -119,6 +120,10 @@ public:
     QSpinBox* stringMinimum() const { return stringMinimum_; }
     QCheckBox* stringUtf16() const { return stringUtf16_; }
 
+    // HX-24: the Disassembly tab, from the selection or the caret (at the start of an
+    // executable, from its entry point).
+    void showDisassembly();
+    HexDisassembly* disassembly() const { return disassembly_; }
     // HX-31: the bytes as an image, in the side panel (from the selection, else the start).
     void showPicture();
     HexPicture* picture() const { return picture_; }
@@ -249,6 +254,7 @@ private:
     bool listingBookmarks_ = false;
     HexMinimap* minimap_ = nullptr;
     HexPicture* picture_ = nullptr;
+    HexDisassembly* disassembly_ = nullptr;
     QPointer<QDialog> statisticsDialog_;
     QPointer<QDialog> xorDialog_;
     QPointer<QDialog> relativeDialog_;

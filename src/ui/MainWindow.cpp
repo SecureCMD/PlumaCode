@@ -1274,6 +1274,7 @@ void MainWindow::createMenus() {
     // HX-31.
     show->addSeparator();
     hexCommand(show, "hex_picture", tr("Bytes as &Image"), &HexEditor::showPicture);
+    hexCommand(show, "hex_disassemble", tr("&Disassemble"), &HexEditor::showDisassembly);  // HX-24
 
     // E-02. Esc goes back to a single selection (Scintilla's own key).
     QMenu* selection = menuBar()->addMenu(tr("&Selection"));

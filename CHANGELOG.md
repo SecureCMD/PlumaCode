@@ -14,6 +14,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **More file structures:** GIF, JPEG, BMP, RIFF (WAV, AVI, WebP), MP4/MOV/HEIF, PDF, SQLite, gzip, tar, Java class, DEX and WebAssembly, besides PNG, ZIP, ELF, PE and Mach-O.
 - **Bytes as an image:** the bytes drawn as grey, RGB, RGBA or 1-bit pixels in the side panel, in rows of any width; a click goes to the byte (Edit → Bytes → Show → Bytes as Image).
 - **Binary comparison with insertions and deletions:** comparing two files in hex aligns them, so bytes inserted or deleted do not make the rest differ; Next/Previous Change go run by run, and the two scroll together through the alignment.
+- **Disassembler in the hex editor:** x86 (16/32/64), ARM, Thumb, AArch64, MIPS, RISC-V and PowerPC with Capstone; executables (ELF, PE, Mach-O) give their architecture, addresses and entry point, and Go to Target follows jumps and calls (Edit → Bytes → Show → Disassemble).
 - **Changed bytes since saving:** the bytes typed or pasted are tinted until the file is saved, not until it is closed.
 
 ## 3.0.0

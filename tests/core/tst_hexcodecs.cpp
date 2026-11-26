@@ -4,11 +4,14 @@
 // HX-28: decompressing and decoding, compressing and encoding. HX-33: IPS and BPS patches.
 // HX-29: XOR keys. HX-32: Intel HEX and S-record. HX-34: character tables, relative search.
 
+#include <QCoreApplication>
+#include <QFile>
 #include <QRandomGenerator>
 #include <QTest>
 
 #include "core/ByteBuffer.h"
 #include "core/HexCodecs.h"
+#include "core/HexDisasm.h"
 #include "core/HexPatches.h"
 #include "core/HexRecords.h"
 #include "core/HexTools.h"
@@ -260,6 +263,69 @@ private slots:
         const auto across = hextools::relativeSearch(ByteBuffer(big), QStringLiteral("abcd"), 10);
         QCOMPARE(across->size(), size_t(1));
         QCOMPARE(across->front().offset, (1 << 20) - 2);
+    }
+
+    // HX-24.
+    void disassembler() {
+        using disasm::Arch;
+        // x86-64: push rbp; mov rbp, rsp; call (the next instruction); ret; a byte that is none.
+        const QByteArray x86 = QByteArray::fromHex("554889E5E800000000C3D6");
+        auto ins = disasm::disassemble(Arch::X86_64, x86, 0x40, 0x1040, 100);
+        QCOMPARE(ins.size(), size_t(5));
+        QCOMPARE(ins[0].mnemonic, QStringLiteral("push"));
+        QCOMPARE(ins[0].operands, QStringLiteral("rbp"));
+        QCOMPARE(ins[1].offset, 0x41);
+        QCOMPARE(ins[1].size, 3);
+        QVERIFY(ins[2].branch);
+        QCOMPARE(ins[2].target, std::optional<quint64>(0x1049));
+        QCOMPARE(ins[3].mnemonic, QStringLiteral("ret"));
+        QVERIFY(ins[4].data);
+        QCOMPARE(ins[4].offset, 0x4A);
+        QCOMPARE(disasm::disassemble(Arch::X86_64, x86, 0, 0, 2).size(), size_t(2));
+        QCOMPARE(disasm::disassemble(Arch::X86_64, x86, 0, 0, 100, true)[1].operands, QStringLiteral("%rsp, %rbp"));
+        // AArch64: stp; bl to itself.
+        ins = disasm::disassemble(Arch::Arm64, QByteArray::fromHex("FD7BBFA900000094"), 0, 0x4000, 10);
+        QCOMPARE(ins.size(), size_t(2));
+        QCOMPARE(ins[0].mnemonic, QStringLiteral("stp"));
+        QVERIFY(ins[1].branch);
+        QCOMPARE(ins[1].target, std::optional<quint64>(0x4004));
+        // RISC-V: j +8, relative to the instruction.
+        ins = disasm::disassemble(Arch::RiscV64, QByteArray::fromHex("6F008000"), 0, 0x100, 10);
+        QCOMPARE(ins.size(), size_t(1));
+        QVERIFY(ins[0].branch);
+        QCOMPARE(ins[0].target, std::optional<quint64>(0x108));
+        for (const Arch arch : disasm::allArchs()) {
+            QVERIFY(!disasm::archName(arch).isEmpty());
+            QRandomGenerator random(1);
+            QByteArray noise(4096, '\0');
+            for (char& c : noise) c = char(random.bounded(256));
+            const auto all = disasm::disassemble(arch, noise, 0, 0, 100000);
+            qint64 covered = 0;
+            for (const auto& i : all) {
+                QCOMPARE(i.offset, covered);  // every byte, in order
+                covered += i.size;
+            }
+            QVERIFY2(covered >= noise.size() - 8, qPrintable(disasm::archName(arch)));
+        }
+
+        // This test's own executable: its architecture and entry point.
+        QFile self(QCoreApplication::applicationFilePath());
+        QVERIFY(self.open(QIODevice::ReadOnly));
+        const ByteBuffer exe(self.readAll());
+        const std::optional<disasm::Executable> e = disasm::readExecutable(exe);
+        QVERIFY(e);
+#if defined(Q_PROCESSOR_ARM_64)
+        QCOMPARE(e->arch, std::optional(Arch::Arm64));
+#elif defined(Q_PROCESSOR_X86_64)
+        QCOMPARE(e->arch, std::optional(Arch::X86_64));
+#endif
+        QVERIFY(!e->segments.empty());
+        QVERIFY(e->entryOffset);
+        const std::optional<quint64> entry = e->addressOf(*e->entryOffset);
+        QVERIFY(entry);
+        QCOMPARE(e->offsetOf(*entry), e->entryOffset);
+        QVERIFY(!disasm::disassemble(*e->arch, exe.read(*e->entryOffset, 64), *e->entryOffset, *entry, 10).empty());
+        QCOMPARE(disasm::readExecutable(ByteBuffer(QByteArray("not an executable"))), std::nullopt);
     }
 
     void xorKeys() {

@@ -561,6 +561,77 @@
     </message>
 </context>
 <context>
+    <name>HexDisassembly</name>
+    <message>
+        <source>Architecture</source>
+        <translation>Arquitectura</translation>
+    </message>
+    <message>
+        <source>The executable&apos;s</source>
+        <translation>La del ejecutable</translation>
+    </message>
+    <message>
+        <source>AT&amp;&amp;T</source>
+        <translation>AT&amp;&amp;T</translation>
+    </message>
+    <message>
+        <source>x86 in AT&amp;&amp;T syntax instead of Intel&apos;s.</source>
+        <translation>x86 con la sintaxis de AT&amp;&amp;T en lugar de la de Intel.</translation>
+    </message>
+    <message>
+        <source>From the Caret</source>
+        <translation>Desde el cursor</translation>
+    </message>
+    <message>
+        <source>Entry Point</source>
+        <translation>Punto de entrada</translation>
+    </message>
+    <message>
+        <source>Go to Target</source>
+        <translation>Ir al destino</translation>
+    </message>
+    <message>
+        <source>Disassembly</source>
+        <translation>Desensamblado</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Dirección</translation>
+    </message>
+    <message>
+        <source>Bytes</source>
+        <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Instruction</source>
+        <translation>Instrucción</translation>
+    </message>
+    <message>
+        <source>These bytes are not an ELF, PE or Mach-O executable with an entry point.</source>
+        <translation>Estos bytes no son un ejecutable ELF, PE o Mach-O con punto de entrada.</translation>
+    </message>
+    <message>
+        <source>0x%1 is not in this file.</source>
+        <translation>0x%1 no está en este archivo.</translation>
+    </message>
+    <message>
+        <source>Choose the architecture: these bytes do not say it.</source>
+        <translation>Elige la arquitectura: estos bytes no la dicen.</translation>
+    </message>
+    <message>
+        <source>Not read from the server yet.</source>
+        <translation>Aún no se ha leído del servidor.</translation>
+    </message>
+    <message>
+        <source>%1: %2 instructions from 0x%3.</source>
+        <translation>%1: %2 instrucciones desde 0x%3.</translation>
+    </message>
+    <message>
+        <source>Addresses as the %1 file loads them.</source>
+        <translation>Direcciones tal como las carga el archivo %1.</translation>
+    </message>
+</context>
+<context>
     <name>HexEditor</name>
     <message>
         <source>Find</source>
@@ -1168,6 +1239,10 @@
     <message>
         <source>Image</source>
         <translation>Imagen</translation>
+    </message>
+    <message>
+        <source>Disassembly</source>
+        <translation>Desensamblado</translation>
     </message>
 </context>
 <context>
@@ -3038,6 +3113,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Changed: %1 bytes; only at the left: %2; only at the right: %3. Find → Next Change goes from one to the next.</source>
         <translation>Cambiados: %1 bytes; solo a la izquierda: %2; solo a la derecha: %3. Buscar → Cambio siguiente va de uno a otro.</translation>
+    </message>
+    <message>
+        <source>&amp;Disassemble</source>
+        <translation>&amp;Desensamblar</translation>
     </message>
 </context>
 <context>
