@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <exception>
 #include <map>
 
 #include "core/ByteBuffer.h"
@@ -22,7 +23,7 @@ struct HexPattern {
 
 constexpr qint64 kMaxFields = 200000;   // fields made in one run
 constexpr qint64 kMaxElements = 100000; // elements of one array
-constexpr int kMaxDepth = 64;           // structs inside structs
+constexpr int kMaxDepth = 32;           // structs inside structs
 constexpr qint64 kShownElements = 4096; // array elements listed in the tree
 constexpr qint64 kMaxString = 1 << 20;  // a NUL-terminated string's search
 
@@ -498,6 +499,22 @@ struct Scope {
     }
 };
 
+// When a Stop goes through a struct or an array, what it read so far, marked as a problem. A
+// destructor rather than catch and rethrow at every level: with MSVC each catch block runs on
+// top of the stack that threw, so rethrowing through deep nesting used the stack up.
+struct Unwinding {
+    templates::Field& field;
+    qint64 start;
+    const qint64& end;
+    int exceptions = std::uncaught_exceptions();
+    Unwinding(templates::Field& f, qint64 s, const qint64& e) : field(f), start(s), end(e) {}
+    ~Unwinding() {
+        if (std::uncaught_exceptions() <= exceptions) return;
+        field.length = std::max<qint64>(0, end - start);
+        field.problem = true;
+    }
+};
+
 class Runner {
 public:
     Runner(const ByteBuffer& buffer, bool big) : buffer_(buffer), big_(big) {}
@@ -699,12 +716,9 @@ private:
         Scope inner;
         inner.parent = &scope;
         qint64 cursor = offset;
-        try {
+        {
+            const Unwinding mark(out, offset, cursor);
             block(type.decl->body, inner, cursor, out, depth + 1);
-        } catch (const Stop&) {
-            out.length = std::max<qint64>(0, cursor - offset);
-            out.problem = true;
-            throw;
         }
         out.length = cursor - offset;
         value->size = out.length;
@@ -800,16 +814,11 @@ private:
             } else {
                 qint64 p = at;
                 out.value = QStringLiteral("%1 elements").arg(n.integer);
+                const Unwinding mark(out, at, p);
                 for (qint64 i = 0; i < n.integer; ++i) {
                     out.children.push_back(templates::Field{});
                     ValuePtr v;
-                    try {
-                        p += read(st.type, st.big, p, QStringLiteral("[%1]").arg(i), st.line, depth, scope, out.children.back(), v);
-                    } catch (const Stop&) {
-                        out.length = p - at;
-                        out.problem = true;
-                        throw;
-                    }
+                    p += read(st.type, st.big, p, QStringLiteral("[%1]").arg(i), st.line, depth, scope, out.children.back(), v);
                     value->elements.push_back(v);
                 }
                 used = p - at;
