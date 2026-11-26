@@ -128,6 +128,46 @@
         <source>Show Preview Anyway</source>
         <translation>Mostrar la vista previa igualmente</translation>
     </message>
+    <message>
+        <source>A second view of a document cannot be shown in hexadecimal.</source>
+        <translation>Una segunda vista de un documento no se puede mostrar en hexadecimal.</translation>
+    </message>
+    <message>
+        <source>Wait until the file has loaded or saved.</source>
+        <translation>Espera a que el archivo termine de cargarse o guardarse.</translation>
+    </message>
+    <message>
+        <source>Close the other views of this document first.</source>
+        <translation>Cierra primero las otras vistas de este documento.</translation>
+    </message>
+    <message>
+        <source>The bytes cannot be shown as text.</source>
+        <translation>Los bytes no se pueden mostrar como texto.</translation>
+    </message>
+    <message>
+        <source>The file is being read whole from the server; save again when it is.</source>
+        <translation>Se está leyendo el archivo entero del servidor; vuelve a guardar cuando termine.</translation>
+    </message>
+    <message>
+        <source>Reading the whole file from the server…</source>
+        <translation>Leyendo el archivo entero del servidor…</translation>
+    </message>
+    <message>
+        <source>Reading the whole file from the server: %1%</source>
+        <translation>Leyendo el archivo entero del servidor: %1 %</translation>
+    </message>
+    <message>
+        <source>The file could not be read from the server: %1</source>
+        <translation>No se pudo leer el archivo del servidor: %1</translation>
+    </message>
+    <message>
+        <source>The file is being read whole from the server; try again when it is.</source>
+        <translation>Se está leyendo el archivo entero del servidor; vuelve a intentarlo cuando termine.</translation>
+    </message>
+    <message>
+        <source>The file changed on the server meanwhile: open it again.</source>
+        <translation>El archivo ha cambiado en el servidor mientras tanto: vuelve a abrirlo.</translation>
+    </message>
 </context>
 <context>
     <name>DosFileDialog</name>
@@ -431,6 +471,545 @@
     <message>
         <source>1 – %1, or line:column</source>
         <translation>1 – %1, o línea:columna</translation>
+    </message>
+</context>
+<context>
+    <name>HexEditor</name>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Match &amp;Case</source>
+        <translation>&amp;Mayúsculas y minúsculas</translation>
+    </message>
+    <message>
+        <source>&amp;Previous</source>
+        <translation>&amp;Anterior</translation>
+    </message>
+    <message>
+        <source>&amp;Next</source>
+        <translation>&amp;Siguiente</translation>
+    </message>
+    <message>
+        <source>Go to offset</source>
+        <translation>Ir al desplazamiento</translation>
+    </message>
+    <message>
+        <source>Offset:</source>
+        <translation>Desplazamiento:</translation>
+    </message>
+    <message>
+        <source>Write whole bytes as pairs of hex digits: 4D 5A 90.</source>
+        <translation>Escribe bytes enteros como pares de dígitos hexadecimales: 4D 5A 90.</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>No encontrado</translation>
+    </message>
+    <message>
+        <source>0 – 0x%1: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here</source>
+        <translation>0 – 0x%1: 0x1F o 1Fh en hexadecimal, 31 en decimal, +16 o -16 desde aquí</translation>
+    </message>
+    <message>
+        <source>Not an offset of this file.</source>
+        <translation>No es un desplazamiento de este archivo.</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>Operación</translation>
+    </message>
+    <message>
+        <source>Fill with</source>
+        <translation>Rellenar con</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>Insertar</translation>
+    </message>
+    <message>
+        <source>XOR with</source>
+        <translation>XOR con</translation>
+    </message>
+    <message>
+        <source>AND with</source>
+        <translation>AND con</translation>
+    </message>
+    <message>
+        <source>OR with</source>
+        <translation>OR con</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Sumar</translation>
+    </message>
+    <message>
+        <source>Subtract</source>
+        <translation>Restar</translation>
+    </message>
+    <message>
+        <source>How many bytes</source>
+        <translation>Cuántos bytes</translation>
+    </message>
+    <message>
+        <source>16 or 0x10</source>
+        <translation>16 o 0x10</translation>
+    </message>
+    <message>
+        <source>bytes of</source>
+        <translation>bytes de</translation>
+    </message>
+    <message>
+        <source>Bytes</source>
+        <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Bytes in hex: 00, or DE AD BE EF (repeated)</source>
+        <translation>Bytes en hex: 00, o DE AD BE EF (se repiten)</translation>
+    </message>
+    <message>
+        <source>&amp;Apply</source>
+        <translation>&amp;Aplicar</translation>
+    </message>
+    <message>
+        <source>Select the bytes first.</source>
+        <translation>Selecciona antes los bytes.</translation>
+    </message>
+    <message>
+        <source>How many bytes: 16, or 0x10 in hex.</source>
+        <translation>Cuántos bytes: 16, o 0x10 en hex.</translation>
+    </message>
+    <message>
+        <source>Up to 256 MB at a time.</source>
+        <translation>Hasta 256 MB de una vez.</translation>
+    </message>
+    <message>
+        <source>Up to 16 MB at a time.</source>
+        <translation>Hasta 16 MB de una vez.</translation>
+    </message>
+    <message>
+        <source>The selection is not a whole number of %1-bit values.</source>
+        <translation>La selección no es un número entero de valores de %1 bits.</translation>
+    </message>
+    <message>
+        <source>Computing checksums…</source>
+        <translation>Calculando sumas de control…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Checksums</source>
+        <translation>Sumas de control</translation>
+    </message>
+    <message>
+        <source>Algorithm</source>
+        <translation>Algoritmo</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valor</translation>
+    </message>
+    <message>
+        <source>&amp;Copy</source>
+        <translation>&amp;Copiar</translation>
+    </message>
+    <message>
+        <source>Find as</source>
+        <translation>Buscar como</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Hex</source>
+        <translation>Hex</translation>
+    </message>
+    <message>
+        <source>&amp;Big Endian</source>
+        <translation>&amp;Big endian</translation>
+    </message>
+    <message>
+        <source>Find &amp;All</source>
+        <translation>Buscar &amp;todo</translation>
+    </message>
+    <message>
+        <source>Replace with</source>
+        <translation>Reemplazar por</translation>
+    </message>
+    <message>
+        <source>Replace with (empty: remove)</source>
+        <translation>Reemplazar por (vacío: quitar)</translation>
+    </message>
+    <message>
+        <source>&amp;Replace</source>
+        <translation>&amp;Reemplazar</translation>
+    </message>
+    <message>
+        <source>Replace A&amp;ll</source>
+        <translation>Reemplazar t&amp;odo</translation>
+    </message>
+    <message>
+        <source>Matches</source>
+        <translation>Coincidencias</translation>
+    </message>
+    <message>
+        <source>Offset</source>
+        <translation>Desplazamiento</translation>
+    </message>
+    <message>
+        <source>Find text</source>
+        <translation>Buscar texto</translation>
+    </message>
+    <message>
+        <source>Find hex digits: 4D 5A, or 4D ?? 90 with ? for any digit</source>
+        <translation>Buscar dígitos hex: 4D 5A, o 4D ?? 90 con ? para cualquier dígito</translation>
+    </message>
+    <message>
+        <source>Find a %1 value</source>
+        <translation>Buscar un valor %1</translation>
+    </message>
+    <message>
+        <source>Write whole bytes as pairs of hex digits: 4D 5A 90, or ?? for any byte.</source>
+        <translation>Escribe bytes enteros como pares de dígitos hex: 4D 5A 90, o ?? para cualquier byte.</translation>
+    </message>
+    <message>
+        <source>The text column&apos;s encoding has no bytes for this text.</source>
+        <translation>La codificación de la columna de texto no tiene bytes para este texto.</translation>
+    </message>
+    <message>
+        <source>Not a %1 value.</source>
+        <translation>No es un valor %1 válido.</translation>
+    </message>
+    <message>
+        <source>The replacement is not one: %1</source>
+        <translation>El reemplazo no es válido: %1</translation>
+    </message>
+    <message>
+        <source>Replaced: %1.</source>
+        <translation>Reemplazados: %1.</translation>
+    </message>
+    <message>
+        <source>The first %1 matches.</source>
+        <translation>Las primeras %1 coincidencias.</translation>
+    </message>
+    <message>
+        <source>Matches: %1.</source>
+        <translation>Coincidencias: %1.</translation>
+    </message>
+    <message>
+        <source>The selection, from 0x%1 to 0x%2. Bytes: %3</source>
+        <translation>La selección, de 0x%1 a 0x%2. Bytes: %3</translation>
+    </message>
+    <message>
+        <source>The whole document. Bytes: %1</source>
+        <translation>Todo el documento. Bytes: %1</translation>
+    </message>
+    <message>
+        <source>Inspector</source>
+        <translation>Inspector</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>Marcadores</translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation>Nota</translation>
+    </message>
+    <message>
+        <source>A note for the bookmark (optional)</source>
+        <translation>Una nota para el marcador (opcional)</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Amarillo</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Verde</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Azul</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Rojo</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>Morado</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>Naranja</translation>
+    </message>
+    <message>
+        <source>Add &amp;Bookmark</source>
+        <translation>Añadir &amp;marcador</translation>
+    </message>
+    <message>
+        <source>Bookmark:</source>
+        <translation>Marcador:</translation>
+    </message>
+    <message>
+        <source>Bookmarks (%1)</source>
+        <translation>Marcadores (%1)</translation>
+    </message>
+    <message>
+        <source>%1 (%2): %3</source>
+        <translation>%1 (%2): %3</translation>
+    </message>
+    <message>
+        <source>Shortest string</source>
+        <translation>Cadena más corta</translation>
+    </message>
+    <message>
+        <source> characters</source>
+        <translation> caracteres</translation>
+    </message>
+    <message>
+        <source>UTF-16</source>
+        <translation>UTF-16</translation>
+    </message>
+    <message>
+        <source>Characters of two bytes, as Windows programs keep their texts</source>
+        <translation>Caracteres de dos bytes, como guardan sus textos los programas de Windows</translation>
+    </message>
+    <message>
+        <source>&amp;Find</source>
+        <translation>&amp;Buscar</translation>
+    </message>
+    <message>
+        <source>Strings</source>
+        <translation>Cadenas</translation>
+    </message>
+    <message>
+        <source>Counting the bytes…</source>
+        <translation>Contando los bytes…</translation>
+    </message>
+    <message>
+        <source>Byte Statistics</source>
+        <translation>Estadísticas de bytes</translation>
+    </message>
+    <message>
+        <source>as compressed or encrypted data</source>
+        <translation>como datos comprimidos o cifrados</translation>
+    </message>
+    <message>
+        <source>mostly the same byte</source>
+        <translation>casi todo el mismo byte</translation>
+    </message>
+    <message>
+        <source>Entropy: %1 bits per byte%2</source>
+        <translation>Entropía: %1 bits por byte%2</translation>
+    </message>
+    <message>
+        <source>Zero bytes: %1%. Text (printable ASCII): %2%. The most frequent: %3, %4%.</source>
+        <translation>Bytes a cero: %1 %. Texto (ASCII imprimible): %2 %. El más frecuente: %3, %4 %.</translation>
+    </message>
+    <message>
+        <source>Looking for strings…</source>
+        <translation>Buscando cadenas…</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>Cancelado.</translation>
+    </message>
+    <message>
+        <source>in the selection</source>
+        <translation>en la selección</translation>
+    </message>
+    <message>
+        <source>in the document</source>
+        <translation>en el documento</translation>
+    </message>
+    <message>
+        <source>The first %1 strings %2.</source>
+        <translation>Las primeras %1 cadenas %2.</translation>
+    </message>
+    <message>
+        <source>Strings %1: %2.</source>
+        <translation>Cadenas %1: %2.</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Formato</translation>
+    </message>
+    <message>
+        <source>As the file says</source>
+        <translation>El que dice el archivo</translation>
+    </message>
+    <message>
+        <source>Colours</source>
+        <translation>Colores</translation>
+    </message>
+    <message>
+        <source>Tint each part of the file on its bytes</source>
+        <translation>Teñir cada parte del archivo sobre sus bytes</translation>
+    </message>
+    <message>
+        <source>Structure</source>
+        <translation>Estructura</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Parte</translation>
+    </message>
+    <message>
+        <source>Structure (%1)</source>
+        <translation>Estructura (%1)</translation>
+    </message>
+    <message>
+        <source>Something is wrong here, or the file ends</source>
+        <translation>Aquí hay algo mal, o se acaba el archivo</translation>
+    </message>
+    <message>
+        <source>Not a format PlumaCode knows: PNG, ZIP, ELF, PE or Mach-O.</source>
+        <translation>No es un formato que PlumaCode conozca: PNG, ZIP, ELF, PE o Mach-O.</translation>
+    </message>
+    <message>
+        <source>The bytes are not %1.</source>
+        <translation>Los bytes no son %1.</translation>
+    </message>
+    <message>
+        <source>A large file on the server: its bytes are read as you go through it. Editing, finding and the other tools read all of it first.</source>
+        <translation>Un archivo grande en el servidor: sus bytes se leen según lo recorres. Editar, buscar y las demás herramientas lo leen entero antes.</translation>
+    </message>
+    <message>
+        <source>Read &amp;All</source>
+        <translation>Leer &amp;todo</translation>
+    </message>
+    <message>
+        <source>Reading the whole file from the server first; try again when it is here.</source>
+        <translation>Primero se lee el archivo entero del servidor; vuelve a intentarlo cuando esté.</translation>
+    </message>
+</context>
+<context>
+    <name>HexInspector</name>
+    <message>
+        <source>&amp;Big Endian</source>
+        <translation>&amp;Big endian</translation>
+    </message>
+    <message>
+        <source>The most significant byte first (else the least, as on x86 and ARM)</source>
+        <translation>El byte más significativo primero (si no, el menos, como en x86 y ARM)</translation>
+    </message>
+    <message>
+        <source>Data Inspector</source>
+        <translation>Inspector de datos</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tipo</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valor</translation>
+    </message>
+    <message>
+        <source>Binary</source>
+        <translation>Binario</translation>
+    </message>
+    <message>
+        <source>UTF-8 character</source>
+        <translation>Carácter UTF-8</translation>
+    </message>
+    <message>
+        <source>Unix time (32-bit)</source>
+        <translation>Fecha Unix (32 bits)</translation>
+    </message>
+    <message>
+        <source>Unix time (64-bit)</source>
+        <translation>Fecha Unix (64 bits)</translation>
+    </message>
+    <message>
+        <source>Not a %1 value.</source>
+        <translation>No es un valor %1 válido.</translation>
+    </message>
+</context>
+<context>
+    <name>HexMinimap</name>
+    <message>
+        <source>Entropy of the whole file: dark where a byte repeats, green for text and code, red for compressed or encrypted data. Click to go there.</source>
+        <translation>Entropía de todo el archivo: oscuro donde se repite un byte, verde para texto y código, rojo para datos comprimidos o cifrados. Haz clic para ir allí.</translation>
+    </message>
+</context>
+<context>
+    <name>HexTemplates</name>
+    <message>
+        <source>(the file ends here)</source>
+        <translation>(aquí se acaba el archivo)</translation>
+    </message>
+    <message>
+        <source>(outside the file)</source>
+        <translation>(fuera del archivo)</translation>
+    </message>
+    <message>
+        <source>does not match (%1)</source>
+        <translation>no coincide (%1)</translation>
+    </message>
+    <message>
+        <source>No end of central directory: the file may be cut short</source>
+        <translation>Sin fin del directorio central: puede que el archivo esté cortado</translation>
+    </message>
+    <message>
+        <source>Not a directory entry here</source>
+        <translation>Aquí no hay una entrada del directorio</translation>
+    </message>
+    <message>
+        <source>No local header for %1</source>
+        <translation>No hay cabecera local para %1</translation>
+    </message>
+    <message>
+        <source>No PE header: a DOS program</source>
+        <translation>Sin cabecera PE: un programa de DOS</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>ninguno</translation>
+    </message>
+    <message>
+        <source>A load command that does not fit</source>
+        <translation>Un comando de carga que no cabe</translation>
+    </message>
+</context>
+<context>
+    <name>HexView</name>
+    <message>
+        <source>Selection from offset %2 to %3, length %1</source>
+        <translation>Selección del desplazamiento %2 al %3, longitud %1</translation>
+    </message>
+    <message>
+        <source>End of the bytes, offset %1</source>
+        <translation>Fin de los bytes, desplazamiento %1</translation>
+    </message>
+    <message>
+        <source>space</source>
+        <translation>espacio</translation>
+    </message>
+    <message>
+        <source>part of a character</source>
+        <translation>parte de un carácter</translation>
+    </message>
+    <message>
+        <source>not a character</source>
+        <translation>no es un carácter</translation>
+    </message>
+    <message>
+        <source>Offset %1: %2, %3</source>
+        <translation>Desplazamiento %1: %2, %3</translation>
+    </message>
+    <message>
+        <source>Offset %1: not read from the server yet</source>
+        <translation>Desplazamiento %1: aún no leído del servidor</translation>
     </message>
 </context>
 <context>
@@ -1028,18 +1607,6 @@
         <translation>Si no los guardas, se perderán.</translation>
     </message>
     <message>
-        <source>%1 looks like a binary file.</source>
-        <translation>%1 parece un archivo binario.</translation>
-    </message>
-    <message>
-        <source>Opening it as text may show unreadable characters, and saving it may damage it.</source>
-        <translation>Abrirlo como texto puede mostrar caracteres ilegibles, y guardarlo puede estropearlo.</translation>
-    </message>
-    <message>
-        <source>Open Anyway</source>
-        <translation>Abrir de todos modos</translation>
-    </message>
-    <message>
         <source>Save %1 as UTF-8 instead?</source>
         <translation>¿Guardar %1 en UTF-8?</translation>
     </message>
@@ -1615,6 +2182,185 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Themes (*.jsonc *.json *.tmTheme)</source>
         <translation>Temas (*.jsonc *.json *.tmTheme)</translation>
     </message>
+    <message>
+        <source>Recent Documents…</source>
+        <translation>Documentos recientes…</translation>
+    </message>
+    <message>
+        <source>Recent Documents, Least Recent First…</source>
+        <translation>Documentos recientes, del menos reciente…</translation>
+    </message>
+    <message>
+        <source>Recent document</source>
+        <translation>Documento reciente</translation>
+    </message>
+    <message>
+        <source>Hexadecimal</source>
+        <translation>Hexadecimal</translation>
+    </message>
+    <message>
+        <source>&amp;Bytes</source>
+        <translation>&amp;Bytes</translation>
+    </message>
+    <message>
+        <source>Copy &amp;As</source>
+        <translation>Copiar &amp;como</translation>
+    </message>
+    <message>
+        <source>&amp;Hex Digits</source>
+        <translation>Dígitos &amp;hex</translation>
+    </message>
+    <message>
+        <source>&amp;C Array</source>
+        <translation>Array de &amp;C</translation>
+    </message>
+    <message>
+        <source>&amp;Python Bytes</source>
+        <translation>Bytes de &amp;Python</translation>
+    </message>
+    <message>
+        <source>&amp;Base64</source>
+        <translation>&amp;Base64</translation>
+    </message>
+    <message>
+        <source>&amp;Escaped String</source>
+        <translation>Cadena con &amp;escapes</translation>
+    </message>
+    <message>
+        <source>&amp;Fill Selection…</source>
+        <translation>&amp;Rellenar la selección…</translation>
+    </message>
+    <message>
+        <source>&amp;Insert Bytes…</source>
+        <translation>&amp;Insertar bytes…</translation>
+    </message>
+    <message>
+        <source>&amp;Operation on Selection…</source>
+        <translation>&amp;Operación sobre la selección…</translation>
+    </message>
+    <message>
+        <source>&amp;Reverse Bytes</source>
+        <translation>In&amp;vertir los bytes</translation>
+    </message>
+    <message>
+        <source>Swap Byte Order, &amp;16-bit</source>
+        <translation>Cambiar el orden de bytes, &amp;16 bits</translation>
+    </message>
+    <message>
+        <source>Swap Byte Order, &amp;32-bit</source>
+        <translation>Cambiar el orden de bytes, &amp;32 bits</translation>
+    </message>
+    <message>
+        <source>Swap Byte Order, &amp;64-bit</source>
+        <translation>Cambiar el orden de bytes, &amp;64 bits</translation>
+    </message>
+    <message>
+        <source>&amp;Checksums…</source>
+        <translation>&amp;Sumas de control…</translation>
+    </message>
+    <message>
+        <source>&amp;Data Inspector</source>
+        <translation>Inspector de &amp;datos</translation>
+    </message>
+    <message>
+        <source>&amp;Group By</source>
+        <translation>&amp;Agrupar</translation>
+    </message>
+    <message>
+        <source>&amp;1 Byte</source>
+        <translation>De &amp;1 byte</translation>
+    </message>
+    <message>
+        <source>&amp;2 Bytes</source>
+        <translation>De &amp;2 bytes</translation>
+    </message>
+    <message>
+        <source>&amp;4 Bytes</source>
+        <translation>De &amp;4 bytes</translation>
+    </message>
+    <message>
+        <source>&amp;8 Bytes</source>
+        <translation>De &amp;8 bytes</translation>
+    </message>
+    <message>
+        <source>Decimal Off&amp;sets</source>
+        <translation>Desplazamientos en d&amp;ecimal</translation>
+    </message>
+    <message>
+        <source>Text &amp;Encoding</source>
+        <translation>Codificación del &amp;texto</translation>
+    </message>
+    <message>
+        <source>&amp;ASCII</source>
+        <translation>&amp;ASCII</translation>
+    </message>
+    <message>
+        <source>&amp;Latin-1</source>
+        <translation>&amp;Latin-1</translation>
+    </message>
+    <message>
+        <source>&amp;UTF-8</source>
+        <translation>&amp;UTF-8</translation>
+    </message>
+    <message>
+        <source>&amp;EBCDIC (037)</source>
+        <translation>&amp;EBCDIC (037)</translation>
+    </message>
+    <message>
+        <source>Add &amp;Bookmark…</source>
+        <translation>Añadir &amp;marcador…</translation>
+    </message>
+    <message>
+        <source>&amp;Next Bookmark</source>
+        <translation>Marcador si&amp;guiente</translation>
+    </message>
+    <message>
+        <source>No more bookmarks.</source>
+        <translation>No hay más marcadores.</translation>
+    </message>
+    <message>
+        <source>&amp;Previous Bookmark</source>
+        <translation>Marcador a&amp;nterior</translation>
+    </message>
+    <message>
+        <source>C&amp;lear Bookmarks</source>
+        <translation>&amp;Quitar los marcadores</translation>
+    </message>
+    <message>
+        <source>Compare With</source>
+        <translation>Comparar con</translation>
+    </message>
+    <message>
+        <source>The two are the same, byte for byte.</source>
+        <translation>Los dos son iguales, byte a byte.</translation>
+    </message>
+    <message>
+        <source>Bytes that differ: %1. Find → Next Change goes from one to the next.</source>
+        <translation>Bytes distintos: %1. Buscar → Cambio siguiente va de uno al siguiente.</translation>
+    </message>
+    <message>
+        <source>No more differences.</source>
+        <translation>No hay más diferencias.</translation>
+    </message>
+    <message>
+        <source>Byte S&amp;tatistics…</source>
+        <translation>Estadísticas de &amp;bytes…</translation>
+    </message>
+    <message>
+        <source>E&amp;xtract Strings</source>
+        <translation>E&amp;xtraer cadenas</translation>
+    </message>
+    <message>
+        <source>Str&amp;ucture</source>
+        <translation>Estr&amp;uctura</translation>
+    </message>
+</context>
+<context>
+    <name>MenuBarExtras</name>
+    <message>
+        <source>Clock</source>
+        <translation>Reloj</translation>
+    </message>
 </context>
 <context>
     <name>NewFileDialog</name>
@@ -1801,6 +2547,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>must be &quot;system&quot; or &quot;dos&quot;</source>
         <translation>debe ser &quot;system&quot; o &quot;dos&quot;</translation>
     </message>
+    <message>
+        <source>&quot;%1&quot; is not something the menu bar can show</source>
+        <translation>la barra de menús no sabe mostrar «%1»</translation>
+    </message>
+    <message>
+        <source>must be 1, 2, 4 or 8</source>
+        <translation>debe ser 1, 2, 4 u 8</translation>
+    </message>
 </context>
 <context>
     <name>SettingsStore</name>
@@ -1952,6 +2706,33 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Source</source>
         <translation>Fuente</translation>
+    </message>
+    <message>
+        <source>Offset 0x%1 (%2)</source>
+        <translation>Desplazamiento 0x%1 (%2)</translation>
+    </message>
+    <message>
+        <source> — Byte %1 (%2)</source>
+        <translation> — Byte %1 (%2)</translation>
+    </message>
+    <message numerus="yes">
+        <source> — %n bytes selected</source>
+        <translation>
+            <numerusform> — %n byte seleccionado</numerusform>
+            <numerusform> — %n bytes seleccionados</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source> — Overwrite</source>
+        <translation> — Sobrescribir</translation>
+    </message>
+    <message>
+        <source> — Insert</source>
+        <translation> — Insertar</translation>
+    </message>
+    <message>
+        <source>Hexadecimal</source>
+        <translation>Hexadecimal</translation>
     </message>
 </context>
 <context>
@@ -2358,6 +3139,18 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Editor font size</source>
         <translation>Tamaño de la fuente del editor</translation>
+    </message>
+    <message>
+        <source>Scroll bars</source>
+        <translation>Barras de desplazamiento</translation>
+    </message>
+    <message>
+        <source>Scroll bars&apos; handle</source>
+        <translation>Cursor de las barras de desplazamiento</translation>
+    </message>
+    <message>
+        <source>Scroll bars&apos; width</source>
+        <translation>Ancho de las barras de desplazamiento</translation>
     </message>
 </context>
 <context>

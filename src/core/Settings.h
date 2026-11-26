@@ -9,6 +9,7 @@
 
 #include <optional>
 
+#include "core/HexTools.h"
 #include "core/Theme.h"
 
 namespace plumacode {
@@ -33,9 +34,17 @@ struct Settings {
     bool detectIndentation = true;
     bool autoCloseBrackets = true;
     bool wordWrap = false;  // E-08: long lines wrap at the window's edge
+    int hexBytesPerRow = 16;  // HX-01: 0 fits as many as the width allows, in eights
+    bool hexInspector = true;  // HX-11: the data inspector beside the hex view
+    bool hexMinimap = true;    // HX-20: the entropy map beside it
+    hextools::Display hexDisplay;  // HX-18: "hexGroupSize", "hexOffsets", "hexTextEncoding"
     bool hotExit = true;
     // K-06: the line of function keys at the bottom. None ("auto"): shown with the DOS theme.
     std::optional<bool> functionKeyBar;
+    // MB-01 to MB-03: what goes at the right of the menu bar ("clock"), and the clock's format
+    // (QDateTime's; empty: the system's short day, month and time).
+    QStringList menuBarItems{QStringLiteral("clock")};
+    QString clockFormat;
     // DG-01, DG-07, DG-14: the change marks in the margin, up to a document size (MB), and
     // which git reads the files' versions: the one inside PlumaCode or the system's.
     bool gutterDiff = true;

@@ -2,6 +2,22 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 3.0.0
+
+The third major version: a hex editor, with a data inspector, byte tools, search with wildcards, binary comparison, bookmarks, entropy and strings, the structure of PNG, ZIP, ELF, PE and Mach-O files, and large binary files on servers read as you look at them. Also recent documents with Ctrl+Tab, a clock in the menu bar and scroll bars in the theme editor.
+
+- **A hex editor:** binary files open in it, and **View → Hexadecimal** (Ctrl+K, H) shows any document there and back as text, keeping unsaved changes. Offsets, bytes in hex and as text; type digits or characters, over the bytes or inserting them (Insert); select, copy and paste as hex or text, undo; find bytes as hex or text, and go to an offset. Files of any size open at once. Opening a binary file no longer asks first.
+- **Hex editor tools:** a data inspector beside the bytes (integers of 8 to 64 bits, float and double, a UTF-8 character, Unix dates, bits; little or big endian; type a value to write it). **Edit → Bytes**: fill the selection, insert bytes, XOR/AND/OR/add/subtract a pattern, reverse or swap the byte order, copy as hex, a C array, Python bytes, Base64 or an escaped string, and checksums (CRC-32, MD5, SHA-1, SHA-256, SHA-512).
+- **Hex editor search and display:** find hex digits with wildcards (`4D ?? 90`) or a number of any of the inspector's types, list all the matches, and replace one or all of them (Find → Replace). Edit → Bytes groups the hex column by 1, 2, 4 or 8 bytes, shows the offsets in decimal, and shows the text column in ASCII, Latin-1, UTF-8 or EBCDIC.
+- **Compare binary files:** Compare With… on a document in hex shows the other in hex beside it, scrolling together, with the bytes that differ tinted and Next/Previous Change going from one difference to the next.
+- **Large files on servers in the hex editor:** a binary file over 64 MB on a server opens at once and only the parts you look at are read; editing, finding, saving or Read All read the rest. The agent has a new request to read part of a file.
+- **File structure in the hex editor:** PNG, ZIP, ELF, PE and Mach-O files are read as their parts, in a tree beside the bytes, each part tinted on them; choosing one selects it, and what is wrong (a bad CRC, an offset outside the file) shows in red.
+- **Hex analysis:** an entropy map of the whole file beside the bytes, byte statistics with a histogram, and the strings in the file (ASCII or UTF-16) listed beside the inspector. With a screen reader, moving the caret says the offset, the byte and its character.
+- **Bookmarks in the hex editor:** mark ranges of bytes with a colour and a note (Edit → Bytes → Add Bookmark…), list them beside the inspector, go from one to the next; the session keeps them.
+- **Recent documents, as in Atom:** Ctrl+Tab (Control+Tab on macOS) lists the window's documents by last use. Keep Ctrl down and press Tab to go down the list (Shift+Tab goes up), and let go to switch; a quick Ctrl+Tab goes back to the last one. Also **View → Recent Documents…**, where typing filters. The next and previous tab are still Ctrl+PgDown and Ctrl+PgUp (Command+Option+→ and ← on macOS).
+- **A clock in the menu bar:** the date and time at the right of the window's menu bar, so they stay in view in full screen. They are written as the system's clock writes them, in its time zone; on macOS with the options of Control Centre → Clock (date, day of the week, 24-hour time, AM/PM, seconds). `"clockFormat"` sets a format of your own (Qt's date and time format), and `"menuBarItems": []` hides the clock.
+- **Scroll bars in the theme editor:** their track, handle and width, apart from the window's colours (`ui.scrollBar`, `ui.scrollBarHandle`, `ui.scrollBarWidth`). Unset, they look as before.
+
 ## 2.0.1
 
 Markdown tables you edit in their cells, and a clearer answer when an SSH server turns down a password.

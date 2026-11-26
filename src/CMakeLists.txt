@@ -2,6 +2,12 @@ add_subdirectory(shared)
 
 # plumacore: platform-independent building blocks shared by the editors.
 qt_add_library(plumacore STATIC
+    core/ByteBuffer.cpp
+    core/ByteBuffer.h
+    core/HexTools.cpp
+    core/HexTools.h
+    core/HexTemplates.cpp
+    core/HexTemplates.h
     core/Indentation.cpp
     core/Indentation.h
     core/FuzzyMatcher.cpp
@@ -152,6 +158,16 @@ qt_add_library(plumaapp STATIC
     ui/DosFileDialog.h
     ui/FunctionKeyBar.cpp
     ui/FunctionKeyBar.h
+    ui/HexEditor.cpp
+    ui/HexEditor.h
+    ui/HexInspector.cpp
+    ui/HexInspector.h
+    ui/HexMinimap.cpp
+    ui/HexMinimap.h
+    ui/HexView.cpp
+    ui/HexView.h
+    ui/MenuBarExtras.cpp
+    ui/MenuBarExtras.h
     ui/GoToLineBar.cpp
     ui/GroupGrid.cpp
     ui/GroupGrid.h
@@ -208,8 +224,8 @@ qt_add_resources(plumaapp "keymaps"
 # MAC-06: window tabs and the Window menu (Objective-C++ on macOS).
 if(APPLE)
     enable_language(OBJCXX)
-    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm)
-    set_source_files_properties(macos/MacWindows.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm macos/MacClock.h macos/MacClock.mm)
+    set_source_files_properties(macos/MacWindows.mm macos/MacClock.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(plumaapp PRIVATE "-framework AppKit")
 else()
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)

@@ -54,7 +54,7 @@ private slots:
     void mixedLineEndingsAreNormalizedOnSave();
     void changingTheFormatIsAModification();
     void unencodableTextIsRejected();
-    void binaryFilesNeedConfirmation();
+    void binaryFilesOpenInHex();
     void reopenWithEncoding();
     void pastedLineEndingsBecomeTheBufferFormat();
     void languageFollowsTheFileName();
@@ -187,14 +187,20 @@ void TestDocumentTab::unencodableTextIsRejected() {
     QVERIFY(tab.isModified());
 }
 
-void TestDocumentTab::binaryFilesNeedConfirmation() {
+// HX-02: a binary file opens in the hex editor; asked for as text, it is kept verbatim (F-10).
+void TestDocumentTab::binaryFilesOpenInHex() {
     const QString path = dir_.filePath(QStringLiteral("image.png"));
     const QByteArray png("\x89PNG\r\n\x1A\n\0\0\0\rIHDR", 16);
     QVERIFY(writeFile(path, png));
     DocumentTab tab;
-    QCOMPARE(tab.load(path), DocumentTab::LoadResult::Binary);
-    QVERIFY(tab.isPristine());  // nothing was loaded
+    QCOMPARE(tab.load(path), DocumentTab::LoadResult::Ok);
+    QVERIFY(tab.isHexView());
+    QVERIFY(!tab.isModified());
+    QCOMPARE(tab.content(), png);
+    QCOMPARE(tab.save(path), DocumentTab::SaveResult::Ok);
+    QCOMPARE(readFile(path), png);
     QCOMPARE(tab.load(path, nullptr, true), DocumentTab::LoadResult::Ok);
+    QVERIFY(!tab.isHexView());
     QCOMPARE(tab.format().encoding, Encoding::Latin1);
     QCOMPARE(tab.save(path), DocumentTab::SaveResult::Ok);  // even this round-trips
     QCOMPARE(readFile(path), png);

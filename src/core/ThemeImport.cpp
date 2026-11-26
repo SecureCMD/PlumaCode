@@ -130,6 +130,7 @@ std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name
         {"statusBar.background", "statusBar"},    {"statusBar.foreground", "statusBarText"},
         {"menu.background", "menu"},              {"menu.foreground", "menuText"},
         {"panel.border", "border"},               {"focusBorder", "activeBorder"},
+        {"scrollbarSlider.background", "scrollBarHandle"},
     };
     for (const auto& [from, to] : ui) b.set({QStringLiteral("ui"), QString::fromLatin1(to)}, c(from));
     // The syntax: the first rule of each category wins, as the most general one comes first.

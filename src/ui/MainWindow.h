@@ -13,6 +13,7 @@
 
 #include <optional>
 
+#include "core/HexTools.h"
 #include "core/TextFile.h"
 
 #include "markdown/MdOutline.h"
@@ -38,6 +39,7 @@ class SessionStore;
 class WindowManager;
 class InfoBar;
 class FunctionKeyBar;
+class MenuBarExtras;
 class QFileSystemWatcher;
 class QMimeData;
 class ThemeEditor;
@@ -94,6 +96,7 @@ public:
         QByteArray text;  // UTF-8
         DocumentTab::DiskStamp stamp;
         QString windowFolder;  // WS-08: the folder of the window it was in ("" for none)
+        bool hex = false;      // HX-10: in the hex editor; `text` are its bytes
     };
     void restoreDocuments(const QList<RecoveredDocument>& recovered);
 
@@ -106,6 +109,7 @@ public:
         int group = 0;          // U-05: the group it is in
         bool selected = false;  // the group's current tab
         bool isView = false;    // G-03: another view of the document of that file
+        QList<plumacode::hextools::Bookmark> bookmarks;  // HX-17
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -183,6 +187,8 @@ public:
         int sideBarWidth = 0;
         QJsonObject grid;  // G-09: GroupGrid::save(); empty for one group
         std::optional<bool> wordWrap = std::nullopt;  // turned on or off in the window; none: the setting
+        std::optional<bool> hexInspector = std::nullopt;  // HX-11, likewise
+        std::optional<plumacode::hextools::Display> hexDisplay = std::nullopt;  // HX-18, likewise
         QStringList expanded;  // WS-04: the folders open in the side bar, relative to `folder`
     };
     Workspace workspace() const;
@@ -243,6 +249,7 @@ public:
     void focusZone(int step);
     // K-06: the line of function keys (shown or not by "functionKeyBar").
     FunctionKeyBar* functionKeyBar() const { return functionKeys_; }
+    MenuBarExtras* menuBarExtras() const { return menuBarExtras_; }
     // T-01 to T-08: the theme editor panel (created when first used), and editing the theme in
     // use with it. While it is open every window shows its theme (setThemePreview()).
     ThemeEditor* themeEditor();
@@ -264,6 +271,9 @@ public:
     QuickPanel* windowListPanel() const { return windowsPanel_; }
     // K-11: the window's open documents in a list (F5).
     void showOpenDocuments();
+    // RD-01: the window's documents by last use, as Atom's Ctrl+Tab; `step` 1 starts on the
+    // one used before this, -1 on the least recent.
+    void showRecentDocuments(int step);
     // DG-04: the caret to the next (or previous) changed lines.
     void goToChange(bool forward);
     // G-10: a preview of the current Markdown document in the group at the right (made if
@@ -277,10 +287,15 @@ public:
     bool compareWith(const QString& path);
     // DG-13: the document beside its base (git's or the saved), compared.
     bool compareWithBase();
+    // HX-12: two documents in hex, compared byte by byte and scrolling together.
+    void linkHexComparison(DocumentTab* left, DocumentTab* other);
     // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
     void showChange();
     void closeChange();
     QuickPanel* openDocumentsPanel() const { return documentsPanel_; }
+    QuickPanel* recentDocumentsPanel() const { return recentPanel_; }
+    // RD-01: the tabs by last use, the current one first (tests).
+    QList<DocumentTab*> recentTabs() const;
     // K-10: the keys of the zone with the focus and of every command (F1).
     void showKeysHelp();
     QuickPanel* keysHelpPanel() const { return keysPanel_; }
@@ -297,6 +312,13 @@ public:
     // E-08: View > Word Wrap, for every document of the window. Until the window turns it on or
     // off, the "wordWrap" setting decides; after that the window's choice, kept in the session.
     void setWordWrap(bool on);
+    // HX-11: the data inspector in the window's hex editors.
+    void setHexInspector(bool on);
+    bool hexInspector() const;
+    // HX-18: how the window's hex editors show the bytes.
+    void setHexDisplay(const plumacode::hextools::Display& display);
+    plumacode::hextools::Display hexDisplay() const;
+    void applyHexDisplay();
     bool wordWrap() const;
 
     // Markdown (MD-06): Cmd/Ctrl+E, remembered for each file while PlumaCode runs.
@@ -328,7 +350,6 @@ protected:
     void changeEvent(QEvent* event) override;
     // User prompts. Virtual so that tests can answer them.
     virtual Answer askToSave(DocumentTab* tab);
-    virtual bool askOpenBinary(const QString& path);
     virtual bool askSaveAsUtf8(DocumentTab* tab, const QString& reason);
     virtual QString askSavePath(DocumentTab* tab);
     virtual QStringList askOpenPaths();
@@ -391,7 +412,12 @@ private:
     QShortcut* restoreGroups_ = nullptr;  // Esc while a group is maximized
     QMenuBar* windowMenuBar_ = nullptr;   // K-09, macOS
     FunctionKeyBar* functionKeys_ = nullptr;
+    MenuBarExtras* menuBarExtras_ = nullptr;  // MB-01
     QuickPanel* documentsPanel_ = nullptr;
+    QuickPanel* recentPanel_ = nullptr;
+    QAction* hexAction_ = nullptr;  // HX-09, checked for a document in the hex editor
+    QList<QPointer<DocumentTab>> recentTabs_;    // by last use, most recent first
+    QList<QPointer<DocumentTab>> recentShown_;   // what recentPanel_ lists, by its ids
     QuickPanel* windowsPanel_ = nullptr;
     QuickPanel* keysPanel_ = nullptr;
     QWidget* startScreen_ = nullptr;
@@ -415,6 +441,7 @@ private:
     void zoneChanged();
     void announceZone();
     void applyFunctionKeyBar();
+    void applyMenuBarExtras();
     void updateFunctionKeys();
     bool optionAlone_ = false;            // K-08: Option pressed, nothing else yet
     QMenu* mirrorMenu(QMenu* source, QWidget* parent);
@@ -462,6 +489,13 @@ private:
     plumacode::Theme theme_;
     int zoom_ = 0;
     std::optional<bool> wordWrap_;
+    std::optional<bool> hexInspector_;  // HX-11
+    std::optional<plumacode::hextools::Display> hexDisplay_;  // HX-18
+    QList<QAction*> hexGroupActions_;
+    QList<QAction*> hexEncodingActions_;
+    QAction* hexDecimalAction_ = nullptr;
+    QAction* hexInspectorAction_ = nullptr;
+    QList<QAction*> hexActions_;  // HX-11..HX-15: only for a document in hex
     QAction* wordWrapAction_ = nullptr;
     void applyWordWrap();
     bool forcedColorScheme_ = false;  // the theme set the light/dark appearance, not the system

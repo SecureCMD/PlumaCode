@@ -12,6 +12,8 @@
 #include <memory>
 #include <optional>
 
+#include "core/HexTools.h"
+#include "core/ByteBuffer.h"
 #include "core/LanguageRegistry.h"
 #include "core/Settings.h"
 #include "core/TextFile.h"
@@ -19,6 +21,7 @@
 
 class ChangeMarkers;
 class EditorView;
+class HexEditor;
 class InfoBar;
 class MarkdownTarget;
 class TextTarget;
@@ -70,8 +73,8 @@ public:
     // A view about to be deleted stops counting as one of its document's views.
     void detachView();
 
-    // Loads `path`. Binary files are refused unless `allowBinary` (F-10); with it they are
-    // loaded verbatim. With `encoding`, the file is decoded as that encoding instead of
+    // Loads `path`. Binary files open in the hex editor (HX-02), unless `allowBinary`: then
+    // they are loaded as text, verbatim (F-10). With `encoding`, the file is decoded as that encoding instead of
     // detecting it. Files of backgroundLoadThreshold() bytes or more load on another thread
     // (F-04): the result is then Loading, and loadFinished() follows. The document only
     // changes when loading succeeds.
@@ -89,8 +92,9 @@ public:
     // Starts an empty document; `path` (may be empty) is where it will be saved.
     void startNew(const QString& path = {});
     // Shows recovered unsaved text (NF-05). The document stays modified until it is saved.
+    // With `hex`, `utf8` are the bytes of the hex editor (HX-10).
     void restore(const QString& path, const plumacode::TextFormat& format, const QString& language,
-                 const QByteArray& utf8, const DiskStamp& stamp);
+                 const QByteArray& utf8, const DiskStamp& stamp, bool hex = false);
     // Writes the document atomically and makes `path` its file. A file on a server is written
     // in the background (Saving), and only if it has not changed there since it was opened,
     // unless `overwrite`: saveFinished() says how it went (Conflict if it had changed).
@@ -173,6 +177,22 @@ public:
     static qint64 markdownSizeLimit();
     static void setMarkdownSizeLimit(qint64 bytes);  // tests
     InfoBar* infoBar() const { return infoBar_; }
+
+    // HX-09: the hex editor, in place of the code editor or the Markdown view. A binary file
+    // opens in it; any document goes there and back with toggleHexMode(), keeping its unsaved
+    // changes (the text as the file would have it; and back, decoded as when opening).
+    bool isHexView() const { return document()->hexActive_; }
+    HexEditor* hexEditor() const { return document()->hexActive_ ? document()->hex_ : nullptr; }
+    bool toggleHexMode(QString* error = nullptr);
+    // HX-21: binary files on servers larger than this open in the hex editor read as shown,
+    // instead of downloaded whole (64 MB; tests make it smaller).
+    static qint64 serverHexLimit();
+    static void setServerHexLimit(qint64 bytes);
+
+    // HX-11: whether the hex editor shows the data inspector.
+    void setHexInspectorVisible(bool visible);
+    // HX-18.
+    void setHexDisplay(const plumacode::hextools::Display& display);
     // Widget that receives drops and the first paint.
     QWidget* viewport() const;
 
@@ -183,8 +203,6 @@ signals:
     void contentChanged();
     // After a background load (LoadResult::Loading).
     void loadFinished(bool ok, const QString& error);
-    // A file on a server turned out to be binary, and load() was not told to allow it (F-10).
-    void binaryRefused(const QString& path);
     // After SaveResult::Saving.
     void saveFinished(const QString& path, const plumacode::FileResult& result);
     // Cmd/Ctrl+click on a link in the Markdown view (MD-08).
@@ -205,6 +223,18 @@ private:
         Scintilla::ILoader* loader, const std::function<bool(qsizetype consumed)>& keepGoing, QString& error)>;
 
     LoadResult loadRemote(const QString& absolute, bool allowBinary, std::optional<plumacode::Encoding> encoding);
+    // loadRemote() once the bytes are here: as text, Markdown or hex.
+    void remoteBytesRead(const std::shared_ptr<LoadJob>& job, const QString& absolute, bool allowBinary,
+                         std::optional<plumacode::Encoding> encoding, const std::optional<ViewState>& view, QByteArray bytes,
+                         const plumacode::FileInfo& info);
+    void remoteReadFailed(const plumacode::FileResult& result, const QString& absolute, bool allowBinary,
+                          std::optional<plumacode::Encoding> encoding);
+    // HX-21: a large binary file on a server in the hex editor, read as it is shown; `first` are
+    // its first bytes. And the rest of it, read whole, then `then`.
+    LoadResult loadServerHex(const QString& absolute, const plumacode::FileInfo& info, QByteArray first, QString& message);
+    void readRestFromServer(std::function<void()> then);
+    // Reloads a file on a server in the hex editor: read as shown if large.
+    void reloadRemoteHex(const QString& absolute);
     void waitForServer(const QString& absolute, bool allowBinary, std::optional<plumacode::Encoding> encoding);
     LoadResult loadMarkdown(const QString& absolute, const QByteArray& bytes, std::optional<plumacode::Encoding> encoding,
                             const DiskStamp& stamp, std::optional<ViewState> view, QString& message);
@@ -234,6 +264,14 @@ private:
     void applyIndentation(bool detect);
 
     void shareDocument();  // a view takes its document's Scintilla document
+    // HX-09.
+    LoadResult loadHex(const QString& absolute, std::optional<QByteArray> bytes, const DiskStamp& stamp, QString& message);
+    LoadResult loadHexBuffer(const QString& absolute, plumacode::ByteBuffer buffer, const DiskStamp& stamp);
+    void showHex(plumacode::ByteBuffer buffer);
+    void leaveHex();
+    void applyHexAppearance();
+    // The text as the file has it (the saved bytes); nullopt if the encoding cannot hold it.
+    std::optional<QByteArray> encodedText(QString* error) const;
 
     EditorView* editor_ = nullptr;
     QPointer<DocumentTab> primary_;      // G-03: the document this tab is a view of
@@ -265,6 +303,14 @@ private:
     QString untitledName_;
     std::unique_ptr<MarkdownTarget> markdownTarget_;
     bool markdownActive_ = false;
+    HexEditor* hex_ = nullptr;  // created for the first hex document
+    bool hexActive_ = false;
+    bool hexInspector_ = true;
+    // HX-21: reading the rest of a file on a server, and what waits for it.
+    bool readingRest_ = false;
+    QList<std::function<void()>> afterRest_;
+    quint64 hexGeneration_ = 0;  // a new buffer: replies for the old one are dropped
+    plumacode::hextools::Display hexDisplay_;
     bool viewDirty_ = false;  // the text moved between views with unsaved changes
     plumacode::Settings settings_ = plumacode::Settings::defaults();
     plumacode::Theme theme_;

@@ -27,6 +27,8 @@ QMenu::item { padding: 1px 16px; }
 QMenu::item:selected { background: ${menuText}; color: ${menu}; }
 QMenu::item:disabled { color: #555555; }
 QMenu::separator { height: 1px; background: ${menuText}; margin: 3px 6px; }
+/* MB-04: the clock and whatever else is at the right of the menu bar. */
+MenuBarExtras, MenuBarExtras QLabel { background: transparent; color: ${menuText}; }
 
 QTabWidget { background: ${background}; }
 QTabWidget::pane { border: none; top: -1px; }
@@ -99,14 +101,14 @@ QSplitter::handle { background: ${border}; }
 QSplitter::handle:horizontal { width: 1px; }
 QSplitter::handle:vertical { height: 1px; }
 
-QScrollBar:vertical { background: ${highlight}; width: 16px; margin: 0px; border: none; }
-QScrollBar:horizontal { background: ${highlight}; height: 16px; margin: 0px; border: none; }
-QScrollBar::handle { background: ${background}; border: none; }
+QScrollBar:vertical { background: ${scrollBar}; width: ${scrollBarWidth}px; margin: 0px; border: none; }
+QScrollBar:horizontal { background: ${scrollBar}; height: ${scrollBarWidth}px; margin: 0px; border: none; }
+QScrollBar::handle { background: ${scrollBarHandle}; border: none; }
 QScrollBar::handle:vertical { min-height: 16px; }
 QScrollBar::handle:horizontal { min-width: 16px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0px; height: 0px; border: none; background: none; }
 QScrollBar::add-page, QScrollBar::sub-page { background: none; }
-QAbstractScrollArea::corner { background: ${highlight}; border: none; }
+QAbstractScrollArea::corner { background: ${scrollBar}; border: none; }
 
 QToolTip { background: ${panel}; color: ${panelText}; border: 1px solid ${panelText}; }
 )";
@@ -138,6 +140,9 @@ QString styleSheet(const plumacode::Theme::Ui& ui) {
         {QStringLiteral("menuText"), hex(ui.menuText)},
         {QStringLiteral("border"), hex(ui.border)},
         {QStringLiteral("activeBorder"), hex(ui.activeBorder)},
+        {QStringLiteral("scrollBar"), hex(ui.scrollBarColor())},
+        {QStringLiteral("scrollBarHandle"), hex(ui.scrollBarHandleColor())},
+        {QStringLiteral("scrollBarWidth"), QString::number(qRound(ui.scrollBarWidth))},
     };
     QString sheet = QString::fromLatin1(kSheet);
     static const QRegularExpression placeholder(QStringLiteral(R"(\$\{(\w+)\})"));

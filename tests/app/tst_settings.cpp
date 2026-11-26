@@ -78,10 +78,6 @@ protected:
         errors << QStringLiteral("asked to save");
         return Answer::Discard;
     }
-    bool askOpenBinary(const QString&) override {
-        errors << QStringLiteral("asked about a binary");
-        return false;
-    }
     bool askSaveAsUtf8(DocumentTab*, const QString& reason) override {
         errors << reason;
         return false;
@@ -118,6 +114,22 @@ private slots:
         QVERIFY(d.detectIndentation);
         QVERIFY(!d.markdown.sourceByDefault);
         QVERIFY(!d.markdown.remoteImagesAlways);
+    }
+
+    // MB-01, MB-03: the menu bar's items; an unknown one is reported and left out.
+    void menuBarItems() {
+        QCOMPARE(Settings::defaults().menuBarItems, QStringList{QStringLiteral("clock")});  // on by default
+        QVERIFY(Settings::defaults().clockFormat.isEmpty());
+        QStringList problems;
+        const auto s = parse(R"({"menuBarItems": ["clock", "weather", "clock"], "clockFormat": "HH:mm"})", &problems);
+        QVERIFY(s);
+        QCOMPARE(s->menuBarItems, QStringList{QStringLiteral("clock")});
+        QCOMPARE(s->clockFormat, QStringLiteral("HH:mm"));
+        QCOMPARE(problems.size(), 1);
+        QVERIFY2(problems.first().contains(QLatin1String("weather")), qPrintable(problems.first()));
+        // An empty list turns the clock off.
+        const auto none = parse(R"({"menuBarItems": []})", &problems);
+        QVERIFY(none && none->menuBarItems.isEmpty());
     }
 
     void userValuesOverrideTheDefaults() {

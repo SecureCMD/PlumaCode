@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// The hex editor's tools, apart from its view (so they are tested on their own):
+//   HX-11  the data inspector: the bytes at the caret as numbers, a character, a date, bits;
+//          and the bytes a value typed there becomes.
+//   HX-13  checksums of a range of a ByteBuffer: CRC-32, MD5, SHA-1, SHA-256, SHA-512.
+//   HX-14  operations on bytes: fill with a pattern, XOR/AND/OR/add/subtract, reverse them,
+//          swap the order within 16/32/64-bit values.
+//   HX-15  bytes as code: hex digits, a C array, Python bytes, Base64, an escaped string.
+//   HX-18  the text column in ASCII, Latin-1, UTF-8 or EBCDIC.
+//   HX-19  patterns of hex digits with wildcards ("4D ?? 9?").
+//   HX-17  bookmarks: ranges of bytes with a colour and a note.
+//   HX-20  byte histogram and entropy, an entropy map of the whole file, strings in it.
+
+#pragma once
+
+#include <QByteArray>
+#include <QByteArrayView>
+#include <QString>
+
+#include <array>
+#include <functional>
+#include <optional>
+#include <vector>
+
+namespace plumacode {
+
+class ByteBuffer;
+
+namespace hextools {
+
+// --- HX-11 ---------------------------------------------------------------------------------
+
+enum class Value {
+    Binary,  // the byte's eight bits
+    Int8,
+    UInt8,
+    Int16,
+    UInt16,
+    Int32,
+    UInt32,
+    Int64,
+    UInt64,
+    Float32,
+    Float64,
+    Utf8,        // the character that starts at the caret
+    UnixTime32,  // seconds since 1970, UTC
+    UnixTime64,
+};
+const std::vector<Value>& allValues();
+// The bytes the value takes (the most, for a UTF-8 character).
+int valueSize(Value value);
+// The value of the bytes at the caret (`bytes` from there on); nullopt when there are too few
+// or they are not one (a UTF-8 character).
+std::optional<QString> formatValue(Value value, QByteArrayView bytes, bool bigEndian);
+// The bytes for a typed value: decimal, or 0x… hex, for integers; the eight bits (or fewer)
+// for Binary; a character, or U+XXXX, for UTF-8; "2026-11-26 10:00:00" (UTC) or seconds for a
+// date. Nullopt when it is not one, or does not fit.
+std::optional<QByteArray> parseValue(Value value, const QString& text, bool bigEndian);
+// How many of the bytes at the caret the value covers now (for UTF-8, the character's).
+int valueLength(Value value, QByteArrayView bytes);
+
+// --- HX-13 ---------------------------------------------------------------------------------
+
+enum class Checksum { Crc32, Md5, Sha1, Sha256, Sha512 };
+const std::vector<Checksum>& allChecksums();
+QString checksumName(Checksum checksum);
+// All the checksums of [start, end) of `buffer`, in allChecksums() order and as lowercase hex.
+// `progress` is told how many bytes are done after each block; returning false cancels (and
+// gives nullopt).
+std::optional<std::vector<QString>> checksums(const ByteBuffer& buffer, qint64 start, qint64 end,
+                                              const std::function<bool(qint64)>& progress = {});
+quint32 crc32(QByteArrayView bytes, quint32 crc = 0);
+
+// --- HX-14 ---------------------------------------------------------------------------------
+
+enum class Operation { Xor, And, Or, Add, Subtract };
+// Each byte with the operand's bytes, in turn (the operand repeats); Add and Subtract wrap
+// around at 256.
+QByteArray apply(Operation operation, QByteArrayView bytes, QByteArrayView operand);
+// `length` bytes of `pattern`, repeated.
+QByteArray fill(QByteArrayView pattern, qint64 length);
+QByteArray reversed(QByteArrayView bytes);
+// The bytes of each `width`-byte value in the other order; nullopt when the length is not a
+// multiple of `width`.
+std::optional<QByteArray> swapped(QByteArrayView bytes, int width);
+
+// --- HX-15 ---------------------------------------------------------------------------------
+
+enum class CodeFormat { Hex, C, Python, Base64, Escaped };
+QString codeText(CodeFormat format, QByteArrayView bytes);
+
+// --- HX-18 ---------------------------------------------------------------------------------
+
+enum class TextEncoding { Ascii, Latin1, Utf8, Ebcdic };
+const std::vector<TextEncoding>& allTextEncodings();
+// As in the settings: "ascii", "latin1", "utf8", "ebcdic".
+QString textEncodingId(TextEncoding encoding);
+std::optional<TextEncoding> textEncodingFromId(const QString& id);
+
+// How the hex editor shows the bytes.
+struct Display {
+    int group = 1;  // bytes together in the hex column: 1, 2, 4 or 8
+    bool decimalOffsets = false;
+    TextEncoding encoding = TextEncoding::Ascii;
+    bool operator==(const Display&) const = default;
+};
+
+// What the text column shows for each of the `count` bytes at `from` in `bytes`: a character,
+// "" for the rest of a UTF-8 character drawn at its first byte, or "." (not printable) for a
+// byte that is not one. `bytes` may hold up to 3 bytes more before `from` and after, so that
+// UTF-8 characters across the edges are drawn whole.
+struct TextCell {
+    QString text;
+    bool printable = false;
+};
+std::vector<TextCell> textCells(TextEncoding encoding, QByteArrayView bytes, qsizetype from, qsizetype count);
+// The bytes of typed or pasted text (ASCII: its UTF-8); nullopt when a character has none.
+std::optional<QByteArray> encodeText(TextEncoding encoding, const QString& text);
+// Bytes as text, for the clipboard (ASCII: UTF-8 when they are, else one character a byte).
+QString decodeText(TextEncoding encoding, QByteArrayView bytes);
+
+// --- HX-17 ---------------------------------------------------------------------------------
+
+// A range of bytes with a colour (one of kBookmarkColours) and a note. They stay at their
+// offsets when bytes are added or removed before them, as in HxD.
+struct Bookmark {
+    qint64 start = 0;
+    qint64 length = 1;
+    int colour = 0;
+    QString note;
+    bool operator==(const Bookmark&) const = default;
+};
+constexpr int kBookmarkColours = 6;
+// Yellow, green, blue, red, purple, orange: tints that read on light and dark themes.
+quint32 bookmarkColour(int index);
+
+// --- HX-20 ---------------------------------------------------------------------------------
+
+using Histogram = std::array<qint64, 256>;
+// How many times each byte value is in [start, end); nullopt when `progress` cancels.
+std::optional<Histogram> histogram(const ByteBuffer& buffer, qint64 start, qint64 end,
+                                   const std::function<bool(qint64)>& progress = {});
+// Shannon entropy in bits per byte: 0 (one value) to 8 (all equally often: compressed or
+// encrypted data).
+double entropy(const Histogram& histogram);
+// The entropy of each of `parts` equal parts of the file, from up to `sample` bytes at the
+// start of each (so a file of gigabytes is mapped at once).
+std::vector<double> entropyMap(const ByteBuffer& buffer, int parts, qint64 sample = 4096);
+
+// A run of printable ASCII (or of UTF-16LE characters in the ASCII range), as `strings` finds.
+struct FoundString {
+    qint64 offset = 0;
+    qint64 length = 0;  // in bytes
+    QString text;       // the first 200 characters
+    bool utf16 = false;
+};
+// The strings of at least `minLength` characters in [start, end), by offset; at most `limit`.
+// Nullopt when `progress` cancels.
+std::optional<std::vector<FoundString>> findStrings(const ByteBuffer& buffer, qint64 start, qint64 end, int minLength,
+                                                    bool utf16, qint64 limit,
+                                                    const std::function<bool(qint64)>& progress = {});
+
+// --- HX-19 ---------------------------------------------------------------------------------
+
+// Hex digits, with "?" for any digit: the bytes, and a mask with the bits that must match.
+struct BytePattern {
+    QByteArray bytes;
+    QByteArray mask;
+    bool hasWildcards() const;
+};
+std::optional<BytePattern> parseHexPattern(const QString& text);
+
+}  // namespace hextools
+}  // namespace plumacode

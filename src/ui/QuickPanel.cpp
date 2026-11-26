@@ -178,6 +178,7 @@ void QuickPanel::open(const QList<Item>& items, const QString& placeholder) {
 }
 
 void QuickPanel::close() {
+    hold_ = Qt::NoModifier;
     if (!isOpen()) return;
     hide();
     if (returnFocus_) returnFocus_->setFocus(Qt::PopupFocusReason);
@@ -202,6 +203,10 @@ QList<QuickPanel::Item> QuickPanel::shown() const {
 
 int QuickPanel::currentRow() const {
     return list_->currentRow();
+}
+
+void QuickPanel::setCurrentRow(int row) {
+    if (list_->count() > 0) list_->setCurrentRow(std::clamp(row, 0, list_->count() - 1));
 }
 
 void QuickPanel::filter() {
@@ -327,9 +332,24 @@ bool QuickPanel::eventFilter(QObject* watched, QEvent* event) {
         if (event->type() == QEvent::Resize && isOpen()) place();
         return false;
     }
+    if (watched == field_ && event->type() == QEvent::KeyRelease && hold_ != Qt::NoModifier) {
+        // Letting go of the key held since the panel opened (Ctrl of Ctrl+Tab) chooses.
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if ((hold_ == Qt::ControlModifier && key == Qt::Key_Control) || (hold_ == Qt::MetaModifier && key == Qt::Key_Meta) ||
+            (hold_ == Qt::AltModifier && key == Qt::Key_Alt)) {
+            accept();
+            return true;
+        }
+    }
     if (watched == field_ && event->type() == QEvent::KeyPress) {
         auto* key = static_cast<QKeyEvent*>(event);
         switch (key->key()) {
+        case Qt::Key_Tab:
+        case Qt::Key_Backtab:
+            // Held open (Ctrl+Tab): Tab and Shift+Tab go on through the list.
+            if (hold_ == Qt::NoModifier) break;
+            move(key->key() == Qt::Key_Tab ? 1 : -1);
+            return true;
         case Qt::Key_Escape: close(); return true;
         case Qt::Key_Return:
         case Qt::Key_Enter: accept(); return true;

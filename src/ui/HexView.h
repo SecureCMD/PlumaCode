@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// HX-01..HX-08: the hex editor's view, as hexedit and the hex editors after it. Each row shows
+// where it starts in the file, its bytes in hexadecimal, and the same bytes as text (a dot for
+// those that are not printable). The caret is on a byte, in one of the two columns: in the hex
+// one, digits change it a half at a time; in the text one, typed characters replace bytes.
+// Insert (or the Overwrite command) switches between writing over the bytes and inserting.
+// Bytes typed or pasted since the file was opened are drawn in another colour.
+
+#pragma once
+
+#include <QAbstractScrollArea>
+#include <QByteArray>
+#include <QPointer>
+#include <QTimer>
+
+#include "core/ByteBuffer.h"
+#include "core/HexTools.h"
+#include "core/Theme.h"
+
+class HexView : public QAbstractScrollArea {
+    Q_OBJECT
+
+public:
+    enum class Pane { Hex, Text };
+    // HX-18: how the bytes are shown.
+    using Display = plumacode::hextools::Display;
+
+    explicit HexView(QWidget* parent = nullptr);
+
+    // The bytes shown; the caret goes to the start.
+    void setBuffer(plumacode::ByteBuffer buffer);
+    plumacode::ByteBuffer& buffer() { return buffer_; }
+    const plumacode::ByteBuffer& buffer() const { return buffer_; }
+
+    void setAppearance(const plumacode::Theme& theme, const QString& fontFamily, double fontSize, int zoom);
+    // HX-01: bytes per row; 0 fits as many as the width allows, in eights.
+    void setBytesPerRow(int bytes);
+    int bytesPerRow() const { return perRow_; }
+    void setDisplay(const Display& display);
+    const Display& display() const { return display_; }
+
+    void setReadOnly(bool readOnly);
+    bool isReadOnly() const { return readOnly_; }
+    // HX-05: writing over the bytes (true) or inserting them.
+    bool overwriteMode() const { return overwrite_; }
+    void setOverwriteMode(bool overwrite);
+
+    qint64 caret() const { return caret_; }
+    Pane pane() const { return pane_; }
+    void setPane(Pane pane);
+    // The selected bytes, [start, end); empty when nothing is selected.
+    std::pair<qint64, qint64> selection() const;
+    bool hasSelection() const { return anchor_ >= 0; }
+    // Puts the caret on `offset` (selecting from `anchor`, when not -1) and scrolls to it.
+    void setCaret(qint64 offset, qint64 anchor = -1);
+    void select(qint64 start, qint64 end);
+
+    // Edit commands (HX-06), as the Edit menu gives them.
+    void undo();
+    void redo();
+    void cut();
+    void copy();
+    void paste();
+    void selectAll();
+    void deleteSelection();
+    // HX-07: selects the next (or previous) match after the caret, wrapping around. False when
+    // there is none.
+    bool find(const QByteArray& pattern, bool forward, bool ignoreCase, const QByteArray& mask = {});
+    // HX-19: the `length` bytes at each of `positions` become `bytes`, as one undo step.
+    bool replaceAll(const std::vector<qint64>& positions, qint64 length, const QByteArray& bytes);
+    // HX-11, HX-14: `remove` bytes at `start` become `bytes`, as one undo step, and are
+    // selected (unless `select` is false: the caret stays). False when read-only.
+    bool replaceRange(qint64 start, qint64 remove, const QByteArray& bytes, bool select = true);
+
+    // The text for the clipboard: hex digits from the hex column ("4D 5A 90"), the bytes from
+    // the text one. And what a pasted text gives: hex digits from the hex column when it is
+    // only that, else its UTF-8 bytes.
+    static QString hexText(QByteArrayView bytes);
+    static std::optional<QByteArray> parseHex(const QString& text);
+
+    // HX-12: compared with another view (nullptr: no longer, in both): the bytes that differ
+    // from the other's at the same offset are tinted, and the two scroll together.
+    void setPartner(HexView* other);
+    HexView* partner() const { return partner_; }
+    // The first offset at or after `from` (forward), or the last before it, where the two
+    // differ (or only one has a byte); nullopt when there is none.
+    std::optional<qint64> difference(qint64 from, bool forward) const;
+    // Selects the next (or previous) run of different bytes after (before) the one at the
+    // caret; false when there is none.
+    bool goToDifference(bool forward);
+    // How many bytes differ (those only one side has count too); nullopt when cancelled.
+    qint64 differenceCount() const;
+
+    // HX-17: bookmarks, tinted in their colour; the note shows in a tooltip.
+    const QList<plumacode::hextools::Bookmark>& bookmarks() const { return bookmarks_; }
+    void setBookmarks(const QList<plumacode::hextools::Bookmark>& bookmarks);
+    void addBookmark(const plumacode::hextools::Bookmark& bookmark);
+    void removeBookmark(qsizetype index);
+    void setBookmarkNote(qsizetype index, const QString& note);
+    // The bookmark after (before) the caret, selected; false when there is none.
+    bool goToBookmark(bool forward);
+
+    // HX-16: ranges tinted lightly in a colour, under the bookmarks: the parts of a file's
+    // structure. By start.
+    struct Region {
+        qint64 start = 0;
+        qint64 length = 0;
+        quint32 rgb = 0;
+    };
+    void setRegions(QList<Region> regions);
+    const QList<Region>& regions() const { return regions_; }
+
+    // HX-21: a file on a server, read as it is shown: `fetchAll(then)` reads the rest and calls
+    // `then` once it is all here (the document gives it). Until then the view does not edit;
+    // what has not come yet shows as "··".
+    using FetchAll = std::function<void(std::function<void()> then)>;
+    void setFetchAll(FetchAll fetchAll) { fetchAll_ = std::move(fetchAll); }
+    // Calls `then` now if all the bytes are here, else once they are (reading the rest).
+    void whenComplete(std::function<void()> then);
+    // The document's calls: blocks came (repaint), or all of it.
+    void bytesArrived();
+    bool completeWith(QByteArray whole);
+
+    // HX-22: what a screen reader hears where the caret is: the offset, the byte and its
+    // character, or the selection. Said a moment after the caret stops, while it has the focus.
+    QString describeCaret() const;
+
+    // The offset as the offsets' column writes it (HX-18: in hex or decimal).
+    QString offsetText(qint64 offset) const;
+    // Where a byte is drawn (tests, What Is This?).
+    QRect byteRect(qint64 offset, Pane pane) const;
+    QSize sizeHint() const override;
+
+signals:
+    void caretMoved();
+    void contentChanged();
+    void modifiedChanged();
+    void overwriteModeChanged();
+    void bookmarksChanged();
+    // setBuffer(): other bytes altogether.
+    void bufferReset();
+    // HX-21: more of a file on a server came; all of it.
+    void bytesReceived();
+    void bufferCompleted();
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void inputMethodEvent(QInputMethodEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void focusInEvent(QFocusEvent* event) override;
+    void focusOutEvent(QFocusEvent* event) override;
+    bool focusNextPrevChild(bool next) override;
+    bool viewportEvent(QEvent* event) override;
+    void scrollContentsBy(int dx, int dy) override;
+
+private:
+    struct Layout {
+        int digits = 8;  // of the offsets
+        int charWidth = 1;
+        int lineHeight = 1;
+        int ascent = 0;
+        int offsetX = 0;
+        int hexX = 0;
+        int textX = 0;
+        int width = 0;
+    };
+    void relayout();
+    int perRow() const;
+    qint64 rows() const;
+    qint64 firstRow() const;
+    int visibleRows() const;
+    int hexColumnX(int column) const;
+    // Characters from the hex column's start to the byte at `column`, and the column's width.
+    int hexColumnChars(int column) const;
+    int hexWidthChars(int bytes) const;
+    // What the text column shows at `offset` (HX-18).
+    plumacode::hextools::TextCell textCell(qint64 offset) const;
+    // The byte under `point`, and in which pane; nullopt outside them.
+    std::optional<std::pair<qint64, Pane>> hitTest(QPoint point) const;
+    void moveCaret(qint64 offset, bool extend);
+    void ensureVisible();
+    void edited(qint64 caret);
+    void typeHexDigit(int digit);
+    void typeBytes(const QByteArray& bytes);
+    void typeText(const QString& text);
+    bool editable() const;
+    bool readyToEdit();
+    void updateScrollBar();
+
+    // From `from` in either direction, the first offset whose bytes differ (`different`) or are
+    // equal in the two views.
+    std::optional<qint64> scan(qint64 from, bool forward, bool different) const;
+
+    plumacode::ByteBuffer buffer_;
+    QPointer<HexView> partner_;
+    QTimer announce_;
+    FetchAll fetchAll_;
+    QList<plumacode::hextools::Bookmark> bookmarks_;  // by start
+    QList<Region> regions_;                           // by start
+    QList<QMetaObject::Connection> partnerConnections_;
+    Layout layout_;
+    QFont font_;
+    plumacode::Theme theme_;
+    int requestedPerRow_ = 16;
+    Display display_;
+    int perRow_ = 16;
+    qint64 caret_ = 0;
+    qint64 anchor_ = -1;
+    int nibble_ = 0;  // 1: the next digit is the byte's low half
+    Pane pane_ = Pane::Hex;
+    bool overwrite_ = true;
+    bool readOnly_ = false;
+    bool wasModified_ = false;
+    bool dragging_ = false;
+};

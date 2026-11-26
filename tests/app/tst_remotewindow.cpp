@@ -27,6 +27,8 @@
 #include <Scintilla.h>
 
 #include "app/SettingsStore.h"
+#include "ui/HexEditor.h"
+#include "ui/HexView.h"
 #include "markdown/MdImages.h"
 #include "core/TextSearch.h"
 #include "editor/EditorView.h"
@@ -62,17 +64,11 @@ QByteArray readFile(const QString& path) {
 
 class Window : public MainWindow {
 public:
-    bool openBinary = false;
-    int binaryQuestions = 0;
     QStringList errors;
     QString savePath;
 
 protected:
     QString askSavePath(DocumentTab*) override { return savePath; }
-    bool askOpenBinary(const QString&) override {
-        ++binaryQuestions;
-        return openBinary;
-    }
     void showError(const QString&, const QString& text) override { errors.append(text); }
 };
 
@@ -263,14 +259,10 @@ private slots:
     // F-10: a binary file asks first; a missing one starts a new document, created on save.
     void binaryAndNew() {
         Window w;
+        // HX-02: a binary file on a server opens in the hex editor too.
         QVERIFY(w.openFile(remote(QStringLiteral("data.bin"))));
-        QTRY_COMPARE_WITH_TIMEOUT(w.binaryQuestions, 1, kTimeout);
-        QTRY_VERIFY_WITH_TIMEOUT(w.documents().size() == 1 && w.currentDocument()->isPristine(), kTimeout);
-
-        w.openBinary = true;
-        QVERIFY(w.openFile(remote(QStringLiteral("data.bin"))));
-        QTRY_COMPARE_WITH_TIMEOUT(w.binaryQuestions, 2, kTimeout);
         QVERIFY(loaded(w.currentDocument()));
+        QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument()->isHexView(), kTimeout);
         QCOMPARE(w.currentDocument()->content().size(), 10);
 
         QVERIFY(w.openFile(remote(QStringLiteral("new/fresh.md"))));
@@ -290,6 +282,74 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 2, kTimeout);
         QVERIFY(saved.constLast().at(1).value<plumacode::FileResult>().ok());
         QCOMPARE(readFile(root_ + QStringLiteral("/new/fresh.md")), QByteArray("# New\n"));
+    }
+
+    // HX-21: a large binary file on a server opens in the hex editor without being read whole:
+    // its blocks come as they are shown. Editing (or Read All, or a search) reads the rest.
+    void largeBinaryReadAsShown() {
+        const qint64 limit = DocumentTab::serverHexLimit();
+        DocumentTab::setServerHexLimit(200 * 1024);
+        QByteArray bytes(1 << 20, '\0');
+        for (qsizetype i = 0; i < bytes.size(); ++i) bytes[i] = char((i * 31) >> 3);
+        QVERIFY(writeFile(root_ + QStringLiteral("/big/large.bin"), bytes));
+        {
+            Window w;
+            QVERIFY(w.openFile(remote(QStringLiteral("big/large.bin"))));
+            DocumentTab* tab = w.currentDocument();
+            QVERIFY(loaded(tab));
+            QTRY_VERIFY_WITH_TIMEOUT(tab->isHexView(), kTimeout);
+            HexEditor* h = tab->hexEditor();
+            HexView* v = h->view();
+            QCOMPARE(v->buffer().size(), bytes.size());
+            QVERIFY(!v->buffer().isComplete());
+            QVERIFY(h->serverNotice()->isVisibleTo(h));
+            QCOMPARE(v->buffer().read(0, 64), bytes.left(64));  // the first bytes came with it
+            // Far into the file: asked for when shown, there a moment later.
+            v->setCaret(700000);
+            v->viewport()->repaint();
+            QTRY_VERIFY_WITH_TIMEOUT(v->buffer().isAvailable(700000, 16), kTimeout);
+            QCOMPARE(v->buffer().read(700000, 16), bytes.mid(700000, 16));
+            QVERIFY(!v->buffer().isComplete());
+            // Typing does not edit yet: it reads the rest; then it does.
+            QTest::keyClicks(v, QStringLiteral("ff"));
+            QTRY_VERIFY_WITH_TIMEOUT(v->buffer().isComplete(), kTimeout);
+            QVERIFY(!h->serverNotice()->isVisibleTo(h));
+            QVERIFY(!tab->isModified());
+            QCOMPARE(v->buffer().bytes(), bytes);
+            QTest::keyClicks(v, QStringLiteral("ff"));
+            QVERIFY(tab->isModified());
+            QCOMPARE(v->buffer().at(700000), uchar(0xFF));
+            QSignalSpy saved(tab, &DocumentTab::saveFinished);
+            QVERIFY(w.save(tab));
+            QTRY_COMPARE_WITH_TIMEOUT(saved.size(), 1, kTimeout);
+            QByteArray expected = bytes;
+            expected[700000] = char(0xFF);
+            QCOMPARE(readFile(root_ + QStringLiteral("/big/large.bin")), expected);
+
+            // Reloaded: read as shown again; a search reads it all first, then finds.
+            QSignalSpy reloaded(tab, &DocumentTab::loadFinished);
+            QCOMPARE(tab->reload(), DocumentTab::LoadResult::Loading);
+            QTRY_COMPARE_WITH_TIMEOUT(reloaded.size(), 1, kTimeout);
+            v = tab->hexEditor()->view();
+            QVERIFY(!v->buffer().isComplete());
+            h->openFind();
+            h->setFindMode(int(HexEditor::FindMode::Hex));
+            h->findField()->setText(QStringLiteral("FF"));
+            QVERIFY(!h->findNext());  // not yet: reading
+            QTRY_VERIFY_WITH_TIMEOUT(v->buffer().isComplete(), kTimeout);
+            QTRY_VERIFY_WITH_TIMEOUT(v->hasSelection(), kTimeout);  // and then it found
+            QCOMPARE(v->buffer().at(v->selection().first), uchar(0xFF));
+        }
+        // Small binary files are still read whole.
+        {
+            Window w;
+            QVERIFY(w.openFile(remote(QStringLiteral("data.bin"))));
+            QVERIFY(loaded(w.currentDocument()));
+            QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument()->isHexView(), kTimeout);
+            QVERIFY(w.currentDocument()->hexEditor()->view()->buffer().isComplete());
+        }
+        DocumentTab::setServerHexLimit(limit);
+        QVERIFY(QDir(root_ + QStringLiteral("/big")).removeRecursively());
     }
 
     // R-19: a new document saved on the server; Save As never replaces a file without asking.

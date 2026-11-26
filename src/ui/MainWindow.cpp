@@ -5,6 +5,7 @@
 
 #include <QApplication>
 #include <QAccessible>
+#include <QActionGroup>
 #include <QCloseEvent>
 #include <QCursor>
 #include <QDir>
@@ -24,6 +25,7 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTabBar>
@@ -47,6 +49,8 @@
 #include <QThreadPool>
 #include <QTreeWidget>
 #include <QUrl>
+
+#include <tuple>
 
 #include "app/CommandLine.h"
 #include "app/GitBase.h"
@@ -72,7 +76,11 @@
 #include "ui/FindInFilesPanel.h"
 #include "ui/FinderIntegrationDialog.h"
 #include "ui/FunctionKeyBar.h"
+#include "ui/MenuBarExtras.h"
 #include "ui/GoToLineBar.h"
+#include "core/HexTools.h"
+#include "ui/HexEditor.h"
+#include "ui/HexView.h"
 #include "ui/InfoBar.h"
 #include "ui/NewFileDialog.h"
 #include "ui/QuickPanel.h"
@@ -181,6 +189,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     applyChrome();
     applyRemoteSettings();
     wordWrapAction_->setChecked(wordWrap());
+    if (hexInspectorAction_) hexInspectorAction_->setChecked(hexInspector());
+    applyHexDisplay();
     connect(settings_, &SettingsStore::changed, this, [this] {
         applySettings();
         showSettingsProblems();
@@ -228,6 +238,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     functionKeys_->hide();
     frameLayout->addWidget(functionKeys_);
     applyFunctionKeyBar();
+    // MB-01: at the right of the menu bar inside the window, which full screen keeps.
+    menuBarExtras_ = new MenuBarExtras(windowMenuBar());
+    windowMenuBar()->setCornerWidget(menuBarExtras_, Qt::TopRightCorner);
+    applyMenuBarExtras();
     setCentralWidget(frame);
     indexer_ = new plumacode::FileIndexer(this);
     indexer_->setFilter(folderFilter());
@@ -332,8 +346,12 @@ void MainWindow::applySettings() {
     resolveTheme();
     applyChrome();
     applyFunctionKeyBar();
+    applyMenuBarExtras();
     for (DocumentTab* tab : allTabs()) tab->applySettings(settings_->settings(), theme_, zoom_);
     applyWordWrap();
+    for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(hexInspector());
+    if (hexInspectorAction_) hexInspectorAction_->setChecked(hexInspector());
+    applyHexDisplay();
     indexer_->setFilter(folderFilter());
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
@@ -553,6 +571,8 @@ MainWindow::Workspace MainWindow::workspace() const {
     if (grid_->count() > 1) w.grid = grid_->save();
     if (sideBar_ && !folder_.isEmpty()) w.expanded = sideBar_->expandedFolders();
     w.wordWrap = wordWrap_;
+    w.hexInspector = hexInspector_;
+    w.hexDisplay = hexDisplay_;
     if (sideBar_) {
         w.sideBar = !sideBar_->isHidden();
         w.sideBarWidth = w.sideBar ? body_->sizes().value(0) : sideBarWidth_;
@@ -563,6 +583,8 @@ MainWindow::Workspace MainWindow::workspace() const {
 void MainWindow::restoreWorkspace(const Workspace& w) {
     if (!w.grid.isEmpty()) applyLayout(w.grid);
     if (w.wordWrap) setWordWrap(*w.wordWrap);
+    if (w.hexInspector) setHexInspector(*w.hexInspector);
+    if (w.hexDisplay) setHexDisplay(*w.hexDisplay);
     // A folder given on the command line stays.
     if (folder_.isEmpty() && !w.folder.isEmpty() && (plumacode::paths::isRemote(w.folder) || QFileInfo(w.folder).isDir())) {
         restoringWorkspace_ = true;
@@ -599,6 +621,34 @@ void MainWindow::applyWordWrap() {
     const bool on = wordWrap();
     for (DocumentTab* tab : allTabs()) tab->setWordWrap(on);
     if (wordWrapAction_) wordWrapAction_->setChecked(on);
+}
+
+void MainWindow::setHexInspector(bool on) {
+    hexInspector_ = on;
+    for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(on);
+    if (hexInspectorAction_) hexInspectorAction_->setChecked(on);
+}
+
+void MainWindow::setHexDisplay(const plumacode::hextools::Display& display) {
+    hexDisplay_ = display;
+    applyHexDisplay();
+}
+
+plumacode::hextools::Display MainWindow::hexDisplay() const {
+    return hexDisplay_.value_or(settings_->settings().hexDisplay);
+}
+
+void MainWindow::applyHexDisplay() {
+    const plumacode::hextools::Display d = hexDisplay();
+    if (grid_)  // not yet while the window is built
+        for (DocumentTab* tab : allTabs()) tab->setHexDisplay(d);
+    for (QAction* a : std::as_const(hexGroupActions_)) a->setChecked(a->data().toInt() == d.group);
+    for (QAction* a : std::as_const(hexEncodingActions_)) a->setChecked(a->data().toInt() == int(d.encoding));
+    if (hexDecimalAction_) hexDecimalAction_->setChecked(d.decimalOffsets);
+}
+
+bool MainWindow::hexInspector() const {
+    return hexInspector_.value_or(settings_->settings().hexInspector);
 }
 
 void MainWindow::rememberMarkdownMode(DocumentTab* tab) {
@@ -947,34 +997,36 @@ void MainWindow::createMenus() {
     using FieldFn = std::function<void(QLineEdit*)>;
     using ViewFn = std::function<void(QTextEdit*)>;
     using EditorFn = std::function<void(EditorView*)>;
-    auto editCommand = [this, edit, command](const char* id, const QString& text, FieldFn field, ViewFn markdown, EditorFn code) {
-        command(edit, id, text, [this, field, markdown, code] {
+    using HexFn = std::function<void(HexView*)>;
+    auto editCommand = [this, edit, command](const char* id, const QString& text, FieldFn field, ViewFn markdown, EditorFn code, HexFn hex) {
+        command(edit, id, text, [this, field, markdown, code, hex] {
             if (auto* line = qobject_cast<QLineEdit*>(QApplication::focusWidget())) {
                 field(line);
             } else if (DocumentTab* tab = currentDocument()) {
-                if (plumamd::MarkdownView* view = tab->markdownView()) markdown(view);
+                if (HexEditor* h = tab->hexEditor()) hex(h->view());
+                else if (plumamd::MarkdownView* view = tab->markdownView()) markdown(view);
                 else code(tab->editor());
             }
         });
     };
     auto message = [](int message) { return [message](EditorView* e) { e->send(message); }; };
-    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo, message(SCI_UNDO));
-    editCommand("redo", tr("&Redo"), &QLineEdit::redo, &QTextEdit::redo, message(SCI_REDO));
+    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo, message(SCI_UNDO), &HexView::undo);
+    editCommand("redo", tr("&Redo"), &QLineEdit::redo, &QTextEdit::redo, message(SCI_REDO), &HexView::redo);
     edit->addSeparator();
     // As in Sublime, with nothing selected they cut or copy the whole line (and pasting it
     // then inserts it as a line above the caret).
-    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, &EditorView::cut);
-    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, &EditorView::copy);
-    editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, &EditorView::paste);
+    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, &EditorView::cut, &HexView::cut);
+    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, &EditorView::copy, &HexView::copy);
+    editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, &EditorView::paste, &HexView::paste);
     edit->addSeparator();
-    editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, message(SCI_SELECTALL));
+    editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, message(SCI_SELECTALL), &HexView::selectAll);
     edit->addSeparator();
     // Commands of the code editor; the Markdown view does not have them.
     using CodeFn = std::function<void(EditorView*)>;
     auto codeCommand = [this, command](QMenu* menu, const char* id, const QString& text, CodeFn fn) {
         return command(menu, id, text, [this, fn] {
             DocumentTab* tab = currentDocument();
-            if (tab && !tab->isMarkdownView()) fn(tab->editor());
+            if (tab && !tab->isMarkdownView() && !tab->isHexView()) fn(tab->editor());
         });
     };
     codeCommand(edit, "toggle_comment", tr("Toggle Comme&nt"), &EditorView::toggleComment);
@@ -1002,6 +1054,97 @@ void MainWindow::createMenus() {
     // E-06.
     codeCommand(edit, "move_to_brackets", tr("Go to &Matching Bracket"), &EditorView::goToMatchingBracket);
 
+    // HX-13..HX-15: the hex editor's tools on the selected bytes; only there.
+    using HexToolFn = std::function<void(HexEditor*)>;
+    auto hexCommand = [this, command](QMenu* menu, const char* id, const QString& text, HexToolFn fn) {
+        QAction* action = command(menu, id, text, [this, fn] {
+            if (DocumentTab* tab = currentDocument(); tab && tab->hexEditor()) fn(tab->hexEditor());
+        });
+        action->setEnabled(false);
+        hexActions_.append(action);
+        return action;
+    };
+    QMenu* bytes = edit->addMenu(tr("&Bytes"));
+    // HX-11: the data inspector beside the hex view, in all the window's documents.
+    hexInspectorAction_ = command(bytes, "toggle_hex_inspector", tr("&Data Inspector"), [this] { setHexInspector(!hexInspector()); });
+    hexInspectorAction_->setCheckable(true);  // checked once the settings are read
+    bytes->addSeparator();
+    using CodeFormat = plumacode::hextools::CodeFormat;
+    QMenu* copyAs = bytes->addMenu(tr("Copy &As"));
+    hexCommand(copyAs, "hex_copy_as_hex", tr("&Hex Digits"), [](HexEditor* h) { h->copyAs(CodeFormat::Hex); });
+    hexCommand(copyAs, "hex_copy_as_c", tr("&C Array"), [](HexEditor* h) { h->copyAs(CodeFormat::C); });
+    hexCommand(copyAs, "hex_copy_as_python", tr("&Python Bytes"), [](HexEditor* h) { h->copyAs(CodeFormat::Python); });
+    hexCommand(copyAs, "hex_copy_as_base64", tr("&Base64"), [](HexEditor* h) { h->copyAs(CodeFormat::Base64); });
+    hexCommand(copyAs, "hex_copy_as_escaped", tr("&Escaped String"), [](HexEditor* h) { h->copyAs(CodeFormat::Escaped); });
+    bytes->addSeparator();
+    using Tool = HexEditor::BytesTool;
+    hexCommand(bytes, "hex_fill", tr("&Fill Selection…"), [](HexEditor* h) { h->openBytesBar(Tool::Fill); });
+    hexCommand(bytes, "hex_insert", tr("&Insert Bytes…"), [](HexEditor* h) { h->openBytesBar(Tool::Insert); });
+    hexCommand(bytes, "hex_operation", tr("&Operation on Selection…"), [](HexEditor* h) { h->openBytesBar(Tool::Xor); });
+    bytes->addSeparator();
+    hexCommand(bytes, "hex_reverse", tr("&Reverse Bytes"), &HexEditor::reverseSelection);
+    hexCommand(bytes, "hex_swap_16", tr("Swap Byte Order, &16-bit"), [](HexEditor* h) { h->swapSelection(2); });
+    hexCommand(bytes, "hex_swap_32", tr("Swap Byte Order, &32-bit"), [](HexEditor* h) { h->swapSelection(4); });
+    hexCommand(bytes, "hex_swap_64", tr("Swap Byte Order, &64-bit"), [](HexEditor* h) { h->swapSelection(8); });
+    bytes->addSeparator();
+    hexCommand(bytes, "hex_checksums", tr("&Checksums…"), &HexEditor::showChecksums);
+    // HX-20.
+    hexCommand(bytes, "hex_statistics", tr("Byte S&tatistics…"), &HexEditor::showStatistics);
+    hexCommand(bytes, "hex_strings", tr("E&xtract Strings"), &HexEditor::showStrings);
+    // HX-16.
+    hexCommand(bytes, "hex_structure", tr("Str&ucture"), &HexEditor::showStructure);
+    // HX-17.
+    bytes->addSeparator();
+    hexCommand(bytes, "hex_add_bookmark", tr("Add &Bookmark…"), &HexEditor::openBookmarkBar);
+    hexCommand(bytes, "hex_next_bookmark", tr("&Next Bookmark"), [this](HexEditor* h) {
+        if (!h->view()->goToBookmark(true)) statusBar_->showMessage(tr("No more bookmarks."), 3000);
+    });
+    hexCommand(bytes, "hex_prev_bookmark", tr("&Previous Bookmark"), [this](HexEditor* h) {
+        if (!h->view()->goToBookmark(false)) statusBar_->showMessage(tr("No more bookmarks."), 3000);
+    });
+    hexCommand(bytes, "hex_clear_bookmarks", tr("C&lear Bookmarks"), [](HexEditor* h) { h->view()->setBookmarks({}); });
+    // HX-18: how the window's hex editors show the bytes.
+    bytes->addSeparator();
+    QMenu* group = bytes->addMenu(tr("&Group By"));
+    auto* groups = new QActionGroup(group);
+    for (const auto& [n, id, text] : {std::tuple{1, "hex_group_1", tr("&1 Byte")}, std::tuple{2, "hex_group_2", tr("&2 Bytes")},
+                                      std::tuple{4, "hex_group_4", tr("&4 Bytes")}, std::tuple{8, "hex_group_8", tr("&8 Bytes")}}) {
+        const int size = n;  // not the binding itself: lambdas capture bindings only since C++20
+        QAction* a = hexCommand(group, id, text, [this, size](HexEditor*) {
+            plumacode::hextools::Display d = hexDisplay();
+            d.group = size;
+            setHexDisplay(d);
+        });
+        a->setCheckable(true);
+        a->setData(size);
+        groups->addAction(a);
+        hexGroupActions_.append(a);
+    }
+    hexDecimalAction_ = hexCommand(bytes, "hex_decimal_offsets", tr("Decimal Off&sets"), [this](HexEditor*) {
+        plumacode::hextools::Display d = hexDisplay();
+        d.decimalOffsets = !d.decimalOffsets;
+        setHexDisplay(d);
+    });
+    hexDecimalAction_->setCheckable(true);
+    QMenu* encoding = bytes->addMenu(tr("Text &Encoding"));
+    auto* encodings = new QActionGroup(encoding);
+    using plumacode::hextools::TextEncoding;
+    for (const auto& [e, id, text] : {std::tuple{TextEncoding::Ascii, "hex_encoding_ascii", tr("&ASCII")},
+                                      std::tuple{TextEncoding::Latin1, "hex_encoding_latin1", tr("&Latin-1")},
+                                      std::tuple{TextEncoding::Utf8, "hex_encoding_utf8", tr("&UTF-8")},
+                                      std::tuple{TextEncoding::Ebcdic, "hex_encoding_ebcdic", tr("&EBCDIC (037)")}}) {
+        const TextEncoding chosen = e;
+        QAction* a = hexCommand(encoding, id, text, [this, chosen](HexEditor*) {
+            plumacode::hextools::Display d = hexDisplay();
+            d.encoding = chosen;
+            setHexDisplay(d);
+        });
+        a->setCheckable(true);
+        a->setData(int(chosen));
+        encodings->addAction(a);
+        hexEncodingActions_.append(a);
+    }
+
     // E-02. Esc goes back to a single selection (Scintilla's own key).
     QMenu* selection = menuBar()->addMenu(tr("&Selection"));
     codeCommand(selection, "find_under_expand", tr("Add &Next Occurrence"), &EditorView::addNextOccurrence);
@@ -1015,16 +1158,37 @@ void MainWindow::createMenus() {
     codeCommand(selection, "expand_selection_to_line", tr("Expand to Lin&e"), &EditorView::expandSelectionToLine);
 
     QMenu* find = menuBar()->addMenu(tr("F&ind"));
-    command(find, "show_find", tr("&Find…"), [this] { findBar()->showFind(); });
-    command(find, "find_next", tr("Find &Next"), [this] {
-        if (findBar()->findField()->text().isEmpty()) findBar()->showFind();
-        else findBar()->findNext();
+    // HX-07: in the hex editor, its own bar finds bytes.
+    auto hex = [this]() -> HexEditor* {
+        DocumentTab* tab = currentDocument();
+        return tab ? tab->hexEditor() : nullptr;
+    };
+    command(find, "show_find", tr("&Find…"), [this, hex] {
+        if (HexEditor* h = hex()) h->openFind();
+        else findBar()->showFind();
     });
-    command(find, "find_prev", tr("Find &Previous"), [this] {
-        if (findBar()->findField()->text().isEmpty()) findBar()->showFind();
-        else findBar()->findPrevious();
+    command(find, "find_next", tr("Find &Next"), [this, hex] {
+        if (HexEditor* h = hex()) {
+            if (!h->findNext(true)) h->openFind();
+        } else if (findBar()->findField()->text().isEmpty()) {
+            findBar()->showFind();
+        } else {
+            findBar()->findNext();
+        }
     });
-    command(find, "show_replace", tr("&Replace…"), [this] { findBar()->showReplace(); });
+    command(find, "find_prev", tr("Find &Previous"), [this, hex] {
+        if (HexEditor* h = hex()) {
+            if (!h->findNext(false)) h->openFind();
+        } else if (findBar()->findField()->text().isEmpty()) {
+            findBar()->showFind();
+        } else {
+            findBar()->findPrevious();
+        }
+    });
+    command(find, "show_replace", tr("&Replace…"), [this, hex] {
+        if (HexEditor* h = hex()) h->openReplace();  // HX-19
+        else findBar()->showReplace();
+    });
     find->addSeparator();
     // B-05: a selection within one line becomes what to find.
     command(find, "show_find_in_files", tr("Find in F&iles…"), [this] {
@@ -1050,7 +1214,10 @@ void MainWindow::createMenus() {
     });
     find->addSeparator();
     command(find, "goto_anything", tr("Goto &Anything…"), [this] { showGotoAnything(); });
-    command(find, "goto_line", tr("&Go to Line…"), [this] { goToLineBar()->open(); });
+    command(find, "goto_line", tr("&Go to Line…"), [this, hex] {
+        if (HexEditor* h = hex()) h->openGoTo();  // HX-08: an offset
+        else goToLineBar()->open();
+    });
 
     QMenu* view = menuBar()->addMenu(tr("&View"));
     viewMenu_ = view;
@@ -1071,6 +1238,24 @@ void MainWindow::createMenus() {
     command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
     command(view, "prev_zone", tr("Pre&vious Zone"), [this] { focusZone(-1); });
     command(view, "show_open_documents", tr("Open &Documents…"), [this] { showOpenDocuments(); });
+    // HX-09: the document in the hex editor, or back as text.
+    hexAction_ = command(view, "toggle_hex", tr("Hexadecimal"), [this] {
+        DocumentTab* tab = currentDocument();
+        if (!tab) return;
+        QString error;
+        if (!tab->toggleHexMode(&error)) showError(tr("Hexadecimal"), error);
+        currentChanged();
+    });
+    hexAction_->setCheckable(true);
+    // HX-05: writing over the bytes or inserting them (Insert, where there is that key); in the
+    // code editor, over the text.
+    command(view, "toggle_overwrite", tr("Overwrite"), [this, hex] {
+        if (HexEditor* h = hex()) h->view()->setOverwriteMode(!h->view()->overwriteMode());
+        else if (DocumentTab* tab = currentDocument(); tab && !tab->isMarkdownView()) tab->editor()->send(SCI_EDITTOGGLEOVERTYPE);
+    });
+    // RD-01: as Atom's and VS Code's Ctrl+Tab: hold Ctrl, Tab to go on, let go to choose.
+    command(view, "show_recent_documents", tr("Recent Documents…"), [this] { showRecentDocuments(1); });
+    command(view, "show_recent_documents_back", tr("Recent Documents, Least Recent First…"), [this] { showRecentDocuments(-1); });
     command(view, "focus_side_bar", tr("Focus Side Bar"), [this] {
         if (!sideBar_ || folder_.isEmpty()) return;
         setSideBarVisible(true);
@@ -1332,6 +1517,15 @@ void MainWindow::applyFunctionKeyBar() {
     updateFunctionKeys();
 }
 
+void MainWindow::applyMenuBarExtras() {
+    if (!menuBarExtras_) return;
+    const plumacode::Settings& s = settings_->settings();
+    menuBarExtras_->setItems(s.menuBarItems, s.clockFormat);
+    // The corner widget is laid out with the bar: tell it the size changed.
+    windowMenuBar()->adjustSize();
+    windowMenuBar()->updateGeometry();
+}
+
 void MainWindow::updateFunctionKeys() {
     if (!functionKeys_ || functionKeys_->isHidden()) return;
     // A command's function key if it has one (Save has Cmd/Ctrl+S and F2: F2), else its first.
@@ -1538,6 +1732,7 @@ QString MainWindow::askThemeName(const QString& suggested) {
 QStringList MainWindow::themePathAt(QWidget* widget, const QPoint& global) const {
     // T-05: what part of the theme paints what is under the mouse.
     for (QWidget* w = widget; w; w = w->parentWidget()) {
+        if (qobject_cast<QScrollBar*>(w)) return {QStringLiteral("ui"), QStringLiteral("scrollBar")};
         if (auto* editor = qobject_cast<EditorView*>(w)) {
             const QPoint at = editor->viewport()->mapFromGlobal(global);
             if (at.x() < 0) return {QStringLiteral("editor"), QStringLiteral("lineNumber")};
@@ -1628,8 +1823,35 @@ bool MainWindow::compareWith(const QString& path) {
     if (!openFile(path)) return false;
     DocumentTab* other = currentDocument();
     if (!other || other == left || other->isMarkdownView()) return false;
+    // HX-12: when either is in hex (a binary file), both, compared byte by byte.
+    if (left->isHexView() || other->isHexView()) {
+        for (DocumentTab* tab : {left, other}) {
+            QString error;
+            if (!tab->isHexView() && !tab->toggleHexMode(&error)) {
+                showError(tr("Compare With"), error);
+                return false;
+            }
+        }
+        currentChanged();
+        linkHexComparison(left, other);
+        return true;
+    }
     linkComparison(left, other);
     return true;
+}
+
+void MainWindow::linkHexComparison(DocumentTab* left, DocumentTab* other) {
+    HexView* a = left->hexEditor()->view();
+    HexView* b = other->hexEditor()->view();
+    a->setPartner(b);
+    // How much they differ, when it is quick to know.
+    constexpr qint64 kCountLimit = 256 << 20;
+    if (std::max(a->buffer().size(), b->buffer().size()) <= kCountLimit) {
+        const qint64 n = a->differenceCount();
+        statusBar_->showMessage(n == 0 ? tr("The two are the same, byte for byte.")
+                                       : tr("Bytes that differ: %1. Find → Next Change goes from one to the next.").arg(QLocale().toString(n)),
+                                8000);
+    }
 }
 
 bool MainWindow::compareWithBase() {
@@ -1808,6 +2030,11 @@ void MainWindow::closeChange() {
 
 void MainWindow::goToChange(bool forward) {
     DocumentTab* tab = currentDocument();
+    // HX-12: in a hex comparison, from difference to difference.
+    if (HexEditor* h = tab ? tab->hexEditor() : nullptr; h && h->view()->partner()) {
+        if (!h->view()->goToDifference(forward)) statusBar_->showMessage(tr("No more differences."), 3000);
+        return;
+    }
     if (!tab || tab->isMarkdownView() || !tab->changeMarkers()) return;
     EditorView* editor = tab->editor();
     const int line = int(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)));
@@ -1993,6 +2220,56 @@ void MainWindow::showOpenDocuments() {
                       tab == currentDocument() ? 1 : 0, 0});
     }
     documentsPanel_->open(items, tr("Document"));
+}
+
+QList<DocumentTab*> MainWindow::recentTabs() const {
+    // The tabs used, most recent first, then those never shown yet in the order of the tabs.
+    QList<DocumentTab*> list;
+    const QList<DocumentTab*> all = allTabs();
+    for (const QPointer<DocumentTab>& tab : recentTabs_)
+        if (tab && all.contains(tab.data())) list.append(tab.data());
+    for (DocumentTab* tab : all)
+        if (!list.contains(tab)) list.append(tab);
+    return list;
+}
+
+void MainWindow::showRecentDocuments(int step) {
+    // Pressed again while open (Tab with Ctrl still held): the next one, or the one before.
+    if (recentPanel_ && recentPanel_->isOpen()) {
+        recentPanel_->step(step);
+        return;
+    }
+    if (!recentPanel_) {
+        recentPanel_ = new QuickPanel(this);
+        connect(recentPanel_, &QuickPanel::accepted, this, [this](int id) {
+            DocumentTab* tab = id >= 0 && id < recentShown_.size() ? recentShown_[id].data() : nullptr;
+            if (!tab || !allTabs().contains(tab)) return;
+            showTab(tab);
+            tab->setFocus();
+        });
+    }
+    const QList<DocumentTab*> tabs = recentTabs();
+    recentShown_.clear();
+    QList<QuickPanel::Item> items;
+    for (int i = 0; i < tabs.size(); ++i) {
+        DocumentTab* tab = tabs[i];
+        recentShown_.append(tab);
+        QString detail = tab->isUntitled() ? QString() : plumacode::paths::display(tab->path());
+        if (groupCount() > 1) detail = tr("Group %1").arg(grid_->groups().indexOf(groupOf(tab)) + 1) + QStringLiteral("  ") + detail;
+        // Ranked by `recent` while nothing is typed: the order of use.
+        items.append({tab->fileName() + (tab->isModified() ? QStringLiteral(" ●") : QString()), detail, i, int(tabs.size() - i), 0});
+    }
+    // The modifier of the keys that opened it (Ctrl of Ctrl+Tab): letting it go chooses.
+    const Qt::KeyboardModifiers held = QGuiApplication::keyboardModifiers() & ~Qt::ShiftModifier;
+    recentPanel_->open(items, tr("Recent document"));
+    for (Qt::KeyboardModifier m : {Qt::ControlModifier, Qt::MetaModifier, Qt::AltModifier})
+        if (held & m) {
+            recentPanel_->holdWith(m);
+            break;
+        }
+    // The one used before this one (back and forth between two with a quick Ctrl+Tab), or
+    // the least recent going backwards.
+    recentPanel_->setCurrentRow(step > 0 ? std::min<int>(1, int(tabs.size()) - 1) : int(tabs.size()) - 1);
 }
 
 void MainWindow::openMenuBar() {
@@ -2450,6 +2727,8 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     if (!tab) return nullptr;
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->setWordWrap(wordWrap());
+    tab->setHexInspectorVisible(hexInspector());
+    tab->setHexDisplay(hexDisplay());
     tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
     tab->viewport()->setProperty("plumaFiltered", true);
     // Zooming one editor with the mouse wheel zooms them all.
@@ -2501,11 +2780,12 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
         return tab;
     }
     connect(tab, &DocumentTab::linkActivated, this, [this, tab](const QString& url) { openLink(tab, url); });
-    connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
-    connect(tab, &DocumentTab::binaryRefused, this, [this, tab](const QString& path) {
-        if (askOpenBinary(path)) tab->load(path, nullptr, true);
-        else if (tab->isPristine()) closeTab(tab);
+    connect(tab, &DocumentTab::formatChanged, this, [this, tab] {
+        if (hexAction_ && tab == currentDocument()) hexAction_->setChecked(tab->isHexView());  // HX-09
+        if (tab == currentDocument())
+            for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab->isHexView());
     });
+    connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
     connect(tab, &DocumentTab::saveFinished, this,
             [this, tab](const QString& path, const plumacode::FileResult& result) { remoteSaveFinished(tab, path, result); });
     connect(tab, &DocumentTab::loadFinished, this, [this, tab](bool ok, const QString& error) {
@@ -2565,14 +2845,8 @@ bool MainWindow::openFile(const QString& path) {
         tab->startNew(absolute);
     } else {
         QString error;
-        DocumentTab::LoadResult result = tab->load(absolute, &error);
-        if (result == DocumentTab::LoadResult::Binary) {
-            if (askOpenBinary(absolute))
-                result = tab->load(absolute, &error, true);
-            else
-                ok = false;  // declined: nothing to report
-        }
-        if (ok && result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
+        const DocumentTab::LoadResult result = tab->load(absolute, &error);  // HX-02: binaries in hex
+        if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
             showError(tr("Open File"), tr("Cannot open %1:\n%2").arg(QDir::toNativeSeparators(absolute), error));
             ok = false;
         }
@@ -2594,7 +2868,7 @@ bool MainWindow::openFile(const QString& path) {
 }
 
 // Phase 7: a file on a server loads in the background; problems come with loadFinished() and
-// binaryRefused(), as addTab() handles them. A file that is not there starts a new document.
+// loadFinished(), as addTab() handles them. A file that is not there starts a new document.
 bool MainWindow::openRemoteFile(const QString& absolute) {
     connectionFor(absolute);
     if (DocumentTab* open = findTab(absolute)) {
@@ -2772,7 +3046,7 @@ void MainWindow::restoreDocuments(const QList<RecoveredDocument>& recovered) {
         // The file may be open already (from the session): the recovered text replaces it.
         DocumentTab* open = doc.path.isEmpty() ? nullptr : findTab(plumacode::paths::absolute(doc.path));
         DocumentTab* tab = open ? open : current && current->isPristine() ? current : addTab();
-        tab->restore(doc.path, doc.format, doc.language, doc.text, doc.stamp);
+        tab->restore(doc.path, doc.format, doc.language, doc.text, doc.stamp, doc.hex);
         tab->infoBar()->showMessage(tr("Unsaved changes recovered after PlumaCode closed unexpectedly."),
                                     {{tr("OK"), nullptr}});
         showTab(tab);
@@ -2999,7 +3273,14 @@ void MainWindow::currentChanged() {
         if (!folder_.isEmpty() || docs.size() > 1 || (docs.size() == 1 && !docs.first()->isPristine())) hideStartScreen();
     }
     DocumentTab* tab = currentDocument();
-    if (tab) checkDisk(tab);
+    if (hexAction_) hexAction_->setChecked(tab && tab->isHexView());
+    for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab && tab->isHexView());
+    if (tab) {
+        checkDisk(tab);
+        // RD-01: the order of use.
+        recentTabs_.removeIf([tab](const QPointer<DocumentTab>& t) { return !t || t == tab; });
+        recentTabs_.prepend(tab);
+    }
     statusBar_->setDocument(tab);
     TextTarget* target = tab ? tab->textTarget() : nullptr;
     if (findBar_) findBar_->setTarget(target);
@@ -3124,10 +3405,19 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
         s.doc.format = tab->format();
         s.doc.language = tab->language().name;
         s.doc.stamp = tab->diskStamp();
+        s.doc.hex = tab->isHexView();
         s.modified = modified;
         if (modified) s.doc.text = tab->content();
         if (tab->isMarkdownView()) s.markdownSource = tab->markdownSourceMode() ? 1 : 0;
         if (TextTarget* target = tab->textTarget()) s.view = target->viewState();
+        if (HexEditor* h = tab->hexEditor()) {
+            // HX-17: in hex, the caret's offset and the bookmarks.
+            const HexView* v = h->view();
+            const auto [start, end] = v->selection();
+            s.view.caret = qsizetype(v->caret());
+            s.view.anchor = v->hasSelection() ? qsizetype(v->caret() == start ? end - 1 : start) : qsizetype(v->caret());
+            s.bookmarks = v->bookmarks();
+        }
         s.group = groupIndex;
         s.selected = selected;
         list.append(s);
@@ -3159,7 +3449,7 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             if (!s.modified && !remote && !QFileInfo(path).isFile()) continue;  // gone since
             tab = addTab(groups[std::clamp(s.group, 0, int(groups.size()) - 1)]);
             if (s.modified) {
-                tab->restore(path, s.doc.format, s.doc.language, s.doc.text, s.doc.stamp);
+                tab->restore(path, s.doc.format, s.doc.language, s.doc.text, s.doc.stamp, s.doc.hex);
             } else {
                 QString error;
                 const DocumentTab::LoadResult result = tab->load(path, &error);
@@ -3168,13 +3458,20 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
                     tab->deleteLater();
                     continue;
                 }
+                // HX-10: a text file that was shown in hexadecimal.
+                if (s.doc.hex && result == DocumentTab::LoadResult::Ok && !tab->isHexView()) tab->toggleHexMode();
             }
             if (s.markdownSource >= 0 && !path.isEmpty()) markdownSource_.insert(path, s.markdownSource == 1);
             // The caret and scrolling, once the text is there.
             const TextTarget::ViewState view = s.view;
-            auto place = [this, tab, view] {
+            const QList<plumacode::hextools::Bookmark> bookmarks = s.bookmarks;
+            auto place = [this, tab, view, bookmarks] {
                 applyRememberedMarkdownMode(tab);
                 if (TextTarget* target = tab->textTarget()) target->restoreViewState(view);
+                if (HexEditor* h = tab->hexEditor()) {
+                    h->view()->setBookmarks(bookmarks);
+                    h->view()->setCaret(view.caret, view.anchor != view.caret ? qint64(view.anchor) : -1);
+                }
             };
             if (tab->isLoading()) {
                 connect(tab, &DocumentTab::loadFinished, this, [place](bool ok) {
@@ -3552,16 +3849,6 @@ MainWindow::Answer MainWindow::askToSave(DocumentTab* tab) {
     case QMessageBox::Discard: return Answer::Discard;
     default: return Answer::Cancel;
     }
-}
-
-bool MainWindow::askOpenBinary(const QString& path) {
-    QMessageBox box(QMessageBox::Warning, tr("Open File"),
-                    tr("%1 looks like a binary file.").arg(QFileInfo(path).fileName()), QMessageBox::Cancel, this);
-    box.setInformativeText(tr("Opening it as text may show unreadable characters, and saving it may damage it."));
-    QPushButton* open = box.addButton(tr("Open Anyway"), QMessageBox::AcceptRole);
-    box.setDefaultButton(QMessageBox::Cancel);
-    box.exec();
-    return box.clickedButton() == open;
 }
 
 bool MainWindow::askSaveAsUtf8(DocumentTab* tab, const QString& reason) {

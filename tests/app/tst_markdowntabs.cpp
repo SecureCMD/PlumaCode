@@ -67,7 +67,6 @@ public:
 
 protected:
     Answer askToSave(DocumentTab*) override { return Answer::Discard; }
-    bool askOpenBinary(const QString&) override { return false; }
     bool askSaveAsUtf8(DocumentTab*, const QString&) override { return false; }
     QString askSavePath(DocumentTab*) override { return savePath; }
     void showError(const QString& title, const QString& text) override { errors << title + QStringLiteral(": ") + text; }

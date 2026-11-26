@@ -1,0 +1,688 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#include "core/HexTools.h"
+
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QLocale>
+#include <QStringDecoder>
+#include <QTimeZone>
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cctype>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <memory>
+
+#include "core/ByteBuffer.h"
+
+namespace plumacode::hextools {
+
+namespace {
+
+const char kDigits[] = "0123456789ABCDEF";
+
+// The `size` bytes at the start of `bytes` as an unsigned number.
+quint64 readUnsigned(QByteArrayView bytes, int size, bool bigEndian) {
+    quint64 v = 0;
+    for (int i = 0; i < size; ++i) {
+        const quint64 b = uchar(bytes[bigEndian ? i : size - 1 - i]);
+        v = (v << 8) | b;
+    }
+    return v;
+}
+
+QByteArray writeUnsigned(quint64 v, int size, bool bigEndian) {
+    QByteArray out(size, '\0');
+    for (int i = 0; i < size; ++i) out[bigEndian ? size - 1 - i : i] = char((v >> (8 * i)) & 0xFF);
+    return out;
+}
+
+qint64 signExtend(quint64 v, int size) {
+    if (size >= 8) return qint64(v);
+    const int bits = 8 * size;
+    const quint64 sign = quint64(1) << (bits - 1);
+    return qint64((v ^ sign) - sign);
+}
+
+// The length of the UTF-8 sequence that starts with `lead`; 0 when it cannot start one.
+int utf8Length(uchar lead) {
+    if (lead < 0x80) return 1;
+    if (lead >= 0xC2 && lead <= 0xDF) return 2;
+    if (lead >= 0xE0 && lead <= 0xEF) return 3;
+    if (lead >= 0xF0 && lead <= 0xF4) return 4;
+    return 0;
+}
+
+std::optional<char32_t> utf8Char(QByteArrayView bytes) {
+    if (bytes.isEmpty()) return std::nullopt;
+    const int n = utf8Length(uchar(bytes[0]));
+    if (n == 0 || bytes.size() < n) return std::nullopt;
+    QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+    const QString s = decoder(bytes.first(n));
+    if (decoder.hasError()) return std::nullopt;
+    const QList<uint> ucs = s.toUcs4();
+    if (ucs.size() != 1) return std::nullopt;
+    return char32_t(ucs.first());
+}
+
+std::optional<QString> formatTime(qint64 seconds) {
+    // QDateTime goes far beyond what a date is useful for; years of five digits are not.
+    constexpr qint64 kLimit = 253402300799;  // 9999-12-31 23:59:59
+    constexpr qint64 kFirst = -62135596800;  // 0001-01-01 00:00:00
+    if (seconds > kLimit || seconds < kFirst) return std::nullopt;
+    return QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss 'UTC'"));
+}
+
+std::optional<qint64> parseTime(QString text) {
+    text = text.trimmed();
+    bool ok = false;
+    const qint64 seconds = text.toLongLong(&ok);
+    if (ok) return seconds;
+    for (const char* suffix : {" UTC", "UTC", "Z"})
+        if (text.endsWith(QLatin1String(suffix), Qt::CaseInsensitive)) text.chop(qsizetype(std::strlen(suffix)));
+    text = text.trimmed().replace(u'T', u' ');
+    for (const char* format : {"yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd"}) {
+        QDateTime t = QDateTime::fromString(text, QLatin1String(format));
+        if (t.isValid()) {
+            t.setTimeZone(QTimeZone::UTC);
+            return t.toSecsSinceEpoch();
+        }
+    }
+    return std::nullopt;
+}
+
+// An integer as typed: decimal with its sign, or 0x… for its bits.
+std::optional<QByteArray> parseInteger(QString text, int size, bool isSigned, bool bigEndian) {
+    text = text.trimmed().remove(u'_');
+    if (text.isEmpty()) return std::nullopt;
+    bool ok = false;
+    if (text.startsWith(QLatin1String("0x"), Qt::CaseInsensitive)) {
+        const quint64 v = text.mid(2).toULongLong(&ok, 16);
+        if (!ok || text.size() <= 2) return std::nullopt;
+        if (size < 8 && v >> (8 * size)) return std::nullopt;
+        return writeUnsigned(v, size, bigEndian);
+    }
+    if (isSigned) {
+        const qint64 v = text.toLongLong(&ok, 10);
+        if (!ok) return std::nullopt;
+        if (size < 8) {
+            const qint64 max = (qint64(1) << (8 * size - 1)) - 1;
+            if (v > max || v < -max - 1) return std::nullopt;
+        }
+        return writeUnsigned(quint64(v), size, bigEndian);
+    }
+    if (text.startsWith(u'-')) return std::nullopt;
+    const quint64 v = text.toULongLong(&ok, 10);
+    if (!ok || (size < 8 && v >> (8 * size))) return std::nullopt;
+    return writeUnsigned(v, size, bigEndian);
+}
+
+}  // namespace
+
+const std::vector<Value>& allValues() {
+    static const std::vector<Value> values{Value::Binary, Value::Int8, Value::UInt8, Value::Int16, Value::UInt16,
+                                           Value::Int32, Value::UInt32, Value::Int64, Value::UInt64, Value::Float32,
+                                           Value::Float64, Value::Utf8, Value::UnixTime32, Value::UnixTime64};
+    return values;
+}
+
+int valueSize(Value value) {
+    switch (value) {
+    case Value::Binary:
+    case Value::Int8:
+    case Value::UInt8: return 1;
+    case Value::Int16:
+    case Value::UInt16: return 2;
+    case Value::Int32:
+    case Value::UInt32:
+    case Value::Float32:
+    case Value::UnixTime32:
+    case Value::Utf8: return 4;
+    case Value::Int64:
+    case Value::UInt64:
+    case Value::Float64:
+    case Value::UnixTime64: return 8;
+    }
+    return 1;
+}
+
+int valueLength(Value value, QByteArrayView bytes) {
+    if (value == Value::Utf8) return bytes.isEmpty() ? 0 : std::max(1, utf8Length(uchar(bytes[0])));
+    return valueSize(value);
+}
+
+std::optional<QString> formatValue(Value value, QByteArrayView bytes, bool bigEndian) {
+    const int size = valueSize(value);
+    if (value == Value::Utf8) {
+        const std::optional<char32_t> c = utf8Char(bytes);
+        if (!c) return std::nullopt;
+        const QString code = QStringLiteral("U+%1").arg(uint(*c), 4, 16, QLatin1Char('0')).toUpper();
+        if (!QChar::isPrint(*c) || QChar::isSpace(*c)) return code;
+        return QString::fromUcs4(&*c, 1) + QStringLiteral("  ") + code;
+    }
+    if (bytes.size() < size) return std::nullopt;
+    const quint64 u = readUnsigned(bytes, size, bigEndian);
+    switch (value) {
+    case Value::Binary: return QStringLiteral("%1").arg(u, 8, 2, QLatin1Char('0'));
+    case Value::Int8:
+    case Value::Int16:
+    case Value::Int32:
+    case Value::Int64: return QString::number(signExtend(u, size));
+    case Value::UInt8:
+    case Value::UInt16:
+    case Value::UInt32:
+    case Value::UInt64: return QString::number(u);
+    case Value::Float32: {
+        const float f = std::bit_cast<float>(quint32(u));
+        return QLocale::c().toString(double(f), 'g', 9);
+    }
+    case Value::Float64: return QLocale::c().toString(std::bit_cast<double>(u), 'g', 17);
+    case Value::UnixTime32: return formatTime(signExtend(u, 4));
+    case Value::UnixTime64: return formatTime(qint64(u));
+    case Value::Utf8: break;
+    }
+    return std::nullopt;
+}
+
+std::optional<QByteArray> parseValue(Value value, const QString& text, bool bigEndian) {
+    const QString t = text.trimmed();
+    switch (value) {
+    case Value::Binary: {
+        if (t.isEmpty() || t.size() > 8) return std::nullopt;
+        bool ok = false;
+        const uint v = t.toUInt(&ok, 2);
+        if (!ok) return std::nullopt;
+        return QByteArray(1, char(v));
+    }
+    case Value::Int8: return parseInteger(t, 1, true, bigEndian);
+    case Value::UInt8: return parseInteger(t, 1, false, bigEndian);
+    case Value::Int16: return parseInteger(t, 2, true, bigEndian);
+    case Value::UInt16: return parseInteger(t, 2, false, bigEndian);
+    case Value::Int32: return parseInteger(t, 4, true, bigEndian);
+    case Value::UInt32: return parseInteger(t, 4, false, bigEndian);
+    case Value::Int64: return parseInteger(t, 8, true, bigEndian);
+    case Value::UInt64: return parseInteger(t, 8, false, bigEndian);
+    case Value::Float32: {
+        bool ok = false;
+        const double d = QLocale::c().toDouble(t, &ok);
+        if (!ok || (std::isfinite(d) && std::abs(d) > double(std::numeric_limits<float>::max()))) return std::nullopt;
+        return writeUnsigned(std::bit_cast<quint32>(float(d)), 4, bigEndian);
+    }
+    case Value::Float64: {
+        bool ok = false;
+        const double d = QLocale::c().toDouble(t, &ok);
+        if (!ok) return std::nullopt;
+        return writeUnsigned(std::bit_cast<quint64>(d), 8, bigEndian);
+    }
+    case Value::Utf8: {
+        if (text.isEmpty()) return std::nullopt;
+        if (t.startsWith(QLatin1String("U+"), Qt::CaseInsensitive) && t.size() > 2) {
+            bool ok = false;
+            const uint code = t.mid(2).toUInt(&ok, 16);
+            if (!ok || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) return std::nullopt;
+            const char32_t c = code;
+            return QString::fromUcs4(&c, 1).toUtf8();
+        }
+        // A space is a character too: not trimmed.
+        if (text.toUcs4().size() != 1) return std::nullopt;
+        return text.toUtf8();
+    }
+    case Value::UnixTime32: {
+        const std::optional<qint64> s = parseTime(t);
+        if (!s || *s > std::numeric_limits<qint32>::max() || *s < std::numeric_limits<qint32>::min()) return std::nullopt;
+        return writeUnsigned(quint64(*s), 4, bigEndian);
+    }
+    case Value::UnixTime64: {
+        const std::optional<qint64> s = parseTime(t);
+        if (!s) return std::nullopt;
+        return writeUnsigned(quint64(*s), 8, bigEndian);
+    }
+    }
+    return std::nullopt;
+}
+
+// --- Checksums -----------------------------------------------------------------------------
+
+const std::vector<Checksum>& allChecksums() {
+    static const std::vector<Checksum> all{Checksum::Crc32, Checksum::Md5, Checksum::Sha1, Checksum::Sha256, Checksum::Sha512};
+    return all;
+}
+
+QString checksumName(Checksum checksum) {
+    switch (checksum) {
+    case Checksum::Crc32: return QStringLiteral("CRC-32");
+    case Checksum::Md5: return QStringLiteral("MD5");
+    case Checksum::Sha1: return QStringLiteral("SHA-1");
+    case Checksum::Sha256: return QStringLiteral("SHA-256");
+    case Checksum::Sha512: return QStringLiteral("SHA-512");
+    }
+    return {};
+}
+
+quint32 crc32(QByteArrayView bytes, quint32 crc) {
+    static const std::array<quint32, 256> table = [] {
+        std::array<quint32, 256> t{};
+        for (quint32 i = 0; i < 256; ++i) {
+            quint32 c = i;
+            for (int k = 0; k < 8; ++k) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            t[i] = c;
+        }
+        return t;
+    }();
+    crc = ~crc;
+    for (const char b : bytes) crc = table[(crc ^ uchar(b)) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+std::optional<std::vector<QString>> checksums(const ByteBuffer& buffer, qint64 start, qint64 end,
+                                              const std::function<bool(qint64)>& progress) {
+    start = std::clamp<qint64>(start, 0, buffer.size());
+    end = std::clamp<qint64>(end, start, buffer.size());
+    quint32 crc = 0;
+    QCryptographicHash md5(QCryptographicHash::Md5);
+    QCryptographicHash sha1(QCryptographicHash::Sha1);
+    QCryptographicHash sha256(QCryptographicHash::Sha256);
+    QCryptographicHash sha512(QCryptographicHash::Sha512);
+    constexpr qint64 kBlock = 1 << 20;
+    for (qint64 at = start; at < end; at += kBlock) {
+        const QByteArray block = buffer.read(at, std::min(kBlock, end - at));
+        crc = crc32(block, crc);
+        md5.addData(block);
+        sha1.addData(block);
+        sha256.addData(block);
+        sha512.addData(block);
+        if (progress && !progress(at + block.size() - start)) return std::nullopt;
+    }
+    return std::vector<QString>{QStringLiteral("%1").arg(crc, 8, 16, QLatin1Char('0')),
+                                QString::fromLatin1(md5.result().toHex()), QString::fromLatin1(sha1.result().toHex()),
+                                QString::fromLatin1(sha256.result().toHex()), QString::fromLatin1(sha512.result().toHex())};
+}
+
+// --- Operations ----------------------------------------------------------------------------
+
+QByteArray apply(Operation operation, QByteArrayView bytes, QByteArrayView operand) {
+    QByteArray out(bytes.data(), bytes.size());
+    if (operand.isEmpty()) return out;
+    for (qsizetype i = 0; i < out.size(); ++i) {
+        const uchar a = uchar(out[i]);
+        const uchar b = uchar(operand[i % operand.size()]);
+        uchar r = a;
+        switch (operation) {
+        case Operation::Xor: r = a ^ b; break;
+        case Operation::And: r = a & b; break;
+        case Operation::Or: r = a | b; break;
+        case Operation::Add: r = uchar(a + b); break;
+        case Operation::Subtract: r = uchar(a - b); break;
+        }
+        out[i] = char(r);
+    }
+    return out;
+}
+
+QByteArray fill(QByteArrayView pattern, qint64 length) {
+    if (pattern.isEmpty() || length <= 0) return {};
+    QByteArray out;
+    out.reserve(length);
+    while (out.size() < length) out.append(pattern.first(std::min<qsizetype>(pattern.size(), length - out.size())));
+    return out;
+}
+
+QByteArray reversed(QByteArrayView bytes) {
+    QByteArray out(bytes.data(), bytes.size());
+    std::reverse(out.begin(), out.end());
+    return out;
+}
+
+std::optional<QByteArray> swapped(QByteArrayView bytes, int width) {
+    if (width < 1 || bytes.size() % width) return std::nullopt;
+    QByteArray out(bytes.data(), bytes.size());
+    for (qsizetype i = 0; i < out.size(); i += width) std::reverse(out.begin() + i, out.begin() + i + width);
+    return out;
+}
+
+// --- As code -------------------------------------------------------------------------------
+
+QString codeText(CodeFormat format, QByteArrayView bytes) {
+    QString out;
+    auto hexByte = [&](uchar b) {
+        out += QLatin1Char(kDigits[b >> 4]);
+        out += QLatin1Char(kDigits[b & 15]);
+    };
+    switch (format) {
+    case CodeFormat::Hex:
+        for (const char b : bytes) hexByte(uchar(b));
+        return out;
+    case CodeFormat::Base64: return QString::fromLatin1(QByteArray(bytes.data(), bytes.size()).toBase64());
+    case CodeFormat::C: {
+        out = QStringLiteral("unsigned char data[%1] = {").arg(bytes.size());
+        for (qsizetype i = 0; i < bytes.size(); ++i) {
+            if (i % 12 == 0) out += QStringLiteral("\n    ");
+            else out += u' ';
+            out += QStringLiteral("0x");
+            hexByte(uchar(bytes[i]));
+            if (i + 1 < bytes.size()) out += u',';
+        }
+        out += bytes.isEmpty() ? QStringLiteral("};") : QStringLiteral("\n};");
+        return out;
+    }
+    case CodeFormat::Python:
+    case CodeFormat::Escaped: {
+        const bool python = format == CodeFormat::Python;
+        out = python ? QStringLiteral("b\"") : QStringLiteral("\"");
+        bool afterHex = false;  // in C, "\x4D" and a hex digit after it would be one escape
+        for (const char ch : bytes) {
+            const uchar b = uchar(ch);
+            const bool isHexDigit = std::isxdigit(b);
+            if (b == '\\') out += QStringLiteral("\\\\");
+            else if (b == '"') out += QStringLiteral("\\\"");
+            else if (b == '\n') out += QStringLiteral("\\n");
+            else if (b == '\r') out += QStringLiteral("\\r");
+            else if (b == '\t') out += QStringLiteral("\\t");
+            else if (b >= 0x20 && b < 0x7F && !(afterHex && isHexDigit)) out += QLatin1Char(char(b));
+            else {
+                out += QStringLiteral("\\x");
+                hexByte(b);
+                afterHex = !python;
+                continue;
+            }
+            afterHex = false;
+        }
+        out += u'"';
+        return out;
+    }
+    }
+    return out;
+}
+
+// --- Text column ---------------------------------------------------------------------------
+
+namespace {
+
+// Code page 037 (EBCDIC, US and Canada) to Unicode.
+const char16_t kEbcdic[256] = {
+    0x0000, 0x0001, 0x0002, 0x0003, 0x009C, 0x0009, 0x0086, 0x007F,
+    0x0097, 0x008D, 0x008E, 0x000B, 0x000C, 0x000D, 0x000E, 0x000F,
+    0x0010, 0x0011, 0x0012, 0x0013, 0x009D, 0x0085, 0x0008, 0x0087,
+    0x0018, 0x0019, 0x0092, 0x008F, 0x001C, 0x001D, 0x001E, 0x001F,
+    0x0080, 0x0081, 0x0082, 0x0083, 0x0084, 0x000A, 0x0017, 0x001B,
+    0x0088, 0x0089, 0x008A, 0x008B, 0x008C, 0x0005, 0x0006, 0x0007,
+    0x0090, 0x0091, 0x0016, 0x0093, 0x0094, 0x0095, 0x0096, 0x0004,
+    0x0098, 0x0099, 0x009A, 0x009B, 0x0014, 0x0015, 0x009E, 0x001A,
+    0x0020, 0x00A0, 0x00E2, 0x00E4, 0x00E0, 0x00E1, 0x00E3, 0x00E5,
+    0x00E7, 0x00F1, 0x00A2, 0x002E, 0x003C, 0x0028, 0x002B, 0x007C,
+    0x0026, 0x00E9, 0x00EA, 0x00EB, 0x00E8, 0x00ED, 0x00EE, 0x00EF,
+    0x00EC, 0x00DF, 0x0021, 0x0024, 0x002A, 0x0029, 0x003B, 0x00AC,
+    0x002D, 0x002F, 0x00C2, 0x00C4, 0x00C0, 0x00C1, 0x00C3, 0x00C5,
+    0x00C7, 0x00D1, 0x00A6, 0x002C, 0x0025, 0x005F, 0x003E, 0x003F,
+    0x00F8, 0x00C9, 0x00CA, 0x00CB, 0x00C8, 0x00CD, 0x00CE, 0x00CF,
+    0x00CC, 0x0060, 0x003A, 0x0023, 0x0040, 0x0027, 0x003D, 0x0022,
+    0x00D8, 0x0061, 0x0062, 0x0063, 0x0064, 0x0065, 0x0066, 0x0067,
+    0x0068, 0x0069, 0x00AB, 0x00BB, 0x00F0, 0x00FD, 0x00FE, 0x00B1,
+    0x00B0, 0x006A, 0x006B, 0x006C, 0x006D, 0x006E, 0x006F, 0x0070,
+    0x0071, 0x0072, 0x00AA, 0x00BA, 0x00E6, 0x00B8, 0x00C6, 0x00A4,
+    0x00B5, 0x007E, 0x0073, 0x0074, 0x0075, 0x0076, 0x0077, 0x0078,
+    0x0079, 0x007A, 0x00A1, 0x00BF, 0x00D0, 0x00DD, 0x00DE, 0x00AE,
+    0x005E, 0x00A3, 0x00A5, 0x00B7, 0x00A9, 0x00A7, 0x00B6, 0x00BC,
+    0x00BD, 0x00BE, 0x005B, 0x005D, 0x00AF, 0x00A8, 0x00B4, 0x00D7,
+    0x007B, 0x0041, 0x0042, 0x0043, 0x0044, 0x0045, 0x0046, 0x0047,
+    0x0048, 0x0049, 0x00AD, 0x00F4, 0x00F6, 0x00F2, 0x00F3, 0x00F5,
+    0x007D, 0x004A, 0x004B, 0x004C, 0x004D, 0x004E, 0x004F, 0x0050,
+    0x0051, 0x0052, 0x00B9, 0x00FB, 0x00FC, 0x00F9, 0x00FA, 0x00FF,
+    0x005C, 0x00F7, 0x0053, 0x0054, 0x0055, 0x0056, 0x0057, 0x0058,
+    0x0059, 0x005A, 0x00B2, 0x00D4, 0x00D6, 0x00D2, 0x00D3, 0x00D5,
+    0x0030, 0x0031, 0x0032, 0x0033, 0x0034, 0x0035, 0x0036, 0x0037,
+    0x0038, 0x0039, 0x00B3, 0x00DB, 0x00DC, 0x00D9, 0x00DA, 0x009F,
+};
+
+QChar ebcdicChar(uchar b) {
+    return QChar(kEbcdic[b]);
+}
+
+std::optional<uchar> ebcdicByte(char16_t c) {
+    static const std::array<int, 256> reverse = [] {
+        std::array<int, 256> r{};
+        r.fill(-1);
+        for (int b = 0; b < 256; ++b)
+            if (kEbcdic[b] < 256) r[kEbcdic[b]] = b;
+        return r;
+    }();
+    if (c >= 256 || reverse[c] < 0) return std::nullopt;
+    return uchar(reverse[c]);
+}
+
+bool printableChar(char32_t c) {
+    return c >= 0x20 && c != 0x7F && !(c >= 0x80 && c < 0xA0) && QChar::isPrint(c);
+}
+
+}  // namespace
+
+const std::vector<TextEncoding>& allTextEncodings() {
+    static const std::vector<TextEncoding> all{TextEncoding::Ascii, TextEncoding::Latin1, TextEncoding::Utf8, TextEncoding::Ebcdic};
+    return all;
+}
+
+QString textEncodingId(TextEncoding encoding) {
+    switch (encoding) {
+    case TextEncoding::Ascii: return QStringLiteral("ascii");
+    case TextEncoding::Latin1: return QStringLiteral("latin1");
+    case TextEncoding::Utf8: return QStringLiteral("utf8");
+    case TextEncoding::Ebcdic: return QStringLiteral("ebcdic");
+    }
+    return {};
+}
+
+std::optional<TextEncoding> textEncodingFromId(const QString& id) {
+    for (const TextEncoding e : allTextEncodings())
+        if (textEncodingId(e) == id) return e;
+    return std::nullopt;
+}
+
+std::vector<TextCell> textCells(TextEncoding encoding, QByteArrayView bytes, qsizetype from, qsizetype count) {
+    std::vector<TextCell> cells;
+    cells.reserve(size_t(std::max<qsizetype>(0, count)));
+    const QString dot = QStringLiteral(".");
+    if (encoding != TextEncoding::Utf8) {
+        for (qsizetype i = from; i < from + count && i < bytes.size(); ++i) {
+            const uchar b = uchar(bytes[i]);
+            const char32_t c = encoding == TextEncoding::Ebcdic ? ebcdicChar(b).unicode() : b;
+            const bool ok = encoding == TextEncoding::Ascii ? b >= 0x20 && b < 0x7F : printableChar(c);
+            cells.push_back(ok ? TextCell{QString(QChar(char16_t(c))), true} : TextCell{dot, false});
+        }
+        return cells;
+    }
+    // UTF-8: from up to 3 bytes before, to know whether the first bytes end a character.
+    qsizetype skipUntil = 0;
+    for (qsizetype i = std::max<qsizetype>(0, from - 3); i < from + count && i < bytes.size(); ++i) {
+        if (i < skipUntil) {
+            if (i >= from) cells.push_back({QString(), true});
+            continue;
+        }
+        const std::optional<char32_t> c = utf8Char(bytes.sliced(i));
+        if (c) {
+            skipUntil = i + utf8Length(uchar(bytes[i]));
+            if (i >= from) cells.push_back(printableChar(*c) ? TextCell{QString::fromUcs4(&*c, 1), true} : TextCell{dot, false});
+        } else if (i >= from) {
+            cells.push_back({dot, false});
+        }
+    }
+    return cells;
+}
+
+std::optional<QByteArray> encodeText(TextEncoding encoding, const QString& text) {
+    switch (encoding) {
+    case TextEncoding::Ascii:
+    case TextEncoding::Utf8: return text.toUtf8();
+    case TextEncoding::Latin1: {
+        for (const QChar c : text)
+            if (c.unicode() > 0xFF) return std::nullopt;
+        return text.toLatin1();
+    }
+    case TextEncoding::Ebcdic: {
+        QByteArray out;
+        out.reserve(text.size());
+        for (const QChar c : text) {
+            const std::optional<uchar> b = ebcdicByte(c.unicode());
+            if (!b) return std::nullopt;
+            out.append(char(*b));
+        }
+        return out;
+    }
+    }
+    return std::nullopt;
+}
+
+QString decodeText(TextEncoding encoding, QByteArrayView bytes) {
+    switch (encoding) {
+    case TextEncoding::Ascii: {
+        QStringDecoder utf8(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+        QString text = utf8(bytes);
+        return utf8.hasError() ? QString::fromLatin1(bytes) : text;
+    }
+    case TextEncoding::Latin1: return QString::fromLatin1(bytes);
+    case TextEncoding::Utf8: return QString::fromUtf8(bytes);
+    case TextEncoding::Ebcdic: {
+        QString out(bytes.size(), Qt::Uninitialized);
+        for (qsizetype i = 0; i < bytes.size(); ++i) out[i] = ebcdicChar(uchar(bytes[i]));
+        return out;
+    }
+    }
+    return {};
+}
+
+// --- Statistics and strings ----------------------------------------------------------------
+
+std::optional<Histogram> histogram(const ByteBuffer& buffer, qint64 start, qint64 end,
+                                   const std::function<bool(qint64)>& progress) {
+    Histogram h{};
+    start = std::clamp<qint64>(start, 0, buffer.size());
+    end = std::clamp<qint64>(end, start, buffer.size());
+    constexpr qint64 kBlock = 1 << 20;
+    for (qint64 at = start; at < end; at += kBlock) {
+        const QByteArray block = buffer.read(at, std::min(kBlock, end - at));
+        for (const char b : block) ++h[uchar(b)];
+        if (progress && !progress(at + block.size() - start)) return std::nullopt;
+    }
+    return h;
+}
+
+double entropy(const Histogram& histogram) {
+    qint64 total = 0;
+    for (const qint64 n : histogram) total += n;
+    if (total == 0) return 0;
+    double bits = 0;
+    for (const qint64 n : histogram) {
+        if (n == 0) continue;
+        const double p = double(n) / double(total);
+        bits -= p * std::log2(p);
+    }
+    return bits;
+}
+
+std::vector<double> entropyMap(const ByteBuffer& buffer, int parts, qint64 sample) {
+    std::vector<double> out;
+    if (parts <= 0 || buffer.isEmpty()) return out;
+    out.reserve(size_t(parts));
+    const qint64 size = buffer.size();
+    for (int i = 0; i < parts; ++i) {
+        const qint64 from = size * i / parts;
+        const qint64 to = std::max(from + 1, size * (i + 1) / parts);
+        Histogram h{};
+        for (const char b : buffer.read(from, std::min(sample, to - from))) ++h[uchar(b)];
+        out.push_back(entropy(h));
+    }
+    return out;
+}
+
+std::optional<std::vector<FoundString>> findStrings(const ByteBuffer& buffer, qint64 start, qint64 end, int minLength,
+                                                    bool utf16, qint64 limit,
+                                                    const std::function<bool(qint64)>& progress) {
+    std::vector<FoundString> out;
+    start = std::clamp<qint64>(start, 0, buffer.size());
+    end = std::clamp<qint64>(end, start, buffer.size());
+    minLength = std::max(1, minLength);
+    const int step = utf16 ? 2 : 1;
+    auto printable = [](uchar c) { return (c >= 0x20 && c < 0x7F) || c == '\t'; };
+    // The run being read: where it started, its characters (the first 200), and its length.
+    qint64 runStart = -1;
+    qint64 runChars = 0;
+    QString runText;
+    auto finish = [&] {
+        if (runStart >= 0 && runChars >= minLength && qint64(out.size()) < limit)
+            out.push_back({runStart, runChars * step, runText, utf16});
+        runStart = -1;
+        runChars = 0;
+        runText.clear();
+    };
+    constexpr qint64 kBlock = 1 << 20;  // even, so UTF-16 pairs are not cut
+    for (qint64 at = start; at < end && qint64(out.size()) < limit; at += kBlock) {
+        const QByteArray block = buffer.read(at, std::min(kBlock, end - at));
+        for (qsizetype i = 0; i + step <= block.size(); i += step) {
+            const uchar c = uchar(block[i]);
+            const bool ok = printable(c) && (!utf16 || block[i + 1] == '\0');
+            if (!ok) {
+                finish();
+                continue;
+            }
+            if (runStart < 0) runStart = at + i;
+            if (runText.size() < 200) runText += QLatin1Char(char(c));
+            ++runChars;
+        }
+        if (progress && !progress(at + block.size() - start)) return std::nullopt;
+    }
+    finish();
+    return out;
+}
+
+// --- Bookmarks -----------------------------------------------------------------------------
+
+quint32 bookmarkColour(int index) {
+    static const quint32 colours[kBookmarkColours] = {0xE5C07B, 0x98C379, 0x61AFEF, 0xE06C75, 0xC678DD, 0xD19A66};
+    return colours[((index % kBookmarkColours) + kBookmarkColours) % kBookmarkColours];
+}
+
+// --- Patterns ------------------------------------------------------------------------------
+
+bool BytePattern::hasWildcards() const {
+    return std::any_of(mask.begin(), mask.end(), [](char m) { return uchar(m) != 0xFF; });
+}
+
+std::optional<BytePattern> parseHexPattern(const QString& text) {
+    BytePattern out;
+    int digits = 0;  // of the byte being read
+    uchar value = 0;
+    uchar mask = 0;
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const QChar c = text[i];
+        if (c == u'0' && digits == 0 && i + 1 < text.size() && (text[i + 1] == u'x' || text[i + 1] == u'X')) {
+            ++i;
+            continue;
+        }
+        if (c.isSpace() || c == u',' || c == u':' || c == u'-' || c == u';') {
+            if (digits == 1) return std::nullopt;  // half a byte
+            continue;
+        }
+        int d = -1;
+        const char16_t u = c.unicode();
+        if (u >= '0' && u <= '9') d = u - '0';
+        else if (u >= 'a' && u <= 'f') d = u - 'a' + 10;
+        else if (u >= 'A' && u <= 'F') d = u - 'A' + 10;
+        else if (u != '?') return std::nullopt;
+        value = uchar(value << 4 | (d < 0 ? 0 : d));
+        mask = uchar(mask << 4 | (d < 0 ? 0 : 0xF));
+        if (++digits == 2) {
+            out.bytes.append(char(value));
+            out.mask.append(char(mask));
+            digits = 0;
+            value = mask = 0;
+        }
+    }
+    if (digits != 0 || out.bytes.isEmpty()) return std::nullopt;
+    return out;
+}
+
+}  // namespace plumacode::hextools

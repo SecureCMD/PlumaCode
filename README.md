@@ -95,6 +95,11 @@ their default keys are in
 If one of your bindings takes the place of a default one, two of them use the same keys, or a
 key is one the system keeps for itself (F11 on macOS, Alt+Tab…), a bar says so.
 
+**Ctrl+Tab** (Control+Tab on macOS) lists the window's open documents by last use, as Atom and
+VS Code do: keep Ctrl down and press Tab to go down the list (Shift+Tab goes up), then let go to
+switch. A quick Ctrl+Tab goes back and forth between the last two. The next and previous tab
+in their order are Ctrl+PgDown and Ctrl+PgUp (Command+Option+→ and ← on macOS).
+
 ### Without key combinations, as in MS-DOS
 
 Alongside Sublime's keys, the whole window works as in an MS-DOS program:
@@ -111,6 +116,10 @@ Alongside Sublime's keys, the whole window works as in an MS-DOS program:
 - With the DOS theme a line at the bottom shows what each key does where the focus is, as in
   Norton Commander; a click does it too. `"functionKeyBar": true` or `false` shows or hides it
   with any theme.
+- The date and time at the right of the menu bar, which stays in full screen too: as the
+  system's clock writes them (on macOS, with its options in Control Centre → Clock) and in the
+  system's time zone. `"clockFormat"` changes how (`"HH:mm"`, `"ddd d MMM HH:mm:ss"`…);
+  `"menuBarItems": []` hides them.
 
 Closing PlumaCode never asks about unsaved changes: they are kept, with the open tabs, and
 come back the next time it starts (set `"hotExit": false` to be asked instead). Recently
@@ -203,6 +212,62 @@ file is saved exactly as written: PlumaCode never reformats it.
   nothing is written until you change them.
 - Files over 5 MB open as source; the bar above them offers the preview anyway.
 - `"markdown"` in the settings also sets the default mode, the column width and the font.
+
+## Hex editor
+
+Binary files open in the hex editor: each row shows its offset, its bytes in hexadecimal and the
+same bytes as text. **View → Hexadecimal** (Ctrl+K, H) shows any document there and back as
+text, with its unsaved changes; the bytes are those the file would have if saved now.
+
+- Type hex digits in the hex column, or characters in the text one; Tab goes from one to the
+  other. **Insert** (or View → Overwrite) switches between writing over the bytes and inserting
+  them; Delete and Backspace remove bytes. What you typed or pasted shows in another colour.
+- The arrows, Page Up/Down, Home/End and Ctrl+Home/End move; Shift selects. Copy gives hex
+  digits from the hex column (`4D 5A 90`) and text from the text one; pasting hex digits into
+  the hex column gives those bytes.
+- **Find** looks for bytes as text, as hex digits with `?` for any digit (`4D ?? 90`), or as a
+  number (int8 to uint64, float, double, a Unix date; in either byte order). **Find All** lists
+  every match; **Replace** (Find → Replace) changes one or all of them, as one undo step.
+  **Go to Line** goes to an offset (`0x1F`, `1Fh`, `31`, or `+16`/`-16` from the caret). The
+  status bar shows the offset and the byte.
+- Files of any size open at once: over 64 MB they are read as they are shown, also on servers
+  (only the parts you look at are read over the network; editing, finding, saving and the other
+  tools read the rest first, or **Read All** does). `"hexBytesPerRow"` sets the bytes per row
+  (16; 0 fits the window).
+- The **data inspector**, at the right, shows the bytes at the caret as integers of 8 to 64 bits
+  with and without sign, float and double, a UTF-8 character, a Unix date and bits, in little or
+  big endian. Double-click a value to type another one; its bytes are written there. **Edit →
+  Bytes → Data Inspector** hides it (`"hexInspector": false` hides it from the start).
+- **Edit → Bytes** has the tools for the selected bytes: fill them with a pattern, insert bytes,
+  XOR, AND, OR, add or subtract a pattern, reverse them or swap the byte order of 16, 32 or 64-bit
+  values, copy them as hex digits, a C array, Python bytes, Base64 or an escaped string, and
+  their **checksums** (CRC-32, MD5, SHA-1, SHA-256, SHA-512; of the whole file when nothing is
+  selected).
+- **Edit → Bytes** also sets how the window's hex editors show the bytes: grouped by 1, 2, 4 or
+  8 in the hex column, offsets in decimal, and the text column in ASCII, Latin-1, UTF-8 or EBCDIC
+  (what you type there, copy or find as text uses it too). `"hexGroupSize"`, `"hexOffsets"` and
+  `"hexTextEncoding"` set them from the start.
+- **Compare binary files:** View → Compare With… on a document in hex (or with a binary file)
+  opens the other beside it in hex too. They scroll together, the bytes that differ are tinted
+  (those only one has, in another colour), the status bar says how many differ, and Find → Next
+  Change and Previous Change go from one run of differences to the next.
+- **Bookmarks:** Edit → Bytes → Add Bookmark… marks the selection (or the byte at the caret) with
+  a colour and a note, shown when the mouse is over it. They are listed in the Bookmarks tab
+  beside the inspector (Enter goes to one, double-click its note to change it, Delete removes
+  it); Next and Previous Bookmark go through them. The session keeps them, and the caret.
+- **Analysis:** a strip at the right maps the whole file's entropy (dark where a byte repeats,
+  green for text and code, red for compressed or encrypted data; click to go there;
+  `"hexMinimap": false` hides it). Edit → Bytes → **Byte Statistics…** shows the entropy and a
+  histogram of the selection or the file, and **Extract Strings** lists the ASCII (or UTF-16)
+  strings in the Strings tab, as `strings` does.
+- **Structure:** a PNG, ZIP, ELF, PE (Windows) or Mach-O file is read as its parts (chunks and
+  the image header; the central directory and each file; ELF, program and section headers;
+  DOS, COFF and optional headers and sections; load commands, segments and the architectures
+  of a universal binary), in the Structure tab (Edit → Bytes → Structure). Each part is tinted
+  on its bytes; choosing one in the tree selects it; what does not fit (a bad CRC, an offset
+  outside the file) shows in red.
+- With a screen reader, moving the caret says the offset, the byte and its character, or the
+  selection.
 
 ## Folders on servers (SSH)
 
@@ -356,6 +421,11 @@ for macOS next to it; commit the results.
 | `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
+| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session; the entropy map, statistics and strings; what a screen reader hears; a PNG's structure in the tree and on the bytes |
+| `tst_remotewindow` (HX-21) | A large binary file on a server read as it is shown: blocks asked for and arriving, editing reading the rest, saving, reloading, finding after reading it all |
+| `tst_hextools` | The hex editor's tools: the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
+| `tst_hextemplates` | The structure templates: PNG, ZIP, ELF, PE and Mach-O (and universal) files made byte by byte read back as their fields, the test's own executable, and the same files cut short and damaged at random (every field within the file, no crash) |
+| `tst_bytebuffer` | The hex editor's bytes: edits anywhere against a plain array, undo and redo, the saved state, large files read by blocks, search across edits, with wildcards, and replacing all as one step |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
 | `tst_bench2` | The 2.0's targets: a new window with 10 000 files painted in < 150 ms, memory per window and per view, a theme change in 4 windows of 8 groups in < 100 ms, typing with 100 MB in 4 groups within 16 ms |
@@ -363,7 +433,7 @@ for macOS next to it; commit the results.
 | `tst_linediff` | The changed lines between two versions of a text: added, modified, deleted, several changes, too different, 10 MB quickly |
 | `tst_changemarks` | The change marks: against the saved file and against git (libgit2 and the system's git), `git add` moves them, untracked files have none, every view shows them, Next/Previous Change, a git that cannot run, the size limit |
 | `tst_themeeditor` | The theme editor: changes in every window at once, undo, redo, discard, saving a built-in theme as a new file with only the changes (and choosing it), changing a theme of your own in place with its comments, What Is This?, closing without saving |
-| `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents |
+| `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents, Ctrl+Tab the documents by last use (hold, Tab, let go), the clock in the menu bar (format, the exact minute, on and off live) |
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
 | `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, and the session (including 1.0's) |
 | `tst_windows` | Several windows: new windows, open in a new window, each path from the system to its window, shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
