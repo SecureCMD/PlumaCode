@@ -112,6 +112,17 @@ public:
     void setRegions(QList<Region> regions);
     const QList<Region>& regions() const { return regions_; }
 
+    // HX-21: a file on a server, read as it is shown: `fetchAll(then)` reads the rest and calls
+    // `then` once it is all here (the document gives it). Until then the view does not edit;
+    // what has not come yet shows as "··".
+    using FetchAll = std::function<void(std::function<void()> then)>;
+    void setFetchAll(FetchAll fetchAll) { fetchAll_ = std::move(fetchAll); }
+    // Calls `then` now if all the bytes are here, else once they are (reading the rest).
+    void whenComplete(std::function<void()> then);
+    // The document's calls: blocks came (repaint), or all of it.
+    void bytesArrived();
+    bool completeWith(QByteArray whole);
+
     // HX-22: what a screen reader hears where the caret is: the offset, the byte and its
     // character, or the selection. Said a moment after the caret stops, while it has the focus.
     QString describeCaret() const;
@@ -130,6 +141,9 @@ signals:
     void bookmarksChanged();
     // setBuffer(): other bytes altogether.
     void bufferReset();
+    // HX-21: more of a file on a server came; all of it.
+    void bytesReceived();
+    void bufferCompleted();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -175,6 +189,7 @@ private:
     void typeBytes(const QByteArray& bytes);
     void typeText(const QString& text);
     bool editable() const;
+    bool readyToEdit();
     void updateScrollBar();
 
     // From `from` in either direction, the first offset whose bytes differ (`different`) or are
@@ -184,6 +199,7 @@ private:
     plumacode::ByteBuffer buffer_;
     QPointer<HexView> partner_;
     QTimer announce_;
+    FetchAll fetchAll_;
     QList<plumacode::hextools::Bookmark> bookmarks_;  // by start
     QList<Region> regions_;                           // by start
     QList<QMetaObject::Connection> partnerConnections_;

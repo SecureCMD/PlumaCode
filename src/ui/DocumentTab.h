@@ -184,6 +184,11 @@ public:
     bool isHexView() const { return document()->hexActive_; }
     HexEditor* hexEditor() const { return document()->hexActive_ ? document()->hex_ : nullptr; }
     bool toggleHexMode(QString* error = nullptr);
+    // HX-21: binary files on servers larger than this open in the hex editor read as shown,
+    // instead of downloaded whole (64 MB; tests make it smaller).
+    static qint64 serverHexLimit();
+    static void setServerHexLimit(qint64 bytes);
+
     // HX-11: whether the hex editor shows the data inspector.
     void setHexInspectorVisible(bool visible);
     // HX-18.
@@ -218,6 +223,18 @@ private:
         Scintilla::ILoader* loader, const std::function<bool(qsizetype consumed)>& keepGoing, QString& error)>;
 
     LoadResult loadRemote(const QString& absolute, bool allowBinary, std::optional<plumacode::Encoding> encoding);
+    // loadRemote() once the bytes are here: as text, Markdown or hex.
+    void remoteBytesRead(const std::shared_ptr<LoadJob>& job, const QString& absolute, bool allowBinary,
+                         std::optional<plumacode::Encoding> encoding, const std::optional<ViewState>& view, QByteArray bytes,
+                         const plumacode::FileInfo& info);
+    void remoteReadFailed(const plumacode::FileResult& result, const QString& absolute, bool allowBinary,
+                          std::optional<plumacode::Encoding> encoding);
+    // HX-21: a large binary file on a server in the hex editor, read as it is shown; `first` are
+    // its first bytes. And the rest of it, read whole, then `then`.
+    LoadResult loadServerHex(const QString& absolute, const plumacode::FileInfo& info, QByteArray first, QString& message);
+    void readRestFromServer(std::function<void()> then);
+    // Reloads a file on a server in the hex editor: read as shown if large.
+    void reloadRemoteHex(const QString& absolute);
     void waitForServer(const QString& absolute, bool allowBinary, std::optional<plumacode::Encoding> encoding);
     LoadResult loadMarkdown(const QString& absolute, const QByteArray& bytes, std::optional<plumacode::Encoding> encoding,
                             const DiskStamp& stamp, std::optional<ViewState> view, QString& message);
@@ -249,6 +266,7 @@ private:
     void shareDocument();  // a view takes its document's Scintilla document
     // HX-09.
     LoadResult loadHex(const QString& absolute, std::optional<QByteArray> bytes, const DiskStamp& stamp, QString& message);
+    LoadResult loadHexBuffer(const QString& absolute, plumacode::ByteBuffer buffer, const DiskStamp& stamp);
     void showHex(plumacode::ByteBuffer buffer);
     void leaveHex();
     void applyHexAppearance();
@@ -288,6 +306,10 @@ private:
     HexEditor* hex_ = nullptr;  // created for the first hex document
     bool hexActive_ = false;
     bool hexInspector_ = true;
+    // HX-21: reading the rest of a file on a server, and what waits for it.
+    bool readingRest_ = false;
+    QList<std::function<void()>> afterRest_;
+    quint64 hexGeneration_ = 0;  // a new buffer: replies for the old one are dropped
     plumacode::hextools::Display hexDisplay_;
     bool viewDirty_ = false;  // the text moved between views with unsaved changes
     plumacode::Settings settings_ = plumacode::Settings::defaults();

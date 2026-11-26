@@ -516,69 +516,100 @@ DocumentTab::LoadResult DocumentTab::loadRemote(const QString& absolute, bool al
     cancelLoad();
     const std::shared_ptr<LoadJob> job = beginLoading(absolute, 1);
     job->done.release();  // no worker yet
-    plumacode::FileSystem::forPath(absolute)->readFile(
-        absolute, this,
-        [this, job](qint64 received, qint64 total) {
-            if (job_ != job) return;
-            job->total = std::max<qint64>(1, total);
-            job->consumed = received;
-        },
-        [this, job, absolute, allowBinary, encoding, view](QByteArray bytes, plumacode::FileInfo info, plumacode::FileResult result) {
-            if (job_ != job) return;  // cancelled, or another load since
-            if (!result.ok()) {
-                endLoading();
-                if (result.code == plumacode::FileResult::NotFound) {
-                    startNew(absolute);
-                    emit loadFinished(true, {});
-                } else if (result.code == plumacode::FileResult::Disconnected) {
-                    waitForServer(absolute, allowBinary, encoding);
-                    emit loadFinished(true, {});
-                } else {
-                    emit loadFinished(false, result.message);
-                }
-                return;
-            }
-            const bool binary = !encoding && plumacode::looksBinary(QByteArrayView(bytes).first(std::min(bytes.size(), kBinaryProbeBytes)));
+    // HX-21: its first bytes, and its size: a small file is all here already; a large binary
+    // one opens in the hex editor, read as it is shown; any other is read whole.
+    plumacode::FileSystem* fs = plumacode::FileSystem::forPath(absolute);
+    fs->readRange(absolute, 0, plumacode::ByteBuffer::kServerBlock, this,
+                  [this, fs, job, absolute, allowBinary, encoding, view](QByteArray first, plumacode::FileInfo info, plumacode::FileResult result) {
+        if (job_ != job) return;
+        if (!result.ok()) {
+            remoteReadFailed(result, absolute, allowBinary, encoding);
+            return;
+        }
+        if (first.size() >= info.size) {
+            remoteBytesRead(job, absolute, allowBinary, encoding, view, std::move(first), info);
+            return;
+        }
+        const bool binary = !encoding && plumacode::looksBinary(QByteArrayView(first).first(std::min(first.size(), kBinaryProbeBytes)));
+        if (binary && !allowBinary && info.size > serverHexLimit()) {
+            endLoading();
             QString message;
-            if (binary && !allowBinary) {
-                endLoading();
-                const LoadResult loaded = loadHex(absolute, std::move(bytes), info, message);
-                emit loadFinished(loaded == LoadResult::Ok, message);
-                return;
-            }
-            if (!binary && isMarkdownLanguage(LanguageRegistry::forPath(absolute)) && wantsMarkdownView(bytes.size())) {
-                endLoading();
-                const LoadResult loaded = loadMarkdown(absolute, bytes, encoding, info, view, message);
-                emit loadFinished(loaded == LoadResult::Ok, message);
-                return;
-            }
-            plumacode::DecodeOptions options;
-            options.encoding = encoding;
-            options.verbatim = binary;
-            forcedEncoding_ = encoding;
-            verbatim_ = binary;
-            Scintilla::ILoader* loader = editor_->createLoader(bytes.size());
-            if (bytes.size() < backgroundThreshold) {
-                const std::optional<plumacode::TextFormat> format =
-                    decodeBytes(bytes, loader, options, [](qsizetype) { return true; }, message);
-                endLoading();
-                if (!format) {
-                    loader->Release();
-                    emit loadFinished(false, message);
-                    return;
-                }
-                finishLoad(absolute, *format, loader->ConvertToDocument(), info, view);
-                emit loadFinished(true, {});
-                return;
-            }
-            job->done.acquire();  // the worker has the loader from here on
-            job->total = std::max<qint64>(1, bytes.size());
-            job->consumed = 0;
-            decodeInBackground(job, loader, absolute, info, view,
-                               [bytes, options](Scintilla::ILoader* loader, const std::function<bool(qsizetype)>& keepGoing,
-                                                QString& message) { return decodeBytes(bytes, loader, options, keepGoing, message); });
-        });
+            const LoadResult loaded = loadServerHex(absolute, info, std::move(first), message);
+            emit loadFinished(loaded == LoadResult::Ok, message);
+            return;
+        }
+        fs->readFile(
+            absolute, this,
+            [this, job](qint64 received, qint64 total) {
+                if (job_ != job) return;
+                job->total = std::max<qint64>(1, total);
+                job->consumed = received;
+            },
+            [this, job, absolute, allowBinary, encoding, view](QByteArray bytes, plumacode::FileInfo info, plumacode::FileResult result) {
+                if (job_ != job) return;  // cancelled, or another load since
+                if (!result.ok()) remoteReadFailed(result, absolute, allowBinary, encoding);
+                else remoteBytesRead(job, absolute, allowBinary, encoding, view, std::move(bytes), info);
+            });
+    });
     return LoadResult::Loading;
+}
+
+void DocumentTab::remoteReadFailed(const plumacode::FileResult& result, const QString& absolute, bool allowBinary,
+                                   std::optional<Encoding> encoding) {
+    endLoading();
+    if (result.code == plumacode::FileResult::NotFound) {
+        startNew(absolute);
+        emit loadFinished(true, {});
+    } else if (result.code == plumacode::FileResult::Disconnected) {
+        waitForServer(absolute, allowBinary, encoding);
+        emit loadFinished(true, {});
+    } else {
+        emit loadFinished(false, result.message);
+    }
+}
+
+void DocumentTab::remoteBytesRead(const std::shared_ptr<LoadJob>& job, const QString& absolute, bool allowBinary,
+                                  std::optional<Encoding> encoding, const std::optional<ViewState>& view, QByteArray bytes,
+                                  const plumacode::FileInfo& info) {
+    const bool binary = !encoding && plumacode::looksBinary(QByteArrayView(bytes).first(std::min(bytes.size(), kBinaryProbeBytes)));
+    QString message;
+    if (binary && !allowBinary) {
+        endLoading();
+        const LoadResult loaded = loadHex(absolute, std::move(bytes), info, message);
+        emit loadFinished(loaded == LoadResult::Ok, message);
+        return;
+    }
+    if (!binary && isMarkdownLanguage(LanguageRegistry::forPath(absolute)) && wantsMarkdownView(bytes.size())) {
+        endLoading();
+        const LoadResult loaded = loadMarkdown(absolute, bytes, encoding, info, view, message);
+        emit loadFinished(loaded == LoadResult::Ok, message);
+        return;
+    }
+    plumacode::DecodeOptions options;
+    options.encoding = encoding;
+    options.verbatim = binary;
+    forcedEncoding_ = encoding;
+    verbatim_ = binary;
+    Scintilla::ILoader* loader = editor_->createLoader(bytes.size());
+    if (bytes.size() < backgroundThreshold) {
+        const std::optional<plumacode::TextFormat> format = decodeBytes(bytes, loader, options, [](qsizetype) { return true; }, message);
+        endLoading();
+        if (!format) {
+            loader->Release();
+            emit loadFinished(false, message);
+            return;
+        }
+        finishLoad(absolute, *format, loader->ConvertToDocument(), info, view);
+        emit loadFinished(true, {});
+        return;
+    }
+    job->done.acquire();  // the worker has the loader from here on
+    job->total = std::max<qint64>(1, bytes.size());
+    job->consumed = 0;
+    decodeInBackground(job, loader, absolute, info, view,
+                       [bytes, options](Scintilla::ILoader* loader, const std::function<bool(qsizetype)>& keepGoing, QString& message) {
+                           return decodeBytes(bytes, loader, options, keepGoing, message);
+                       });
 }
 
 // R-16, R-21: a file of a server that cannot be reached now (a restored session, a dropped
@@ -705,15 +736,7 @@ DocumentTab::LoadResult DocumentTab::reload(QString* error) {
     if (hexActive_) {
         // In the hex editor again, whatever the file is.
         if (plumacode::paths::isRemote(path_)) {
-            QString message;
-            const QString absolute = path_;
-            plumacode::FileSystem::forPath(absolute)->readFile(
-                absolute, this, [](qint64, qint64) {},
-                [this, absolute](QByteArray bytes, plumacode::FileInfo info, plumacode::FileResult result) {
-                    QString message = result.message;
-                    const bool ok = result.ok() && loadHex(absolute, std::move(bytes), info, message) == LoadResult::Ok;
-                    emit loadFinished(ok, message);
-                });
+            reloadRemoteHex(path_);  // HX-21: a large one read as shown again
             return LoadResult::Loading;
         }
         QString message;
@@ -840,6 +863,12 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, b
         // HX-09: the bytes as they are. A large file is read as it is shown: all of it first,
         // before writing over it.
         plumacode::ByteBuffer& buffer = hex_->view()->buffer();
+        if (!buffer.isComplete()) {
+            // HX-21: a file on a server read as shown: all of it first.
+            readRestFromServer({});
+            if (error) *error = tr("The file is being read whole from the server; save again when it is.");
+            return SaveResult::Busy;
+        }
         QString message;
         if (!buffer.detachFromFile(&message)) {
             if (error) *error = message;
@@ -1096,6 +1125,100 @@ DocumentTab::LoadResult DocumentTab::loadHex(const QString& absolute, std::optio
     std::optional<plumacode::ByteBuffer> buffer =
         bytes ? std::optional(plumacode::ByteBuffer(std::move(*bytes))) : plumacode::ByteBuffer::fromFile(absolute, &message);
     if (!buffer) return LoadResult::Error;
+    return loadHexBuffer(absolute, std::move(*buffer), stamp);
+}
+
+namespace {
+qint64 serverHexLimitBytes = 64 << 20;
+}  // namespace
+
+qint64 DocumentTab::serverHexLimit() {
+    return serverHexLimitBytes;
+}
+
+void DocumentTab::setServerHexLimit(qint64 bytes) {
+    serverHexLimitBytes = bytes;
+}
+
+DocumentTab::LoadResult DocumentTab::loadServerHex(const QString& absolute, const plumacode::FileInfo& info, QByteArray first,
+                                                   QString&) {
+    // Each block as it is shown, through the server's agent; a reply for a buffer since
+    // replaced goes nowhere (ByteBuffer keeps its source only while it lives).
+    const quint64 generation = hexGeneration_ + 1;
+    QPointer<DocumentTab> self(this);
+    auto fetch = [self, absolute, generation](qint64 offset, qint64 length, plumacode::ByteBuffer::Deliver deliver) {
+        if (!self) return;
+        plumacode::FileSystem::forPath(absolute)->readRange(
+            absolute, offset, length, self, [self, generation, deliver](QByteArray bytes, plumacode::FileInfo, plumacode::FileResult result) {
+                if (!self || !result.ok()) return;  // asked again when shown again
+                deliver(std::move(bytes));
+                if (self->hexGeneration_ == generation && self->hex_) self->hex_->view()->bytesArrived();
+            });
+    };
+    const LoadResult loaded = loadHexBuffer(absolute, plumacode::ByteBuffer::fromServer(info.size, std::move(first), fetch), info);
+    return loaded;
+}
+
+void DocumentTab::readRestFromServer(std::function<void()> then) {
+    if (then) afterRest_.append(std::move(then));
+    if (readingRest_ || !hex_) return;
+    readingRest_ = true;
+    const quint64 generation = hexGeneration_;
+    const QString absolute = path_;
+    const qint64 size = hex_->view()->buffer().size();
+    hex_->setServerProgress(tr("Reading the whole file from the server…"));
+    plumacode::FileSystem::forPath(absolute)->readFile(
+        absolute, this,
+        [this, generation](qint64 received, qint64 total) {
+            if (hexGeneration_ != generation || !hex_ || total <= 0) return;
+            hex_->setServerProgress(tr("Reading the whole file from the server: %1%").arg(received * 100 / total));
+        },
+        [this, generation, size](QByteArray bytes, plumacode::FileInfo, plumacode::FileResult result) {
+            if (hexGeneration_ != generation || !hex_) return;  // for a buffer since replaced
+            readingRest_ = false;
+            QList<std::function<void()>> waiting;
+            std::swap(waiting, afterRest_);
+            if (!result.ok()) {
+                hex_->setServerProgress(tr("The file could not be read from the server: %1").arg(result.message));
+                return;
+            }
+            if (bytes.size() != size || !hex_->view()->completeWith(std::move(bytes))) {
+                hex_->setServerProgress(tr("The file changed on the server meanwhile: open it again."));
+                return;
+            }
+            for (const auto& then : waiting) then();
+        });
+}
+
+void DocumentTab::reloadRemoteHex(const QString& absolute) {
+    plumacode::FileSystem* fs = plumacode::FileSystem::forPath(absolute);
+    fs->readRange(absolute, 0, plumacode::ByteBuffer::kServerBlock, this,
+                  [this, fs, absolute](QByteArray first, plumacode::FileInfo info, plumacode::FileResult result) {
+        QString message = result.message;
+        if (result.ok() && first.size() < info.size && info.size > serverHexLimit()) {
+            const bool ok = loadServerHex(absolute, info, std::move(first), message) == LoadResult::Ok;
+            emit loadFinished(ok, message);
+            return;
+        }
+        if (result.ok() && first.size() >= info.size) {
+            const bool ok = loadHex(absolute, std::move(first), info, message) == LoadResult::Ok;
+            emit loadFinished(ok, message);
+            return;
+        }
+        if (!result.ok()) {
+            emit loadFinished(false, message);
+            return;
+        }
+        fs->readFile(absolute, this, [](qint64, qint64) {},
+                     [this, absolute](QByteArray bytes, plumacode::FileInfo info, plumacode::FileResult result) {
+                         QString message = result.message;
+                         const bool ok = result.ok() && loadHex(absolute, std::move(bytes), info, message) == LoadResult::Ok;
+                         emit loadFinished(ok, message);
+                     });
+    });
+}
+
+DocumentTab::LoadResult DocumentTab::loadHexBuffer(const QString& absolute, plumacode::ByteBuffer buffer, const DiskStamp& stamp) {
     cancelLoad();
     const bool samePath = absolute == path_;
     path_ = absolute;
@@ -1111,7 +1234,7 @@ DocumentTab::LoadResult DocumentTab::loadHex(const QString& absolute, std::optio
     editor_->setContent({});
     if (!samePath) setLanguage(LanguageRegistry::forPath(path_));
     const qint64 caret = samePath && hexActive_ ? hex_->view()->caret() : 0;
-    showHex(std::move(*buffer));
+    showHex(std::move(buffer));
     if (caret > 0) hex_->view()->setCaret(caret);  // a reload stays where it was
     setFormatDirty(false);
     emit formatChanged();
@@ -1131,6 +1254,7 @@ void DocumentTab::showHex(plumacode::ByteBuffer buffer) {
         connect(view, &HexView::modifiedChanged, this, &DocumentTab::modifiedChanged);
         applyHexAppearance();
         hex_->setInspectorVisible(hexInspector_);
+        view->setFetchAll([this](std::function<void()> then) { readRestFromServer(std::move(then)); });  // HX-21
         hex_->view()->setDisplay(hexDisplay_);
     }
     const bool hadFocus = editor_->hasFocus() || (markdown_ && markdown_->hasFocus());
@@ -1139,6 +1263,9 @@ void DocumentTab::showHex(plumacode::ByteBuffer buffer) {
         markdown_->setMarkdown({}, {});
         markdownActive_ = false;
     }
+    ++hexGeneration_;  // HX-21: what was being read for the last buffer is not for this one
+    readingRest_ = false;
+    afterRest_.clear();
     hex_->view()->setBuffer(std::move(buffer));
     hexActive_ = true;
     editor_->hide();
@@ -1203,6 +1330,10 @@ bool DocumentTab::toggleHexMode(QString* error) {
         showHex(plumacode::ByteBuffer(std::move(*bytes)));
     } else {
         // Back to text, decoded as a file being opened: a binary one verbatim (F-10).
+        if (!hex_->view()->buffer().isComplete()) {
+            readRestFromServer({});
+            return refuse(tr("The file is being read whole from the server; try again when it is."));
+        }
         const QByteArray bytes = hex_->view()->buffer().bytes();
         const bool binary = plumacode::looksBinary(QByteArrayView(bytes).first(std::min(bytes.size(), kBinaryProbeBytes)));
         plumacode::DecodeOptions options;

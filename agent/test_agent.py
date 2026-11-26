@@ -19,7 +19,7 @@ import threading
 import time
 
 HELLO, STAT, LIST_DIRECTORY, LIST_FILES, READ_FILE, WRITE_FILE, CREATE_FILE = 1, 2, 3, 4, 5, 6, 7
-WATCH, UNWATCH, FIND_IN_FILES, CANCEL, QUIT = 8, 9, 10, 11, 12
+WATCH, UNWATCH, FIND_IN_FILES, CANCEL, QUIT, READ_RANGE = 8, 9, 10, 11, 12, 13
 HELLO_REPLY, STAT_REPLY, ENTRIES, PATHS, DATA, DONE, HITS, SEARCH_DONE, ERROR, EVENT = range(0x81, 0x8B)
 NOT_FOUND, EXISTS, CONFLICT, INVALID = 1, 2, 7, 8
 FILE_CHANGED, FOLDER_CHANGED = 0, 1
@@ -152,6 +152,7 @@ def main():
         test_stat_and_list(agent, root)
         test_list_files(agent, root)
         test_read_write(agent, root)
+        test_read_range(agent, root)
         test_watch(agent, root)
         test_find(agent, root)
         test_errors(agent)
@@ -259,6 +260,33 @@ def test_read_write(agent, root):
 
     check(agent.request(CREATE_FILE, s(f"{root}/rw/created.txt"))[-1][0] == DONE, "create a file")
     check(error_code(agent.request(CREATE_FILE, s(f"{root}/rw/created.txt"))) == EXISTS, "create it again: Exists")
+
+
+def test_read_range(agent, root):
+    path = f"{root}/range/data.bin"
+    data = bytes(range(256)) * 4096  # 1 MiB
+    write(path, data)
+
+    def read(offset, length):
+        frames = agent.request(READ_RANGE, s(path) + struct.pack("<QQ", offset, length))
+        return frames, b"".join(p for t, p in frames if t == DATA)
+
+    frames, body = read(1000, 70000)
+    stat = struct.unpack("<BQq", frames[0][1])
+    check(frames[0][0] == STAT_REPLY and stat[1] == len(data), "range: the whole file's stat comes first")
+    check(frames[-1][0] == DONE and body == data[1000:71000], "range: the bytes asked for")
+    frames, body = read(len(data) - 10, 100)
+    check(frames[-1][0] == DONE and body == data[-10:], "range: fewer at the end")
+    frames, body = read(len(data) + 5, 10)
+    check(frames[-1][0] == DONE and body == b"", "range: nothing past the end")
+    frames, _ = read(0, (64 << 20) + 1)
+    check(error_code(frames) == INVALID, "range: longer than the limit is refused")
+    frames, _ = read(0, 2 ** 63 + 5)
+    check(error_code(frames) == INVALID, "range: absurd lengths are refused")
+    frames = agent.request(READ_RANGE, s(path) + struct.pack("<Q", 5))
+    check(error_code(frames) == INVALID, "range: a short request is refused")
+    check(error_code(agent.request(READ_RANGE, s(f"{root}/range/none") + struct.pack("<QQ", 0, 1))) == NOT_FOUND,
+          "range: a missing file")
 
 
 def test_watch(agent, root):

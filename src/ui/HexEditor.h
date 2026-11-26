@@ -14,6 +14,7 @@
 #pragma once
 
 #include <QDialog>
+#include <functional>
 #include <QPointer>
 #include <QWidget>
 
@@ -108,6 +109,10 @@ public:
     QSpinBox* stringMinimum() const { return stringMinimum_; }
     QCheckBox* stringUtf16() const { return stringUtf16_; }
 
+    // HX-21: what the notice above a file on a server read as shown says (the reading's progress).
+    void setServerProgress(const QString& text);
+    QWidget* serverNotice() const { return serverNotice_; }
+
     // HX-16: the Structure tab, read again; how many parts it found at the top.
     void showStructure();
     int readStructure();
@@ -147,6 +152,8 @@ protected:
 private:
     void goTo();
     void say(const QString& text);
+    // HX-21: true (and `retry` once the whole file is read) for a file on a server not all here.
+    bool needsAll(std::function<void()> retry);
     void modeChanged();
     // Why the find field is not a pattern, said below the bar.
     void explainPattern();
@@ -191,6 +198,8 @@ private:
     QSpinBox* stringMinimum_ = nullptr;
     QCheckBox* stringUtf16_ = nullptr;
     QLabel* stringMessage_ = nullptr;
+    QWidget* serverNotice_ = nullptr;
+    QLabel* serverNoticeText_ = nullptr;
     QWidget* structureTab_ = nullptr;
     QTreeWidget* structureTree_ = nullptr;
     QComboBox* structureFormat_ = nullptr;
