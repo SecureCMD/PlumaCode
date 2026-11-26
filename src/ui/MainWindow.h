@@ -76,6 +76,8 @@ public:
     // HX-32: an Intel HEX or S-record file as the bytes it describes, in a new document in hex
     // at its base address; nullptr (with a message) when it is not one.
     DocumentTab* openRecords(const QString& path);
+    // HX-23: where the hex editors look for templates of their own.
+    void updateTemplateFolders();
     // MAC-03: asks for a name, creates the file in `dir` and opens it. False if cancelled or
     // the folder cannot take new files (reported).
     bool newFileIn(const QString& dir);
