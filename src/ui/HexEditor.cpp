@@ -4,6 +4,10 @@
 #include "ui/HexEditor.h"
 
 #include <QApplication>
+#include <QSignalBlocker>
+#include <QFileInfo>
+#include <QFileDialog>
+#include <QDir>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -27,6 +31,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include "core/HexPattern.h"
 #include "ui/HexInspector.h"
 #include "ui/HexDisassembly.h"
 #include "ui/HexMinimap.h"
@@ -154,7 +159,16 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     structureColours_ = new QCheckBox(tr("Colours"), structureTab_);
     structureColours_->setToolTip(tr("Tint each part of the file on its bytes"));
     structureColours_->setChecked(true);
+    // HX-23: a template of one's own, from anywhere.
+    auto* templateButton = new QPushButton(tr("Template…"), structureTab_);
+    templateButton->setToolTip(tr("Read the bytes with a template of your own (a .hexstruct file). Those in the templates folder of "
+                                  "your settings and in the open folder's .plumacode/templates are listed under Format."));
+    connect(templateButton, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Template"), {}, tr("Templates (*.hexstruct);;All files (*)"));
+        if (!path.isEmpty()) useTemplate(path);
+    });
     structureBar->addWidget(structureFormat_, 1);
+    structureBar->addWidget(templateButton);
     structureBar->addWidget(structureColours_);
     structure->addLayout(structureBar);
     structureTree_ = new QTreeWidget(structureTab_);
@@ -1235,16 +1249,91 @@ QTreeWidgetItem* HexEditor::structureItem(const plumacode::templates::Field& fie
     return item;
 }
 
+QStringList HexEditor::templateFolders() const {
+    return window() ? window()->property(kTemplateFoldersProperty).toStringList() : QStringList();
+}
+
+void HexEditor::refreshTemplates() {
+    // The .hexstruct files of the folders, and those chosen by hand; by name.
+    QStringList paths = extraTemplates_;
+    for (const QString& folder : templateFolders()) {
+        const QFileInfoList files = QDir(folder).entryInfoList({QStringLiteral("*.hexstruct")}, QDir::Files, QDir::Name);
+        for (const QFileInfo& f : files)
+            if (!paths.contains(f.absoluteFilePath())) paths << f.absoluteFilePath();
+    }
+    const QString chosen = structureFormat_->currentData().toInt() >= kUserTemplate ? templatePaths_.value(structureFormat_->currentData().toInt() - kUserTemplate)
+                                                                                   : QString();
+    const int chosenBuiltin = structureFormat_->currentData().toInt();
+    const QSignalBlocker block(structureFormat_);
+    while (structureFormat_->count() > 1 + int(plumacode::templates::allFormats().size())) structureFormat_->removeItem(structureFormat_->count() - 1);
+    templatePaths_ = paths;
+    if (!paths.isEmpty()) structureFormat_->insertSeparator(structureFormat_->count());
+    for (int i = 0; i < paths.size(); ++i) {
+        QFile file(paths[i]);
+        QString name = QFileInfo(paths[i]).completeBaseName();
+        if (file.open(QIODevice::ReadOnly))
+            if (const auto t = plumacode::hexpat::Template::compile(QString::fromUtf8(file.read(1 << 20))); t && !t->name().isEmpty()) name = t->name();
+        structureFormat_->addItem(name, kUserTemplate + i);
+        structureFormat_->setItemData(structureFormat_->count() - 1, paths[i], Qt::ToolTipRole);
+    }
+    const int index = structureFormat_->findData(chosen.isEmpty() ? chosenBuiltin : kUserTemplate + int(paths.indexOf(chosen)));
+    structureFormat_->setCurrentIndex(std::max(0, index));
+}
+
+bool HexEditor::useTemplate(const QString& path) {
+    const QString absolute = QFileInfo(path).absoluteFilePath();
+    if (!extraTemplates_.contains(absolute)) extraTemplates_ << absolute;
+    refreshTemplates();
+    {
+        const QSignalBlocker block(structureFormat_);
+        structureFormat_->setCurrentIndex(structureFormat_->findData(kUserTemplate + int(templatePaths_.indexOf(absolute))));
+    }
+    setInspectorVisible(true);
+    side_->setCurrentWidget(structureTab_);
+    readStructure();
+    return structureMessage_->text().isEmpty();
+}
+
 int HexEditor::readStructure() {
     structureTimer_->stop();
     const int chosen = structureFormat_->currentData().toInt();
     std::optional<plumacode::templates::Format> format;
-    if (chosen >= 0) format = plumacode::templates::Format(chosen);
+    QString templatePath;
+    if (chosen >= kUserTemplate) templatePath = templatePaths_.value(chosen - kUserTemplate);
+    else if (chosen >= 0) format = plumacode::templates::Format(chosen);
     else format = plumacode::templates::detect(view_->buffer());
     structureTree_->clear();
     structure_.clear();
     structureRead_ = true;
-    if (format) structure_ = plumacode::templates::parse(view_->buffer(), *format);
+    QString message;
+    auto compileTemplate = [&](const QString& path, plumacode::hexpat::Error* error) -> std::optional<plumacode::hexpat::Template> {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            if (error) *error = {0, file.errorString()};
+            return std::nullopt;
+        }
+        return plumacode::hexpat::Template::compile(QString::fromUtf8(file.read(1 << 20)), error);
+    };
+    // HX-23: no built-in format: a template of one's own whose #pragma magic matches.
+    if (chosen < 0 && !format)
+        for (const QString& path : std::as_const(templatePaths_))
+            if (const auto t = compileTemplate(path, nullptr); t && t->matches(view_->buffer())) {
+                templatePath = path;
+                break;
+            }
+    if (!templatePath.isEmpty()) {
+        plumacode::hexpat::Error error;
+        if (const auto t = compileTemplate(templatePath, &error)) {
+            structure_ = t->run(view_->buffer(), &error);
+            if (!error.message.isEmpty())
+                message = tr("%1, line %2: %3").arg(QFileInfo(templatePath).fileName()).arg(error.line).arg(error.message);
+        } else {
+            message = error.line > 0 ? tr("%1, line %2: %3").arg(QFileInfo(templatePath).fileName()).arg(error.line).arg(error.message)
+                                     : tr("%1: %2").arg(QFileInfo(templatePath).fileName(), error.message);
+        }
+    } else if (format) {
+        structure_ = plumacode::templates::parse(view_->buffer(), *format);
+    }
     QList<QTreeWidgetItem*> items;
     for (size_t i = 0; i < structure_.size(); ++i) {
         QTreeWidgetItem* item = structureItem(structure_[i]);
@@ -1254,8 +1343,10 @@ int HexEditor::readStructure() {
         items.append(item);
     }
     structureTree_->addTopLevelItems(items);
-    if (!format) structureMessage_->setText(tr("Not a format PlumaCode knows: PNG, ZIP, ELF, PE or Mach-O."));
-    else if (structure_.empty()) structureMessage_->setText(tr("The bytes are not %1.").arg(plumacode::templates::formatName(*format)));
+    if (!message.isEmpty()) structureMessage_->setText(message);
+    else if (!format && templatePath.isEmpty())
+        structureMessage_->setText(tr("Not a format PlumaCode knows (Format lists them), nor one of your templates (Template…)."));
+    else if (structure_.empty() && format) structureMessage_->setText(tr("The bytes are not %1.").arg(plumacode::templates::formatName(*format)));
     else structureMessage_->setText(QString());
     colourStructure();
     return int(structure_.size());
@@ -1272,6 +1363,7 @@ void HexEditor::colourStructure() {
 void HexEditor::showStructure() {
     setInspectorVisible(true);
     side_->setCurrentWidget(structureTab_);
+    refreshTemplates();
     if (needsAll([this] { showStructure(); })) return;
     if (!structureRead_) readStructure();
     structureTree_->setFocus();

@@ -1030,10 +1030,6 @@
         <translation>Aquí hay algo mal, o se acaba el archivo</translation>
     </message>
     <message>
-        <source>Not a format PlumaCode knows: PNG, ZIP, ELF, PE or Mach-O.</source>
-        <translation>No es un formato que PlumaCode conozca: PNG, ZIP, ELF, PE o Mach-O.</translation>
-    </message>
-    <message>
         <source>The bytes are not %1.</source>
         <translation>Los bytes no son %1.</translation>
     </message>
@@ -1304,6 +1300,34 @@
         <source>Bookmarks added: %1.</source>
         <translation>Marcadores añadidos: %1.</translation>
     </message>
+    <message>
+        <source>Template…</source>
+        <translation>Plantilla…</translation>
+    </message>
+    <message>
+        <source>Read the bytes with a template of your own (a .hexstruct file). Those in the templates folder of your settings and in the open folder&apos;s .plumacode/templates are listed under Format.</source>
+        <translation>Lee los bytes con una plantilla tuya (un archivo .hexstruct). Las de la carpeta templates de tu configuración y las de .plumacode/templates de la carpeta abierta salen en Formato.</translation>
+    </message>
+    <message>
+        <source>Template</source>
+        <translation>Plantilla</translation>
+    </message>
+    <message>
+        <source>Templates (*.hexstruct);;All files (*)</source>
+        <translation>Plantillas (*.hexstruct);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>%1, line %2: %3</source>
+        <translation>%1, línea %2: %3</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Not a format PlumaCode knows (Format lists them), nor one of your templates (Template…).</source>
+        <translation>No es un formato que PlumaCode conozca (Formato los lista) ni una de tus plantillas (Plantilla…).</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -1380,6 +1404,145 @@
     <message>
         <source>Not an IPS or BPS patch.</source>
         <translation>No es un parche IPS ni BPS.</translation>
+    </message>
+</context>
+<context>
+    <name>HexPattern</name>
+    <message>
+        <source>A comment is not closed.</source>
+        <translation>Un comentario no está cerrado.</translation>
+    </message>
+    <message>
+        <source>A name expected.</source>
+        <translation>Se esperaba un nombre.</translation>
+    </message>
+    <message>
+        <source>“%1” expected.</source>
+        <translation>Se esperaba «%1».</translation>
+    </message>
+    <message>
+        <source>Only #pragma is known.</source>
+        <translation>Solo se conoce #pragma.</translation>
+    </message>
+    <message>
+        <source>#pragma endian is big or little.</source>
+        <translation>#pragma endian es big o little.</translation>
+    </message>
+    <message>
+        <source>#pragma magic is hex bytes, and @ an offset.</source>
+        <translation>#pragma magic son bytes en hex, y @ un desplazamiento.</translation>
+    </message>
+    <message>
+        <source>Unknown #pragma “%1”.</source>
+        <translation>#pragma desconocido: «%1».</translation>
+    </message>
+    <message>
+        <source>Unknown type “%1” (types are declared before they are used).</source>
+        <translation>Tipo desconocido: «%1» (los tipos se declaran antes de usarlos).</translation>
+    </message>
+    <message>
+        <source>Type “%1” is declared twice.</source>
+        <translation>El tipo «%1» está declarado dos veces.</translation>
+    </message>
+    <message>
+        <source>“}” expected.</source>
+        <translation>Se esperaba «}».</translation>
+    </message>
+    <message>
+        <source>An enum is of an integer type.</source>
+        <translation>Un enum es de un tipo entero.</translation>
+    </message>
+    <message>
+        <source>A bit field has 1 to 64 bits.</source>
+        <translation>Un campo de bits tiene de 1 a 64 bits.</translation>
+    </message>
+    <message>
+        <source>A bitfield has 1 to 64 bits in all.</source>
+        <translation>Un bitfield tiene de 1 a 64 bits en total.</translation>
+    </message>
+    <message>
+        <source>A number expected.</source>
+        <translation>Se esperaba un número.</translation>
+    </message>
+    <message>
+        <source>Only char arrays may end at a zero byte ([]).</source>
+        <translation>Solo los arrays de char pueden acabar en un byte cero ([]).</translation>
+    </message>
+    <message>
+        <source>A character is one between quotes: &apos;A&apos;.</source>
+        <translation>Un carácter es uno entre comillas: &apos;A&apos;.</translation>
+    </message>
+    <message>
+        <source>Not a number: “%1”.</source>
+        <translation>No es un número: «%1».</translation>
+    </message>
+    <message>
+        <source>“%1” is not an enum.</source>
+        <translation>«%1» no es un enum.</translation>
+    </message>
+    <message>
+        <source>“%1” has no “%2”.</source>
+        <translation>«%1» no tiene «%2».</translation>
+    </message>
+    <message>
+        <source>“%1” has not been read (yet).</source>
+        <translation>«%1» no se ha leído (todavía).</translation>
+    </message>
+    <message>
+        <source>There is no “%1” in it.</source>
+        <translation>No hay ningún «%1» en él.</translation>
+    </message>
+    <message>
+        <source>Index %1 is outside the array.</source>
+        <translation>El índice %1 está fuera del array.</translation>
+    </message>
+    <message>
+        <source>“%1” needs integers.</source>
+        <translation>«%1» necesita enteros.</translation>
+    </message>
+    <message>
+        <source>Division by zero.</source>
+        <translation>División por cero.</translation>
+    </message>
+    <message>
+        <source>Unknown operator “%1”.</source>
+        <translation>Operador desconocido: «%1».</translation>
+    </message>
+    <message>
+        <source>More than %1 fields: stopped.</source>
+        <translation>Más de %1 campos: parado.</translation>
+    </message>
+    <message>
+        <source>“%1” is beyond the end of the file.</source>
+        <translation>«%1» está más allá del final del archivo.</translation>
+    </message>
+    <message>
+        <source>Structs nested more than %1 deep.</source>
+        <translation>Structs anidados más de %1 niveles.</translation>
+    </message>
+    <message>
+        <source>The padding goes beyond the end of the file.</source>
+        <translation>El relleno va más allá del final del archivo.</translation>
+    </message>
+    <message>
+        <source>“%1” is placed outside the file.</source>
+        <translation>«%1» está colocado fuera del archivo.</translation>
+    </message>
+    <message>
+        <source>No zero byte ends “%1”.</source>
+        <translation>Ningún byte cero termina «%1».</translation>
+    </message>
+    <message>
+        <source>“%1” has %2 elements.</source>
+        <translation>«%1» tiene %2 elementos.</translation>
+    </message>
+    <message>
+        <source>“%1” has %2 elements; at most %3.</source>
+        <translation>«%1» tiene %2 elementos; como mucho %3.</translation>
+    </message>
+    <message>
+        <source>The template places nothing: add a field, as “Header header @ 0;”.</source>
+        <translation>La plantilla no coloca nada: añade un campo, como «Header header @ 0;».</translation>
     </message>
 </context>
 <context>

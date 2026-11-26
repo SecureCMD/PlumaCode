@@ -308,6 +308,37 @@ text, with its unsaved changes; the bytes are those the file would have if saved
   Mach-O executable the architecture and the addresses are the file's, and Entry Point starts
   there. Choosing an instruction selects its bytes; Go to Target (or Enter) follows a jump or
   a call, and Go Back returns.
+- **Templates of your own:** describe a format in a `.hexstruct` file and the Structure tab
+  reads the bytes with it, as it does the built-in formats. Put them in the `templates` folder
+  next to your settings, or in a folder's `.plumacode/templates`, to have them listed under
+  Format (and chosen by themselves when their `#pragma magic` matches); **Template…** reads
+  with any file. A short example:
+
+  ```
+  #pragma name "Sprite sheet"
+  #pragma magic 53 50 52 31 @ 0
+  enum Mode : u8 { Indexed = 1, Rgb, Rgba }
+  bitfield Flags { flipped : 1; animated : 1; frames : 6; }
+  struct Sprite { u16 x; u16 y; u8 width; u8 height; char name[]; }
+  struct Header {
+      char magic[4];
+      be u16 version;            // big endian, this field only
+      Mode mode;
+      Flags flags;
+      u16 count;
+      Sprite sprites[count];
+      if (version >= 2) { u32 checksum; }
+      u8 pixels[filesize - $];   // $: where reading is
+  }
+  Header header @ 0;
+  ```
+
+  Types: `u8`–`u64`, `s8`–`s64`, `float`, `double`, `char`, `bool`, and the `struct`, `enum`
+  and `bitfield` types you declare (a struct may hold its own kind). Arrays take any count
+  (`char name[]` ends at a zero byte), `if`/`else` chooses, `padding[n];` skips, `@` places a
+  field. Expressions use the fields read before (`header.count`, `sprites[2].x`), `$`,
+  `filesize` and the usual operators. A bad file gives a shorter tree; an error in the
+  template says its line.
 - **Bytes as an image:** Edit → Bytes → Show → Bytes as Image draws the bytes in the side panel's
   Image tab, a byte a grey pixel (or RGB, RGBA, a bit each), in rows of the width you choose, so
   tables, bitmaps and code stand out; a click goes to the byte.
@@ -466,11 +497,12 @@ for macOS next to it; commit the results.
 | `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
-| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session; the entropy map, statistics and strings; what a screen reader hears; a PNG's structure in the tree and on the bytes; a base address, following pointers back and forth; bits typed one at a time, byte colours, the bytes changed since saving; converting into a new document, XOR keys and their window, inserting files, saving the selection, patches made and applied; Intel HEX opened at its address and exported as S-records; character tables in the text column, find and the session, relative search and its window; the bytes as an image in each mode, clicks and edits; two files aligned (runs one by one from either side, scrolling through the alignment, aligning again after an edit, offset by offset over the limit); the disassembly tab (an executable from its entry point, an architecture chosen, Go to Target with and without a base address); YARA rules over the file and the selection, their window and the bookmarks of their matches |
+| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session; the entropy map, statistics and strings; what a screen reader hears; a PNG's structure in the tree and on the bytes; a base address, following pointers back and forth; bits typed one at a time, byte colours, the bytes changed since saving; converting into a new document, XOR keys and their window, inserting files, saving the selection, patches made and applied; Intel HEX opened at its address and exported as S-records; character tables in the text column, find and the session, relative search and its window; the bytes as an image in each mode, clicks and edits; two files aligned (runs one by one from either side, scrolling through the alignment, aligning again after an edit, offset by offset over the limit); the disassembly tab (an executable from its entry point, an architecture chosen, Go to Target with and without a base address); YARA rules over the file and the selection, their window and the bookmarks of their matches; templates of one's own from the window's folders (by their magic), by hand, and with errors |
 | `tst_remotewindow` (HX-21) | A large binary file on a server read as it is shown: blocks asked for and arriving, editing reading the rest, saving, reloading, finding after reading it all |
 | `tst_hextools` | The hex editor's tools: binary alignment (insertions, deletions and changes at random cover both files in order; periodic data; 32 MB in a moment; cancelling); the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
 | `tst_hexcodecs` | Decompressing data other programs made (zlib, deflate, gzip, xz, LZMA), cut short and damaged; every codec both ways; output limits against small files that expand hugely; IPS patches (run-length records, truncation, the "EOF" offset) and BPS ones (from a buffer with moved bytes, random changes, the wrong original, damage); XOR keys of one byte and from known text; disassembly in every architecture (all bytes covered, jump and call targets) and the test's own executable from its entry point; Intel HEX and S-record read (Wikipedia's examples, extended addresses, gaps, errors by line) and written; character tables and relative search across blocks |
 | `tst_hexyara` | YARA rules: text, hex (nibble wildcards, jumps, alternatives) and regex strings with their modifiers, overlapping matches, every kind of condition, undefined values, earlier rules, and errors that say the line |
+| `tst_hexpattern` | Templates of one's own: every kind of type and field, conditions, placement, expressions over earlier fields, errors with their line, and random bytes under a template that trusts them (no crash, no hang, fields within the file) |
 | `tst_hextemplates` | The structure templates: PNG, ZIP, ELF, PE and Mach-O (and universal), GIF, JPEG, BMP, WAV, MP4, PDF, SQLite, gzip, tar, Java class, DEX and WebAssembly files made byte by byte read back as their fields, the test's own executable, and the same files cut short and damaged at random (every field within the file, no crash) |
 | `tst_bytebuffer` | The hex editor's bytes: edits anywhere against a plain array, undo and redo, the saved state, large files read by blocks, search across edits, with wildcards, and replacing all as one step |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |

@@ -186,6 +186,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 #endif
     // Settings before the first document, so that it starts with them.
     settings_ = new SettingsStore(SettingsStore::userPath(), this);
+    updateTemplateFolders();
     resolveTheme();
     applyChrome();
     applyRemoteSettings();
@@ -466,6 +467,7 @@ bool MainWindow::openFolder(const QString& path) {
     }
     addRecentFile(folder_);
     settings_->setWorkspaceFolder(folder_);  // WS-12: its own settings, if it has them
+    updateTemplateFolders();
     refreshTreeStatus();  // DG-12
     hideStartScreen();
     updateTitle();
@@ -544,6 +546,7 @@ void MainWindow::closeFolder() {
     statusBar_->setConnection(nullptr);
     folder_.clear();
     settings_->setWorkspaceFolder(QString());
+    updateTemplateFolders();
     indexer_->setRoot(QString());
     if (findInFiles_) findInFiles_->setSource(QString(), {});
     if (sideBar_) {
@@ -2968,6 +2971,15 @@ DocumentTab* MainWindow::newDocument() {
     tab->setFocus();
     updateTabTitles();
     return tab;
+}
+
+void MainWindow::updateTemplateFolders() {
+    // HX-23: the hex editors' templates of their own: the user's, and the open folder's (as
+    // with settings, not for a folder on a server). Read by HexEditor from the window.
+    QStringList folders{settings_->folder() + QStringLiteral("/templates")};
+    if (const QString workspace = settings_->workspacePath(); !workspace.isEmpty())
+        folders << QFileInfo(workspace).absolutePath() + QStringLiteral("/templates");
+    setProperty(HexEditor::kTemplateFoldersProperty, folders);
 }
 
 DocumentTab* MainWindow::openRecords(const QString& path) {

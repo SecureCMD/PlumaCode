@@ -140,6 +140,14 @@ public:
     void setServerProgress(const QString& text);
     QWidget* serverNotice() const { return serverNotice_; }
 
+    // HX-23: templates of one's own (.hexstruct): those in the folders the window names in
+    // this property (its settings' templates folder, the open folder's .plumacode/templates),
+    // listed under Format; useTemplate() reads the bytes with any one, and keeps it listed.
+    static constexpr const char* kTemplateFoldersProperty = "plumacodeTemplateFolders";
+    QStringList templateFolders() const;
+    void refreshTemplates();
+    bool useTemplate(const QString& path);
+
     // HX-16: the Structure tab, read again; how many parts it found at the top.
     void showStructure();
     int readStructure();
@@ -147,6 +155,7 @@ public:
     // -1: the format the file's first bytes say; else a plumacode::templates::Format.
     QComboBox* structureFormat() const { return structureFormat_; }
     QCheckBox* structureColours() const { return structureColours_; }
+    QLabel* structureMessage() const { return structureMessage_; }
 
     // HX-28: the selection (or the whole file) decompressed or decoded (`decode`), or
     // compressed or encoded; nullopt (with a message) when it is not that or too large. No
@@ -267,6 +276,9 @@ private:
     QPointer<QDialog> xorDialog_;
     QPointer<QDialog> relativeDialog_;
     QPointer<QDialog> yaraDialog_;
+    static constexpr int kUserTemplate = 1000;  // Format's data for the templates of one's own
+    QStringList extraTemplates_;
+    QStringList templatePaths_;
     QString recordsPath_;
     plumacode::records::Format recordsFormat_ = plumacode::records::Format::IntelHex;
     std::optional<quint64> recordsStart_;

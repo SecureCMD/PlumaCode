@@ -1711,6 +1711,55 @@ private slots:
         dialog->close();
     }
 
+    // HX-23: templates of one's own in the Structure tab: from the window's folders (chosen by
+    // their magic), or any file; errors with the line; and the window's folders.
+    void userTemplates() {
+        const QString folder = dir_.filePath(QStringLiteral("tpl/templates"));
+        QVERIFY(writeFile(folder + QStringLiteral("/demo.hexstruct"),
+                          "#pragma name \"Demo format\"\n#pragma magic 44 45 4D 4F\n"
+                          "struct H { char magic[4]; u16 count; u8 items[count]; }\nH header;\n"));
+        QVERIFY(writeFile(folder + QStringLiteral("/broken.hexstruct"), "struct H {\n  u8 a;\n  nonsense b;\n}\nH h;\n"));
+        QWidget window;
+        window.setProperty(HexEditor::kTemplateFoldersProperty, QStringList{folder});
+        auto* e = new HexEditor(&window);
+        window.resize(1000, 400);
+        HexView* v = e->view();
+        v->setBuffer(ByteBuffer(QByteArray("DEMO\x03\x00" "abc", 9)));
+        QCOMPARE(e->templateFolders(), QStringList{folder});
+        e->showStructure();
+        QTreeWidget* tree = e->structureTree();
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("header"));
+        tree->topLevelItem(0)->setExpanded(true);  // its parts are made when expanded
+        QCOMPARE(tree->topLevelItem(0)->childCount(), 3);
+        QVERIFY(e->structureFormat()->findText(QStringLiteral("Demo format")) >= 0);
+        QVERIFY(e->structureFormat()->findText(QStringLiteral("broken")) >= 0);
+        // A broken one says where.
+        e->structureFormat()->setCurrentIndex(e->structureFormat()->findText(QStringLiteral("broken")));
+        QCOMPARE(tree->topLevelItemCount(), 0);
+        QVERIFY(e->structureMessage()->text().contains(QStringLiteral("line 3")));
+        // Any file, by hand; it stays listed.
+        const QString other = dir_.filePath(QStringLiteral("tpl/elsewhere/pair.hexstruct"));
+        QVERIFY(writeFile(other, "u8 a;\nu8 b;\n"));
+        QVERIFY(e->useTemplate(other));
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        QCOMPARE(tree->topLevelItem(1)->text(1), QStringLiteral("69"));  // 'E'
+        e->refreshTemplates();
+        QVERIFY(e->structureFormat()->findText(QStringLiteral("pair")) >= 0);
+        QCOMPARE(e->structureFormat()->currentText(), QStringLiteral("pair"));
+
+        // The window names its settings' folder and the open folder's.
+        MainWindow w;
+        const QStringList folders = w.property(HexEditor::kTemplateFoldersProperty).toStringList();
+        QCOMPARE(folders.size(), 1);
+        QVERIFY(folders[0].endsWith(QStringLiteral("/templates")));
+        const QString project = dir_.filePath(QStringLiteral("tpl/project"));
+        QVERIFY(QDir().mkpath(project));
+        QVERIFY(w.openFolder(project));
+        QCOMPARE(w.property(HexEditor::kTemplateFoldersProperty).toStringList().size(), 2);
+        QCOMPARE(w.property(HexEditor::kTemplateFoldersProperty).toStringList()[1], project + QStringLiteral("/.plumacode/templates"));
+    }
+
     // HX-17: the bookmarks and the caret of a document in hex, through the session.
     void sessionBookmarks() {
         const QString bin = dir_.filePath(QStringLiteral("b/data.bin"));

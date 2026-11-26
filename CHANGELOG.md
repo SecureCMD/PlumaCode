@@ -16,6 +16,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Binary comparison with insertions and deletions:** comparing two files in hex aligns them, so bytes inserted or deleted do not make the rest differ; Next/Previous Change go run by run, and the two scroll together through the alignment.
 - **Disassembler in the hex editor:** x86 (16/32/64), ARM, Thumb, AArch64, MIPS, RISC-V and PowerPC with Capstone; executables (ELF, PE, Mach-O) give their architecture, addresses and entry point, and Go to Target follows jumps and calls (Edit → Bytes → Show → Disassemble).
 - **YARA rules in the hex editor:** run YARA rules over the file or the selection, list the matches and bookmark them (Edit → Bytes → YARA Rules…). Text, hex and regex strings with their usual modifiers and conditions; not modules or loops.
+- **Templates of your own in the hex editor:** describe a format in a `.hexstruct` file (structs, enums, bitfields, arrays sized by earlier fields, conditions, placement) and read files with it in the Structure tab, from your settings' `templates` folder, a folder's `.plumacode/templates`, or any file.
 - **Changed bytes since saving:** the bytes typed or pasted are tinted until the file is saved, not until it is closed.
 
 ## 3.0.0
