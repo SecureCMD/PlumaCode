@@ -13,6 +13,7 @@
 
 #include <optional>
 
+#include "core/HexTools.h"
 #include "core/TextFile.h"
 
 #include "markdown/MdOutline.h"
@@ -186,6 +187,7 @@ public:
         QJsonObject grid;  // G-09: GroupGrid::save(); empty for one group
         std::optional<bool> wordWrap = std::nullopt;  // turned on or off in the window; none: the setting
         std::optional<bool> hexInspector = std::nullopt;  // HX-11, likewise
+        std::optional<plumacode::hextools::Display> hexDisplay = std::nullopt;  // HX-18, likewise
         QStringList expanded;  // WS-04: the folders open in the side bar, relative to `folder`
     };
     Workspace workspace() const;
@@ -310,6 +312,10 @@ public:
     // HX-11: the data inspector in the window's hex editors.
     void setHexInspector(bool on);
     bool hexInspector() const;
+    // HX-18: how the window's hex editors show the bytes.
+    void setHexDisplay(const plumacode::hextools::Display& display);
+    plumacode::hextools::Display hexDisplay() const;
+    void applyHexDisplay();
     bool wordWrap() const;
 
     // Markdown (MD-06): Cmd/Ctrl+E, remembered for each file while PlumaCode runs.
@@ -481,6 +487,10 @@ private:
     int zoom_ = 0;
     std::optional<bool> wordWrap_;
     std::optional<bool> hexInspector_;  // HX-11
+    std::optional<plumacode::hextools::Display> hexDisplay_;  // HX-18
+    QList<QAction*> hexGroupActions_;
+    QList<QAction*> hexEncodingActions_;
+    QAction* hexDecimalAction_ = nullptr;
     QAction* hexInspectorAction_ = nullptr;
     QList<QAction*> hexActions_;  // HX-11..HX-15: only for a document in hex
     QAction* wordWrapAction_ = nullptr;

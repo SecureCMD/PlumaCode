@@ -5,6 +5,8 @@
 // clipboard, find and go to an offset, text and hex back and forth, saving, the window's
 // commands and status bar, and the session.
 // HX-11, HX-13..HX-15: the data inspector, checksums, the operations on bytes, copy as code.
+// HX-18, HX-19: grouping, decimal offsets and the text column's encoding; find with wildcards
+// or numbers, find all, replace.
 
 #include <QAction>
 #include <QApplication>
@@ -16,6 +18,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMimeData>
@@ -54,6 +57,12 @@ void run(MainWindow& w, const char* command) {
 
 void type(QWidget* w, const char* keys) {
     QTest::keyClicks(w, QString::fromLatin1(keys));
+}
+
+// A character QTest has no key for (é, €): a key press with that text.
+void typeChar(QWidget* w, const QString& text) {
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, text);
+    QApplication::sendEvent(w, &press);
 }
 
 }  // namespace
@@ -206,11 +215,11 @@ private slots:
         e.view()->setBuffer(ByteBuffer(QByteArray("..MZ..mz..\x7F" "ELF..", 16)));
         e.openFind();
         QVERIFY(e.findField()->isVisible());
-        e.hexBox()->setChecked(true);
+        e.setFindMode(int(HexEditor::FindMode::Hex));
         e.findField()->setText(QStringLiteral("7F 45 4C 46"));
         QVERIFY(e.findNext());
         QCOMPARE(e.view()->selection(), std::make_pair(qint64(10), qint64(14)));
-        e.hexBox()->setChecked(false);
+        e.setFindMode(int(HexEditor::FindMode::Text));
         e.findField()->setText(QStringLiteral("mz"));
         QVERIFY(e.findNext());  // from after the selection, around the end, ignoring case
         QCOMPARE(e.view()->selection().first, 2);
@@ -221,7 +230,7 @@ private slots:
         e.findField()->setText(QStringLiteral("zip"));
         QVERIFY(!e.findNext());
         QCOMPARE(e.message()->text(), QStringLiteral("Not found"));
-        e.hexBox()->setChecked(true);
+        e.setFindMode(int(HexEditor::FindMode::Hex));
         e.findField()->setText(QStringLiteral("4"));
         QVERIFY(!e.findNext());  // half a byte
         QTest::keyClick(e.findField(), Qt::Key_Escape);
@@ -357,6 +366,159 @@ private slots:
         run(w, "toggle_hex");
         QVERIFY(!text->isHexView());
         QCOMPARE(text->editor()->content(), QByteArray("abc\n"));
+    }
+
+    // HX-18: bytes grouped in the hex column, offsets in decimal, the text column's encoding
+    // for what is typed, copied and pasted.
+    void display() {
+        HexView v;
+        v.resize(900, 300);
+        v.setBytesPerRow(16);
+        v.setBuffer(ByteBuffer(QByteArray("Hello, world! \xC3\xA9 and more bytes after them", 39)));
+        auto gap = [&](int a) { return v.byteRect(a + 1, HexView::Pane::Hex).left() - v.byteRect(a, HexView::Pane::Hex).right(); };
+        const int narrow = gap(0);  // a space between bytes
+        QVERIFY(gap(7) > narrow);   // and one more every eight
+        v.setDisplay({4, false, plumacode::hextools::TextEncoding::Ascii});
+        QVERIFY(gap(0) < narrow);  // digits together within a group
+        QCOMPARE(gap(3), narrow);
+        QVERIFY(gap(7) > narrow);
+        v.setDisplay({8, false, plumacode::hextools::TextEncoding::Ascii});
+        QCOMPARE(gap(7), narrow);
+        QVERIFY(gap(6) < narrow);
+        // The text column moves left as the hex one narrows, and clicks still hit their byte.
+        QVERIFY(v.byteRect(0, HexView::Pane::Text).left() < HexView().byteRect(0, HexView::Pane::Text).left() + 1000);
+        for (const int b : {0, 5, 13}) {
+            const QRect r = v.byteRect(b, HexView::Pane::Hex);
+            QTest::mouseClick(v.viewport(), Qt::LeftButton, {}, r.center());
+            QCOMPARE(v.caret(), b);
+        }
+
+        QCOMPARE(v.offsetText(4096), QStringLiteral("00001000"));
+        v.setDisplay({1, true, plumacode::hextools::TextEncoding::Ascii});
+        QCOMPARE(v.offsetText(4096), QStringLiteral("00004096"));
+
+        // Typing in the text column: EBCDIC bytes; a character it lacks does nothing.
+        v.setDisplay({1, false, plumacode::hextools::TextEncoding::Ebcdic});
+        v.setCaret(0);
+        v.setPane(HexView::Pane::Text);
+        type(&v, "Hi");
+        QCOMPARE(v.buffer().read(0, 2), QByteArray::fromHex("C889"));
+        typeChar(&v, QStringLiteral("€"));
+        QCOMPARE(v.caret(), 2);
+        v.select(0, 2);
+        v.copy();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("Hi"));
+        // Latin-1: é is one byte; UTF-8: two.
+        v.setDisplay({1, false, plumacode::hextools::TextEncoding::Latin1});
+        v.setCaret(0);
+        typeChar(&v, QStringLiteral("é"));
+        QCOMPARE(v.buffer().read(0, 2), QByteArray::fromHex("E989"));
+        v.setDisplay({1, false, plumacode::hextools::TextEncoding::Utf8});
+        v.setCaret(0);
+        typeChar(&v, QStringLiteral("é"));
+        QCOMPARE(v.buffer().read(0, 2), QByteArray("\xC3\xA9"));
+        v.select(14, 16);
+        v.copy();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("é"));
+        QApplication::clipboard()->setText(QStringLiteral("ñ"));
+        v.setCaret(0);
+        v.paste();
+        QCOMPARE(v.buffer().read(0, 2), QByteArray("\xC3\xB1"));
+        v.grab();  // paints every encoding's cells without trouble
+    }
+
+    // HX-19: find with wildcards or as a number, find all with a list, replace one and all.
+    void searchAndReplace() {
+        HexEditor e;
+        e.resize(1000, 500);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(QByteArray::fromHex("4D5A9000 E8030000 4D5B9100 4D5A9F00 E8030000")));
+        e.openFind();
+        e.setFindMode(int(HexEditor::FindMode::Hex));
+        e.findField()->setText(QStringLiteral("4D ?? 9?"));
+        QVERIFY(e.findNext());
+        QCOMPARE(v->selection(), std::make_pair(qint64(0), qint64(3)));
+        QVERIFY(e.findNext());
+        QCOMPARE(v->selection().first, 8);
+        QVERIFY(e.findNext());
+        QCOMPARE(v->selection().first, 12);
+        QVERIFY(e.findNext(false));
+        QCOMPARE(v->selection().first, 8);
+        e.findField()->setText(QStringLiteral("4D ?"));
+        QVERIFY(!e.findNext());
+        QVERIFY(e.message()->text().contains(QLatin1String("??")));
+
+        // A number: 1000 as uint32 is E8 03 00 00 in little endian.
+        e.setFindMode(int(plumacode::hextools::Value::UInt32));
+        QVERIFY(e.bigEndianBox()->isVisibleTo(&e));
+        e.findField()->setText(QStringLiteral("1000"));
+        v->setCaret(0);
+        QVERIFY(e.findNext());
+        QCOMPARE(v->selection(), std::make_pair(qint64(4), qint64(8)));
+        e.bigEndianBox()->setChecked(true);
+        QVERIFY(!e.findNext());
+        e.bigEndianBox()->setChecked(false);
+        e.findField()->setText(QStringLiteral("-1"));
+        QVERIFY(!e.findNext());
+        QCOMPARE(e.message()->text(), QStringLiteral("Not a uint32 value."));
+
+        // Find all: listed; choosing one selects it.
+        e.setFindMode(int(HexEditor::FindMode::Hex));
+        e.findField()->setText(QStringLiteral("4D ?? 9?"));
+        QCOMPARE(e.findAll(), 3);
+        QTreeWidget* list = e.results();
+        QVERIFY(list->isVisible());
+        QCOMPARE(list->topLevelItemCount(), 3);
+        QCOMPARE(list->topLevelItem(2)->text(0), QStringLiteral("0x0000000C"));
+        QCOMPARE(list->topLevelItem(2)->text(1), QStringLiteral("4D 5A 9F"));
+        QCOMPARE(e.message()->text(), QStringLiteral("Matches: 3."));
+        list->setCurrentItem(list->topLevelItem(1));
+        QCOMPARE(v->selection(), std::make_pair(qint64(8), qint64(11)));
+
+        // Replace: the selected match, then on to the next.
+        e.openReplace();
+        QVERIFY(e.replaceField()->isVisible());
+        QCOMPARE(e.findField()->text(), QStringLiteral("4D 5B 91"));  // the selection, as in Find
+        e.findField()->setText(QStringLiteral("4D ?? 9?"));
+        e.replaceField()->setText(QStringLiteral("00 00 00"));
+        v->select(8, 11);
+        QVERIFY(e.replaceNext());
+        QCOMPARE(v->buffer().read(8, 3), QByteArray(3, '\0'));
+        QCOMPARE(v->selection().first, 12);
+        // Not a match selected: it only finds.
+        v->setCaret(1);
+        QVERIFY(!e.replaceNext());
+        QCOMPARE(v->selection().first, 12);
+        v->undo();
+        QCOMPARE(v->buffer().read(8, 3), QByteArray::fromHex("4D5B91"));
+
+        // Replace all: one step; an empty replacement removes them.
+        e.replaceField()->setText(QStringLiteral("AA"));
+        QCOMPARE(e.replaceAll(), 3);
+        QCOMPARE(v->buffer().bytes(), QByteArray::fromHex("AA00 E8030000 AA00 AA00 E8030000"));
+        QCOMPARE(e.message()->text(), QStringLiteral("Replaced: 3."));
+        v->undo();
+        QCOMPARE(v->buffer().bytes(), QByteArray::fromHex("4D5A9000 E8030000 4D5B9100 4D5A9F00 E8030000"));
+        QVERIFY(!v->buffer().isModified());
+        e.replaceField()->clear();
+        QCOMPARE(e.replaceAll(), 3);
+        QCOMPARE(v->buffer().size(), 20 - 9);
+        v->undo();
+        // Text, in the text column's encoding, and as typed in the replace field (Enter).
+        v->setBuffer(ByteBuffer(QByteArray("one Two three two")));
+        e.setFindMode(int(HexEditor::FindMode::Text));
+        e.findField()->setText(QStringLiteral("two"));
+        e.replaceField()->setText(QStringLiteral("2"));
+        v->setCaret(0);
+        QVERIFY(e.findNext());
+        QTest::keyClick(e.replaceField(), Qt::Key_Return);
+        QCOMPARE(v->buffer().bytes(), QByteArray("one 2 three two"));
+        QCOMPARE(v->selection().first, 12);
+        QTest::keyClick(e.replaceField(), Qt::Key_Escape);
+        QVERIFY(!e.isBarOpen());
+        QVERIFY(!e.results()->isVisible());
     }
 
     // HX-11: the inspector shows the bytes at the caret, in either order, and writes a value
@@ -580,12 +742,34 @@ private slots:
         QVERIFY(w2.openFile(bin));
         QVERIFY(!w2.currentDocument()->hexEditor()->isInspectorVisible());
 
-        // The setting, when the window has not chosen.
-        QVERIFY(writeFile(settings_, R"({"hexInspector": false})"));
+        // HX-18: grouping, offsets and encoding, for the window's documents, kept likewise.
+        QAction* group4 = w.commands().action(QStringLiteral("hex_group_4"));
+        QVERIFY(w.commands().action(QStringLiteral("hex_group_1"))->isChecked());
+        run(w, "hex_group_4");
+        QVERIFY(group4->isChecked() && !w.commands().action(QStringLiteral("hex_group_1"))->isChecked());
+        run(w, "hex_decimal_offsets");
+        run(w, "hex_encoding_ebcdic");
+        QVERIFY(w.commands().action(QStringLiteral("hex_encoding_ebcdic"))->isChecked());
+        const auto display = w.currentDocument()->hexEditor()->view()->display();
+        QCOMPARE(display.group, 4);
+        QVERIFY(display.decimalOffsets);
+        QCOMPARE(display.encoding, plumacode::hextools::TextEncoding::Ebcdic);
+        QCOMPARE(w.workspace().hexDisplay, std::optional(display));
+        MainWindow w4;
+        w4.restoreWorkspace(w.workspace());
+        QVERIFY(w4.commands().action(QStringLiteral("hex_group_4"))->isChecked());
+        QVERIFY(w4.openFile(bin));
+        QCOMPARE(w4.currentDocument()->hexEditor()->view()->display(), display);
+
+        // The settings, when the window has not chosen.
+        QVERIFY(writeFile(settings_, R"({"hexInspector": false, "hexGroupSize": 2, "hexOffsets": "decimal", "hexTextEncoding": "utf8"})"));
         MainWindow w3;
         QVERIFY(!w3.commands().action(QStringLiteral("toggle_hex_inspector"))->isChecked());
         QVERIFY(w3.openFile(bin));
         QVERIFY(!w3.currentDocument()->hexEditor()->isInspectorVisible());
+        QCOMPARE(w3.currentDocument()->hexEditor()->view()->display(),
+                 (plumacode::hextools::Display{2, true, plumacode::hextools::TextEncoding::Utf8}));
+        QVERIFY(w3.commands().action(QStringLiteral("hex_encoding_utf8"))->isChecked());
     }
 
     // HX-10: a document left in hex with unsaved bytes comes back so in the next session.

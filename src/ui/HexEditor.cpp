@@ -14,6 +14,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QFontDatabase>
 #include <QProgressDialog>
 #include <QPushButton>
@@ -42,31 +43,76 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     message_ = new QLabel(this);
     message_->hide();
 
-    // Find.
+    // Find (HX-07, HX-19): a row to find, another to replace, and the list of all matches.
     findBar_ = new QWidget(this);
     findBar_->setObjectName(QStringLiteral("hexFindBar"));
-    auto* find = new QHBoxLayout(findBar_);
-    find->setContentsMargins(6, 4, 6, 4);
+    auto* bar = new QVBoxLayout(findBar_);
+    bar->setContentsMargins(6, 4, 6, 4);
+    bar->setSpacing(4);
+    auto* find = new QHBoxLayout;
+    mode_ = new QComboBox(findBar_);
+    mode_->setAccessibleName(tr("Find as"));
+    mode_->addItem(tr("Text"), int(FindMode::Text));
+    mode_->addItem(tr("Hex"), int(FindMode::Hex));
+    for (const hextools::Value value : hextools::allValues())
+        if (value != hextools::Value::Utf8) mode_->addItem(HexInspector::valueName(value), int(value));
     findField_ = new QLineEdit(findBar_);
     findField_->setAccessibleName(tr("Find"));
-    findField_->setPlaceholderText(tr("Find bytes"));
-    hex_ = new QCheckBox(tr("He&x"), findBar_);
-    hex_->setToolTip(tr("Hex digits (4D 5A) rather than text"));
+    bigEndian_ = new QCheckBox(tr("&Big Endian"), findBar_);
     matchCase_ = new QCheckBox(tr("Match &Case"), findBar_);
     auto* previous = new QPushButton(tr("&Previous"), findBar_);
     auto* next = new QPushButton(tr("&Next"), findBar_);
+    auto* all = new QPushButton(tr("Find &All"), findBar_);
+    find->addWidget(mode_);
     find->addWidget(findField_, 1);
-    find->addWidget(hex_);
+    find->addWidget(bigEndian_);
     find->addWidget(matchCase_);
     find->addWidget(previous);
     find->addWidget(next);
+    find->addWidget(all);
+    bar->addLayout(find);
+    replaceRow_ = new QWidget(findBar_);
+    auto* replace = new QHBoxLayout(replaceRow_);
+    replace->setContentsMargins(0, 0, 0, 0);
+    replaceField_ = new QLineEdit(replaceRow_);
+    replaceField_->setAccessibleName(tr("Replace with"));
+    replaceField_->setPlaceholderText(tr("Replace with (empty: remove)"));
+    auto* replaceOne = new QPushButton(tr("&Replace"), replaceRow_);
+    auto* replaceEvery = new QPushButton(tr("Replace A&ll"), replaceRow_);
+    replace->addWidget(replaceField_, 1);
+    replace->addWidget(replaceOne);
+    replace->addWidget(replaceEvery);
+    bar->addWidget(replaceRow_);
+    replaceRow_->hide();
+    results_ = new QTreeWidget(findBar_);
+    results_->setObjectName(QStringLiteral("hexFindResults"));
+    results_->setAccessibleName(tr("Matches"));
+    results_->setColumnCount(2);
+    results_->setHeaderLabels({tr("Offset"), tr("Bytes")});
+    results_->setRootIsDecorated(false);
+    results_->setUniformRowHeights(true);
+    results_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    results_->setMaximumHeight(8 * fontMetrics().height());
+    bar->addWidget(results_);
+    results_->hide();
     layout->addWidget(findBar_);
     findBar_->hide();
     connect(next, &QPushButton::clicked, this, [this] { findNext(true); });
     connect(previous, &QPushButton::clicked, this, [this] { findNext(false); });
-    connect(hex_, &QCheckBox::toggled, this, [this](bool hex) { matchCase_->setEnabled(!hex); });
+    connect(all, &QPushButton::clicked, this, &HexEditor::findAll);
+    connect(replaceOne, &QPushButton::clicked, this, &HexEditor::replaceNext);
+    connect(replaceEvery, &QPushButton::clicked, this, &HexEditor::replaceAll);
+    connect(mode_, &QComboBox::currentIndexChanged, this, &HexEditor::modeChanged);
     connect(findField_, &QLineEdit::textEdited, this, [this] { message_->hide(); });
+    connect(results_, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
+        if (!item) return;
+        const qint64 at = item->data(0, Qt::UserRole).toLongLong();
+        view_->select(at, at + item->data(1, Qt::UserRole).toLongLong());
+    });
+    connect(results_, &QTreeWidget::itemActivated, this, [this] { view_->setFocus(); });
     findField_->installEventFilter(this);
+    replaceField_->installEventFilter(this);
+    modeChanged();
 
     // Go to offset.
     goToBar_ = new QWidget(this);
@@ -133,6 +179,9 @@ bool HexEditor::isBarOpen() const {
 void HexEditor::closeBar() {
     const bool had = isBarOpen();
     findBar_->hide();
+    replaceRow_->hide();
+    results_->clear();
+    results_->hide();
     goToBar_->hide();
     bytesBar_->hide();
     message_->hide();
@@ -142,42 +191,187 @@ void HexEditor::closeBar() {
 void HexEditor::openFind() {
     goToBar_->hide();
     bytesBar_->hide();
+    replaceRow_->hide();
     message_->hide();
     // The selection, if short, as the pattern: in the form of the column it is in.
     const auto [start, end] = view_->selection();
     if (end > start && end - start <= 256) {
         const QByteArray bytes = view_->buffer().read(start, end - start);
         const bool hex = view_->pane() == HexView::Pane::Hex;
-        hex_->setChecked(hex);
-        findField_->setText(hex ? HexView::hexText(bytes) : QString::fromUtf8(bytes));
+        setFindMode(int(hex ? FindMode::Hex : FindMode::Text));
+        findField_->setText(hex ? HexView::hexText(bytes) : hextools::decodeText(view_->display().encoding, bytes));
     } else if (findField_->text().isEmpty()) {
-        hex_->setChecked(view_->pane() == HexView::Pane::Hex);
+        setFindMode(int(view_->pane() == HexView::Pane::Hex ? FindMode::Hex : FindMode::Text));
     }
     findBar_->show();
     findField_->setFocus();
     findField_->selectAll();
 }
 
-std::optional<QByteArray> HexEditor::pattern() const {
+void HexEditor::openReplace() {
+    openFind();
+    replaceRow_->show();
+}
+
+void HexEditor::setFindMode(int mode) {
+    const int index = mode_->findData(mode);
+    if (index >= 0) mode_->setCurrentIndex(index);
+}
+
+int HexEditor::findMode() const {
+    return mode_->currentData().toInt();
+}
+
+void HexEditor::modeChanged() {
+    const int mode = findMode();
+    const bool number = mode >= 0;
+    bigEndian_->setVisible(number);
+    matchCase_->setVisible(mode == int(FindMode::Text));
+    if (mode == int(FindMode::Text)) findField_->setPlaceholderText(tr("Find text"));
+    else if (mode == int(FindMode::Hex)) findField_->setPlaceholderText(tr("Find hex digits: 4D 5A, or 4D ?? 90 with ? for any digit"));
+    else findField_->setPlaceholderText(tr("Find a %1 value").arg(HexInspector::valueName(hextools::Value(mode))));
+    message_->hide();
+}
+
+bool HexEditor::ignoreCase() const {
+    return findMode() == int(FindMode::Text) && !matchCase_->isChecked();
+}
+
+std::optional<hextools::BytePattern> HexEditor::pattern() const {
     const QString text = findField_->text();
     if (text.isEmpty()) return std::nullopt;
-    if (hex_->isChecked()) return HexView::parseHex(text);
-    return text.toUtf8();
+    const int mode = findMode();
+    if (mode == int(FindMode::Hex)) return hextools::parseHexPattern(text);
+    std::optional<QByteArray> bytes;
+    if (mode == int(FindMode::Text)) bytes = hextools::encodeText(view_->display().encoding, text);
+    else bytes = hextools::parseValue(hextools::Value(mode), text, bigEndian_->isChecked());
+    if (!bytes || bytes->isEmpty()) return std::nullopt;
+    return hextools::BytePattern{*bytes, QByteArray(bytes->size(), char(0xFF))};
+}
+
+std::optional<QByteArray> HexEditor::replacement() const {
+    const QString text = replaceField_->text();
+    const int mode = findMode();
+    if (mode == int(FindMode::Text)) return text.isEmpty() ? QByteArray() : hextools::encodeText(view_->display().encoding, text);
+    if (mode == int(FindMode::Hex)) return text.trimmed().isEmpty() ? std::optional<QByteArray>(QByteArray()) : HexView::parseHex(text);
+    return hextools::parseValue(hextools::Value(mode), text, bigEndian_->isChecked());
+}
+
+void HexEditor::explainPattern() {
+    if (findField_->text().isEmpty()) return;
+    const int mode = findMode();
+    if (mode == int(FindMode::Hex)) say(tr("Write whole bytes as pairs of hex digits: 4D 5A 90, or ?? for any byte."));
+    else if (mode == int(FindMode::Text)) say(tr("The text column's encoding has no bytes for this text."));
+    else say(tr("Not a %1 value.").arg(HexInspector::valueName(hextools::Value(mode))));
 }
 
 bool HexEditor::findNext(bool forward) {
-    const std::optional<QByteArray> bytes = pattern();
-    if (!bytes) {
-        if (!findField_->text().isEmpty()) {
-            message_->setText(tr("Write whole bytes as pairs of hex digits: 4D 5A 90."));
-            message_->show();
-        }
+    const std::optional<hextools::BytePattern> p = pattern();
+    if (!p) {
+        explainPattern();
         return false;
     }
-    const bool found = view_->find(*bytes, forward, !hex_->isChecked() && !matchCase_->isChecked());
-    message_->setText(found ? QString() : tr("Not found"));
-    message_->setVisible(!found);
+    const bool found = view_->find(p->bytes, forward, ignoreCase(), p->hasWildcards() ? p->mask : QByteArray());
+    say(found ? QString() : tr("Not found"));
     return found;
+}
+
+std::vector<qint64> HexEditor::matches(const hextools::BytePattern& p, qint64 limit) const {
+    std::vector<qint64> out;
+    const QByteArray mask = p.hasWildcards() ? p.mask : QByteArray();
+    qint64 from = 0;
+    while (qint64(out.size()) < limit) {
+        const std::optional<qint64> at = view_->buffer().find(p.bytes, from, true, ignoreCase(), mask);
+        if (!at) break;
+        out.push_back(*at);
+        from = *at + p.bytes.size();
+    }
+    return out;
+}
+
+bool HexEditor::replaceNext() {
+    const std::optional<hextools::BytePattern> p = pattern();
+    if (!p) {
+        explainPattern();
+        return false;
+    }
+    const std::optional<QByteArray> with = replacement();
+    if (!with) {
+        say(tr("The replacement is not one: %1").arg(replaceField_->text()));
+        return false;
+    }
+    // The selection is a match: replaced, and on to the next.
+    const auto [start, end] = view_->selection();
+    bool replaced = false;
+    if (end - start == p->bytes.size() &&
+        view_->buffer().find(p->bytes, start, true, ignoreCase(), p->hasWildcards() ? p->mask : QByteArray()) == start) {
+        replaced = view_->replaceRange(start, end - start, *with, false);
+        view_->setCaret(start + with->size());
+    }
+    const bool found = view_->find(p->bytes, true, ignoreCase(), p->hasWildcards() ? p->mask : QByteArray());
+    say(found ? QString() : tr("Not found"));
+    return replaced;
+}
+
+int HexEditor::replaceAll() {
+    const std::optional<hextools::BytePattern> p = pattern();
+    if (!p) {
+        explainPattern();
+        return 0;
+    }
+    const std::optional<QByteArray> with = replacement();
+    if (!with) {
+        say(tr("The replacement is not one: %1").arg(replaceField_->text()));
+        return 0;
+    }
+    const std::vector<qint64> at = matches(*p, std::numeric_limits<qint64>::max());
+    if (at.empty()) {
+        say(tr("Not found"));
+        return 0;
+    }
+    if (!view_->replaceAll(at, p->bytes.size(), *with)) return 0;
+    results_->clear();
+    results_->hide();
+    say(tr("Replaced: %1.").arg(QLocale().toString(qulonglong(at.size()))));
+    return int(std::min<size_t>(at.size(), INT_MAX));
+}
+
+int HexEditor::findAll() {
+    const std::optional<hextools::BytePattern> p = pattern();
+    if (!p) {
+        explainPattern();
+        return 0;
+    }
+    constexpr qint64 kLimit = 10000;
+    const std::vector<qint64> at = matches(*p, kLimit + 1);
+    results_->clear();
+    if (at.empty()) {
+        results_->hide();
+        say(tr("Not found"));
+        return 0;
+    }
+    const qint64 shown = std::min<qint64>(qint64(at.size()), kLimit);
+    QList<QTreeWidgetItem*> items;
+    items.reserve(shown);
+    const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    for (qint64 i = 0; i < shown; ++i) {
+        const QByteArray bytes = view_->buffer().read(at[size_t(i)], std::min<qint64>(16, p->bytes.size()));
+        QString hex = HexView::hexText(bytes);
+        if (p->bytes.size() > 16) hex += QStringLiteral(" …");
+        // As the offsets' column writes them (HX-18).
+        const QString offset = view_->offsetText(at[size_t(i)]);
+        auto* item = new QTreeWidgetItem({view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset, hex});
+        item->setData(0, Qt::UserRole, at[size_t(i)]);
+        item->setData(1, Qt::UserRole, qint64(p->bytes.size()));
+        item->setFont(0, mono);
+        item->setFont(1, mono);
+        items.append(item);
+    }
+    results_->addTopLevelItems(items);
+    results_->show();
+    say(qint64(at.size()) > kLimit ? tr("The first %1 matches.").arg(QLocale().toString(kLimit))
+                                   : tr("Matches: %1.").arg(QLocale().toString(qulonglong(at.size()))));
+    return int(shown);
 }
 
 void HexEditor::openGoTo() {
@@ -234,6 +428,17 @@ bool HexEditor::eventFilter(QObject* watched, QEvent* event) {
         }
         if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
             applyBytesBar();
+            return true;
+        }
+    }
+    if (event->type() == QEvent::KeyPress && watched == replaceField_) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_Escape) {
+            closeBar();
+            return true;
+        }
+        if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+            replaceNext();
             return true;
         }
     }
@@ -427,9 +632,10 @@ void HexEditor::showChecksums() {
     dialog->setObjectName(QStringLiteral("hexChecksums"));
     dialog->setWindowTitle(tr("Checksums"));
     auto* layout = new QVBoxLayout(dialog);
-    const QString what = selected ? tr("The selection: 0x%1 to 0x%2, %n byte(s)", nullptr, int(std::min<qint64>(end - start, INT_MAX)))
-                                        .arg(QString::number(start, 16).toUpper(), QString::number(end - 1, 16).toUpper())
-                                  : tr("The whole document: %n byte(s)", nullptr, int(std::min<qint64>(end - start, INT_MAX)));
+    const QString size = QLocale().toString(end - start);
+    const QString what = selected ? tr("The selection, from 0x%1 to 0x%2. Bytes: %3")
+                                        .arg(QString::number(start, 16).toUpper(), QString::number(end - 1, 16).toUpper(), size)
+                                  : tr("The whole document. Bytes: %1").arg(size);
     layout->addWidget(new QLabel(what, dialog));
     auto* table = new QTreeWidget(dialog);
     table->setObjectName(QStringLiteral("hexChecksumsTable"));

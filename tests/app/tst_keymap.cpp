@@ -93,7 +93,12 @@ private slots:
                                   QStringLiteral("hex_copy_as_base64"), QStringLiteral("hex_copy_as_escaped"),
                                   QStringLiteral("hex_fill"), QStringLiteral("hex_insert"), QStringLiteral("hex_operation"),
                                   QStringLiteral("hex_reverse"), QStringLiteral("hex_swap_16"), QStringLiteral("hex_swap_32"),
-                                  QStringLiteral("hex_swap_64"), QStringLiteral("hex_checksums")};
+                                  QStringLiteral("hex_swap_64"), QStringLiteral("hex_checksums"),
+                                  // HX-18: how the bytes are shown.
+                                  QStringLiteral("hex_group_1"), QStringLiteral("hex_group_2"), QStringLiteral("hex_group_4"),
+                                  QStringLiteral("hex_group_8"), QStringLiteral("hex_decimal_offsets"),
+                                  QStringLiteral("hex_encoding_ascii"), QStringLiteral("hex_encoding_latin1"),
+                                  QStringLiteral("hex_encoding_utf8"), QStringLiteral("hex_encoding_ebcdic")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;

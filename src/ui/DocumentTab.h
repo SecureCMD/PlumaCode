@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 
+#include "core/HexTools.h"
 #include "core/ByteBuffer.h"
 #include "core/LanguageRegistry.h"
 #include "core/Settings.h"
@@ -185,6 +186,8 @@ public:
     bool toggleHexMode(QString* error = nullptr);
     // HX-11: whether the hex editor shows the data inspector.
     void setHexInspectorVisible(bool visible);
+    // HX-18.
+    void setHexDisplay(const plumacode::hextools::Display& display);
     // Widget that receives drops and the first paint.
     QWidget* viewport() const;
 
@@ -285,6 +288,7 @@ private:
     HexEditor* hex_ = nullptr;  // created for the first hex document
     bool hexActive_ = false;
     bool hexInspector_ = true;
+    plumacode::hextools::Display hexDisplay_;
     bool viewDirty_ = false;  // the text moved between views with unsaved changes
     plumacode::Settings settings_ = plumacode::Settings::defaults();
     plumacode::Theme theme_;

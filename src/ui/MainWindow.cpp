@@ -5,6 +5,7 @@
 
 #include <QApplication>
 #include <QAccessible>
+#include <QActionGroup>
 #include <QCloseEvent>
 #include <QCursor>
 #include <QDir>
@@ -48,6 +49,8 @@
 #include <QThreadPool>
 #include <QTreeWidget>
 #include <QUrl>
+
+#include <tuple>
 
 #include "app/CommandLine.h"
 #include "app/GitBase.h"
@@ -187,6 +190,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     applyRemoteSettings();
     wordWrapAction_->setChecked(wordWrap());
     if (hexInspectorAction_) hexInspectorAction_->setChecked(hexInspector());
+    applyHexDisplay();
     connect(settings_, &SettingsStore::changed, this, [this] {
         applySettings();
         showSettingsProblems();
@@ -347,6 +351,7 @@ void MainWindow::applySettings() {
     applyWordWrap();
     for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(hexInspector());
     if (hexInspectorAction_) hexInspectorAction_->setChecked(hexInspector());
+    applyHexDisplay();
     indexer_->setFilter(folderFilter());
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
@@ -567,6 +572,7 @@ MainWindow::Workspace MainWindow::workspace() const {
     if (sideBar_ && !folder_.isEmpty()) w.expanded = sideBar_->expandedFolders();
     w.wordWrap = wordWrap_;
     w.hexInspector = hexInspector_;
+    w.hexDisplay = hexDisplay_;
     if (sideBar_) {
         w.sideBar = !sideBar_->isHidden();
         w.sideBarWidth = w.sideBar ? body_->sizes().value(0) : sideBarWidth_;
@@ -578,6 +584,7 @@ void MainWindow::restoreWorkspace(const Workspace& w) {
     if (!w.grid.isEmpty()) applyLayout(w.grid);
     if (w.wordWrap) setWordWrap(*w.wordWrap);
     if (w.hexInspector) setHexInspector(*w.hexInspector);
+    if (w.hexDisplay) setHexDisplay(*w.hexDisplay);
     // A folder given on the command line stays.
     if (folder_.isEmpty() && !w.folder.isEmpty() && (plumacode::paths::isRemote(w.folder) || QFileInfo(w.folder).isDir())) {
         restoringWorkspace_ = true;
@@ -620,6 +627,24 @@ void MainWindow::setHexInspector(bool on) {
     hexInspector_ = on;
     for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(on);
     if (hexInspectorAction_) hexInspectorAction_->setChecked(on);
+}
+
+void MainWindow::setHexDisplay(const plumacode::hextools::Display& display) {
+    hexDisplay_ = display;
+    applyHexDisplay();
+}
+
+plumacode::hextools::Display MainWindow::hexDisplay() const {
+    return hexDisplay_.value_or(settings_->settings().hexDisplay);
+}
+
+void MainWindow::applyHexDisplay() {
+    const plumacode::hextools::Display d = hexDisplay();
+    if (grid_)  // not yet while the window is built
+        for (DocumentTab* tab : allTabs()) tab->setHexDisplay(d);
+    for (QAction* a : std::as_const(hexGroupActions_)) a->setChecked(a->data().toInt() == d.group);
+    for (QAction* a : std::as_const(hexEncodingActions_)) a->setChecked(a->data().toInt() == int(d.encoding));
+    if (hexDecimalAction_) hexDecimalAction_->setChecked(d.decimalOffsets);
 }
 
 bool MainWindow::hexInspector() const {
@@ -1063,6 +1088,47 @@ void MainWindow::createMenus() {
     hexCommand(bytes, "hex_swap_64", tr("Swap Byte Order, &64-bit"), [](HexEditor* h) { h->swapSelection(8); });
     bytes->addSeparator();
     hexCommand(bytes, "hex_checksums", tr("&Checksums…"), &HexEditor::showChecksums);
+    // HX-18: how the window's hex editors show the bytes.
+    bytes->addSeparator();
+    QMenu* group = bytes->addMenu(tr("&Group By"));
+    auto* groups = new QActionGroup(group);
+    for (const auto& [n, id, text] : {std::tuple{1, "hex_group_1", tr("&1 Byte")}, std::tuple{2, "hex_group_2", tr("&2 Bytes")},
+                                      std::tuple{4, "hex_group_4", tr("&4 Bytes")}, std::tuple{8, "hex_group_8", tr("&8 Bytes")}}) {
+        const int size = n;  // not the binding itself: lambdas capture bindings only since C++20
+        QAction* a = hexCommand(group, id, text, [this, size](HexEditor*) {
+            plumacode::hextools::Display d = hexDisplay();
+            d.group = size;
+            setHexDisplay(d);
+        });
+        a->setCheckable(true);
+        a->setData(size);
+        groups->addAction(a);
+        hexGroupActions_.append(a);
+    }
+    hexDecimalAction_ = hexCommand(bytes, "hex_decimal_offsets", tr("Decimal Off&sets"), [this](HexEditor*) {
+        plumacode::hextools::Display d = hexDisplay();
+        d.decimalOffsets = !d.decimalOffsets;
+        setHexDisplay(d);
+    });
+    hexDecimalAction_->setCheckable(true);
+    QMenu* encoding = bytes->addMenu(tr("Text &Encoding"));
+    auto* encodings = new QActionGroup(encoding);
+    using plumacode::hextools::TextEncoding;
+    for (const auto& [e, id, text] : {std::tuple{TextEncoding::Ascii, "hex_encoding_ascii", tr("&ASCII")},
+                                      std::tuple{TextEncoding::Latin1, "hex_encoding_latin1", tr("&Latin-1")},
+                                      std::tuple{TextEncoding::Utf8, "hex_encoding_utf8", tr("&UTF-8")},
+                                      std::tuple{TextEncoding::Ebcdic, "hex_encoding_ebcdic", tr("&EBCDIC (037)")}}) {
+        const TextEncoding chosen = e;
+        QAction* a = hexCommand(encoding, id, text, [this, chosen](HexEditor*) {
+            plumacode::hextools::Display d = hexDisplay();
+            d.encoding = chosen;
+            setHexDisplay(d);
+        });
+        a->setCheckable(true);
+        a->setData(int(chosen));
+        encodings->addAction(a);
+        hexEncodingActions_.append(a);
+    }
 
     // E-02. Esc goes back to a single selection (Scintilla's own key).
     QMenu* selection = menuBar()->addMenu(tr("&Selection"));
@@ -1105,7 +1171,7 @@ void MainWindow::createMenus() {
         }
     });
     command(find, "show_replace", tr("&Replace…"), [this, hex] {
-        if (HexEditor* h = hex()) h->openFind();
+        if (HexEditor* h = hex()) h->openReplace();  // HX-19
         else findBar()->showReplace();
     });
     find->addSeparator();
@@ -2615,6 +2681,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->setWordWrap(wordWrap());
     tab->setHexInspectorVisible(hexInspector());
+    tab->setHexDisplay(hexDisplay());
     tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
     tab->viewport()->setProperty("plumaFiltered", true);
     // Zooming one editor with the mouse wheel zooms them all.
