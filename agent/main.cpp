@@ -146,6 +146,7 @@ private:
         case protocol::Stat: quick(&agent::stat); break;
         case protocol::ListDirectory: quick(&listDirectory); break;
         case protocol::ReadFile: quick(&readFile); break;
+        case protocol::ReadRange: quick(&readRange); break;
         case protocol::WriteFile: quick(&writeFile); break;
         case protocol::CreateFile: quick(&createFile); break;
         case protocol::ListFiles: longRunning(&listFiles); break;

@@ -101,6 +101,13 @@ public:
     virtual void stat(const QString& path, QObject* context, StatCallback done) = 0;
     // The whole file. `progress` (may be empty) is called as the bytes arrive.
     virtual void readFile(const QString& path, QObject* context, ProgressCallback progress, ReadCallback done) = 0;
+    // HX-21: at most `length` bytes from `offset` (fewer at the end), and the whole file's
+    // info. This default reads the whole file; a server's reads just that part.
+    virtual void readRange(const QString& path, qint64 offset, qint64 length, QObject* context, ReadCallback done) {
+        readFile(path, context, {}, [offset, length, done](QByteArray bytes, FileInfo info, FileResult result) {
+            done(result.ok() ? bytes.mid(offset, length) : QByteArray(), info, result);
+        });
+    }
     // Writes `bytes` atomically (a temporary file renamed over it, keeping its permissions).
     // With `expected`, fails with Conflict instead if the file is no longer what it was then
     // (its size or modification time changed, or it was created or deleted meanwhile).

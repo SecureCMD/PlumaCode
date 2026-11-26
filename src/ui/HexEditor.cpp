@@ -183,7 +183,7 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
         const std::optional<plumacode::templates::Format> format = plumacode::templates::detect(view_->buffer());
         side_->setTabText(side_->indexOf(structureTab_),
                           format ? tr("Structure (%1)").arg(plumacode::templates::formatName(*format)) : tr("Structure"));
-        if (format || structureFormat_->currentData().toInt() >= 0) structureTimer_->start(0);
+        if ((format || structureFormat_->currentData().toInt() >= 0) && view_->buffer().isComplete()) structureTimer_->start(0);
     });
     connect(view_, &HexView::contentChanged, this, [this] {
         if (structureRead_) structureTimer_->start();
@@ -379,7 +379,33 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     bytesCount_->installEventFilter(this);
     bytesPattern_->installEventFilter(this);
 
+    // HX-21: a file on a server read as shown.
+    serverNotice_ = new QWidget(this);
+    serverNotice_->setObjectName(QStringLiteral("hexServerNotice"));
+    auto* notice = new QHBoxLayout(serverNotice_);
+    notice->setContentsMargins(6, 4, 6, 4);
+    serverNoticeText_ = new QLabel(tr("A large file on the server: its bytes are read as you go through it. Editing, finding and the "
+                                      "other tools read all of it first."),
+                                   serverNotice_);
+    serverNoticeText_->setWordWrap(true);
+    auto* readAll = new QPushButton(tr("Read &All"), serverNotice_);
+    notice->addWidget(serverNoticeText_, 1);
+    notice->addWidget(readAll);
+    layout->insertWidget(0, serverNotice_);
+    serverNotice_->hide();
+    connect(readAll, &QPushButton::clicked, this, [this] { view_->whenComplete({}); });
+    auto updateNotice = [this] { serverNotice_->setVisible(!view_->buffer().isComplete()); };
+    connect(view_, &HexView::bufferReset, this, updateNotice);
+    connect(view_, &HexView::bufferCompleted, this, updateNotice);
+    connect(view_, &HexView::bufferCompleted, this, [this] {
+        if (structureFormat_->currentData().toInt() >= 0 || plumacode::templates::detect(view_->buffer())) readStructure();
+    });
+
     layout->addWidget(message_);
+}
+
+void HexEditor::setServerProgress(const QString& text) {
+    serverNoticeText_->setText(text);
 }
 
 bool HexEditor::isBarOpen() const {
@@ -478,6 +504,7 @@ void HexEditor::explainPattern() {
 }
 
 bool HexEditor::findNext(bool forward) {
+    if (needsAll([this, forward] { findNext(forward); })) return false;
     const std::optional<hextools::BytePattern> p = pattern();
     if (!p) {
         explainPattern();
@@ -502,6 +529,7 @@ std::vector<qint64> HexEditor::matches(const hextools::BytePattern& p, qint64 li
 }
 
 bool HexEditor::replaceNext() {
+    if (needsAll([this] { replaceNext(); })) return false;
     const std::optional<hextools::BytePattern> p = pattern();
     if (!p) {
         explainPattern();
@@ -526,6 +554,7 @@ bool HexEditor::replaceNext() {
 }
 
 int HexEditor::replaceAll() {
+    if (needsAll([this] { replaceAll(); })) return 0;
     const std::optional<hextools::BytePattern> p = pattern();
     if (!p) {
         explainPattern();
@@ -549,6 +578,7 @@ int HexEditor::replaceAll() {
 }
 
 int HexEditor::findAll() {
+    if (needsAll([this] { findAll(); })) return 0;
     const std::optional<hextools::BytePattern> p = pattern();
     if (!p) {
         explainPattern();
@@ -706,7 +736,19 @@ void HexEditor::say(const QString& text) {
     message_->setVisible(!text.isEmpty());
 }
 
+bool HexEditor::needsAll(std::function<void()> retry) {
+    // HX-21: a file on a server read as shown: all of it first, then this again.
+    if (view_->buffer().isComplete()) return false;
+    view_->whenComplete(std::move(retry));
+    return true;
+}
+
 std::optional<std::pair<qint64, qint64>> HexEditor::selectedRange() {
+    if (!view_->buffer().isComplete()) {
+        view_->whenComplete({});
+        say(tr("Reading the whole file from the server first; try again when it is here."));
+        return std::nullopt;
+    }
     const auto [start, end] = view_->selection();
     if (end <= start) {
         say(tr("Select the bytes first."));
@@ -774,6 +816,7 @@ bool HexEditor::fillSelection(const QByteArray& pattern) {
 }
 
 bool HexEditor::insertBytes(qint64 count, const QByteArray& pattern) {
+    if (needsAll([this, count, pattern] { insertBytes(count, pattern); })) return false;
     if (count <= 0 || pattern.isEmpty()) return false;
     if (count > kMaxBytes) {
         say(tr("Up to 256 MB at a time."));
@@ -824,6 +867,7 @@ bool HexEditor::swapSelection(int width) {
 // --- HX-15 ---------------------------------------------------------------------------------
 
 bool HexEditor::copyAs(hextools::CodeFormat format) {
+    if (needsAll([this, format] { copyAs(format); })) return false;
     const auto range = selectedRange();
     if (!range) return false;
     if (range->second - range->first > (16 << 20)) {
@@ -852,6 +896,7 @@ std::optional<std::vector<QString>> HexEditor::checksums(qint64 start, qint64 en
 }
 
 void HexEditor::showChecksums() {
+    if (needsAll([this] { showChecksums(); })) return;
     const auto [selStart, selEnd] = view_->selection();
     const bool selected = selEnd > selStart;
     const qint64 start = selected ? selStart : 0;
@@ -954,6 +999,7 @@ void HexEditor::setMinimapVisible(bool visible) {
 }
 
 void HexEditor::showStatistics() {
+    if (needsAll([this] { showStatistics(); })) return;
     const auto [selStart, selEnd] = view_->selection();
     const bool selected = selEnd > selStart;
     const qint64 start = selected ? selStart : 0;
@@ -1024,6 +1070,7 @@ void HexEditor::showStrings() {
 }
 
 int HexEditor::extractStrings() {
+    if (needsAll([this] { extractStrings(); })) return 0;
     const auto [selStart, selEnd] = view_->selection();
     const bool selected = selEnd > selStart;
     const qint64 start = selected ? selStart : 0;
@@ -1130,6 +1177,7 @@ void HexEditor::colourStructure() {
 void HexEditor::showStructure() {
     setInspectorVisible(true);
     side_->setCurrentWidget(structureTab_);
+    if (needsAll([this] { showStructure(); })) return;
     if (!structureRead_) readStructure();
     structureTree_->setFocus();
 }

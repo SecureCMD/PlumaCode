@@ -18,6 +18,7 @@
 #include <QByteArrayView>
 #include <QString>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -38,6 +39,23 @@ public:
     // file), as before overwriting that file. False if it cannot be read.
     bool detachFromFile(QString* error = nullptr);
     bool isFileBacked() const;
+
+    // HX-21: a file on a server, read a block at a time as it is shown. `fetch(offset, length,
+    // deliver)` is asked once for each block that is needed (and again if it was let go of);
+    // `deliver` takes its bytes when they come, from any later moment. Until then the block's
+    // bytes read as zeros and isAvailable() is false for them. `first` are the bytes from 0
+    // already there.
+    using Deliver = std::function<void(QByteArray bytes)>;
+    using Fetch = std::function<void(qint64 offset, qint64 length, Deliver deliver)>;
+    static ByteBuffer fromServer(qint64 size, QByteArray first, Fetch fetch);
+    static constexpr qint64 kServerBlock = 64 * 1024;
+    // Whether the bytes of [position, position + length) are here (typed ones always are).
+    bool isAvailable(qint64 position, qint64 length = 1) const;
+    // Whether all the original is here (always, but for a file on a server not read whole).
+    bool isComplete() const;
+    // The whole original, read at last: it is kept and nothing more is fetched. False when it is
+    // not as long as the file was.
+    bool completeWith(QByteArray whole);
 
     qint64 size() const { return size_; }
     bool isEmpty() const { return size_ == 0; }
