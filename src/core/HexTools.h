@@ -11,6 +11,7 @@
 //   HX-18  the text column in ASCII, Latin-1, UTF-8 or EBCDIC.
 //   HX-19  patterns of hex digits with wildcards ("4D ?? 9?").
 //   HX-17  bookmarks: ranges of bytes with a colour and a note.
+//   HX-20  byte histogram and entropy, an entropy map of the whole file, strings in it.
 
 #pragma once
 
@@ -18,6 +19,7 @@
 #include <QByteArrayView>
 #include <QString>
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -133,6 +135,32 @@ struct Bookmark {
 constexpr int kBookmarkColours = 6;
 // Yellow, green, blue, red, purple, orange: tints that read on light and dark themes.
 quint32 bookmarkColour(int index);
+
+// --- HX-20 ---------------------------------------------------------------------------------
+
+using Histogram = std::array<qint64, 256>;
+// How many times each byte value is in [start, end); nullopt when `progress` cancels.
+std::optional<Histogram> histogram(const ByteBuffer& buffer, qint64 start, qint64 end,
+                                   const std::function<bool(qint64)>& progress = {});
+// Shannon entropy in bits per byte: 0 (one value) to 8 (all equally often: compressed or
+// encrypted data).
+double entropy(const Histogram& histogram);
+// The entropy of each of `parts` equal parts of the file, from up to `sample` bytes at the
+// start of each (so a file of gigabytes is mapped at once).
+std::vector<double> entropyMap(const ByteBuffer& buffer, int parts, qint64 sample = 4096);
+
+// A run of printable ASCII (or of UTF-16LE characters in the ASCII range), as `strings` finds.
+struct FoundString {
+    qint64 offset = 0;
+    qint64 length = 0;  // in bytes
+    QString text;       // the first 200 characters
+    bool utf16 = false;
+};
+// The strings of at least `minLength` characters in [start, end), by offset; at most `limit`.
+// Nullopt when `progress` cancels.
+std::optional<std::vector<FoundString>> findStrings(const ByteBuffer& buffer, qint64 start, qint64 end, int minLength,
+                                                    bool utf16, qint64 limit,
+                                                    const std::function<bool(qint64)>& progress = {});
 
 // --- HX-19 ---------------------------------------------------------------------------------
 

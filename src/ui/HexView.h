@@ -13,6 +13,7 @@
 #include <QAbstractScrollArea>
 #include <QByteArray>
 #include <QPointer>
+#include <QTimer>
 
 #include "core/ByteBuffer.h"
 #include "core/HexTools.h"
@@ -101,6 +102,10 @@ public:
     // The bookmark after (before) the caret, selected; false when there is none.
     bool goToBookmark(bool forward);
 
+    // HX-22: what a screen reader hears where the caret is: the offset, the byte and its
+    // character, or the selection. Said a moment after the caret stops, while it has the focus.
+    QString describeCaret() const;
+
     // The offset as the offsets' column writes it (HX-18: in hex or decimal).
     QString offsetText(qint64 offset) const;
     // Where a byte is drawn (tests, What Is This?).
@@ -113,6 +118,8 @@ signals:
     void modifiedChanged();
     void overwriteModeChanged();
     void bookmarksChanged();
+    // setBuffer(): other bytes altogether.
+    void bufferReset();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -166,6 +173,7 @@ private:
 
     plumacode::ByteBuffer buffer_;
     QPointer<HexView> partner_;
+    QTimer announce_;
     QList<plumacode::hextools::Bookmark> bookmarks_;  // by start
     QList<QMetaObject::Connection> partnerConnections_;
     Layout layout_;
