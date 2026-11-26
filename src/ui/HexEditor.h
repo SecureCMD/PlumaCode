@@ -22,6 +22,7 @@
 #include "core/HexPatches.h"
 #include "core/HexRecords.h"
 #include "core/HexTemplates.h"
+#include "core/HexYara.h"
 #include "core/HexTools.h"
 
 class HexInspector;
@@ -120,6 +121,13 @@ public:
     QSpinBox* stringMinimum() const { return stringMinimum_; }
     QCheckBox* stringUtf16() const { return stringUtf16_; }
 
+    // HX-27: YARA rules run over the selection (or the file, up to 64 MB); nullopt with a
+    // message when the rules do not compile. Their matches as bookmarks (those of rules that
+    // match; a colour per rule); how many. And the window with the rules and the results.
+    std::optional<std::vector<plumacode::yara::RuleResult>> runYara(const QString& rules);
+    int bookmarkYara(const std::vector<plumacode::yara::RuleResult>& results);
+    void showYara();
+    QDialog* yaraDialog() const { return yaraDialog_; }
     // HX-24: the Disassembly tab, from the selection or the caret (at the start of an
     // executable, from its entry point).
     void showDisassembly();
@@ -258,6 +266,7 @@ private:
     QPointer<QDialog> statisticsDialog_;
     QPointer<QDialog> xorDialog_;
     QPointer<QDialog> relativeDialog_;
+    QPointer<QDialog> yaraDialog_;
     QString recordsPath_;
     plumacode::records::Format recordsFormat_ = plumacode::records::Format::IntelHex;
     std::optional<quint64> recordsStart_;

@@ -1244,6 +1244,66 @@
         <source>Disassembly</source>
         <translation>Desensamblado</translation>
     </message>
+    <message>
+        <source>Line %1: %2</source>
+        <translation>Línea %1: %2</translation>
+    </message>
+    <message>
+        <source>Up to 64 MB at a time: select part of the file.</source>
+        <translation>Hasta 64 MB de una vez: selecciona una parte del archivo.</translation>
+    </message>
+    <message>
+        <source>Scanning…</source>
+        <translation>Analizando…</translation>
+    </message>
+    <message>
+        <source>Rules that match: %1 of %2.</source>
+        <translation>Reglas que coinciden: %1 de %2.</translation>
+    </message>
+    <message>
+        <source>YARA Rules</source>
+        <translation>Reglas YARA</translation>
+    </message>
+    <message>
+        <source>Rules</source>
+        <translation>Reglas</translation>
+    </message>
+    <message>
+        <source>Rule or string</source>
+        <translation>Regla o cadena</translation>
+    </message>
+    <message>
+        <source>&amp;Open Rules…</source>
+        <translation>&amp;Abrir reglas…</translation>
+    </message>
+    <message>
+        <source>&amp;Scan</source>
+        <translation>Ana&amp;lizar</translation>
+    </message>
+    <message>
+        <source>&amp;Bookmark Matches</source>
+        <translation>&amp;Marcar las coincidencias</translation>
+    </message>
+    <message>
+        <source>Open Rules</source>
+        <translation>Abrir reglas</translation>
+    </message>
+    <message>
+        <source>YARA rules (*.yar *.yara);;All files (*)</source>
+        <translation>Reglas YARA (*.yar *.yara);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>matches</source>
+        <translation>coincide</translation>
+    </message>
+    <message>
+        <source>does not match</source>
+        <translation>no coincide</translation>
+    </message>
+    <message>
+        <source>Bookmarks added: %1.</source>
+        <translation>Marcadores añadidos: %1.</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -1535,6 +1595,137 @@
     <message>
         <source>Offset %1: not read from the server yet</source>
         <translation>Desplazamiento %1: aún no leído del servidor</translation>
+    </message>
+</context>
+<context>
+    <name>HexYara</name>
+    <message>
+        <source>Modules and includes (“%1”) are not supported.</source>
+        <translation>Los módulos y los includes («%1») no están admitidos.</translation>
+    </message>
+    <message>
+        <source>“rule” expected.</source>
+        <translation>Se esperaba «rule».</translation>
+    </message>
+    <message>
+        <source>A comment is not closed.</source>
+        <translation>Un comentario no está cerrado.</translation>
+    </message>
+    <message>
+        <source>A name expected.</source>
+        <translation>Se esperaba un nombre.</translation>
+    </message>
+    <message>
+        <source>“%1” expected.</source>
+        <translation>Se esperaba «%1».</translation>
+    </message>
+    <message>
+        <source>Rule “%1” is defined twice.</source>
+        <translation>La regla «%1» está definida dos veces.</translation>
+    </message>
+    <message>
+        <source>Unknown section “%1”.</source>
+        <translation>Sección desconocida: «%1».</translation>
+    </message>
+    <message>
+        <source>Rule “%1” has no condition.</source>
+        <translation>La regla «%1» no tiene condición.</translation>
+    </message>
+    <message>
+        <source>A text is not closed.</source>
+        <translation>Un texto no está cerrado.</translation>
+    </message>
+    <message>
+        <source>“\x” needs two hex digits.</source>
+        <translation>«\x» necesita dos dígitos hex.</translation>
+    </message>
+    <message>
+        <source>Unknown escape “\%1”.</source>
+        <translation>Escape desconocido: «\%1».</translation>
+    </message>
+    <message>
+        <source>A hex string is not closed.</source>
+        <translation>Una cadena hex no está cerrada.</translation>
+    </message>
+    <message>
+        <source>A jump is not closed.</source>
+        <translation>Un salto no está cerrado.</translation>
+    </message>
+    <message>
+        <source>A jump is [n], [n-m] or [n-].</source>
+        <translation>Un salto es [n], [n-m] o [n-].</translation>
+    </message>
+    <message>
+        <source>Not a hex byte: “%1%2”.</source>
+        <translation>No es un byte hex: «%1%2».</translation>
+    </message>
+    <message>
+        <source>An empty hex string.</source>
+        <translation>Una cadena hex vacía.</translation>
+    </message>
+    <message>
+        <source>String %1 is defined twice.</source>
+        <translation>La cadena %1 está definida dos veces.</translation>
+    </message>
+    <message>
+        <source>An empty text string.</source>
+        <translation>Una cadena de texto vacía.</translation>
+    </message>
+    <message>
+        <source>A regular expression is not closed.</source>
+        <translation>Una expresión regular no está cerrada.</translation>
+    </message>
+    <message>
+        <source>A string is “text”, { hex } or /regex/.</source>
+        <translation>Una cadena es «texto», { hex } o /regex/.</translation>
+    </message>
+    <message>
+        <source>The modifier “%1” is not supported.</source>
+        <translation>El modificador «%1» no está admitido.</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>There is no string %1.</source>
+        <translation>No hay ninguna cadena %1.</translation>
+    </message>
+    <message>
+        <source>Not a number: “%1”.</source>
+        <translation>No es un número: «%1».</translation>
+    </message>
+    <message>
+        <source>“them” in a rule without strings.</source>
+        <translation>«them» en una regla sin cadenas.</translation>
+    </message>
+    <message>
+        <source>A string ($name) expected.</source>
+        <translation>Se esperaba una cadena ($nombre).</translation>
+    </message>
+    <message>
+        <source>No string starts with %1.</source>
+        <translation>Ninguna cadena empieza por %1.</translation>
+    </message>
+    <message>
+        <source>“of” expected.</source>
+        <translation>Se esperaba «of».</translation>
+    </message>
+    <message>
+        <source>“..” expected.</source>
+        <translation>Se esperaba «..».</translation>
+    </message>
+    <message>
+        <source>“%1” is not supported.</source>
+        <translation>«%1» no está admitido.</translation>
+    </message>
+    <message>
+        <source>Unknown name “%1”.</source>
+        <translation>Nombre desconocido: «%1».</translation>
+    </message>
+    <message>
+        <source>There are no rules.</source>
+        <translation>No hay reglas.</translation>
     </message>
 </context>
 <context>
@@ -3117,6 +3308,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>&amp;Disassemble</source>
         <translation>&amp;Desensamblar</translation>
+    </message>
+    <message>
+        <source>&amp;YARA Rules…</source>
+        <translation>Reglas &amp;YARA…</translation>
     </message>
 </context>
 <context>
