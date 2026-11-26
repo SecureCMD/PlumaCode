@@ -110,6 +110,7 @@ public:
         bool selected = false;  // the group's current tab
         bool isView = false;    // G-03: another view of the document of that file
         QList<plumacode::hextools::Bookmark> bookmarks;  // HX-17
+        quint64 baseAddress = 0;                         // HX-26
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -494,6 +495,8 @@ private:
     QList<QAction*> hexGroupActions_;
     QList<QAction*> hexEncodingActions_;
     QAction* hexDecimalAction_ = nullptr;
+    QAction* hexBinaryAction_ = nullptr;
+    QAction* hexClassesAction_ = nullptr;
     QAction* hexInspectorAction_ = nullptr;
     QList<QAction*> hexActions_;  // HX-11..HX-15: only for a document in hex
     QAction* wordWrapAction_ = nullptr;

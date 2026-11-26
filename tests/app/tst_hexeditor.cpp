@@ -1088,6 +1088,14 @@ private slots:
         QCOMPARE(display.group, 4);
         QVERIFY(display.decimalOffsets);
         QCOMPARE(display.encoding, plumacode::hextools::TextEncoding::Ebcdic);
+        QVERIFY(!display.binary && !display.byteClasses);
+        run(w, "hex_binary");
+        run(w, "hex_byte_colours");
+        QVERIFY(w.commands().action(QStringLiteral("hex_binary"))->isChecked());
+        QVERIFY(w.currentDocument()->hexEditor()->view()->display().binary);
+        QVERIFY(w.currentDocument()->hexEditor()->view()->display().byteClasses);
+        run(w, "hex_binary");
+        run(w, "hex_byte_colours");
         QCOMPARE(w.workspace().hexDisplay, std::optional(display));
         MainWindow w4;
         w4.restoreWorkspace(w.workspace());
@@ -1136,6 +1144,120 @@ private slots:
         QCOMPARE(docs[1]->content(), QByteArray("abc\n"));
     }
 
+    // HX-26: a base address for the offsets and Go to; following pointers, back and forward.
+    void addressesAndPointers() {
+        HexEditor e;
+        e.resize(1000, 400);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        QByteArray bytes(64, '\0');
+        bytes.replace(0, 4, QByteArray::fromHex("10000008"));   // 0x08000010, little endian
+        bytes.replace(4, 4, QByteArray::fromHex("08000020"));   // 0x08000020, big endian
+        bytes.replace(8, 2, QByteArray::fromHex("3000"));       // 0x0030
+        bytes.replace(16, 4, QByteArray::fromHex("FFFFFFFF"));  // nowhere
+        v->setBuffer(ByteBuffer(bytes));
+        QCOMPARE(v->offsetText(16), QStringLiteral("00000010"));
+
+        v->setCaret(8);
+        QVERIFY(e.followPointer(2));  // 0x0030
+        QCOMPARE(v->caret(), 0x30);
+        QVERIFY(v->back());
+        QCOMPARE(v->caret(), 8);
+        QVERIFY(v->forward());
+        QCOMPARE(v->caret(), 0x30);
+        QVERIFY(!v->forward());
+
+        v->setBaseAddress(0x08000000);
+        QCOMPARE(v->offsetText(16), QStringLiteral("08000010"));
+        QCOMPARE(HexEditor::parseOffset(QStringLiteral("0x08000010"), 0, 0x08000000), 16);
+        QCOMPARE(HexEditor::parseOffset(QStringLiteral("0x10"), 0, 0x08000000), std::nullopt);
+        QCOMPARE(HexEditor::parseOffset(QStringLiteral("+4"), 8, 0x08000000), 12);
+        v->setCaret(0);
+        QVERIFY(e.followPointer(4));
+        QCOMPARE(v->caret(), 16);
+        QVERIFY(!e.followPointer(4));  // FFFFFFFF
+        QVERIFY(e.message()->text().contains(QStringLiteral("FFFFFFFF")));
+        QCOMPARE(v->caret(), 16);
+        v->setCaret(4);
+        e.inspector()->setBigEndian(true);
+        QVERIFY(e.followPointer(4));
+        QCOMPARE(v->caret(), 32);
+        v->setCaret(62);
+        QVERIFY(!e.followPointer(4));  // not 4 bytes left
+
+        // Go to takes addresses; the same bar sets the base.
+        e.openGoTo();
+        e.goToField()->setText(QStringLiteral("0x08000004"));
+        QTest::keyClick(e.goToField(), Qt::Key_Return);
+        QCOMPARE(v->caret(), 4);
+        QVERIFY(v->back());
+        QCOMPARE(v->caret(), 62);
+        e.openBaseAddress();
+        QCOMPARE(e.goToField()->text(), QStringLiteral("0x8000000"));
+        e.goToField()->setText(QStringLiteral("0"));
+        QTest::keyClick(e.goToField(), Qt::Key_Return);
+        QCOMPARE(v->baseAddress(), quint64(0));
+        e.openBaseAddress();
+        e.goToField()->setText(QStringLiteral("1000h"));
+        QTest::keyClick(e.goToField(), Qt::Key_Return);
+        QCOMPARE(v->baseAddress(), quint64(0x1000));
+        QVERIFY(v->describeCaret().contains(QStringLiteral("0x103E")));
+    }
+
+    // HX-37: the bytes in binary, edited a bit at a time. HX-35: coloured by kind. HX-36: the
+    // bytes typed are tinted until saved.
+    void bitsAndColours() {
+        HexView v;
+        v.resize(900, 300);
+        v.setBytesPerRow(8);
+        v.setBuffer(ByteBuffer(QByteArray::fromHex("00FF41200A")));
+        const int hexWidth = v.byteRect(0, HexView::Pane::Hex).width();
+        plumacode::hextools::Display d;
+        d.binary = true;
+        v.setDisplay(d);
+        QCOMPARE(v.byteRect(0, HexView::Pane::Hex).width(), hexWidth * 4);
+        QVERIFY(v.byteRect(1, HexView::Pane::Hex).left() > v.byteRect(0, HexView::Pane::Hex).right());
+        v.setCaret(0);
+        type(&v, "1");
+        QCOMPARE(uchar(v.buffer().at(0)), uchar(0x80));
+        type(&v, "01");
+        QCOMPARE(uchar(v.buffer().at(0)), uchar(0xA0));
+        type(&v, "2");  // not a bit
+        QCOMPARE(uchar(v.buffer().at(0)), uchar(0xA0));
+        QCOMPARE(v.caret(), 0);
+        type(&v, "00001");
+        QCOMPARE(uchar(v.buffer().at(0)), uchar(0xA1));
+        QCOMPARE(v.caret(), 1);  // the eighth bit goes on to the next byte
+        type(&v, "0");
+        QCOMPARE(uchar(v.buffer().at(1)), uchar(0x7F));
+        v.undo();
+        QCOMPARE(v.buffer().bytes(), QByteArray::fromHex("00FF41200A"));
+        // Clicks hit their byte in binary too.
+        for (const int b : {0, 3, 4}) {
+            QTest::mouseClick(v.viewport(), Qt::LeftButton, {}, v.byteRect(b, HexView::Pane::Hex).center());
+            QCOMPARE(v.caret(), b);
+        }
+        d.byteClasses = true;
+        v.setDisplay(d);
+        v.grab();
+        d.binary = false;
+        v.setDisplay(d);
+        QCOMPARE(v.byteRect(0, HexView::Pane::Hex).width(), hexWidth);
+
+        // HX-36.
+        v.setCaret(0);
+        type(&v, "12");
+        QVERIFY(v.buffer().isEdited(0));
+        QVERIFY(!v.buffer().isEdited(1));
+        v.buffer().markSaved();
+        QVERIFY(!v.buffer().isEdited(0));
+        type(&v, "34");
+        QVERIFY(!v.buffer().isEdited(0));
+        QVERIFY(v.buffer().isEdited(1));
+        v.grab();
+    }
+
     // HX-17: the bookmarks and the caret of a document in hex, through the session.
     void sessionBookmarks() {
         const QString bin = dir_.filePath(QStringLiteral("b/data.bin"));
@@ -1148,6 +1270,7 @@ private slots:
             QVERIFY(w.openFile(bin));
             HexView* v = w.currentDocument()->hexEditor()->view();
             v->setBookmarks(marks);
+            v->setBaseAddress(0x400000);  // HX-26
             v->select(100, 110);
             run(w, "hex_next_bookmark");
             QCOMPARE(v->selection().first, 200);
@@ -1166,6 +1289,7 @@ private slots:
         w.restoreSession(loaded->tabs, 0);
         HexView* v = w.currentDocument()->hexEditor()->view();
         QCOMPARE(v->bookmarks(), marks);
+        QCOMPARE(v->baseAddress(), quint64(0x400000));
         QCOMPARE(v->caret(), 150);
         run(w, "hex_clear_bookmarks");
         QVERIFY(v->bookmarks().isEmpty());

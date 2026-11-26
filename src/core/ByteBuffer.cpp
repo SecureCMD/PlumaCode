@@ -273,7 +273,10 @@ QByteArray ByteBuffer::read(qint64 position, qint64 length) const {
 
 bool ByteBuffer::isEdited(qint64 position) const {
     if (position < 0 || position >= size_) return false;
-    return pieces_[size_t(locate(position).first)].added;
+    const auto [index, start] = locate(position);
+    const Piece& piece = pieces_[size_t(index)];
+    // HX-36: bytes typed before the last save are in the file now.
+    return piece.added && piece.start + (position - start) >= savedAdded_;
 }
 
 void ByteBuffer::replace(qint64 position, qint64 remove, QByteArrayView insert, int merge) {
@@ -423,6 +426,7 @@ std::optional<ByteBuffer::Step> ByteBuffer::redo() {
 
 void ByteBuffer::markSaved() {
     savedDepth_ = depth_;
+    savedAdded_ = added_.size();
     mergeKey_ = 0;  // typing after saving is a new step, so undoing it comes back to the saved bytes
 }
 

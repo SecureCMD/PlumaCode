@@ -104,6 +104,10 @@ struct Display {
     int group = 1;  // bytes together in the hex column: 1, 2, 4 or 8
     bool decimalOffsets = false;
     TextEncoding encoding = TextEncoding::Ascii;
+    // HX-37: each byte as its 8 bits instead of 2 hex digits.
+    bool binary = false;
+    // HX-35: bytes coloured by kind: zero, printable ASCII, white space and control, above 0x7F.
+    bool byteClasses = false;
     bool operator==(const Display&) const = default;
 };
 
