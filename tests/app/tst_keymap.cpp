@@ -103,6 +103,9 @@ private slots:
                                   QStringLiteral("hex_base_address"), QStringLiteral("hex_follow_16"),
                                   QStringLiteral("hex_follow_32"), QStringLiteral("hex_follow_64"), QStringLiteral("hex_back"),
                                   QStringLiteral("hex_forward"), QStringLiteral("hex_binary"), QStringLiteral("hex_byte_colours"),
+                                  // HX-32, HX-34.
+                                  QStringLiteral("hex_relative_search"), QStringLiteral("hex_char_table"), QStringLiteral("hex_no_char_table"),
+                                  QStringLiteral("hex_open_records"), QStringLiteral("hex_export_ihex"), QStringLiteral("hex_export_srec"),
                                   // HX-28, HX-29, HX-33.
                                   QStringLiteral("hex_xor_key"), QStringLiteral("hex_decode_auto"), QStringLiteral("hex_decode_zlib"),
                                   QStringLiteral("hex_encode_zlib"), QStringLiteral("hex_decode_deflate"), QStringLiteral("hex_encode_deflate"),

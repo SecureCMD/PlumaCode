@@ -440,7 +440,7 @@ void HexEditor::openFind() {
         const QByteArray bytes = view_->buffer().read(start, end - start);
         const bool hex = view_->pane() == HexView::Pane::Hex;
         setFindMode(int(hex ? FindMode::Hex : FindMode::Text));
-        findField_->setText(hex ? HexView::hexText(bytes) : hextools::decodeText(view_->display().encoding, bytes));
+        findField_->setText(hex ? HexView::hexText(bytes) : view_->decodeText(bytes));
     } else if (findField_->text().isEmpty()) {
         setFindMode(int(view_->pane() == HexView::Pane::Hex ? FindMode::Hex : FindMode::Text));
     }
@@ -484,7 +484,7 @@ std::optional<hextools::BytePattern> HexEditor::pattern() const {
     const int mode = findMode();
     if (mode == int(FindMode::Hex)) return hextools::parseHexPattern(text);
     std::optional<QByteArray> bytes;
-    if (mode == int(FindMode::Text)) bytes = hextools::encodeText(view_->display().encoding, text);
+    if (mode == int(FindMode::Text)) bytes = view_->encodeText(text);
     else bytes = hextools::parseValue(hextools::Value(mode), text, bigEndian_->isChecked());
     if (!bytes || bytes->isEmpty()) return std::nullopt;
     return hextools::BytePattern{*bytes, QByteArray(bytes->size(), char(0xFF))};
@@ -493,7 +493,7 @@ std::optional<hextools::BytePattern> HexEditor::pattern() const {
 std::optional<QByteArray> HexEditor::replacement() const {
     const QString text = replaceField_->text();
     const int mode = findMode();
-    if (mode == int(FindMode::Text)) return text.isEmpty() ? QByteArray() : hextools::encodeText(view_->display().encoding, text);
+    if (mode == int(FindMode::Text)) return text.isEmpty() ? QByteArray() : view_->encodeText(text);
     if (mode == int(FindMode::Hex)) return text.trimmed().isEmpty() ? std::optional<QByteArray>(QByteArray()) : HexView::parseHex(text);
     return hextools::parseValue(hextools::Value(mode), text, bigEndian_->isChecked());
 }

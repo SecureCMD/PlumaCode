@@ -9,6 +9,8 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Convert in the hex editor:** decompress or decode the selection as zlib, deflate, gzip, xz, LZMA, Base64 or hex digits, or compress or encode it, into a new document (Edit → Bytes → Convert).
 - **Find XOR keys:** single-byte keys that give the most text, or repeating keys under which a known text appears, and apply one (Edit → Bytes → Find XOR Key…).
 - **Files and patches:** insert a file at the caret, save the selection as a file, create IPS or BPS patches with the changes and apply them (Edit → Bytes → Files and Patches).
+- **Intel HEX and S-record:** open them as the bytes they describe, at their base address, and export bytes as them (Edit → Bytes → Files and Patches).
+- **Character tables and relative search:** `.tbl` tables for the hex editor's text column, and relative search for text in unknown encodings, which can make a table (Edit → Bytes).
 - **Changed bytes since saving:** the bytes typed or pasted are tinted until the file is saved, not until it is closed.
 
 ## 3.0.0

@@ -3,10 +3,12 @@
 
 #include "core/HexTools.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QLocale>
 #include <QSet>
+#include <QStringList>
 #include <QStringDecoder>
 #include <QTimeZone>
 
@@ -778,6 +780,187 @@ std::vector<XorKey> xorKeysForPlaintext(QByteArrayView data, QByteArrayView plai
     std::stable_sort(found.begin(), found.end(), [](const XorKey& a, const XorKey& b) { return a.score > b.score; });
     if (found.size() > size_t(std::max(0, limit))) found.resize(size_t(std::max(0, limit)));
     return found;
+}
+
+// --- HX-34 ---------------------------------------------------------------------------------
+
+std::optional<CharTable> parseCharTable(QByteArrayView text, QString* error) {
+    // UTF-8, else Latin-1 (older tables).
+    QString all = QString::fromUtf8(text);
+    if (all.contains(QChar::ReplacementCharacter)) all = QString::fromLatin1(text);
+    CharTable table;
+    const QStringList lines = all.split(u'\n');
+    for (qsizetype n = 0; n < lines.size(); ++n) {
+        QString line = lines[n];
+        if (line.endsWith(u'\r')) line.chop(1);
+        if (line.trimmed().isEmpty() || line.startsWith(u'#') || line.startsWith(u';') || line.startsWith(u'@')) continue;
+        QString key;
+        QString value;
+        if (line.startsWith(u'*')) {  // a new line
+            key = line.mid(1).trimmed();
+            value = QStringLiteral("\n");
+        } else if (line.startsWith(u'/')) {  // the end of a string
+            key = line.mid(1).trimmed();
+            if (const qsizetype eq = key.indexOf(u'='); eq >= 0) key = key.left(eq);
+            value = QString();
+        } else {
+            const qsizetype eq = line.indexOf(u'=');
+            if (eq <= 0) {
+                if (error) *error = QCoreApplication::translate("HexTools", "Line %1 is not “hex digits=text”.").arg(n + 1);
+                return std::nullopt;
+            }
+            key = line.left(eq).trimmed();
+            value = line.mid(eq + 1);
+        }
+        const QByteArray bytes = QByteArray::fromHex(key.toLatin1());
+        if (key.isEmpty() || key.size() % 2 || bytes.size() * 2 != key.size() || bytes.toHex().compare(key.toLatin1(), Qt::CaseInsensitive) != 0) {
+            if (error) *error = QCoreApplication::translate("HexTools", "Line %1: “%2” are not hex digits.").arg(n + 1).arg(key);
+            return std::nullopt;
+        }
+        table.decode[bytes] = value;
+        table.longestKey = std::max(table.longestKey, int(bytes.size()));
+        if (!value.isEmpty()) table.encode.emplace_back(value, bytes);
+    }
+    if (table.decode.empty()) {
+        if (error) *error = QCoreApplication::translate("HexTools", "There are no characters in the table.");
+        return std::nullopt;
+    }
+    // The longest text first, so that "the" is written as its own bytes before "t"; the first
+    // of equal texts in the file stays.
+    std::stable_sort(table.encode.begin(), table.encode.end(), [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+    return table;
+}
+
+QByteArray charTableText(const CharTable& table) {
+    QByteArray out;
+    for (const auto& [bytes, text] : table.decode) {
+        if (text == QLatin1String("\n")) out += '*' + bytes.toHex().toUpper() + '\n';
+        else out += bytes.toHex().toUpper() + '=' + text.toUtf8() + '\n';
+    }
+    return out;
+}
+
+namespace {
+
+// The key at `at` (the longest that matches) and its text; length 0 when none.
+std::pair<int, const QString*> tableMatch(const CharTable& table, QByteArrayView bytes, qsizetype at) {
+    for (int n = std::min<int>(table.longestKey, int(bytes.size() - at)); n >= 1; --n) {
+        const auto it = table.decode.find(bytes.sliced(at, n).toByteArray());
+        if (it != table.decode.end()) return {n, &it->second};
+    }
+    return {0, nullptr};
+}
+
+}  // namespace
+
+std::vector<TextCell> tableCells(const CharTable& table, QByteArrayView bytes, qsizetype from, qsizetype count) {
+    std::vector<TextCell> cells;
+    cells.reserve(size_t(count));
+    qsizetype at = from;
+    while (qsizetype(cells.size()) < count) {
+        if (at >= bytes.size()) {
+            cells.push_back({QStringLiteral("."), false});
+            ++at;
+            continue;
+        }
+        const auto [n, text] = tableMatch(table, bytes, at);
+        if (n == 0) {
+            cells.push_back({QStringLiteral("."), false});
+            ++at;
+            continue;
+        }
+        // A new line or the end of a string, shown as a mark; a long text by its first character.
+        QString shown = *text == QLatin1String("\n") ? QStringLiteral("↵") : text->isEmpty() ? QStringLiteral("¶") : text->left(1);
+        if (shown.at(0).isHighSurrogate() && text->size() > 1) shown = text->left(2);
+        cells.push_back({shown, true});
+        for (int k = 1; k < n && qsizetype(cells.size()) < count; ++k) cells.push_back({QString(), true});
+        at += n;
+    }
+    return cells;
+}
+
+std::optional<QByteArray> tableEncode(const CharTable& table, const QString& text) {
+    QByteArray out;
+    qsizetype at = 0;
+    while (at < text.size()) {
+        bool found = false;
+        for (const auto& [chars, bytes] : table.encode) {
+            if (QStringView(text).sliced(at).startsWith(chars)) {
+                out += bytes;
+                at += chars.size();
+                found = true;
+                break;
+            }
+        }
+        if (!found) return std::nullopt;
+    }
+    return out;
+}
+
+QString tableDecode(const CharTable& table, QByteArrayView bytes) {
+    QString out;
+    qsizetype at = 0;
+    while (at < bytes.size()) {
+        const auto [n, text] = tableMatch(table, bytes, at);
+        if (n == 0) {
+            out += QStringLiteral("<%1>").arg(uchar(bytes[at]), 2, 16, QLatin1Char('0')).toUpper();
+            ++at;
+        } else {
+            out += *text;
+            at += n;
+        }
+    }
+    return out;
+}
+
+std::optional<std::vector<RelativeMatch>> relativeSearch(const ByteBuffer& buffer, const QString& text, qint64 limit,
+                                                         const std::function<bool(qint64)>& progress) {
+    std::vector<RelativeMatch> found;
+    const QList<uint> chars = text.toUcs4();
+    const qsizetype m = chars.size();
+    if (m < 2) return found;
+    auto diff = std::vector<uchar>(size_t(m));
+    for (qsizetype j = 0; j < m; ++j) diff[size_t(j)] = uchar(chars[j] - chars[0]);
+    constexpr qint64 kChunk = 1 << 20;
+    const qint64 size = buffer.size();
+    for (qint64 start = 0; start + m <= size; start += kChunk) {
+        if (progress && !progress(start)) return std::nullopt;
+        const QByteArray block = buffer.read(start, kChunk + m - 1);
+        const qsizetype last = block.size() - m;
+        for (qsizetype i = 0; i <= last && i < kChunk; ++i) {
+            const uchar first = uchar(block[i]);
+            qsizetype j = 1;
+            while (j < m && uchar(uchar(block[i + j]) - first) == diff[size_t(j)]) ++j;
+            if (j < m) continue;
+            found.push_back({start + i, int(uchar(first - uchar(chars[0])))});
+            if (qint64(found.size()) >= limit) return found;
+        }
+    }
+    return found;
+}
+
+CharTable relativeTable(const QString& text, int shift) {
+    CharTable table;
+    auto add = [&](char32_t from, char32_t to) {
+        for (char32_t c = from; c <= to; ++c) {
+            const QByteArray bytes(1, char((c + char32_t(shift)) & 0xFF));
+            if (table.decode.count(bytes)) continue;
+            const QString s = QString::fromUcs4(&c, 1);
+            table.decode[bytes] = s;
+            table.encode.emplace_back(s, bytes);
+        }
+    };
+    bool upper = false, lower = false, digits = false;
+    for (const QChar c : text) {
+        upper |= c >= u'A' && c <= u'Z';
+        lower |= c >= u'a' && c <= u'z';
+        digits |= c >= u'0' && c <= u'9';
+    }
+    if (upper || (!lower && !digits)) add(U'A', U'Z');
+    if (lower) add(U'a', U'z');
+    if (digits) add(U'0', U'9');
+    table.longestKey = 1;
+    return table;
 }
 
 }  // namespace plumacode::hextools

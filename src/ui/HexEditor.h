@@ -20,6 +20,7 @@
 
 #include "core/HexCodecs.h"
 #include "core/HexPatches.h"
+#include "core/HexRecords.h"
 #include "core/HexTemplates.h"
 #include "core/HexTools.h"
 
@@ -148,6 +149,19 @@ public:
     bool saveSelection(const QString& path);
     bool exportPatch(const QString& path, plumacode::patches::Format format);
     bool applyPatch(const QString& path);
+    // HX-32: where an Intel HEX or S-record file the bytes came from was (exporting goes there
+    // by default, and keeps its start address), and the bytes written as one at the base address.
+    void setRecordsSource(const QString& path, plumacode::records::Format format, std::optional<quint64> start);
+    QString recordsPath() const { return recordsPath_; }
+    plumacode::records::Format recordsFormat() const { return recordsFormat_; }
+    bool exportRecords(const QString& path, plumacode::records::Format format);
+    // HX-34: a .tbl character table for the text column; relative search, and the table one of
+    // its matches gives.
+    bool loadCharTable(const QString& path);
+    std::optional<std::vector<plumacode::hextools::RelativeMatch>> relativeSearch(const QString& text, qint64 limit = 1000);
+    bool useRelativeTable(const QString& text, int shift);
+    void showRelativeSearch();
+    QDialog* relativeDialog() const { return relativeDialog_; }
 
     // HX-15: the selection to the clipboard as code.
     bool copyAs(plumacode::hextools::CodeFormat format);
@@ -231,6 +245,10 @@ private:
     HexMinimap* minimap_ = nullptr;
     QPointer<QDialog> statisticsDialog_;
     QPointer<QDialog> xorDialog_;
+    QPointer<QDialog> relativeDialog_;
+    QString recordsPath_;
+    plumacode::records::Format recordsFormat_ = plumacode::records::Format::IntelHex;
+    std::optional<quint64> recordsStart_;
     QWidget* stringsTab_ = nullptr;
     QTreeWidget* stringList_ = nullptr;
     QSpinBox* stringMinimum_ = nullptr;

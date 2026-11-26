@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSaveFile>
@@ -23,6 +24,7 @@
 
 #include "core/ByteBuffer.h"
 #include "core/HexPatches.h"
+#include "core/HexRecords.h"
 #include "ui/HexEditor.h"
 #include "ui/HexInspector.h"
 #include "ui/HexView.h"
@@ -305,4 +307,159 @@ bool HexEditor::applyPatch(const QString& path) {
     view_->setCaret(std::min<qint64>(caret, view_->buffer().size()));
     say(tr("Patched: %1 bytes, from %2.").arg(QLocale().toString(r.bytes.size()), QLocale().toString(current.size())));
     return true;
+}
+
+// --- HX-32 ---------------------------------------------------------------------------------
+
+void HexEditor::setRecordsSource(const QString& path, records::Format format, std::optional<quint64> start) {
+    recordsPath_ = path;
+    recordsFormat_ = format;
+    recordsStart_ = start;
+}
+
+bool HexEditor::exportRecords(const QString& path, records::Format format) {
+    if (!view_->buffer().isComplete()) {
+        view_->whenComplete({});
+        say(tr("Reading the whole file from the server first; try again when it is here."));
+        return false;
+    }
+    if (view_->buffer().size() > kMaxFile) {
+        say(tr("Up to 512 MB at a time."));
+        return false;
+    }
+    const records::WriteResult r = records::write(format, view_->buffer().bytes(), view_->baseAddress(), recordsStart_);
+    if (!r.ok()) {
+        say(r.error);
+        return false;
+    }
+    return writeFile(path, r.text);
+}
+
+// --- HX-34 ---------------------------------------------------------------------------------
+
+bool HexEditor::loadCharTable(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        say(tr("Could not read %1: %2").arg(path, file.errorString()));
+        return false;
+    }
+    QString error;
+    std::optional<hextools::CharTable> table = hextools::parseCharTable(file.read(4 << 20), &error);
+    if (!table) {
+        say(error);
+        return false;
+    }
+    const auto count = table->decode.size();
+    view_->setCharTable(std::make_shared<const hextools::CharTable>(std::move(*table)), path);
+    say(tr("Character table with %1 entries.").arg(count));
+    return true;
+}
+
+std::optional<std::vector<hextools::RelativeMatch>> HexEditor::relativeSearch(const QString& text, qint64 limit) {
+    if (!view_->buffer().isComplete()) {
+        view_->whenComplete({});
+        say(tr("Reading the whole file from the server first; try again when it is here."));
+        return std::nullopt;
+    }
+    std::unique_ptr<QProgressDialog> progress;
+    const qint64 size = view_->buffer().size();
+    auto step = [&](qint64 at) {
+        if (size < (32 << 20)) return true;
+        if (!progress) {
+            progress = std::make_unique<QProgressDialog>(tr("Searching…"), tr("Cancel"), 0, 1000, this);
+            progress->setWindowModality(Qt::WindowModal);
+            progress->setMinimumDuration(300);
+        }
+        progress->setValue(int(at * 1000 / size));
+        return !progress->wasCanceled();
+    };
+    return hextools::relativeSearch(view_->buffer(), text, limit, step);
+}
+
+bool HexEditor::useRelativeTable(const QString& text, int shift) {
+    view_->setCharTable(std::make_shared<const hextools::CharTable>(hextools::relativeTable(text, shift)));
+    return true;
+}
+
+void HexEditor::showRelativeSearch() {
+    if (needsAll([this] { showRelativeSearch(); })) return;
+    if (relativeDialog_) {
+        relativeDialog_->raise();
+        relativeDialog_->activateWindow();
+        return;
+    }
+    auto* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setObjectName(QStringLiteral("hexRelativeSearch"));
+    dialog->setWindowTitle(tr("Relative Search"));
+    auto* layout = new QVBoxLayout(dialog);
+    auto* explain = new QLabel(tr("Finds text in an encoding you do not know, when its letters are in alphabetical order: "
+                                  "the bytes must differ from each other as the letters do. Type a word you expect, "
+                                  "such as a name in a game."),
+                               dialog);
+    explain->setWordWrap(true);
+    layout->addWidget(explain);
+    auto* text = new QLineEdit(dialog);
+    text->setObjectName(QStringLiteral("hexRelativeText"));
+    text->setPlaceholderText(tr("A word of 3 letters or more, as LINK or Hello"));
+    layout->addWidget(text);
+    auto* list = new QTreeWidget(dialog);
+    list->setObjectName(QStringLiteral("hexRelativeList"));
+    list->setRootIsDecorated(false);
+    list->setHeaderLabels({tr("Offset"), tr("Letters"), tr("Text with that table")});
+    list->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    list->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    list->setMinimumSize(560, 220);
+    layout->addWidget(list, 1);
+    auto* note = new QLabel(dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    QPushButton* find = buttons->addButton(tr("&Find"), QDialogButtonBox::ActionRole);
+    QPushButton* use = buttons->addButton(tr("&Use as Character Table"), QDialogButtonBox::ActionRole);
+    use->setEnabled(false);
+    layout->addWidget(buttons);
+    const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+
+    auto run = [this, text, list, note, mono] {
+        list->clear();
+        const QString word = text->text();
+        if (word.size() < 3) {
+            note->setText(tr("Type at least 3 letters."));
+            return;
+        }
+        const auto found = relativeSearch(word, 1000);
+        if (!found) return;
+        for (const hextools::RelativeMatch& m : *found) {
+            const hextools::CharTable table = hextools::relativeTable(word, m.shift);
+            const QChar first = word.at(0).isLower() ? u'a' : word.at(0).isDigit() ? u'0' : u'A';
+            const QString letters = QStringLiteral("%1 = %2").arg(first).arg(uchar((first.unicode() + m.shift) & 0xFF), 2, 16, QLatin1Char('0')).toUpper();
+            auto* item = new QTreeWidgetItem(list, {QStringLiteral("0x") + view_->offsetText(m.offset), letters,
+                                                    hextools::tableDecode(table, view_->buffer().read(m.offset, 40))});
+            item->setData(0, Qt::UserRole, m.offset);
+            item->setData(1, Qt::UserRole, m.shift);
+            item->setFont(0, mono);
+            item->setFont(2, mono);
+        }
+        if (list->topLevelItemCount()) list->setCurrentItem(list->topLevelItem(0));
+        note->setText(found->empty() ? tr("Not found.") : tr("Matches: %1. Enter or a double-click goes to one.").arg(found->size()));
+    };
+    connect(find, &QPushButton::clicked, dialog, run);
+    connect(text, &QLineEdit::returnPressed, dialog, run);
+    auto go = [this, text](QTreeWidgetItem* item) {
+        if (!item) return;
+        const qint64 at = item->data(0, Qt::UserRole).toLongLong();
+        view_->select(at, at + text->text().toUcs4().size());
+    };
+    connect(list, &QTreeWidget::itemActivated, dialog, go);
+    connect(list, &QTreeWidget::currentItemChanged, use, [use](QTreeWidgetItem* item) { use->setEnabled(item); });
+    connect(use, &QPushButton::clicked, dialog, [this, list, text, note] {
+        if (QTreeWidgetItem* item = list->currentItem()) {
+            useRelativeTable(text->text(), item->data(1, Qt::UserRole).toInt());
+            note->setText(tr("The text column uses that table now (Edit → Bytes → Show → No Character Table goes back)."));
+        }
+    });
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
+    relativeDialog_ = dialog;
+    dialog->show();
 }

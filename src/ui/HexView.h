@@ -127,6 +127,15 @@ public:
     // character, or the selection. Said a moment after the caret stops, while it has the focus.
     QString describeCaret() const;
 
+    // HX-34: a character table for the text column (and typing, copying and finding text there)
+    // in place of the display's encoding; nullptr: none. `path` is where it was read from.
+    void setCharTable(std::shared_ptr<const plumacode::hextools::CharTable> table, const QString& path = {});
+    const plumacode::hextools::CharTable* charTable() const { return table_.get(); }
+    QString charTablePath() const { return tablePath_; }
+    // Text as the text column's bytes (nullopt: a character it has none for), and back.
+    std::optional<QByteArray> encodeText(const QString& text) const;
+    QString decodeText(QByteArrayView bytes) const;
+
     // HX-26: where the file's first byte is in memory (a firmware's load address); the offsets'
     // column, the lists and Go to use addresses. 0: none.
     void setBaseAddress(quint64 base);
@@ -227,6 +236,8 @@ private:
     Display display_;
     int perRow_ = 16;
     quint64 base_ = 0;
+    std::shared_ptr<const plumacode::hextools::CharTable> table_;
+    QString tablePath_;
     QList<qint64> backStack_;
     QList<qint64> forwardStack_;
     qint64 caret_ = 0;
