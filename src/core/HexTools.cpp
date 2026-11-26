@@ -3,10 +3,12 @@
 
 #include "core/HexTools.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QLocale>
 #include <QSet>
+#include <QStringList>
 #include <QStringDecoder>
 #include <QTimeZone>
 
@@ -778,6 +780,443 @@ std::vector<XorKey> xorKeysForPlaintext(QByteArrayView data, QByteArrayView plai
     std::stable_sort(found.begin(), found.end(), [](const XorKey& a, const XorKey& b) { return a.score > b.score; });
     if (found.size() > size_t(std::max(0, limit))) found.resize(size_t(std::max(0, limit)));
     return found;
+}
+
+// --- HX-34 ---------------------------------------------------------------------------------
+
+std::optional<CharTable> parseCharTable(QByteArrayView text, QString* error) {
+    // UTF-8, else Latin-1 (older tables).
+    QString all = QString::fromUtf8(text);
+    if (all.contains(QChar::ReplacementCharacter)) all = QString::fromLatin1(text);
+    CharTable table;
+    const QStringList lines = all.split(u'\n');
+    for (qsizetype n = 0; n < lines.size(); ++n) {
+        QString line = lines[n];
+        if (line.endsWith(u'\r')) line.chop(1);
+        if (line.trimmed().isEmpty() || line.startsWith(u'#') || line.startsWith(u';') || line.startsWith(u'@')) continue;
+        QString key;
+        QString value;
+        if (line.startsWith(u'*')) {  // a new line
+            key = line.mid(1).trimmed();
+            value = QStringLiteral("\n");
+        } else if (line.startsWith(u'/')) {  // the end of a string
+            key = line.mid(1).trimmed();
+            if (const qsizetype eq = key.indexOf(u'='); eq >= 0) key = key.left(eq);
+            value = QString();
+        } else {
+            const qsizetype eq = line.indexOf(u'=');
+            if (eq <= 0) {
+                if (error) *error = QCoreApplication::translate("HexTools", "Line %1 is not “hex digits=text”.").arg(n + 1);
+                return std::nullopt;
+            }
+            key = line.left(eq).trimmed();
+            value = line.mid(eq + 1);
+        }
+        const QByteArray bytes = QByteArray::fromHex(key.toLatin1());
+        if (key.isEmpty() || key.size() % 2 || bytes.size() * 2 != key.size() || bytes.toHex().compare(key.toLatin1(), Qt::CaseInsensitive) != 0) {
+            if (error) *error = QCoreApplication::translate("HexTools", "Line %1: “%2” are not hex digits.").arg(n + 1).arg(key);
+            return std::nullopt;
+        }
+        table.decode[bytes] = value;
+        table.longestKey = std::max(table.longestKey, int(bytes.size()));
+        if (!value.isEmpty()) table.encode.emplace_back(value, bytes);
+    }
+    if (table.decode.empty()) {
+        if (error) *error = QCoreApplication::translate("HexTools", "There are no characters in the table.");
+        return std::nullopt;
+    }
+    // The longest text first, so that "the" is written as its own bytes before "t"; the first
+    // of equal texts in the file stays.
+    std::stable_sort(table.encode.begin(), table.encode.end(), [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+    return table;
+}
+
+QByteArray charTableText(const CharTable& table) {
+    QByteArray out;
+    for (const auto& [bytes, text] : table.decode) {
+        if (text == QLatin1String("\n")) out += '*' + bytes.toHex().toUpper() + '\n';
+        else out += bytes.toHex().toUpper() + '=' + text.toUtf8() + '\n';
+    }
+    return out;
+}
+
+namespace {
+
+// The key at `at` (the longest that matches) and its text; length 0 when none.
+std::pair<int, const QString*> tableMatch(const CharTable& table, QByteArrayView bytes, qsizetype at) {
+    for (int n = std::min<int>(table.longestKey, int(bytes.size() - at)); n >= 1; --n) {
+        const auto it = table.decode.find(bytes.sliced(at, n).toByteArray());
+        if (it != table.decode.end()) return {n, &it->second};
+    }
+    return {0, nullptr};
+}
+
+}  // namespace
+
+std::vector<TextCell> tableCells(const CharTable& table, QByteArrayView bytes, qsizetype from, qsizetype count) {
+    std::vector<TextCell> cells;
+    cells.reserve(size_t(count));
+    qsizetype at = from;
+    while (qsizetype(cells.size()) < count) {
+        if (at >= bytes.size()) {
+            cells.push_back({QStringLiteral("."), false});
+            ++at;
+            continue;
+        }
+        const auto [n, text] = tableMatch(table, bytes, at);
+        if (n == 0) {
+            cells.push_back({QStringLiteral("."), false});
+            ++at;
+            continue;
+        }
+        // A new line or the end of a string, shown as a mark; a long text by its first character.
+        QString shown = *text == QLatin1String("\n") ? QStringLiteral("↵") : text->isEmpty() ? QStringLiteral("¶") : text->left(1);
+        if (shown.at(0).isHighSurrogate() && text->size() > 1) shown = text->left(2);
+        cells.push_back({shown, true});
+        for (int k = 1; k < n && qsizetype(cells.size()) < count; ++k) cells.push_back({QString(), true});
+        at += n;
+    }
+    return cells;
+}
+
+std::optional<QByteArray> tableEncode(const CharTable& table, const QString& text) {
+    QByteArray out;
+    qsizetype at = 0;
+    while (at < text.size()) {
+        bool found = false;
+        for (const auto& [chars, bytes] : table.encode) {
+            if (QStringView(text).sliced(at).startsWith(chars)) {
+                out += bytes;
+                at += chars.size();
+                found = true;
+                break;
+            }
+        }
+        if (!found) return std::nullopt;
+    }
+    return out;
+}
+
+QString tableDecode(const CharTable& table, QByteArrayView bytes) {
+    QString out;
+    qsizetype at = 0;
+    while (at < bytes.size()) {
+        const auto [n, text] = tableMatch(table, bytes, at);
+        if (n == 0) {
+            out += QStringLiteral("<%1>").arg(uchar(bytes[at]), 2, 16, QLatin1Char('0')).toUpper();
+            ++at;
+        } else {
+            out += *text;
+            at += n;
+        }
+    }
+    return out;
+}
+
+std::optional<std::vector<RelativeMatch>> relativeSearch(const ByteBuffer& buffer, const QString& text, qint64 limit,
+                                                         const std::function<bool(qint64)>& progress) {
+    std::vector<RelativeMatch> found;
+    const QList<uint> chars = text.toUcs4();
+    const qsizetype m = chars.size();
+    if (m < 2) return found;
+    auto diff = std::vector<uchar>(size_t(m));
+    for (qsizetype j = 0; j < m; ++j) diff[size_t(j)] = uchar(chars[j] - chars[0]);
+    constexpr qint64 kChunk = 1 << 20;
+    const qint64 size = buffer.size();
+    for (qint64 start = 0; start + m <= size; start += kChunk) {
+        if (progress && !progress(start)) return std::nullopt;
+        const QByteArray block = buffer.read(start, kChunk + m - 1);
+        const qsizetype last = block.size() - m;
+        for (qsizetype i = 0; i <= last && i < kChunk; ++i) {
+            const uchar first = uchar(block[i]);
+            qsizetype j = 1;
+            while (j < m && uchar(uchar(block[i + j]) - first) == diff[size_t(j)]) ++j;
+            if (j < m) continue;
+            found.push_back({start + i, int(uchar(first - uchar(chars[0])))});
+            if (qint64(found.size()) >= limit) return found;
+        }
+    }
+    return found;
+}
+
+CharTable relativeTable(const QString& text, int shift) {
+    CharTable table;
+    auto add = [&](char32_t from, char32_t to) {
+        for (char32_t c = from; c <= to; ++c) {
+            const QByteArray bytes(1, char((c + char32_t(shift)) & 0xFF));
+            if (table.decode.count(bytes)) continue;
+            const QString s = QString::fromUcs4(&c, 1);
+            table.decode[bytes] = s;
+            table.encode.emplace_back(s, bytes);
+        }
+    };
+    bool upper = false, lower = false, digits = false;
+    for (const QChar c : text) {
+        upper |= c >= u'A' && c <= u'Z';
+        lower |= c >= u'a' && c <= u'z';
+        digits |= c >= u'0' && c <= u'9';
+    }
+    if (upper || (!lower && !digits)) add(U'A', U'Z');
+    if (lower) add(U'a', U'z');
+    if (digits) add(U'0', U'9');
+    table.longestKey = 1;
+    return table;
+}
+
+// --- HX-25 ---------------------------------------------------------------------------------
+
+namespace {
+
+class Aligner {
+public:
+    Aligner(QByteArrayView a, QByteArrayView b, const std::function<bool(qint64)>& progress) : a_(a), b_(b), progress_(progress) {}
+
+    std::optional<std::vector<DiffRun>> run() {
+        qint64 p = 0;
+        const qint64 n = std::min(a_.size(), b_.size());
+        while (p < n && a_[p] == b_[p]) ++p;
+        qint64 s = 0;
+        while (s < n - p && a_[a_.size() - 1 - s] == b_[b_.size() - 1 - s]) ++s;
+        add(DiffRun::Equal, 0, p, 0, p);
+        if (!anchors(p, a_.size() - s, p, b_.size() - s)) return std::nullopt;
+        add(DiffRun::Equal, a_.size() - s, s, b_.size() - s, s);
+        return tidy();
+    }
+
+private:
+    static constexpr qint64 kWindow = 32;
+    static constexpr qint64 kSmall = 4096;
+    static constexpr int kMaxEdits = 1024;
+
+    void add(DiffRun::Kind kind, qint64 a, qint64 al, qint64 b, qint64 bl) {
+        if (al <= 0 && bl <= 0) return;
+        if (!runs_.empty()) {
+            DiffRun& last = runs_.back();
+            if (last.kind == kind && last.aStart + last.aLength == a && last.bStart + last.bLength == b) {
+                last.aLength += al;
+                last.bLength += bl;
+                return;
+            }
+        }
+        runs_.push_back({kind, a, al, b, bl});
+    }
+
+    // A gap: byte by byte when small, else as changed (and the rest only in one).
+    void gap(qint64 as, qint64 ae, qint64 bs, qint64 be) {
+        // Their own common start and end first.
+        while (as < ae && bs < be && a_[as] == b_[bs]) {
+            add(DiffRun::Equal, as, 1, bs, 1);
+            ++as;
+            ++bs;
+        }
+        qint64 tail = 0;
+        while (as < ae - tail && bs < be - tail && a_[ae - 1 - tail] == b_[be - 1 - tail]) ++tail;
+        ae -= tail;
+        be -= tail;
+        if (!(ae - as <= kSmall && be - bs <= kSmall && myers(as, ae, bs, be))) {
+            const qint64 n = std::min(ae - as, be - bs);
+            add(DiffRun::Changed, as, n, bs, n);
+            if (ae - as > n) add(DiffRun::Deleted, as + n, ae - as - n, bs + n, 0);
+            if (be - bs > n) add(DiffRun::Inserted, as + n, 0, bs + n, be - bs - n);
+        }
+        add(DiffRun::Equal, ae, tail, be, tail);
+    }
+
+    // Myers' O((N+M)D) diff; false (nothing added) when it takes more than kMaxEdits edits.
+    bool myers(qint64 as, qint64 ae, qint64 bs, qint64 be) {
+        const int n = int(ae - as);
+        const int m = int(be - bs);
+        if (n == 0 || m == 0) {
+            add(DiffRun::Deleted, as, n, bs, 0);
+            add(DiffRun::Inserted, as + n, 0, bs, m);
+            return true;
+        }
+        const int max = std::min(n + m, kMaxEdits);
+        const int offset = max + 1;
+        std::vector<int> v(size_t(2 * max + 3), 0);
+        std::vector<std::vector<int>> trace;
+        int found = -1;
+        for (int d = 0; d <= max && found < 0; ++d) {
+            trace.push_back(v);
+            for (int k = -d; k <= d; k += 2) {
+                int x = (k == -d || (k != d && v[size_t(offset + k - 1)] < v[size_t(offset + k + 1)])) ? v[size_t(offset + k + 1)]
+                                                                                                   : v[size_t(offset + k - 1)] + 1;
+                int y = x - k;
+                while (x < n && y < m && a_[as + x] == b_[bs + y]) {
+                    ++x;
+                    ++y;
+                }
+                v[size_t(offset + k)] = x;
+                if (x >= n && y >= m) {
+                    found = d;
+                    break;
+                }
+            }
+        }
+        if (found < 0) return false;
+        // Back from the end: each step one edit and the equal bytes after it.
+        struct Step {
+            DiffRun::Kind kind;
+            int x, y, length;
+        };
+        std::vector<Step> steps;
+        int x = n, y = m;
+        for (int d = found; d > 0; --d) {
+            const std::vector<int>& vd = trace[size_t(d)];
+            const int k = x - y;
+            const bool down = k == -d || (k != d && vd[size_t(offset + k - 1)] < vd[size_t(offset + k + 1)]);
+            const int pk = down ? k + 1 : k - 1;
+            const int px = vd[size_t(offset + pk)];
+            const int py = px - pk;
+            const int sx = down ? px : px + 1;  // after the edit
+            const int sy = down ? py + 1 : py;
+            if (x > sx) steps.push_back({DiffRun::Equal, sx, sy, x - sx});
+            steps.push_back({down ? DiffRun::Inserted : DiffRun::Deleted, px, py, 1});
+            x = px;
+            y = py;
+        }
+        if (x > 0) steps.push_back({DiffRun::Equal, 0, 0, x});
+        for (auto it = steps.rbegin(); it != steps.rend(); ++it) {
+            switch (it->kind) {
+            case DiffRun::Equal: add(DiffRun::Equal, as + it->x, it->length, bs + it->y, it->length); break;
+            case DiffRun::Deleted: add(DiffRun::Deleted, as + it->x, 1, bs + it->y, 0); break;
+            case DiffRun::Inserted: add(DiffRun::Inserted, as + it->x, 0, bs + it->y, 1); break;
+            default: break;
+            }
+        }
+        return true;
+    }
+
+    // The window of a with hash `h` nearest to `want`, not before `ai`; -1 when none.
+    static qint64 candidate(const std::vector<std::pair<quint64, qint64>>& index, quint64 h, qint64 ai, qint64 ae, qint64 want) {
+        auto it = std::lower_bound(index.begin(), index.end(), std::pair{h, want});
+        qint64 best = -1;
+        for (auto c : {it, it == index.begin() ? index.end() : std::prev(it)}) {
+            if (c == index.end() || c->first != h || c->second < ai || c->second + kWindow > ae) continue;
+            if (best < 0 || std::abs(c->second - want) < std::abs(best - want)) best = c->second;
+        }
+        return best;
+    }
+    bool same(qint64 p, qint64 j) const {
+        return QByteArrayView(a_.data() + p, kWindow) == QByteArrayView(b_.data() + j, kWindow);
+    }
+
+    // Runs of kWindow bytes or more in both, in order, found by a rolling hash of b's windows
+    // looked up among a's windows at every kWindow bytes (so any common run of 2·kWindow is
+    // seen); the gaps between them go to gap().
+    bool anchors(qint64 as, qint64 ae, qint64 bs, qint64 be) {
+        if (ae - as < 2 * kWindow || be - bs < 2 * kWindow) {
+            gap(as, ae, bs, be);
+            return true;
+        }
+        constexpr quint64 kBase = 1099511628211ULL;
+        quint64 top = 1;  // kBase^(kWindow-1)
+        for (qint64 i = 1; i < kWindow; ++i) top *= kBase;
+        auto hashAt = [&](QByteArrayView data, qint64 at) {
+            quint64 h = 0;
+            for (qint64 i = 0; i < kWindow; ++i) h = h * kBase + uchar(data[at + i]);
+            return h;
+        };
+        std::vector<std::pair<quint64, qint64>> index;
+        index.reserve(size_t((ae - as) / kWindow + 1));
+        for (qint64 p = as; p + kWindow <= ae; p += kWindow) index.emplace_back(hashAt(a_, p), p);
+        std::sort(index.begin(), index.end());
+
+        qint64 ai = as;
+        qint64 bi = bs;
+        qint64 j = bs;
+        quint64 h = j + kWindow <= be ? hashAt(b_, j) : 0;
+        qint64 lastReport = j;
+        while (j + kWindow <= be) {
+            if (progress_ && j - lastReport > (1 << 20)) {
+                lastReport = j;
+                if (!progress_(j)) return false;
+            }
+            // A window of b also in a. Any common run of 2·kWindow bytes shows within kWindow
+            // steps, so the windows up to kWindow on are looked at too, and the match nearest
+            // to the diagonal so far wins (periodic data matches at many places).
+            qint64 bestP = -1;
+            qint64 bestJ = -1;
+            if (const qint64 p0 = candidate(index, h, ai, ae, ai + (j - bi)); p0 >= 0 && same(p0, j)) {
+                bestP = p0;
+                bestJ = j;
+                quint64 hh = h;
+                for (qint64 jj = j + 1; jj < j + kWindow && jj + kWindow <= be && std::abs((bestP - bestJ) - (ai - bi)) > 0; ++jj) {
+                    hh = (hh - top * uchar(b_[jj - 1])) * kBase + uchar(b_[jj - 1 + kWindow]);
+                    const qint64 p = candidate(index, hh, ai, ae, ai + (jj - bi));
+                    if (p >= 0 && std::abs((p - jj) - (ai - bi)) < std::abs((bestP - bestJ) - (ai - bi)) && same(p, jj)) {
+                        bestP = p;
+                        bestJ = jj;
+                    }
+                }
+            }
+            if (bestP >= 0) {
+                qint64 p = bestP;
+                qint64 q = bestJ;
+                while (p > ai && q > bi && a_[p - 1] == b_[q - 1]) {
+                    --p;
+                    --q;
+                }
+                qint64 length = 0;
+                while (p + length < ae && q + length < be && a_[p + length] == b_[q + length]) ++length;
+                gap(ai, p, bi, q);
+                add(DiffRun::Equal, p, length, q, length);
+                ai = p + length;
+                bi = q + length;
+                j = bi;
+                if (j + kWindow <= be) h = hashAt(b_, j);
+                continue;
+            }
+            if (j + kWindow < be) h = (h - top * uchar(b_[j])) * kBase + uchar(b_[j + kWindow]);
+            ++j;
+        }
+        gap(ai, ae, bi, be);
+        return true;
+    }
+
+    // A deletion next to an insertion is a change (as far as they both go).
+    std::vector<DiffRun> tidy() {
+        std::vector<DiffRun> out;
+        auto push = [&out](DiffRun r) {
+            if (r.aLength <= 0 && r.bLength <= 0) return;
+            if (!out.empty()) {
+                DiffRun& last = out.back();
+                if (last.kind == r.kind && last.aStart + last.aLength == r.aStart && last.bStart + last.bLength == r.bStart) {
+                    last.aLength += r.aLength;
+                    last.bLength += r.bLength;
+                    return;
+                }
+            }
+            out.push_back(r);
+        };
+        for (size_t i = 0; i < runs_.size(); ++i) {
+            DiffRun r = runs_[i];
+            if (i + 1 < runs_.size() && ((r.kind == DiffRun::Deleted && runs_[i + 1].kind == DiffRun::Inserted) ||
+                                         (r.kind == DiffRun::Inserted && runs_[i + 1].kind == DiffRun::Deleted))) {
+                const DiffRun& del = r.kind == DiffRun::Deleted ? r : runs_[i + 1];
+                const DiffRun& ins = r.kind == DiffRun::Inserted ? r : runs_[i + 1];
+                const qint64 n = std::min(del.aLength, ins.bLength);
+                push({DiffRun::Changed, del.aStart, n, ins.bStart, n});
+                push({DiffRun::Deleted, del.aStart + n, del.aLength - n, ins.bStart + n, 0});
+                push({DiffRun::Inserted, del.aStart + del.aLength, 0, ins.bStart + n, ins.bLength - n});
+                ++i;
+                continue;
+            }
+            push(r);
+        }
+        return out;
+    }
+
+    QByteArrayView a_;
+    QByteArrayView b_;
+    const std::function<bool(qint64)>& progress_;
+    std::vector<DiffRun> runs_;
+};
+
+}  // namespace
+
+std::optional<std::vector<DiffRun>> alignBytes(QByteArrayView a, QByteArrayView b, const std::function<bool(qint64)>& progress) {
+    return Aligner(a, b, progress).run();
 }
 
 }  // namespace plumacode::hextools

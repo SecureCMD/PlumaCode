@@ -22,6 +22,7 @@
 #include <QKeySequence>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QMimeData>
 #include <QPushButton>
 #include <QSaveFile>
@@ -185,6 +186,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 #endif
     // Settings before the first document, so that it starts with them.
     settings_ = new SettingsStore(SettingsStore::userPath(), this);
+    updateTemplateFolders();
     resolveTheme();
     applyChrome();
     applyRemoteSettings();
@@ -465,6 +467,7 @@ bool MainWindow::openFolder(const QString& path) {
     }
     addRecentFile(folder_);
     settings_->setWorkspaceFolder(folder_);  // WS-12: its own settings, if it has them
+    updateTemplateFolders();
     refreshTreeStatus();  // DG-12
     hideStartScreen();
     updateTitle();
@@ -543,6 +546,7 @@ void MainWindow::closeFolder() {
     statusBar_->setConnection(nullptr);
     folder_.clear();
     settings_->setWorkspaceFolder(QString());
+    updateTemplateFolders();
     indexer_->setRoot(QString());
     if (findInFiles_) findInFiles_->setSource(QString(), {});
     if (sideBar_) {
@@ -1085,6 +1089,10 @@ void MainWindow::createMenus() {
     hexCommand(bytes, "hex_operation", tr("&Operation on Selection…"), [](HexEditor* h) { h->openBytesBar(Tool::Xor); });
     // HX-29.
     hexCommand(bytes, "hex_xor_key", tr("Find XOR &Key…"), &HexEditor::showXorKeys);
+    // HX-34.
+    hexCommand(bytes, "hex_relative_search", tr("Relative Searc&h…"), &HexEditor::showRelativeSearch);
+    // HX-27.
+    hexCommand(bytes, "hex_yara", tr("&YARA Rules…"), &HexEditor::showYara);
     bytes->addSeparator();
     hexCommand(bytes, "hex_reverse", tr("&Reverse Bytes"), &HexEditor::reverseSelection);
     hexCommand(bytes, "hex_swap_16", tr("Swap Byte Order, &16-bit"), [](HexEditor* h) { h->swapSelection(2); });
@@ -1155,6 +1163,26 @@ void MainWindow::createMenus() {
         const QString path = QFileDialog::getOpenFileName(this, tr("Apply Patch"), {}, tr("Patches (*.ips *.bps);;All files (*)"));
         if (!path.isEmpty() && !h->applyPatch(path)) statusBar_->showMessage(h->message()->text(), 5000);
     });
+    // HX-32: firmware files as the bytes they describe, and back.
+    files->addSeparator();
+    command(files, "hex_open_records", tr("&Open Intel HEX or S-Record…"), [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Open Intel HEX or S-Record"), {},
+                                                          tr("Firmware (*.hex *.ihex *.ihx *.srec *.s19 *.s28 *.s37 *.mot);;All files (*)"));
+        if (!path.isEmpty()) openRecords(path);
+    });
+    auto exportRecords = [this](HexEditor* h, plumacode::records::Format format) {
+        const bool intel = format == plumacode::records::Format::IntelHex;
+        QString suggested = h->recordsPath();
+        if (suggested.isEmpty() || h->recordsFormat() != format) {
+            DocumentTab* tab = currentDocument();
+            const QString base = tab && !tab->path().isEmpty() ? QFileInfo(tab->path()).completeBaseName() : QStringLiteral("firmware");
+            suggested = base + (intel ? QStringLiteral(".hex") : QStringLiteral(".srec"));
+        }
+        const QString path = QFileDialog::getSaveFileName(this, intel ? tr("Export as Intel HEX") : tr("Export as S-Record"), suggested);
+        if (!path.isEmpty() && !h->exportRecords(path, format)) statusBar_->showMessage(h->message()->text(), 5000);
+    };
+    hexCommand(files, "hex_export_ihex", tr("Export as Intel &HEX…"), [exportRecords](HexEditor* h) { exportRecords(h, plumacode::records::Format::IntelHex); });
+    hexCommand(files, "hex_export_srec", tr("Export as S-Re&cord…"), [exportRecords](HexEditor* h) { exportRecords(h, plumacode::records::Format::SRecord); });
     bytes->addSeparator();
     hexCommand(bytes, "hex_checksums", tr("&Checksums…"), &HexEditor::showChecksums);
     // HX-20.
@@ -1241,6 +1269,17 @@ void MainWindow::createMenus() {
         setHexDisplay(d);
     });
     hexClassesAction_->setCheckable(true);
+    // HX-34: per document.
+    show->addSeparator();
+    hexCommand(show, "hex_char_table", tr("Character &Table…"), [this](HexEditor* h) {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Character Table"), {}, tr("Character tables (*.tbl);;All files (*)"));
+        if (!path.isEmpty() && !h->loadCharTable(path)) statusBar_->showMessage(h->message()->text(), 5000);
+    });
+    hexCommand(show, "hex_no_char_table", tr("&No Character Table"), [](HexEditor* h) { h->view()->setCharTable(nullptr); });
+    // HX-31.
+    show->addSeparator();
+    hexCommand(show, "hex_picture", tr("Bytes as &Image"), &HexEditor::showPicture);
+    hexCommand(show, "hex_disassemble", tr("&Disassemble"), &HexEditor::showDisassembly);  // HX-24
 
     // E-02. Esc goes back to a single selection (Scintilla's own key).
     QMenu* selection = menuBar()->addMenu(tr("&Selection"));
@@ -1941,9 +1980,33 @@ void MainWindow::linkHexComparison(DocumentTab* left, DocumentTab* other) {
     HexView* a = left->hexEditor()->view();
     HexView* b = other->hexEditor()->view();
     a->setPartner(b);
-    // How much they differ, when it is quick to know.
+    // HX-25: aligned, so that inserted or deleted bytes do not make the rest differ.
+    const qint64 larger = std::max(a->buffer().size(), b->buffer().size());
+    if (larger <= HexView::alignLimit() && a->buffer().isComplete() && b->buffer().isComplete()) {
+        std::unique_ptr<QProgressDialog> progress;
+        const qint64 total = b->buffer().size();
+        const bool aligned = a->alignWithPartner([&](qint64 at) {
+            if (!progress) {
+                progress = std::make_unique<QProgressDialog>(tr("Aligning the two files…"), tr("Cancel"), 0, 1000, this);
+                progress->setWindowModality(Qt::WindowModal);
+                progress->setMinimumDuration(400);
+            }
+            progress->setValue(int(total > 0 ? at * 1000 / total : 0));
+            return !progress->wasCanceled();
+        });
+        if (aligned) {
+            const HexView::DiffSummary d = a->diffSummary();
+            if (d.changed == 0 && d.deleted == 0 && d.inserted == 0) statusBar_->showMessage(tr("The two are the same, byte for byte."), 8000);
+            else
+                statusBar_->showMessage(tr("Changed: %1 bytes; only at the left: %2; only at the right: %3. Find → Next Change goes from one to the next.")
+                                            .arg(QLocale().toString(d.changed), QLocale().toString(d.deleted), QLocale().toString(d.inserted)),
+                                        10000);
+            return;
+        }
+    }
+    // How much they differ, offset by offset, when it is quick to know.
     constexpr qint64 kCountLimit = 256 << 20;
-    if (std::max(a->buffer().size(), b->buffer().size()) <= kCountLimit) {
+    if (larger <= kCountLimit) {
         const qint64 n = a->differenceCount();
         statusBar_->showMessage(n == 0 ? tr("The two are the same, byte for byte.")
                                        : tr("Bytes that differ: %1. Find → Next Change goes from one to the next.").arg(QLocale().toString(n)),
@@ -2910,6 +2973,43 @@ DocumentTab* MainWindow::newDocument() {
     return tab;
 }
 
+void MainWindow::updateTemplateFolders() {
+    // HX-23: the hex editors' templates of their own: the user's, and the open folder's (as
+    // with settings, not for a folder on a server). Read by HexEditor from the window.
+    QStringList folders{settings_->folder() + QStringLiteral("/templates")};
+    if (const QString workspace = settings_->workspacePath(); !workspace.isEmpty())
+        folders << QFileInfo(workspace).absolutePath() + QStringLiteral("/templates");
+    setProperty(HexEditor::kTemplateFoldersProperty, folders);
+}
+
+DocumentTab* MainWindow::openRecords(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        statusBar_->showMessage(tr("Could not read %1: %2").arg(path, file.errorString()), 5000);
+        return nullptr;
+    }
+    const plumacode::records::ReadResult r = plumacode::records::read(file.read(qint64(1) << 30));
+    if (!r.ok()) {
+        QMessageBox::warning(this, tr("Open Intel HEX or S-Record"),
+                             r.line > 0 ? tr("%1, line %2: %3").arg(QFileInfo(path).fileName()).arg(r.line).arg(r.error)
+                                        : tr("%1: %2").arg(QFileInfo(path).fileName(), r.error));
+        return nullptr;
+    }
+    const plumacode::records::Image& image = r.image;
+    DocumentTab* tab = newDocument();
+    tab->setUntitledName(tr("%1 (%2)").arg(QFileInfo(path).fileName(), plumacode::records::formatName(image.format)));
+    tab->startNewHex(image.bytes);
+    HexEditor* h = tab->hexEditor();
+    h->view()->setBaseAddress(image.base);
+    h->setRecordsSource(QFileInfo(path).absoluteFilePath(), image.format, image.start);
+    updateTabTitles();
+    const QString last = QString::number(image.base + quint64(image.bytes.size()) - 1, 16).toUpper();
+    statusBar_->showMessage(tr("%1: from 0x%2 to 0x%3, in %n range(s); gaps filled with FF.", nullptr, int(image.ranges.size()))
+                                .arg(plumacode::records::formatName(image.format), QString::number(image.base, 16).toUpper(), last),
+                            8000);
+    return tab;
+}
+
 DocumentTab* MainWindow::findTab(const QString& absolutePath) const {
     for (DocumentTab* tab : documents())
         if ((!tab->isUntitled() && tab->path() == absolutePath) || tab->loadingPath() == absolutePath) return tab;
@@ -3515,6 +3615,7 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
             s.view.anchor = v->hasSelection() ? qsizetype(v->caret() == start ? end - 1 : start) : qsizetype(v->caret());
             s.bookmarks = v->bookmarks();
             s.baseAddress = v->baseAddress();
+            s.charTable = v->charTablePath();
         }
         s.group = groupIndex;
         s.selected = selected;
@@ -3564,12 +3665,14 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             const TextTarget::ViewState view = s.view;
             const QList<plumacode::hextools::Bookmark> bookmarks = s.bookmarks;
             const quint64 baseAddress = s.baseAddress;
-            auto place = [this, tab, view, bookmarks, baseAddress] {
+            const QString charTable = s.charTable;
+            auto place = [this, tab, view, bookmarks, baseAddress, charTable] {
                 applyRememberedMarkdownMode(tab);
                 if (TextTarget* target = tab->textTarget()) target->restoreViewState(view);
                 if (HexEditor* h = tab->hexEditor()) {
                     h->view()->setBookmarks(bookmarks);
                     h->view()->setBaseAddress(baseAddress);
+                    if (!charTable.isEmpty()) h->loadCharTable(charTable);
                     h->view()->setCaret(view.caret, view.anchor != view.caret ? qint64(view.anchor) : -1);
                 }
             };

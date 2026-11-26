@@ -20,11 +20,15 @@
 
 #include "core/HexCodecs.h"
 #include "core/HexPatches.h"
+#include "core/HexRecords.h"
 #include "core/HexTemplates.h"
+#include "core/HexYara.h"
 #include "core/HexTools.h"
 
 class HexInspector;
+class HexDisassembly;
 class HexMinimap;
+class HexPicture;
 class QSpinBox;
 class QTimer;
 class HexView;
@@ -117,9 +121,32 @@ public:
     QSpinBox* stringMinimum() const { return stringMinimum_; }
     QCheckBox* stringUtf16() const { return stringUtf16_; }
 
+    // HX-27: YARA rules run over the selection (or the file, up to 64 MB); nullopt with a
+    // message when the rules do not compile. Their matches as bookmarks (those of rules that
+    // match; a colour per rule); how many. And the window with the rules and the results.
+    std::optional<std::vector<plumacode::yara::RuleResult>> runYara(const QString& rules);
+    int bookmarkYara(const std::vector<plumacode::yara::RuleResult>& results);
+    void showYara();
+    QDialog* yaraDialog() const { return yaraDialog_; }
+    // HX-24: the Disassembly tab, from the selection or the caret (at the start of an
+    // executable, from its entry point).
+    void showDisassembly();
+    HexDisassembly* disassembly() const { return disassembly_; }
+    // HX-31: the bytes as an image, in the side panel (from the selection, else the start).
+    void showPicture();
+    HexPicture* picture() const { return picture_; }
+
     // HX-21: what the notice above a file on a server read as shown says (the reading's progress).
     void setServerProgress(const QString& text);
     QWidget* serverNotice() const { return serverNotice_; }
+
+    // HX-23: templates of one's own (.hexstruct): those in the folders the window names in
+    // this property (its settings' templates folder, the open folder's .plumacode/templates),
+    // listed under Format; useTemplate() reads the bytes with any one, and keeps it listed.
+    static constexpr const char* kTemplateFoldersProperty = "plumacodeTemplateFolders";
+    QStringList templateFolders() const;
+    void refreshTemplates();
+    bool useTemplate(const QString& path);
 
     // HX-16: the Structure tab, read again; how many parts it found at the top.
     void showStructure();
@@ -128,6 +155,7 @@ public:
     // -1: the format the file's first bytes say; else a plumacode::templates::Format.
     QComboBox* structureFormat() const { return structureFormat_; }
     QCheckBox* structureColours() const { return structureColours_; }
+    QLabel* structureMessage() const { return structureMessage_; }
 
     // HX-28: the selection (or the whole file) decompressed or decoded (`decode`), or
     // compressed or encoded; nullopt (with a message) when it is not that or too large. No
@@ -148,6 +176,19 @@ public:
     bool saveSelection(const QString& path);
     bool exportPatch(const QString& path, plumacode::patches::Format format);
     bool applyPatch(const QString& path);
+    // HX-32: where an Intel HEX or S-record file the bytes came from was (exporting goes there
+    // by default, and keeps its start address), and the bytes written as one at the base address.
+    void setRecordsSource(const QString& path, plumacode::records::Format format, std::optional<quint64> start);
+    QString recordsPath() const { return recordsPath_; }
+    plumacode::records::Format recordsFormat() const { return recordsFormat_; }
+    bool exportRecords(const QString& path, plumacode::records::Format format);
+    // HX-34: a .tbl character table for the text column; relative search, and the table one of
+    // its matches gives.
+    bool loadCharTable(const QString& path);
+    std::optional<std::vector<plumacode::hextools::RelativeMatch>> relativeSearch(const QString& text, qint64 limit = 1000);
+    bool useRelativeTable(const QString& text, int shift);
+    void showRelativeSearch();
+    QDialog* relativeDialog() const { return relativeDialog_; }
 
     // HX-15: the selection to the clipboard as code.
     bool copyAs(plumacode::hextools::CodeFormat format);
@@ -229,8 +270,18 @@ private:
     QComboBox* bookmarkColour_ = nullptr;
     bool listingBookmarks_ = false;
     HexMinimap* minimap_ = nullptr;
+    HexPicture* picture_ = nullptr;
+    HexDisassembly* disassembly_ = nullptr;
     QPointer<QDialog> statisticsDialog_;
     QPointer<QDialog> xorDialog_;
+    QPointer<QDialog> relativeDialog_;
+    QPointer<QDialog> yaraDialog_;
+    static constexpr int kUserTemplate = 1000;  // Format's data for the templates of one's own
+    QStringList extraTemplates_;
+    QStringList templatePaths_;
+    QString recordsPath_;
+    plumacode::records::Format recordsFormat_ = plumacode::records::Format::IntelHex;
+    std::optional<quint64> recordsStart_;
     QWidget* stringsTab_ = nullptr;
     QTreeWidget* stringList_ = nullptr;
     QSpinBox* stringMinimum_ = nullptr;

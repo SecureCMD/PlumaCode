@@ -93,6 +93,25 @@ public:
     // How many bytes differ (those only one side has count too); nullopt when cancelled.
     qint64 differenceCount() const;
 
+    // HX-25: the two aligned, so that bytes inserted or deleted do not make the rest differ: runs
+    // equal, changed, only here or only there, tinted so; the two scroll together through them
+    // and Next/Previous Change goes from run to run. alignWithPartner() reads both (they must be
+    // all here, and no larger than alignLimit()) and gives the alignment to both; false when it
+    // cannot (cancelled, too large): then they compare offset by offset.
+    using Alignment = std::vector<plumacode::hextools::DiffRun>;
+    bool alignWithPartner(const std::function<bool(qint64)>& progress = {});
+    const Alignment* alignment() const { return alignment_.get(); }
+    // Where `offset` here is in the partner, by the alignment (or the same offset).
+    qint64 mapToPartner(qint64 offset) const;
+    struct DiffSummary {
+        qint64 changed = 0;
+        qint64 deleted = 0;   // here only (when this is the first)
+        qint64 inserted = 0;  // there only
+    };
+    DiffSummary diffSummary() const;
+    static qint64 alignLimit();
+    static void setAlignLimit(qint64 bytes);  // tests
+
     // HX-17: bookmarks, tinted in their colour; the note shows in a tooltip.
     const QList<plumacode::hextools::Bookmark>& bookmarks() const { return bookmarks_; }
     void setBookmarks(const QList<plumacode::hextools::Bookmark>& bookmarks);
@@ -126,6 +145,15 @@ public:
     // HX-22: what a screen reader hears where the caret is: the offset, the byte and its
     // character, or the selection. Said a moment after the caret stops, while it has the focus.
     QString describeCaret() const;
+
+    // HX-34: a character table for the text column (and typing, copying and finding text there)
+    // in place of the display's encoding; nullptr: none. `path` is where it was read from.
+    void setCharTable(std::shared_ptr<const plumacode::hextools::CharTable> table, const QString& path = {});
+    const plumacode::hextools::CharTable* charTable() const { return table_.get(); }
+    QString charTablePath() const { return tablePath_; }
+    // Text as the text column's bytes (nullopt: a character it has none for), and back.
+    std::optional<QByteArray> encodeText(const QString& text) const;
+    QString decodeText(QByteArrayView bytes) const;
 
     // HX-26: where the file's first byte is in memory (a firmware's load address); the offsets'
     // column, the lists and Go to use addresses. 0: none.
@@ -209,6 +237,14 @@ private:
     bool readyToEdit();
     void updateScrollBar();
 
+    void setAlignment(std::shared_ptr<const Alignment> alignment, bool first);
+    // The run with `offset` here (or the first after it); runs_.size() past the end.
+    size_t runAt(qint64 offset) const;
+    qint64 runStart(const plumacode::hextools::DiffRun& r) const { return first_ ? r.aStart : r.bStart; }
+    qint64 runLength(const plumacode::hextools::DiffRun& r) const { return first_ ? r.aLength : r.bLength; }
+    void followPartnerScroll(int value);
+    void realign();
+
     // From `from` in either direction, the first offset whose bytes differ (`different`) or are
     // equal in the two views.
     std::optional<qint64> scan(qint64 from, bool forward, bool different) const;
@@ -220,6 +256,13 @@ private:
     QList<plumacode::hextools::Bookmark> bookmarks_;  // by start
     QList<Region> regions_;                           // by start
     QList<QMetaObject::Connection> partnerConnections_;
+    std::shared_ptr<const Alignment> alignment_;
+    bool first_ = true;     // the first (left) of the two aligned
+    int lastRun_ = -1;      // Next/Previous Change: the run gone to, while the caret stays there
+    qint64 lastRunCaret_ = -1;
+    bool syncing_ = false;
+    QTimer realign_;
+    QMetaObject::Connection alignConnection_;
     Layout layout_;
     QFont font_;
     plumacode::Theme theme_;
@@ -227,6 +270,8 @@ private:
     Display display_;
     int perRow_ = 16;
     quint64 base_ = 0;
+    std::shared_ptr<const plumacode::hextools::CharTable> table_;
+    QString tablePath_;
     QList<qint64> backStack_;
     QList<qint64> forwardStack_;
     qint64 caret_ = 0;

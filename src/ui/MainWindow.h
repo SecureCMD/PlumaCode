@@ -73,6 +73,11 @@ public:
     bool openFile(const QString& path);
     void openFiles(const QStringList& paths);
     DocumentTab* newDocument();
+    // HX-32: an Intel HEX or S-record file as the bytes it describes, in a new document in hex
+    // at its base address; nullptr (with a message) when it is not one.
+    DocumentTab* openRecords(const QString& path);
+    // HX-23: where the hex editors look for templates of their own.
+    void updateTemplateFolders();
     // MAC-03: asks for a name, creates the file in `dir` and opens it. False if cancelled or
     // the folder cannot take new files (reported).
     bool newFileIn(const QString& dir);
@@ -111,6 +116,7 @@ public:
         bool isView = false;    // G-03: another view of the document of that file
         QList<plumacode::hextools::Bookmark> bookmarks;  // HX-17
         quint64 baseAddress = 0;                         // HX-26
+        QString charTable;                               // HX-34: a .tbl file
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
