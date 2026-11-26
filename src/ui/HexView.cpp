@@ -518,6 +518,20 @@ bool HexView::find(const QByteArray& pattern, bool forward, bool ignoreCase) {
     return true;
 }
 
+bool HexView::replaceRange(qint64 start, qint64 remove, const QByteArray& bytes, bool select) {
+    if (!editable()) return false;
+    start = std::clamp<qint64>(start, 0, buffer_.size());
+    remove = std::clamp<qint64>(remove, 0, buffer_.size() - start);
+    const qint64 keep = caret_;
+    buffer_.closeStep();
+    buffer_.replace(start, remove, bytes);
+    buffer_.closeStep();
+    nibble_ = 0;
+    edited(select ? start + bytes.size() : keep);
+    if (select && !bytes.isEmpty()) this->select(start, start + bytes.size());
+    return true;
+}
+
 // --- Keys and mouse -----------------------------------------------------------------------
 
 bool HexView::focusNextPrevChild(bool) {

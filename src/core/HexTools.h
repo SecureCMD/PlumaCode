@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// The hex editor's tools, apart from its view (so they are tested on their own):
+//   HX-11  the data inspector: the bytes at the caret as numbers, a character, a date, bits;
+//          and the bytes a value typed there becomes.
+//   HX-13  checksums of a range of a ByteBuffer: CRC-32, MD5, SHA-1, SHA-256, SHA-512.
+//   HX-14  operations on bytes: fill with a pattern, XOR/AND/OR/add/subtract, reverse them,
+//          swap the order within 16/32/64-bit values.
+//   HX-15  bytes as code: hex digits, a C array, Python bytes, Base64, an escaped string.
+
+#pragma once
+
+#include <QByteArray>
+#include <QByteArrayView>
+#include <QString>
+
+#include <functional>
+#include <optional>
+#include <vector>
+
+namespace plumacode {
+
+class ByteBuffer;
+
+namespace hextools {
+
+// --- HX-11 ---------------------------------------------------------------------------------
+
+enum class Value {
+    Binary,  // the byte's eight bits
+    Int8,
+    UInt8,
+    Int16,
+    UInt16,
+    Int32,
+    UInt32,
+    Int64,
+    UInt64,
+    Float32,
+    Float64,
+    Utf8,        // the character that starts at the caret
+    UnixTime32,  // seconds since 1970, UTC
+    UnixTime64,
+};
+const std::vector<Value>& allValues();
+// The bytes the value takes (the most, for a UTF-8 character).
+int valueSize(Value value);
+// The value of the bytes at the caret (`bytes` from there on); nullopt when there are too few
+// or they are not one (a UTF-8 character).
+std::optional<QString> formatValue(Value value, QByteArrayView bytes, bool bigEndian);
+// The bytes for a typed value: decimal, or 0x… hex, for integers; the eight bits (or fewer)
+// for Binary; a character, or U+XXXX, for UTF-8; "2026-11-26 10:00:00" (UTC) or seconds for a
+// date. Nullopt when it is not one, or does not fit.
+std::optional<QByteArray> parseValue(Value value, const QString& text, bool bigEndian);
+// How many of the bytes at the caret the value covers now (for UTF-8, the character's).
+int valueLength(Value value, QByteArrayView bytes);
+
+// --- HX-13 ---------------------------------------------------------------------------------
+
+enum class Checksum { Crc32, Md5, Sha1, Sha256, Sha512 };
+const std::vector<Checksum>& allChecksums();
+QString checksumName(Checksum checksum);
+// All the checksums of [start, end) of `buffer`, in allChecksums() order and as lowercase hex.
+// `progress` is told how many bytes are done after each block; returning false cancels (and
+// gives nullopt).
+std::optional<std::vector<QString>> checksums(const ByteBuffer& buffer, qint64 start, qint64 end,
+                                              const std::function<bool(qint64)>& progress = {});
+quint32 crc32(QByteArrayView bytes, quint32 crc = 0);
+
+// --- HX-14 ---------------------------------------------------------------------------------
+
+enum class Operation { Xor, And, Or, Add, Subtract };
+// Each byte with the operand's bytes, in turn (the operand repeats); Add and Subtract wrap
+// around at 256.
+QByteArray apply(Operation operation, QByteArrayView bytes, QByteArrayView operand);
+// `length` bytes of `pattern`, repeated.
+QByteArray fill(QByteArrayView pattern, qint64 length);
+QByteArray reversed(QByteArrayView bytes);
+// The bytes of each `width`-byte value in the other order; nullopt when the length is not a
+// multiple of `width`.
+std::optional<QByteArray> swapped(QByteArrayView bytes, int width);
+
+// --- HX-15 ---------------------------------------------------------------------------------
+
+enum class CodeFormat { Hex, C, Python, Base64, Escaped };
+QString codeText(CodeFormat format, QByteArrayView bytes);
+
+}  // namespace hextools
+}  // namespace plumacode

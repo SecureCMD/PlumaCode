@@ -159,6 +159,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.number("fontSize", s.fontSize, 6, 72);
     r.integer("tabSize", s.tabSize, 1, 16);
     r.integer("hexBytesPerRow", s.hexBytesPerRow, 0, 64);
+    r.boolean("hexInspector", s.hexInspector);
     r.boolean("indentUsingSpaces", s.indentUsingSpaces);
     r.boolean("detectIndentation", s.detectIndentation);
     r.boolean("autoCloseBrackets", s.autoCloseBrackets);

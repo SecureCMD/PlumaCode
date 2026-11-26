@@ -503,6 +503,163 @@
         <source>Not an offset of this file.</source>
         <translation>No es un desplazamiento de este archivo.</translation>
     </message>
+    <message>
+        <source>Operation</source>
+        <translation>Operación</translation>
+    </message>
+    <message>
+        <source>Fill with</source>
+        <translation>Rellenar con</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>Insertar</translation>
+    </message>
+    <message>
+        <source>XOR with</source>
+        <translation>XOR con</translation>
+    </message>
+    <message>
+        <source>AND with</source>
+        <translation>AND con</translation>
+    </message>
+    <message>
+        <source>OR with</source>
+        <translation>OR con</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Sumar</translation>
+    </message>
+    <message>
+        <source>Subtract</source>
+        <translation>Restar</translation>
+    </message>
+    <message>
+        <source>How many bytes</source>
+        <translation>Cuántos bytes</translation>
+    </message>
+    <message>
+        <source>16 or 0x10</source>
+        <translation>16 o 0x10</translation>
+    </message>
+    <message>
+        <source>bytes of</source>
+        <translation>bytes de</translation>
+    </message>
+    <message>
+        <source>Bytes</source>
+        <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Bytes in hex: 00, or DE AD BE EF (repeated)</source>
+        <translation>Bytes en hex: 00, o DE AD BE EF (se repiten)</translation>
+    </message>
+    <message>
+        <source>&amp;Apply</source>
+        <translation>&amp;Aplicar</translation>
+    </message>
+    <message>
+        <source>Select the bytes first.</source>
+        <translation>Selecciona antes los bytes.</translation>
+    </message>
+    <message>
+        <source>How many bytes: 16, or 0x10 in hex.</source>
+        <translation>Cuántos bytes: 16, o 0x10 en hex.</translation>
+    </message>
+    <message>
+        <source>Up to 256 MB at a time.</source>
+        <translation>Hasta 256 MB de una vez.</translation>
+    </message>
+    <message>
+        <source>Up to 16 MB at a time.</source>
+        <translation>Hasta 16 MB de una vez.</translation>
+    </message>
+    <message>
+        <source>The selection is not a whole number of %1-bit values.</source>
+        <translation>La selección no es un número entero de valores de %1 bits.</translation>
+    </message>
+    <message>
+        <source>Computing checksums…</source>
+        <translation>Calculando sumas de control…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Checksums</source>
+        <translation>Sumas de control</translation>
+    </message>
+    <message numerus="yes">
+        <source>The selection: 0x%1 to 0x%2, %n byte(s)</source>
+        <translation>
+            <numerusform>La selección: de 0x%1 a 0x%2, %n byte</numerusform>
+            <numerusform>La selección: de 0x%1 a 0x%2, %n bytes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The whole document: %n byte(s)</source>
+        <translation>
+            <numerusform>Todo el documento: %n byte</numerusform>
+            <numerusform>Todo el documento: %n bytes</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Algorithm</source>
+        <translation>Algoritmo</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valor</translation>
+    </message>
+    <message>
+        <source>&amp;Copy</source>
+        <translation>&amp;Copiar</translation>
+    </message>
+</context>
+<context>
+    <name>HexInspector</name>
+    <message>
+        <source>&amp;Big Endian</source>
+        <translation>&amp;Big endian</translation>
+    </message>
+    <message>
+        <source>The most significant byte first (else the least, as on x86 and ARM)</source>
+        <translation>El byte más significativo primero (si no, el menos, como en x86 y ARM)</translation>
+    </message>
+    <message>
+        <source>Data Inspector</source>
+        <translation>Inspector de datos</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tipo</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valor</translation>
+    </message>
+    <message>
+        <source>Binary</source>
+        <translation>Binario</translation>
+    </message>
+    <message>
+        <source>UTF-8 character</source>
+        <translation>Carácter UTF-8</translation>
+    </message>
+    <message>
+        <source>Unix time (32-bit)</source>
+        <translation>Fecha Unix (32 bits)</translation>
+    </message>
+    <message>
+        <source>Unix time (64-bit)</source>
+        <translation>Fecha Unix (64 bits)</translation>
+    </message>
+    <message>
+        <source>Not a %1 value.</source>
+        <translation>No es un valor %1 válido.</translation>
+    </message>
 </context>
 <context>
     <name>Jsonc</name>
@@ -1689,6 +1846,70 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Hexadecimal</source>
         <translation>Hexadecimal</translation>
+    </message>
+    <message>
+        <source>&amp;Bytes</source>
+        <translation>&amp;Bytes</translation>
+    </message>
+    <message>
+        <source>Copy &amp;As</source>
+        <translation>Copiar &amp;como</translation>
+    </message>
+    <message>
+        <source>&amp;Hex Digits</source>
+        <translation>Dígitos &amp;hex</translation>
+    </message>
+    <message>
+        <source>&amp;C Array</source>
+        <translation>Array de &amp;C</translation>
+    </message>
+    <message>
+        <source>&amp;Python Bytes</source>
+        <translation>Bytes de &amp;Python</translation>
+    </message>
+    <message>
+        <source>&amp;Base64</source>
+        <translation>&amp;Base64</translation>
+    </message>
+    <message>
+        <source>&amp;Escaped String</source>
+        <translation>Cadena con &amp;escapes</translation>
+    </message>
+    <message>
+        <source>&amp;Fill Selection…</source>
+        <translation>&amp;Rellenar la selección…</translation>
+    </message>
+    <message>
+        <source>&amp;Insert Bytes…</source>
+        <translation>&amp;Insertar bytes…</translation>
+    </message>
+    <message>
+        <source>&amp;Operation on Selection…</source>
+        <translation>&amp;Operación sobre la selección…</translation>
+    </message>
+    <message>
+        <source>&amp;Reverse Bytes</source>
+        <translation>In&amp;vertir los bytes</translation>
+    </message>
+    <message>
+        <source>Swap Byte Order, &amp;16-bit</source>
+        <translation>Cambiar el orden de bytes, &amp;16 bits</translation>
+    </message>
+    <message>
+        <source>Swap Byte Order, &amp;32-bit</source>
+        <translation>Cambiar el orden de bytes, &amp;32 bits</translation>
+    </message>
+    <message>
+        <source>Swap Byte Order, &amp;64-bit</source>
+        <translation>Cambiar el orden de bytes, &amp;64 bits</translation>
+    </message>
+    <message>
+        <source>&amp;Checksums…</source>
+        <translation>&amp;Sumas de control…</translation>
+    </message>
+    <message>
+        <source>&amp;Data Inspector</source>
+        <translation>Inspector de &amp;datos</translation>
     </message>
 </context>
 <context>

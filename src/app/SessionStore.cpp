@@ -111,6 +111,8 @@ SessionStore::Session readWindow(const QJsonObject& o, const QDir& dir) {
     else if (const int layout = workspace.value(QStringLiteral("layout")).toInt(); layout == 1 || layout == 2)
         session.workspace.grid = layout == 1 ? GroupGrid::columns(2) : GroupGrid::rows(2);
     if (const QJsonValue wrap = workspace.value(QStringLiteral("wordWrap")); wrap.isBool()) session.workspace.wordWrap = wrap.toBool();
+    if (const QJsonValue inspector = workspace.value(QStringLiteral("hexInspector")); inspector.isBool())
+        session.workspace.hexInspector = inspector.toBool();
     session.workspace.expanded = strings(workspace.value(QStringLiteral("expanded")));
     const QJsonArray tabs = o.value(QStringLiteral("tabs")).toArray();
     for (const QJsonValue& value : tabs) {
@@ -193,6 +195,7 @@ bool SessionStore::save(const QList<MainWindow*>& windows, bool withUnsaved) {
         if (!w.grid.isEmpty()) workspace.insert(QStringLiteral("grid"), w.grid);
         if (!w.expanded.isEmpty()) workspace.insert(QStringLiteral("expanded"), QJsonArray::fromStringList(w.expanded));
         if (w.wordWrap) workspace.insert(QStringLiteral("wordWrap"), *w.wordWrap);
+        if (w.hexInspector) workspace.insert(QStringLiteral("hexInspector"), *w.hexInspector);
         windowList.append(QJsonObject{
             {QStringLiteral("geometry"), QString::fromLatin1(window->saveGeometry().toBase64())},
             {QStringLiteral("current"), current},
