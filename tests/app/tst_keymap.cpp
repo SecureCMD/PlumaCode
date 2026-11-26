@@ -98,7 +98,10 @@ private slots:
                                   QStringLiteral("hex_group_1"), QStringLiteral("hex_group_2"), QStringLiteral("hex_group_4"),
                                   QStringLiteral("hex_group_8"), QStringLiteral("hex_decimal_offsets"),
                                   QStringLiteral("hex_encoding_ascii"), QStringLiteral("hex_encoding_latin1"),
-                                  QStringLiteral("hex_encoding_utf8"), QStringLiteral("hex_encoding_ebcdic")};
+                                  QStringLiteral("hex_encoding_utf8"), QStringLiteral("hex_encoding_ebcdic"),
+                                  // HX-17.
+                                  QStringLiteral("hex_add_bookmark"), QStringLiteral("hex_next_bookmark"),
+                                  QStringLiteral("hex_prev_bookmark"), QStringLiteral("hex_clear_bookmarks")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;

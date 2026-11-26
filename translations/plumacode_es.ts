@@ -683,6 +683,62 @@
         <source>The whole document. Bytes: %1</source>
         <translation>Todo el documento. Bytes: %1</translation>
     </message>
+    <message>
+        <source>Inspector</source>
+        <translation>Inspector</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>Marcadores</translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation>Nota</translation>
+    </message>
+    <message>
+        <source>A note for the bookmark (optional)</source>
+        <translation>Una nota para el marcador (opcional)</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Amarillo</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Verde</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Azul</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Rojo</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>Morado</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>Naranja</translation>
+    </message>
+    <message>
+        <source>Add &amp;Bookmark</source>
+        <translation>Añadir &amp;marcador</translation>
+    </message>
+    <message>
+        <source>Bookmark:</source>
+        <translation>Marcador:</translation>
+    </message>
+    <message>
+        <source>Bookmarks (%1)</source>
+        <translation>Marcadores (%1)</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -2020,6 +2076,42 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>&amp;EBCDIC (037)</source>
         <translation>&amp;EBCDIC (037)</translation>
+    </message>
+    <message>
+        <source>Add &amp;Bookmark…</source>
+        <translation>Añadir &amp;marcador…</translation>
+    </message>
+    <message>
+        <source>&amp;Next Bookmark</source>
+        <translation>Marcador si&amp;guiente</translation>
+    </message>
+    <message>
+        <source>No more bookmarks.</source>
+        <translation>No hay más marcadores.</translation>
+    </message>
+    <message>
+        <source>&amp;Previous Bookmark</source>
+        <translation>Marcador a&amp;nterior</translation>
+    </message>
+    <message>
+        <source>C&amp;lear Bookmarks</source>
+        <translation>&amp;Quitar los marcadores</translation>
+    </message>
+    <message>
+        <source>Compare With</source>
+        <translation>Comparar con</translation>
+    </message>
+    <message>
+        <source>The two are the same, byte for byte.</source>
+        <translation>Los dos son iguales, byte a byte.</translation>
+    </message>
+    <message>
+        <source>Bytes that differ: %1. Find → Next Change goes from one to the next.</source>
+        <translation>Bytes distintos: %1. Buscar → Cambio siguiente va de uno al siguiente.</translation>
+    </message>
+    <message>
+        <source>No more differences.</source>
+        <translation>No hay más diferencias.</translation>
     </message>
 </context>
 <context>
