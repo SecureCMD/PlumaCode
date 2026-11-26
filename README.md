@@ -229,6 +229,15 @@ text, with its unsaved changes; the bytes are those the file would have if saved
   `1Fh`, `31`, or `+16`/`-16` from the caret). The status bar shows the offset and the byte.
 - Files of any size open at once: over 64 MB they are read as they are shown.
   `"hexBytesPerRow"` sets the bytes per row (16; 0 fits the window).
+- The **data inspector**, at the right, shows the bytes at the caret as integers of 8 to 64 bits
+  with and without sign, float and double, a UTF-8 character, a Unix date and bits, in little or
+  big endian. Double-click a value to type another one; its bytes are written there. **Edit →
+  Bytes → Data Inspector** hides it (`"hexInspector": false` hides it from the start).
+- **Edit → Bytes** has the tools for the selected bytes: fill them with a pattern, insert bytes,
+  XOR, AND, OR, add or subtract a pattern, reverse them or swap the byte order of 16, 32 or 64-bit
+  values, copy them as hex digits, a C array, Python bytes, Base64 or an escaped string, and
+  their **checksums** (CRC-32, MD5, SHA-1, SHA-256, SHA-512; of the whole file when nothing is
+  selected).
 
 ## Folders on servers (SSH)
 
@@ -382,7 +391,8 @@ for macOS next to it; commit the results.
 | `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
-| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session |
+| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex |
+| `tst_hextools` | The hex editor's tools: the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code |
 | `tst_bytebuffer` | The hex editor's bytes: edits anywhere against a plain array, undo and redo, the saved state, large files read by blocks, search across edits |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
