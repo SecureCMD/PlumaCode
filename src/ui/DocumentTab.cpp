@@ -1151,6 +1151,7 @@ void DocumentTab::leaveHex() {
     const bool hadFocus = hex_->isAncestorOf(QApplication::focusWidget());
     hexActive_ = false;
     hex_->closeBar();
+    hex_->view()->setPartner(nullptr);  // HX-12: a comparison ends
     hex_->hide();
     hex_->view()->setBuffer(plumacode::ByteBuffer());  // the code editor does not keep a second copy
     editor_->show();

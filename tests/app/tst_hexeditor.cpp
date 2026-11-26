@@ -6,7 +6,7 @@
 // commands and status bar, and the session.
 // HX-11, HX-13..HX-15: the data inspector, checksums, the operations on bytes, copy as code.
 // HX-18, HX-19: grouping, decimal offsets and the text column's encoding; find with wildcards
-// or numbers, find all, replace.
+// or numbers, find all, replace. HX-12: two files compared byte by byte. HX-17: bookmarks.
 
 #include <QAction>
 #include <QApplication>
@@ -22,10 +22,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QScrollBar>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeWidget>
 
+#include "app/SessionStore.h"
 #include "app/SettingsStore.h"
 #include "core/ByteBuffer.h"
 #include "editor/EditorView.h"
@@ -521,6 +523,175 @@ private slots:
         QVERIFY(!e.results()->isVisible());
     }
 
+    // HX-12: two views compared: differences found both ways, by runs; they scroll together.
+    void compare() {
+        HexView a;
+        HexView b;
+        for (HexView* v : {&a, &b}) {
+            v->resize(700, 200);
+            v->setBytesPerRow(16);
+        }
+        QByteArray left(4000, 'x');
+        QByteArray right = left;
+        right[10] = 'y';
+        right[11] = 'y';
+        right[3000] = 'z';
+        right.append("tail");  // only the right has these
+        a.setBuffer(ByteBuffer(left));
+        b.setBuffer(ByteBuffer(right));
+        QVERIFY(!a.goToDifference(true));  // not compared yet
+        a.setPartner(&b);
+        QCOMPARE(b.partner(), &a);
+        QCOMPARE(a.differenceCount(), 3 + 4);
+        QCOMPARE(a.difference(0, true), std::optional<qint64>(10));
+        QCOMPARE(a.difference(12, true), std::optional<qint64>(3000));
+        QCOMPARE(a.difference(3001, true), std::optional<qint64>(4000));
+        QCOMPARE(a.difference(3000, false), std::optional<qint64>(11));
+        QCOMPARE(b.difference(4004, false), std::optional<qint64>(4003));
+
+        QVERIFY(a.goToDifference(true));
+        QCOMPARE(a.selection(), std::make_pair(qint64(10), qint64(12)));
+        QVERIFY(a.goToDifference(true));
+        QCOMPARE(a.selection(), std::make_pair(qint64(3000), qint64(3001)));
+        QVERIFY(b.goToDifference(true));  // b from its caret (0)
+        QCOMPARE(b.selection(), std::make_pair(qint64(10), qint64(12)));
+        b.setCaret(3500);
+        QVERIFY(b.goToDifference(true));
+        QCOMPARE(b.selection(), std::make_pair(qint64(4000), qint64(4004)));
+        QVERIFY(!b.goToDifference(true));
+        QVERIFY(b.goToDifference(false));
+        QCOMPARE(b.selection(), std::make_pair(qint64(3000), qint64(3001)));
+        QVERIFY(b.goToDifference(false));
+        QCOMPARE(b.selection(), std::make_pair(qint64(10), qint64(12)));
+        QVERIFY(!b.goToDifference(false));
+        // From inside a run: the next one, not the rest of it.
+        a.setCaret(10);
+        QVERIFY(a.goToDifference(true));
+        QCOMPARE(a.selection().first, 3000);
+
+        // Scrolling together, both ways; an edit repaints the other.
+        a.verticalScrollBar()->setValue(100);
+        QCOMPARE(b.verticalScrollBar()->value(), 100);
+        b.verticalScrollBar()->setValue(20);
+        QCOMPARE(a.verticalScrollBar()->value(), 20);
+        b.setCaret(3000);
+        type(&b, "78");
+        QCOMPARE(a.differenceCount(), 2 + 4);
+        a.grab();
+        b.grab();
+
+        a.setPartner(nullptr);
+        QVERIFY(!b.partner());
+        const int kept = b.verticalScrollBar()->value();
+        a.verticalScrollBar()->setValue(kept == 50 ? 60 : 50);
+        QCOMPARE(b.verticalScrollBar()->value(), kept);
+        {
+            HexView c;
+            c.setBuffer(ByteBuffer(left));
+            c.setPartner(&a);
+        }
+        QVERIFY(!a.partner());  // the other is gone
+        a.grab();
+    }
+
+    // HX-12 in the window: Compare With… a binary file opens it in hex beside the document (in
+    // hex too), and Next Change goes from difference to difference.
+    void compareWindow() {
+        const QString one = dir_.filePath(QStringLiteral("c/one.bin"));
+        const QString two = dir_.filePath(QStringLiteral("c/two.bin"));
+        QVERIFY(writeFile(one, QByteArray::fromHex("00010203040506070809")));
+        QVERIFY(writeFile(two, QByteArray::fromHex("000102FF040506EEEE09")));
+        const QString txt = dir_.filePath(QStringLiteral("c/notes.txt"));
+        QVERIFY(writeFile(txt, "0123456789"));
+        MainWindow w;
+        w.resize(1200, 500);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(txt));
+        DocumentTab* text = w.currentDocument();
+        QVERIFY(w.compareWith(two));  // a text file and a binary one: both in hex
+        DocumentTab* right = w.currentDocument();
+        QVERIFY(right != text);
+        QVERIFY(text->isHexView() && right->isHexView());
+        QCOMPARE(text->hexEditor()->view()->partner(), right->hexEditor()->view());
+        // A text document compared with another: still as text.
+        w.closeTab(right);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!text->hexEditor()->view()->partner());
+
+        QVERIFY(w.openFile(one));
+        DocumentTab* left = w.currentDocument();
+        QVERIFY(w.compareWith(two));
+        right = w.currentDocument();
+        HexView* v = right->hexEditor()->view();
+        QCOMPARE(v->partner(), left->hexEditor()->view());
+        run(w, "next_change");
+        QCOMPARE(v->selection(), std::make_pair(qint64(3), qint64(4)));
+        run(w, "next_change");
+        QCOMPARE(v->selection(), std::make_pair(qint64(7), qint64(9)));
+        run(w, "prev_change");
+        QCOMPARE(v->selection(), std::make_pair(qint64(3), qint64(4)));
+        // Back to text: the comparison ends.
+        run(w, "toggle_hex");
+        QVERIFY(!right->isHexView());
+        QVERIFY(!left->hexEditor()->view()->partner());
+    }
+
+    // HX-17: bookmarks: added from the bar (the selection, or the byte at the caret), listed in
+    // order, gone to, renamed and removed in the list.
+    void bookmarks() {
+        HexEditor e;
+        e.resize(1100, 400);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(QByteArray(512, 'x')));
+        v->select(0x40, 0x48);
+        e.openBookmarkBar();
+        QVERIFY(e.bookmarkNoteField()->isVisible());
+        e.bookmarkNoteField()->setText(QStringLiteral("header"));
+        e.bookmarkColourBox()->setCurrentIndex(2);
+        QTest::keyClick(e.bookmarkNoteField(), Qt::Key_Return);
+        QVERIFY(!e.isBarOpen());
+        v->setCaret(0x10);
+        QVERIFY(e.addBookmark(QString(), 0));
+        QCOMPARE(v->bookmarks().size(), 2);
+        QCOMPARE(v->bookmarks()[0], (plumacode::hextools::Bookmark{0x10, 1, 0, QString()}));
+        QCOMPARE(v->bookmarks()[1], (plumacode::hextools::Bookmark{0x40, 8, 2, QStringLiteral("header")}));
+        QTreeWidget* list = e.bookmarkList();
+        QCOMPARE(list->topLevelItemCount(), 2);
+        QCOMPARE(list->topLevelItem(1)->text(0), QStringLiteral("0x00000040"));
+        QCOMPARE(list->topLevelItem(1)->text(1), QStringLiteral("8"));
+        QCOMPARE(list->topLevelItem(1)->text(2), QStringLiteral("header"));
+        v->setCaret(v->buffer().size());
+        QVERIFY(!e.addBookmark(QString(), 0));  // after the last byte: nothing to mark
+
+        v->setCaret(0);
+        QVERIFY(v->goToBookmark(true));
+        QCOMPARE(v->selection(), std::make_pair(qint64(0x10), qint64(0x11)));
+        QVERIFY(v->goToBookmark(true));
+        QCOMPARE(v->selection(), std::make_pair(qint64(0x40), qint64(0x48)));
+        QVERIFY(!v->goToBookmark(true));
+        QVERIFY(v->goToBookmark(false));
+        QCOMPARE(v->selection().first, 0x10);
+        QVERIFY(!v->goToBookmark(false));
+
+        // In the list: the note edited there, Enter goes, Delete removes.
+        list->topLevelItem(1)->setText(2, QStringLiteral("the header"));
+        QCOMPARE(v->bookmarks()[1].note, QStringLiteral("the header"));
+        list->setFocus();
+        list->setCurrentItem(list->topLevelItem(1), 0);
+        emit list->itemActivated(list->topLevelItem(1), 0);
+        QCOMPARE(v->selection(), std::make_pair(qint64(0x40), qint64(0x48)));
+        list->setFocus();
+        list->setCurrentItem(list->topLevelItem(0), 0);
+        QTest::keyClick(list, Qt::Key_Delete);
+        QCOMPARE(v->bookmarks().size(), 1);
+        QCOMPARE(v->bookmarks()[0].start, 0x40);
+        QVERIFY(e.sidePanel()->tabText(1).contains(QLatin1String("1")));
+        v->grab();
+    }
+
     // HX-11: the inspector shows the bytes at the caret, in either order, and writes a value
     // typed over one, as one undo step, keeping the caret.
     void inspector() {
@@ -800,6 +971,41 @@ private slots:
         QVERIFY(docs[0]->isModified());
         QVERIFY(docs[1]->isHexView());
         QCOMPARE(docs[1]->content(), QByteArray("abc\n"));
+    }
+
+    // HX-17: the bookmarks and the caret of a document in hex, through the session.
+    void sessionBookmarks() {
+        const QString bin = dir_.filePath(QStringLiteral("b/data.bin"));
+        QVERIFY(writeFile(bin, QByteArray(300, '\0')));
+        QList<MainWindow::SessionTab> saved;
+        SessionStore store(dir_.filePath(QStringLiteral("b/session")));
+        const QList<plumacode::hextools::Bookmark> marks{{4, 2, 1, QStringLiteral("magic")}, {200, 16, 5, QString()}};
+        {
+            MainWindow w;
+            QVERIFY(w.openFile(bin));
+            HexView* v = w.currentDocument()->hexEditor()->view();
+            v->setBookmarks(marks);
+            v->select(100, 110);
+            run(w, "hex_next_bookmark");
+            QCOMPARE(v->selection().first, 200);
+            run(w, "hex_prev_bookmark");
+            QCOMPARE(v->selection().first, 4);
+            v->setCaret(150);
+            saved = w.sessionTabs(true);
+            QVERIFY(store.save(&w, true));  // through the session file's JSON too
+        }
+        QCOMPARE(saved.size(), 1);
+        QCOMPARE(saved[0].bookmarks, marks);
+        const std::optional<SessionStore::Session> loaded = store.load();
+        QVERIFY(loaded);
+        QCOMPARE(loaded->tabs.size(), 1);
+        MainWindow w;
+        w.restoreSession(loaded->tabs, 0);
+        HexView* v = w.currentDocument()->hexEditor()->view();
+        QCOMPARE(v->bookmarks(), marks);
+        QCOMPARE(v->caret(), 150);
+        run(w, "hex_clear_bookmarks");
+        QVERIFY(v->bookmarks().isEmpty());
     }
 
 private:

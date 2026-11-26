@@ -1088,6 +1088,16 @@ void MainWindow::createMenus() {
     hexCommand(bytes, "hex_swap_64", tr("Swap Byte Order, &64-bit"), [](HexEditor* h) { h->swapSelection(8); });
     bytes->addSeparator();
     hexCommand(bytes, "hex_checksums", tr("&Checksums…"), &HexEditor::showChecksums);
+    // HX-17.
+    bytes->addSeparator();
+    hexCommand(bytes, "hex_add_bookmark", tr("Add &Bookmark…"), &HexEditor::openBookmarkBar);
+    hexCommand(bytes, "hex_next_bookmark", tr("&Next Bookmark"), [this](HexEditor* h) {
+        if (!h->view()->goToBookmark(true)) statusBar_->showMessage(tr("No more bookmarks."), 3000);
+    });
+    hexCommand(bytes, "hex_prev_bookmark", tr("&Previous Bookmark"), [this](HexEditor* h) {
+        if (!h->view()->goToBookmark(false)) statusBar_->showMessage(tr("No more bookmarks."), 3000);
+    });
+    hexCommand(bytes, "hex_clear_bookmarks", tr("C&lear Bookmarks"), [](HexEditor* h) { h->view()->setBookmarks({}); });
     // HX-18: how the window's hex editors show the bytes.
     bytes->addSeparator();
     QMenu* group = bytes->addMenu(tr("&Group By"));
@@ -1808,8 +1818,35 @@ bool MainWindow::compareWith(const QString& path) {
     if (!openFile(path)) return false;
     DocumentTab* other = currentDocument();
     if (!other || other == left || other->isMarkdownView()) return false;
+    // HX-12: when either is in hex (a binary file), both, compared byte by byte.
+    if (left->isHexView() || other->isHexView()) {
+        for (DocumentTab* tab : {left, other}) {
+            QString error;
+            if (!tab->isHexView() && !tab->toggleHexMode(&error)) {
+                showError(tr("Compare With"), error);
+                return false;
+            }
+        }
+        currentChanged();
+        linkHexComparison(left, other);
+        return true;
+    }
     linkComparison(left, other);
     return true;
+}
+
+void MainWindow::linkHexComparison(DocumentTab* left, DocumentTab* other) {
+    HexView* a = left->hexEditor()->view();
+    HexView* b = other->hexEditor()->view();
+    a->setPartner(b);
+    // How much they differ, when it is quick to know.
+    constexpr qint64 kCountLimit = 256 << 20;
+    if (std::max(a->buffer().size(), b->buffer().size()) <= kCountLimit) {
+        const qint64 n = a->differenceCount();
+        statusBar_->showMessage(n == 0 ? tr("The two are the same, byte for byte.")
+                                       : tr("Bytes that differ: %1. Find → Next Change goes from one to the next.").arg(QLocale().toString(n)),
+                                8000);
+    }
 }
 
 bool MainWindow::compareWithBase() {
@@ -1988,6 +2025,11 @@ void MainWindow::closeChange() {
 
 void MainWindow::goToChange(bool forward) {
     DocumentTab* tab = currentDocument();
+    // HX-12: in a hex comparison, from difference to difference.
+    if (HexEditor* h = tab ? tab->hexEditor() : nullptr; h && h->view()->partner()) {
+        if (!h->view()->goToDifference(forward)) statusBar_->showMessage(tr("No more differences."), 3000);
+        return;
+    }
     if (!tab || tab->isMarkdownView() || !tab->changeMarkers()) return;
     EditorView* editor = tab->editor();
     const int line = int(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)));
@@ -3363,6 +3405,14 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
         if (modified) s.doc.text = tab->content();
         if (tab->isMarkdownView()) s.markdownSource = tab->markdownSourceMode() ? 1 : 0;
         if (TextTarget* target = tab->textTarget()) s.view = target->viewState();
+        if (HexEditor* h = tab->hexEditor()) {
+            // HX-17: in hex, the caret's offset and the bookmarks.
+            const HexView* v = h->view();
+            const auto [start, end] = v->selection();
+            s.view.caret = qsizetype(v->caret());
+            s.view.anchor = v->hasSelection() ? qsizetype(v->caret() == start ? end - 1 : start) : qsizetype(v->caret());
+            s.bookmarks = v->bookmarks();
+        }
         s.group = groupIndex;
         s.selected = selected;
         list.append(s);
@@ -3409,9 +3459,14 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             if (s.markdownSource >= 0 && !path.isEmpty()) markdownSource_.insert(path, s.markdownSource == 1);
             // The caret and scrolling, once the text is there.
             const TextTarget::ViewState view = s.view;
-            auto place = [this, tab, view] {
+            const QList<plumacode::hextools::Bookmark> bookmarks = s.bookmarks;
+            auto place = [this, tab, view, bookmarks] {
                 applyRememberedMarkdownMode(tab);
                 if (TextTarget* target = tab->textTarget()) target->restoreViewState(view);
+                if (HexEditor* h = tab->hexEditor()) {
+                    h->view()->setBookmarks(bookmarks);
+                    h->view()->setCaret(view.caret, view.anchor != view.caret ? qint64(view.anchor) : -1);
+                }
             };
             if (tab->isLoading()) {
                 connect(tab, &DocumentTab::loadFinished, this, [place](bool ok) {
