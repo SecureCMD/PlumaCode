@@ -554,6 +554,90 @@ QString decodeText(TextEncoding encoding, QByteArrayView bytes) {
     return {};
 }
 
+// --- Statistics and strings ----------------------------------------------------------------
+
+std::optional<Histogram> histogram(const ByteBuffer& buffer, qint64 start, qint64 end,
+                                   const std::function<bool(qint64)>& progress) {
+    Histogram h{};
+    start = std::clamp<qint64>(start, 0, buffer.size());
+    end = std::clamp<qint64>(end, start, buffer.size());
+    constexpr qint64 kBlock = 1 << 20;
+    for (qint64 at = start; at < end; at += kBlock) {
+        const QByteArray block = buffer.read(at, std::min(kBlock, end - at));
+        for (const char b : block) ++h[uchar(b)];
+        if (progress && !progress(at + block.size() - start)) return std::nullopt;
+    }
+    return h;
+}
+
+double entropy(const Histogram& histogram) {
+    qint64 total = 0;
+    for (const qint64 n : histogram) total += n;
+    if (total == 0) return 0;
+    double bits = 0;
+    for (const qint64 n : histogram) {
+        if (n == 0) continue;
+        const double p = double(n) / double(total);
+        bits -= p * std::log2(p);
+    }
+    return bits;
+}
+
+std::vector<double> entropyMap(const ByteBuffer& buffer, int parts, qint64 sample) {
+    std::vector<double> out;
+    if (parts <= 0 || buffer.isEmpty()) return out;
+    out.reserve(size_t(parts));
+    const qint64 size = buffer.size();
+    for (int i = 0; i < parts; ++i) {
+        const qint64 from = size * i / parts;
+        const qint64 to = std::max(from + 1, size * (i + 1) / parts);
+        Histogram h{};
+        for (const char b : buffer.read(from, std::min(sample, to - from))) ++h[uchar(b)];
+        out.push_back(entropy(h));
+    }
+    return out;
+}
+
+std::optional<std::vector<FoundString>> findStrings(const ByteBuffer& buffer, qint64 start, qint64 end, int minLength,
+                                                    bool utf16, qint64 limit,
+                                                    const std::function<bool(qint64)>& progress) {
+    std::vector<FoundString> out;
+    start = std::clamp<qint64>(start, 0, buffer.size());
+    end = std::clamp<qint64>(end, start, buffer.size());
+    minLength = std::max(1, minLength);
+    const int step = utf16 ? 2 : 1;
+    auto printable = [](uchar c) { return (c >= 0x20 && c < 0x7F) || c == '\t'; };
+    // The run being read: where it started, its characters (the first 200), and its length.
+    qint64 runStart = -1;
+    qint64 runChars = 0;
+    QString runText;
+    auto finish = [&] {
+        if (runStart >= 0 && runChars >= minLength && qint64(out.size()) < limit)
+            out.push_back({runStart, runChars * step, runText, utf16});
+        runStart = -1;
+        runChars = 0;
+        runText.clear();
+    };
+    constexpr qint64 kBlock = 1 << 20;  // even, so UTF-16 pairs are not cut
+    for (qint64 at = start; at < end && qint64(out.size()) < limit; at += kBlock) {
+        const QByteArray block = buffer.read(at, std::min(kBlock, end - at));
+        for (qsizetype i = 0; i + step <= block.size(); i += step) {
+            const uchar c = uchar(block[i]);
+            const bool ok = printable(c) && (!utf16 || block[i + 1] == '\0');
+            if (!ok) {
+                finish();
+                continue;
+            }
+            if (runStart < 0) runStart = at + i;
+            if (runText.size() < 200) runText += QLatin1Char(char(c));
+            ++runChars;
+        }
+        if (progress && !progress(at + block.size() - start)) return std::nullopt;
+    }
+    finish();
+    return out;
+}
+
 // --- Bookmarks -----------------------------------------------------------------------------
 
 quint32 bookmarkColour(int index) {

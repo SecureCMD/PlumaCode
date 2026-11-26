@@ -1088,6 +1088,9 @@ void MainWindow::createMenus() {
     hexCommand(bytes, "hex_swap_64", tr("Swap Byte Order, &64-bit"), [](HexEditor* h) { h->swapSelection(8); });
     bytes->addSeparator();
     hexCommand(bytes, "hex_checksums", tr("&Checksums…"), &HexEditor::showChecksums);
+    // HX-20.
+    hexCommand(bytes, "hex_statistics", tr("Byte S&tatistics…"), &HexEditor::showStatistics);
+    hexCommand(bytes, "hex_strings", tr("E&xtract Strings"), &HexEditor::showStrings);
     // HX-17.
     bytes->addSeparator();
     hexCommand(bytes, "hex_add_bookmark", tr("Add &Bookmark…"), &HexEditor::openBookmarkBar);

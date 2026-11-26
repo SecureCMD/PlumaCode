@@ -3,7 +3,8 @@
 //
 // HX-11, HX-13, HX-14, HX-15: the hex editor's tools: the inspector's values both ways,
 // checksums against known ones, the operations on bytes, and bytes as code.
-// HX-18, HX-19: the text column's encodings, and hex patterns with wildcards.
+// HX-18, HX-19: the text column's encodings, and hex patterns with wildcards. HX-20: histogram,
+// entropy and its map, strings.
 
 #include <QCryptographicHash>
 #include <QTest>
@@ -190,6 +191,65 @@ private slots:
         QVERIFY(!parseHexPattern(QStringLiteral("4D ?")));
         QVERIFY(!parseHexPattern(QStringLiteral("4G")));
         QVERIFY(!parseHexPattern(QString()));
+    }
+
+    void statistics() {
+        const ByteBuffer b(QByteArray("aaaabbbb\0\0", 10));
+        const Histogram h = *histogram(b, 0, b.size());
+        QCOMPARE(h['a'], 4);
+        QCOMPARE(h['b'], 4);
+        QCOMPARE(h[0], 2);
+        QCOMPARE(*histogram(b, 2, 6), ([] { Histogram x{}; x['a'] = 2; x['b'] = 2; return x; }()));
+        // One value: 0 bits; two equally often: 1; all 256: 8.
+        QCOMPARE(entropy(*histogram(ByteBuffer(QByteArray(100, 'x')), 0, 100)), 0.0);
+        QCOMPARE(entropy(*histogram(b, 0, 8)), 1.0);
+        QByteArray all(256 * 4, '\0');
+        for (int i = 0; i < all.size(); ++i) all[i] = char(i);
+        QCOMPARE(entropy(*histogram(ByteBuffer(all), 0, all.size())), 8.0);
+        QCOMPARE(entropy(Histogram{}), 0.0);
+        QVERIFY(!histogram(ByteBuffer(all), 0, all.size(), [](qint64) { return false; }));
+
+        // The map: zeros, then every byte value.
+        QByteArray mixed(8192, '\0');
+        mixed.append(all.repeated(8));
+        const std::vector<double> map = entropyMap(ByteBuffer(mixed), 4, 4096);
+        QCOMPARE(map.size(), size_t(4));
+        QCOMPARE(map[0], 0.0);
+        QCOMPARE(map[3], 8.0);
+        QVERIFY(entropyMap(ByteBuffer(), 4).empty());
+        QCOMPARE(entropyMap(ByteBuffer(QByteArray("ab")), 10).size(), size_t(10));  // more parts than bytes
+    }
+
+    void strings() {
+        const QByteArray bytes("\x01\x02hello\0ab\0world!\xFF"
+                               "w\0i\0d\0e\0\0\0x", 29);
+        const ByteBuffer b(bytes);
+        const auto ascii = *findStrings(b, 0, b.size(), 4, false, 100);
+        QCOMPARE(ascii.size(), size_t(2));
+        QCOMPARE(ascii[0].offset, 2);
+        QCOMPARE(ascii[0].text, QStringLiteral("hello"));
+        QCOMPARE(ascii[1].offset, 11);
+        QCOMPARE(ascii[1].length, 6);
+        QCOMPARE(ascii[1].text, QStringLiteral("world!"));
+        const auto wide = *findStrings(b, 18, b.size(), 4, true, 100);
+        QCOMPARE(wide.size(), size_t(1));
+        QCOMPARE(wide[0].offset, 18);
+        QCOMPARE(wide[0].length, 8);
+        QCOMPARE(wide[0].text, QStringLiteral("wide"));
+        QVERIFY(wide[0].utf16);
+        // Two letters are not enough; the limit stops it.
+        QCOMPARE(findStrings(b, 0, b.size(), 2, false, 100)->size(), size_t(3));
+        QCOMPARE(findStrings(b, 0, b.size(), 2, false, 1)->size(), size_t(1));
+        // Across the blocks it is read in, and a long one keeps 200 characters of text.
+        QByteArray big(3 << 20, '\0');
+        big.replace((1 << 20) - 3, 6, "abcdef");
+        big.replace(2 << 20, 500, QByteArray(500, 'z'));
+        const auto across = *findStrings(ByteBuffer(big), 0, big.size(), 4, false, 100);
+        QCOMPARE(across.size(), size_t(2));
+        QCOMPARE(across[0].offset, (1 << 20) - 3);
+        QCOMPARE(across[0].text, QStringLiteral("abcdef"));
+        QCOMPARE(across[1].length, 500);
+        QCOMPARE(across[1].text.size(), 200);
     }
 
     void asCode() {
