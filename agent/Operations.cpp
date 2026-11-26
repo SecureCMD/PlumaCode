@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -185,6 +186,43 @@ void readFile(Output& out, uint32_t id, Reader& in) {
         }
         if (n == 0) break;
         out.send(id, protocol::Data, std::string_view(buf.data(), size_t(n)));
+    }
+    ::close(fd);
+    out.send(id, protocol::Done);
+}
+
+// HX-21: part of a file, for the hex editor to show a large one without reading it all.
+void readRange(Output& out, uint32_t id, Reader& in) {
+    const std::string path(in.str());
+    const uint64_t offset = in.u64();
+    const uint64_t length = in.u64();
+    if (!in.ok() || length > protocol::kMaxRange || offset > uint64_t(std::numeric_limits<off_t>::max()))
+        return out.error(id, ErrorCode::Invalid, "malformed request");
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return out.systemError(id, errno, path);
+    struct stat st {};
+    if (::fstat(fd, &st) != 0 || S_ISDIR(st.st_mode)) {
+        const int e = S_ISDIR(st.st_mode) ? EISDIR : errno;
+        ::close(fd);
+        return out.systemError(id, e, path);
+    }
+    Writer w;
+    w.stat(statOf(st));
+    out.send(id, protocol::StatReply, w.payload());
+    std::string buf(size_t(std::min<uint64_t>(length, kChunk)), '\0');
+    uint64_t done = 0;
+    while (done < length) {
+        const size_t want = size_t(std::min<uint64_t>(length - done, buf.size()));
+        const ssize_t n = ::pread(fd, buf.data(), want, off_t(offset + done));
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) {
+            const int e = errno;
+            ::close(fd);
+            return out.systemError(id, e, path);
+        }
+        if (n == 0) break;  // the end of the file
+        out.send(id, protocol::Data, std::string_view(buf.data(), size_t(n)));
+        done += uint64_t(n);
     }
     ::close(fd);
     out.send(id, protocol::Done);

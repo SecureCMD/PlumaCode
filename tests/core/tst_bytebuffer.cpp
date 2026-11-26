@@ -2,7 +2,8 @@
 // Copyright (c) 2026 SecureCMD
 //
 // HX-03, HX-07: the hex editor's bytes: edits anywhere, undo and redo, the saved state, large
-// files read as shown, and search. HX-19: search with wildcards, and replacing all as one step.
+// files read as shown, and search. HX-19: search with wildcards, and replacing all as one step. HX-21: a file on a
+// server read a block at a time.
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -222,6 +223,55 @@ private slots:
         QCOMPARE(big.bytes(), expected);
         big.undo();
         QCOMPARE(big.bytes(), plain);
+    }
+    void fromServer() {
+        const qint64 block = ByteBuffer::kServerBlock;
+        QByteArray file(5 * block + 100, '\0');
+        for (qsizetype i = 0; i < file.size(); ++i) file[i] = char(i * 7 + 1);
+        // The requests, answered when the test says.
+        std::vector<std::pair<qint64, ByteBuffer::Deliver>> asked;
+        ByteBuffer b = ByteBuffer::fromServer(file.size(), file.left(block + 10), [&](qint64 offset, qint64 length, ByteBuffer::Deliver deliver) {
+            QCOMPARE(length, std::min(block, qint64(file.size()) - offset));
+            asked.push_back({offset, deliver});
+        });
+        QCOMPARE(b.size(), file.size());
+        QVERIFY(!b.isComplete());
+        QVERIFY(b.isAvailable(0, block));          // the first block came with the file
+        QVERIFY(!b.isAvailable(block, 1));         // the second only in part: not kept
+        QCOMPARE(b.read(0, 16), file.left(16));
+        QVERIFY(asked.empty());
+        // Reading what is not here asks for it once, and gives zeros meanwhile.
+        QCOMPARE(b.read(3 * block, 4), QByteArray(4, '\0'));
+        QCOMPARE(b.at(3 * block + 1), uchar(0));
+        QCOMPARE(asked.size(), size_t(1));
+        QCOMPARE(asked[0].first, 3 * block);
+        asked[0].second(file.mid(3 * block, block));
+        QVERIFY(b.isAvailable(3 * block, block));
+        QCOMPARE(b.read(3 * block, 4), file.mid(3 * block, 4));
+        // The last block is short; across two blocks, both asked for.
+        b.read(5 * block - 2, 10);
+        QCOMPARE(asked.size(), size_t(3));
+        asked[2].second(file.mid(5 * block));
+        asked[1].second(file.mid(4 * block, block));
+        QCOMPARE(b.read(5 * block - 2, 10), file.mid(5 * block - 2, 10));
+        // Typed bytes are always there.
+        b.overwrite(2 * block, "xy");
+        QVERIFY(b.isAvailable(2 * block, 2));
+        QVERIFY(!b.isAvailable(2 * block, 3));
+        // A delivery after the buffer is gone does nothing.
+        b.read(block + 20, 1);
+        ByteBuffer::Deliver late = asked.back().second;
+        // At last, all of it.
+        QVERIFY(!b.completeWith(file.left(10)));
+        QVERIFY(b.completeWith(file));
+        QVERIFY(b.isComplete());
+        late(QByteArray(block, 'z'));  // after completing: ignored
+        QByteArray expected = file;
+        expected.replace(2 * block, 2, "xy");
+        QCOMPARE(b.bytes(), expected);
+        { ByteBuffer gone = ByteBuffer::fromServer(file.size(), {}, [&](qint64, qint64, ByteBuffer::Deliver d) { late = d; });
+          gone.at(0); }
+        late(file.left(block));  // its buffer is gone
     }
 };
 

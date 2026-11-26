@@ -29,6 +29,7 @@ public:
     FileWatcher* createWatcher(QObject* parent) override;
     void stat(const QString& path, QObject* context, StatCallback done) override;
     void readFile(const QString& path, QObject* context, ProgressCallback progress, ReadCallback done) override;
+    void readRange(const QString& path, qint64 offset, qint64 length, QObject* context, ReadCallback done) override;
     void writeFile(const QString& path, const QByteArray& bytes, const std::optional<FileInfo>& expected,
                    QObject* context, WriteCallback done) override;
     void createFile(const QString& path, QObject* context, DoneCallback done) override;

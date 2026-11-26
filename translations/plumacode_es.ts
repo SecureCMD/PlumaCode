@@ -144,6 +144,30 @@
         <source>The bytes cannot be shown as text.</source>
         <translation>Los bytes no se pueden mostrar como texto.</translation>
     </message>
+    <message>
+        <source>The file is being read whole from the server; save again when it is.</source>
+        <translation>Se está leyendo el archivo entero del servidor; vuelve a guardar cuando termine.</translation>
+    </message>
+    <message>
+        <source>Reading the whole file from the server…</source>
+        <translation>Leyendo el archivo entero del servidor…</translation>
+    </message>
+    <message>
+        <source>Reading the whole file from the server: %1%</source>
+        <translation>Leyendo el archivo entero del servidor: %1 %</translation>
+    </message>
+    <message>
+        <source>The file could not be read from the server: %1</source>
+        <translation>No se pudo leer el archivo del servidor: %1</translation>
+    </message>
+    <message>
+        <source>The file is being read whole from the server; try again when it is.</source>
+        <translation>Se está leyendo el archivo entero del servidor; vuelve a intentarlo cuando termine.</translation>
+    </message>
+    <message>
+        <source>The file changed on the server meanwhile: open it again.</source>
+        <translation>El archivo ha cambiado en el servidor mientras tanto: vuelve a abrirlo.</translation>
+    </message>
 </context>
 <context>
     <name>DosFileDialog</name>
@@ -855,6 +879,18 @@
         <source>The bytes are not %1.</source>
         <translation>Los bytes no son %1.</translation>
     </message>
+    <message>
+        <source>A large file on the server: its bytes are read as you go through it. Editing, finding and the other tools read all of it first.</source>
+        <translation>Un archivo grande en el servidor: sus bytes se leen según lo recorres. Editar, buscar y las demás herramientas lo leen entero antes.</translation>
+    </message>
+    <message>
+        <source>Read &amp;All</source>
+        <translation>Leer &amp;todo</translation>
+    </message>
+    <message>
+        <source>Reading the whole file from the server first; try again when it is here.</source>
+        <translation>Primero se lee el archivo entero del servidor; vuelve a intentarlo cuando esté.</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -970,6 +1006,10 @@
     <message>
         <source>Offset %1: %2, %3</source>
         <translation>Desplazamiento %1: %2, %3</translation>
+    </message>
+    <message>
+        <source>Offset %1: not read from the server yet</source>
+        <translation>Desplazamiento %1: aún no leído del servidor</translation>
     </message>
 </context>
 <context>

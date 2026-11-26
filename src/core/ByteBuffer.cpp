@@ -16,6 +16,7 @@ namespace {
 constexpr qint64 kBlock = 64 * 1024;  // what is read of a large file at a time
 constexpr int kBlocksKept = 64;       // 4 MiB
 constexpr qint64 kSearchChunk = 1 << 20;
+constexpr int kServerBlocksKept = 256;  // 16 MiB of a file on a server
 
 char fold(char c) {
     return c >= 'A' && c <= 'Z' ? char(c + 32) : c;
@@ -24,19 +25,73 @@ char fold(char c) {
 }  // namespace
 
 // The original bytes: in memory, or read from the file a block at a time.
-struct ByteBuffer::Source {
+struct ByteBuffer::Source : std::enable_shared_from_this<ByteBuffer::Source> {
     QByteArray bytes;
     std::unique_ptr<QFile> file;
     qint64 size = 0;
     // The blocks read last, most recent first.
     mutable std::list<std::pair<qint64, QByteArray>> blocks;
+    // HX-21: on a server: how to ask for a block, and those asked for and not yet come.
+    Fetch fetch;
+    mutable std::vector<qint64> requested;
 
-    const QByteArray& block(qint64 index) const {
+    bool remote() const { return bool(fetch); }
+
+    const QByteArray* cached(qint64 index) const {
         for (auto it = blocks.begin(); it != blocks.end(); ++it) {
             if (it->first != index) continue;
             blocks.splice(blocks.begin(), blocks, it);
-            return blocks.front().second;
+            return &blocks.front().second;
         }
+        return nullptr;
+    }
+
+    void keep(qint64 index, QByteArray data, int kept) const {
+        const qint64 expected = std::min(kBlock, size - index * kBlock);
+        if (data.size() < expected) data.append(expected - data.size(), '\0');
+        data.truncate(expected);
+        blocks.emplace_front(index, std::move(data));
+        if (blocks.size() > size_t(kept)) blocks.pop_back();
+    }
+
+    // HX-21: asked for once; until it comes, zeros.
+    const QByteArray& serverBlock(qint64 index) const {
+        if (const QByteArray* b = cached(index)) return *b;
+        if (std::find(requested.begin(), requested.end(), index) == requested.end()) {
+            requested.push_back(index);
+            std::weak_ptr<const Source> self = weak_from_this();
+            fetch(index * kBlock, std::min(kBlock, size - index * kBlock), [self, index](QByteArray data) {
+                if (auto s = std::const_pointer_cast<Source>(self.lock())) s->arrived(index, std::move(data));
+            });
+        }
+        static const QByteArray zeros(kBlock, '\0');
+        return zeros;
+    }
+
+    void arrived(qint64 index, QByteArray data) {
+        requested.erase(std::remove(requested.begin(), requested.end(), index), requested.end());
+        if (!remote()) return;  // completed meanwhile
+        for (auto it = blocks.begin(); it != blocks.end(); ++it)
+            if (it->first == index) {
+                blocks.erase(it);
+                break;
+            }
+        keep(index, std::move(data), kServerBlocksKept);
+    }
+
+    bool available(qint64 offset, qint64 length) const {
+        if (!remote() || length <= 0) return true;
+        for (qint64 i = offset / kBlock; i <= (offset + length - 1) / kBlock; ++i) {
+            bool found = false;
+            for (const auto& [index, data] : blocks) found = found || index == i;
+            if (!found) return false;
+        }
+        return true;
+    }
+
+    const QByteArray& block(qint64 index) const {
+        if (remote()) return serverBlock(index);
+        if (const QByteArray* b = cached(index)) return *b;
         QByteArray data;
         if (file && file->seek(index * kBlock)) data = file->read(kBlock);
         // A file shortened by another program meanwhile reads as zeros: it is reloaded when
@@ -49,7 +104,7 @@ struct ByteBuffer::Source {
     }
 
     void copy(qint64 offset, qint64 length, char* out) const {
-        if (!file) {
+        if (!file && !remote()) {
             std::memcpy(out, bytes.constData() + offset, size_t(length));
             return;
         }
@@ -98,6 +153,50 @@ std::optional<ByteBuffer> ByteBuffer::fromFile(const QString& path, QString* err
     buffer.original_->file = std::move(file);
     buffer.setPieces({{false, 0, buffer.original_->size}});
     return buffer;
+}
+
+ByteBuffer ByteBuffer::fromServer(qint64 size, QByteArray first, Fetch fetch) {
+    ByteBuffer buffer;
+    Source& s = *buffer.original_;
+    s.size = std::max<qint64>(0, size);
+    s.fetch = std::move(fetch);
+    // The first blocks, already read.
+    for (qint64 i = 0; i * kBlock < std::min<qint64>(first.size(), s.size); ++i)
+        if (std::min((i + 1) * kBlock, s.size) <= first.size()) s.keep(i, first.mid(i * kBlock, kBlock), kServerBlocksKept);
+    buffer.setPieces(s.size > 0 ? std::vector<Piece>{{false, 0, s.size}} : std::vector<Piece>{});
+    return buffer;
+}
+
+bool ByteBuffer::isComplete() const {
+    return !original_->remote();
+}
+
+bool ByteBuffer::isAvailable(qint64 position, qint64 length) const {
+    if (!original_->remote()) return true;
+    position = std::clamp<qint64>(position, 0, size_);
+    length = std::clamp<qint64>(length, 0, size_ - position);
+    if (length == 0) return true;
+    auto [index, start] = locate(position);
+    qint64 offset = position - start;
+    while (length > 0 && size_t(index) < pieces_.size()) {
+        const Piece& piece = pieces_[size_t(index)];
+        const qint64 n = std::min(length, piece.length - offset);
+        if (!piece.added && !original_->available(piece.start + offset, n)) return false;
+        length -= n;
+        offset = 0;
+        ++index;
+    }
+    return true;
+}
+
+bool ByteBuffer::completeWith(QByteArray whole) {
+    Source& s = *original_;
+    if (!s.remote()) return true;
+    if (whole.size() != s.size) return false;
+    s.bytes = std::move(whole);
+    s.fetch = {};
+    s.blocks.clear();
+    return true;
 }
 
 bool ByteBuffer::isFileBacked() const {

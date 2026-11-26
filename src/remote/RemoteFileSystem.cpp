@@ -263,6 +263,30 @@ void RemoteFileSystem::readFile(const QString& path, QObject* context, ProgressC
                          });
 }
 
+void RemoteFileSystem::readRange(const QString& path, qint64 offset, qint64 length, QObject* context, ReadCallback done) {
+    const auto where = serverPath(destination(), path, context, [done](const FileResult& r) { done({}, {}, r); });
+    if (!where) return;
+    struct State {
+        QByteArray bytes;
+        FileInfo info;
+    };
+    auto state = std::make_shared<State>();
+    protocol::Writer w;
+    w.str(*where).u64(uint64_t(std::max<qint64>(0, offset))).u64(uint64_t(std::clamp<qint64>(length, 0, qint64(protocol::kMaxRange))));
+    connection_->request(protocol::ReadRange, w.payload(), context, [state, done](protocol::Type type, std::string_view payload) {
+        switch (type) {
+        case protocol::StatReply: {
+            protocol::Reader r(payload);
+            state->info = infoOf(r.stat());
+            break;
+        }
+        case protocol::Data: state->bytes.append(payload.data(), qsizetype(payload.size())); break;
+        case protocol::Done: done(std::move(state->bytes), state->info, {}); break;
+        default: done({}, {}, resultOf(payload)); break;
+        }
+    });
+}
+
 void RemoteFileSystem::writeFile(const QString& path, const QByteArray& bytes, const std::optional<FileInfo>& expected,
                                  QObject* context, WriteCallback done) {
     const auto where = serverPath(destination(), path, context, [done](const FileResult& r) { done({}, r); });

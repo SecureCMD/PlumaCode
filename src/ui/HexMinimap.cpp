@@ -22,6 +22,7 @@ HexMinimap::HexMinimap(HexView* view, QWidget* parent) : QWidget(parent), view_(
     connect(&timer_, &QTimer::timeout, this, &HexMinimap::refresh);
     connect(view_, &HexView::contentChanged, &timer_, qOverload<>(&QTimer::start));
     connect(view_, &HexView::bufferReset, &timer_, qOverload<>(&QTimer::start));
+    connect(view_, &HexView::bufferCompleted, &timer_, qOverload<>(&QTimer::start));
     connect(view_->verticalScrollBar(), &QScrollBar::valueChanged, this, qOverload<>(&QWidget::update));
     connect(view_->verticalScrollBar(), &QScrollBar::rangeChanged, this, qOverload<>(&QWidget::update));
 }
@@ -39,7 +40,9 @@ QColor HexMinimap::colour(double entropy) {
 
 void HexMinimap::refresh() {
     timer_.stop();
-    entropies_ = plumacode::hextools::entropyMap(view_->buffer(), std::max(1, height()));
+    // HX-21: a file on a server read as shown: mapping it would read all of it.
+    if (view_->buffer().isComplete()) entropies_ = plumacode::hextools::entropyMap(view_->buffer(), std::max(1, height()));
+    else entropies_.clear();
     update();
 }
 

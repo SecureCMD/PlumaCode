@@ -19,6 +19,7 @@ void stat(Output& out, uint32_t id, Reader& in);
 void listDirectory(Output& out, uint32_t id, Reader& in);
 void listFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);
 void readFile(Output& out, uint32_t id, Reader& in);
+void readRange(Output& out, uint32_t id, Reader& in);
 void writeFile(Output& out, uint32_t id, Reader& in);
 void createFile(Output& out, uint32_t id, Reader& in);
 void findInFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);

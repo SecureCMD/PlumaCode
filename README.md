@@ -230,8 +230,10 @@ text, with its unsaved changes; the bytes are those the file would have if saved
   every match; **Replace** (Find → Replace) changes one or all of them, as one undo step.
   **Go to Line** goes to an offset (`0x1F`, `1Fh`, `31`, or `+16`/`-16` from the caret). The
   status bar shows the offset and the byte.
-- Files of any size open at once: over 64 MB they are read as they are shown.
-  `"hexBytesPerRow"` sets the bytes per row (16; 0 fits the window).
+- Files of any size open at once: over 64 MB they are read as they are shown, also on servers
+  (only the parts you look at are read over the network; editing, finding, saving and the other
+  tools read the rest first, or **Read All** does). `"hexBytesPerRow"` sets the bytes per row
+  (16; 0 fits the window).
 - The **data inspector**, at the right, shows the bytes at the caret as integers of 8 to 64 bits
   with and without sign, float and double, a UTF-8 character, a Unix date and bits, in little or
   big endian. Double-click a value to type another one; its bytes are written there. **Edit →
@@ -420,6 +422,7 @@ for macOS next to it; commit the results.
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
 | `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session; the entropy map, statistics and strings; what a screen reader hears; a PNG's structure in the tree and on the bytes |
+| `tst_remotewindow` (HX-21) | A large binary file on a server read as it is shown: blocks asked for and arriving, editing reading the rest, saving, reloading, finding after reading it all |
 | `tst_hextools` | The hex editor's tools: the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
 | `tst_hextemplates` | The structure templates: PNG, ZIP, ELF, PE and Mach-O (and universal) files made byte by byte read back as their fields, the test's own executable, and the same files cut short and damaged at random (every field within the file, no crash) |
 | `tst_bytebuffer` | The hex editor's bytes: edits anywhere against a plain array, undo and redo, the saved state, large files read by blocks, search across edits, with wildcards, and replacing all as one step |
