@@ -22,6 +22,7 @@
 #include <QKeySequence>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QMimeData>
 #include <QPushButton>
 #include <QSaveFile>
@@ -1973,9 +1974,33 @@ void MainWindow::linkHexComparison(DocumentTab* left, DocumentTab* other) {
     HexView* a = left->hexEditor()->view();
     HexView* b = other->hexEditor()->view();
     a->setPartner(b);
-    // How much they differ, when it is quick to know.
+    // HX-25: aligned, so that inserted or deleted bytes do not make the rest differ.
+    const qint64 larger = std::max(a->buffer().size(), b->buffer().size());
+    if (larger <= HexView::alignLimit() && a->buffer().isComplete() && b->buffer().isComplete()) {
+        std::unique_ptr<QProgressDialog> progress;
+        const qint64 total = b->buffer().size();
+        const bool aligned = a->alignWithPartner([&](qint64 at) {
+            if (!progress) {
+                progress = std::make_unique<QProgressDialog>(tr("Aligning the two files…"), tr("Cancel"), 0, 1000, this);
+                progress->setWindowModality(Qt::WindowModal);
+                progress->setMinimumDuration(400);
+            }
+            progress->setValue(int(total > 0 ? at * 1000 / total : 0));
+            return !progress->wasCanceled();
+        });
+        if (aligned) {
+            const HexView::DiffSummary d = a->diffSummary();
+            if (d.changed == 0 && d.deleted == 0 && d.inserted == 0) statusBar_->showMessage(tr("The two are the same, byte for byte."), 8000);
+            else
+                statusBar_->showMessage(tr("Changed: %1 bytes; only at the left: %2; only at the right: %3. Find → Next Change goes from one to the next.")
+                                            .arg(QLocale().toString(d.changed), QLocale().toString(d.deleted), QLocale().toString(d.inserted)),
+                                        10000);
+            return;
+        }
+    }
+    // How much they differ, offset by offset, when it is quick to know.
     constexpr qint64 kCountLimit = 256 << 20;
-    if (std::max(a->buffer().size(), b->buffer().size()) <= kCountLimit) {
+    if (larger <= kCountLimit) {
         const qint64 n = a->differenceCount();
         statusBar_->showMessage(n == 0 ? tr("The two are the same, byte for byte.")
                                        : tr("Bytes that differ: %1. Find → Next Change goes from one to the next.").arg(QLocale().toString(n)),

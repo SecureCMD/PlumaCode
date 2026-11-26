@@ -3031,6 +3031,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Bytes as &amp;Image</source>
         <translation>Bytes como &amp;imagen</translation>
     </message>
+    <message>
+        <source>Aligning the two files…</source>
+        <translation>Alineando los dos archivos…</translation>
+    </message>
+    <message>
+        <source>Changed: %1 bytes; only at the left: %2; only at the right: %3. Find → Next Change goes from one to the next.</source>
+        <translation>Cambiados: %1 bytes; solo a la izquierda: %2; solo a la derecha: %3. Buscar → Cambio siguiente va de uno a otro.</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>

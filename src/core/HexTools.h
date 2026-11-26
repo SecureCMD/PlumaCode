@@ -210,6 +210,26 @@ struct BytePattern {
 };
 std::optional<BytePattern> parseHexPattern(const QString& text);
 
+// --- HX-25 ---------------------------------------------------------------------------------
+
+// Two files aligned: runs of bytes equal in both, changed (as many in each), only in the first
+// (deleted) or only in the second (inserted). Each run's place in both files, in order.
+struct DiffRun {
+    enum Kind { Equal, Changed, Deleted, Inserted };
+    Kind kind = Equal;
+    qint64 aStart = 0;
+    qint64 aLength = 0;
+    qint64 bStart = 0;
+    qint64 bLength = 0;
+    bool operator==(const DiffRun&) const = default;
+};
+// Common start and end; between them, runs of 32 bytes or more found in both (by a rolling
+// hash) in order, and the gaps between those compared byte by byte (Myers) when small, else
+// counted as changed. Near-linear for similar files. Nullopt when `progress` (given how far into
+// `b`) cancels.
+std::optional<std::vector<DiffRun>> alignBytes(QByteArrayView a, QByteArrayView b,
+                                               const std::function<bool(qint64)>& progress = {});
+
 // --- HX-29 ---------------------------------------------------------------------------------
 
 // A repeating XOR key, as it lines up with the first byte of the data it was found in (byte i

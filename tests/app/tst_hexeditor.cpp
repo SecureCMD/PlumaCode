@@ -1546,6 +1546,71 @@ private slots:
         p->grab();
     }
 
+    // HX-25: aligned, bytes inserted do not make the rest differ; runs one by one; scrolling
+    // through the alignment; edits align again.
+    void alignedCompare() {
+        HexView a;
+        HexView b;
+        for (HexView* v : {&a, &b}) {
+            v->resize(700, 200);
+            v->setBytesPerRow(16);
+        }
+        QByteArray left;
+        for (int i = 0; i < 20000; ++i) left.append(char((i * 7919) % 251));
+        QByteArray right = left;
+        right.insert(100, QByteArray(32, 'I'));  // inserted
+        right.remove(5000 + 32, 16);              // deleted
+        right[9000] = char(right[9000] ^ 0xFF);   // changed
+        a.setBuffer(ByteBuffer(left));
+        b.setBuffer(ByteBuffer(right));
+        a.setPartner(&b);
+        QVERIFY(a.alignWithPartner());
+        QVERIFY(a.alignment() && b.alignment());
+        const HexView::DiffSummary d = a.diffSummary();
+        QCOMPARE(d.changed, 1);
+        QCOMPARE(d.deleted, 16);
+        QCOMPARE(d.inserted, 32);
+        QCOMPARE(b.diffSummary().inserted, 16);  // from the right's side, the other way
+        QCOMPARE(a.differenceCount(), 1 + 16 + 32);
+        QCOMPARE(a.mapToPartner(200), 232);
+        QCOMPARE(b.mapToPartner(232), 200);
+        QCOMPARE(a.mapToPartner(8000), 8000 + 32 - 16);
+
+        // Next Change: the insertion (a bar at 100 here, the bytes there), the deletion, the change.
+        a.setCaret(0);
+        QVERIFY(a.goToDifference(true));
+        QCOMPARE(a.caret(), 100);
+        QVERIFY(!a.hasSelection());
+        QCOMPARE(b.selection(), std::make_pair(qint64(100), qint64(132)));
+        QVERIFY(a.goToDifference(true));
+        QCOMPARE(a.selection(), std::make_pair(qint64(5000), qint64(5016)));
+        QCOMPARE(b.caret(), 5032);
+        QVERIFY(a.goToDifference(true));
+        QCOMPARE(a.selection().first, 9000 - 32 + 16);
+        QVERIFY(!a.goToDifference(true));
+        QVERIFY(a.goToDifference(false));
+        QCOMPARE(a.selection(), std::make_pair(qint64(5000), qint64(5016)));
+        QVERIFY(b.goToDifference(false));  // from the other side too
+        QCOMPARE(b.selection(), std::make_pair(qint64(100), qint64(132)));
+
+        // Scrolling the right to its row of 8000 shows the left's row of the same bytes.
+        b.verticalScrollBar()->setValue(int((8000 + 16) / 16));
+        QCOMPARE(a.verticalScrollBar()->value(), 8000 / 16);
+        a.grab();
+        b.grab();
+
+        // An edit aligns again after a pause.
+        b.replaceRange(0, 0, "NEW", false);
+        QTRY_COMPARE(a.diffSummary().inserted, 35);
+        // Too large to align: offset by offset.
+        HexView::setAlignLimit(1000);
+        QVERIFY(!a.alignWithPartner());
+        QVERIFY(!a.alignment() && !b.alignment());
+        HexView::setAlignLimit(qint64(64) << 20);
+        a.setPartner(nullptr);
+        QVERIFY(!b.alignment());
+    }
+
     // HX-17: the bookmarks and the caret of a document in hex, through the session.
     void sessionBookmarks() {
         const QString bin = dir_.filePath(QStringLiteral("b/data.bin"));

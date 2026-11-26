@@ -13,6 +13,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Character tables and relative search:** `.tbl` tables for the hex editor's text column, and relative search for text in unknown encodings, which can make a table (Edit → Bytes).
 - **More file structures:** GIF, JPEG, BMP, RIFF (WAV, AVI, WebP), MP4/MOV/HEIF, PDF, SQLite, gzip, tar, Java class, DEX and WebAssembly, besides PNG, ZIP, ELF, PE and Mach-O.
 - **Bytes as an image:** the bytes drawn as grey, RGB, RGBA or 1-bit pixels in the side panel, in rows of any width; a click goes to the byte (Edit → Bytes → Show → Bytes as Image).
+- **Binary comparison with insertions and deletions:** comparing two files in hex aligns them, so bytes inserted or deleted do not make the rest differ; Next/Previous Change go run by run, and the two scroll together through the alignment.
 - **Changed bytes since saving:** the bytes typed or pasted are tinted until the file is saved, not until it is closed.
 
 ## 3.0.0
