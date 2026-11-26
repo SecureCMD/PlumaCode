@@ -174,6 +174,14 @@ void HexView::select(qint64 start, qint64 end) {
     else setCaret(end - 1, start);
 }
 
+// --- HX-16 --------------------------------------------------------------------------------
+
+void HexView::setRegions(QList<Region> regions) {
+    std::stable_sort(regions.begin(), regions.end(), [](const Region& a, const Region& b) { return a.start < b.start; });
+    regions_ = std::move(regions);
+    viewport()->update();
+}
+
 // --- HX-17 --------------------------------------------------------------------------------
 
 void HexView::setBookmarks(const QList<plumacode::hextools::Bookmark>& bookmarks) {
@@ -509,6 +517,16 @@ void HexView::paintEvent(QPaintEvent*) {
     const QByteArray around = buffer_.read(first * perRow_ - before, qint64(count) * perRow_ + before + 3);
     const std::vector<plumacode::hextools::TextCell> cells =
         plumacode::hextools::textCells(display_.encoding, around, before, qsizetype(count) * perRow_);
+    // HX-16: the regions on screen (a file can have thousands).
+    QList<const Region*> shownRegions;
+    {
+        const qint64 from = first * perRow_;
+        const qint64 to = from + qint64(count) * perRow_;
+        for (const Region& g : std::as_const(regions_)) {
+            if (g.start >= to) break;
+            if (g.start + g.length > from) shownRegions.append(&g);
+        }
+    }
     // HX-12: the other's bytes, to tint those that differ.
     const QByteArray theirs = partner_ ? partner_->buffer_.read(first * perRow_, qint64(count) * perRow_) : QByteArray();
     const qint64 theirSize = partner_ ? partner_->buffer_.size() : 0;
@@ -536,6 +554,19 @@ void HexView::paintEvent(QPaintEvent*) {
             const uchar byte = uchar(bytes[qsizetype(r * perRow_ + c)]);
             const QRect hex = byteRect(offset, Pane::Hex);
             const QRect text = byteRect(offset, Pane::Text);
+            // HX-16: the structure's parts, lightly; the later ones (smaller, inside) over them.
+            for (const Region* g : std::as_const(shownRegions)) {
+                if (g->start > offset) break;
+                if (offset < g->start + g->length) {
+                    QColor tint = color(g->rgb);
+                    tint.setAlpha(55);
+                    const QRect band = offset + 1 < g->start + g->length && c + 1 < perRow_
+                                           ? QRect(hex.left(), y, hexColumnX(c + 1) - hexColumnX(c), lh)
+                                           : hex;
+                    p.fillRect(band, tint);
+                    p.fillRect(text, tint);
+                }
+            }
             // HX-17: under the differences and the selection.
             for (const auto& b : std::as_const(bookmarks_)) {
                 if (b.start > offset) break;

@@ -1091,6 +1091,8 @@ void MainWindow::createMenus() {
     // HX-20.
     hexCommand(bytes, "hex_statistics", tr("Byte S&tatistics…"), &HexEditor::showStatistics);
     hexCommand(bytes, "hex_strings", tr("E&xtract Strings"), &HexEditor::showStrings);
+    // HX-16.
+    hexCommand(bytes, "hex_structure", tr("Str&ucture"), &HexEditor::showStructure);
     // HX-17.
     bytes->addSeparator();
     hexCommand(bytes, "hex_add_bookmark", tr("Add &Bookmark…"), &HexEditor::openBookmarkBar);
