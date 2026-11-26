@@ -46,6 +46,10 @@
     // document). 0: as many as fit in the window, in eights.
     "hexBytesPerRow": 16,
 
+    // The data inspector at the right of the hex editor: the bytes at the caret as numbers,
+    // a character and a date (Edit → Bytes → Data Inspector shows or hides it in the window).
+    "hexInspector": true,
+
     // What the window shows at the right of its menu bar, in order. "clock": the date and the
     // time, which stay there in full screen too. [] shows nothing.
     "menuBarItems": ["clock"],

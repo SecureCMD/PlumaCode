@@ -68,6 +68,7 @@ endfunction()
 
 plumacode_add_test(tst_textfile core/tst_textfile.cpp)
 plumacode_add_test(tst_bytebuffer core/tst_bytebuffer.cpp)
+plumacode_add_test(tst_hextools core/tst_hextools.cpp)
 plumacode_add_test(tst_fidelity markdown/tst_fidelity.cpp markdown/TestSupport.h)
 plumacode_add_test(tst_layout markdown/tst_layout.cpp markdown/TestSupport.h)
 plumacode_add_test(tst_syntax core/tst_syntax.cpp)

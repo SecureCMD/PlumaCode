@@ -4,6 +4,8 @@ add_subdirectory(shared)
 qt_add_library(plumacore STATIC
     core/ByteBuffer.cpp
     core/ByteBuffer.h
+    core/HexTools.cpp
+    core/HexTools.h
     core/Indentation.cpp
     core/Indentation.h
     core/FuzzyMatcher.cpp
@@ -156,6 +158,8 @@ qt_add_library(plumaapp STATIC
     ui/FunctionKeyBar.h
     ui/HexEditor.cpp
     ui/HexEditor.h
+    ui/HexInspector.cpp
+    ui/HexInspector.h
     ui/HexView.cpp
     ui/HexView.h
     ui/MenuBarExtras.cpp

@@ -75,6 +75,7 @@
 #include "ui/FunctionKeyBar.h"
 #include "ui/MenuBarExtras.h"
 #include "ui/GoToLineBar.h"
+#include "core/HexTools.h"
 #include "ui/HexEditor.h"
 #include "ui/HexView.h"
 #include "ui/InfoBar.h"
@@ -185,6 +186,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     applyChrome();
     applyRemoteSettings();
     wordWrapAction_->setChecked(wordWrap());
+    if (hexInspectorAction_) hexInspectorAction_->setChecked(hexInspector());
     connect(settings_, &SettingsStore::changed, this, [this] {
         applySettings();
         showSettingsProblems();
@@ -343,6 +345,8 @@ void MainWindow::applySettings() {
     applyMenuBarExtras();
     for (DocumentTab* tab : allTabs()) tab->applySettings(settings_->settings(), theme_, zoom_);
     applyWordWrap();
+    for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(hexInspector());
+    if (hexInspectorAction_) hexInspectorAction_->setChecked(hexInspector());
     indexer_->setFilter(folderFilter());
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
@@ -562,6 +566,7 @@ MainWindow::Workspace MainWindow::workspace() const {
     if (grid_->count() > 1) w.grid = grid_->save();
     if (sideBar_ && !folder_.isEmpty()) w.expanded = sideBar_->expandedFolders();
     w.wordWrap = wordWrap_;
+    w.hexInspector = hexInspector_;
     if (sideBar_) {
         w.sideBar = !sideBar_->isHidden();
         w.sideBarWidth = w.sideBar ? body_->sizes().value(0) : sideBarWidth_;
@@ -572,6 +577,7 @@ MainWindow::Workspace MainWindow::workspace() const {
 void MainWindow::restoreWorkspace(const Workspace& w) {
     if (!w.grid.isEmpty()) applyLayout(w.grid);
     if (w.wordWrap) setWordWrap(*w.wordWrap);
+    if (w.hexInspector) setHexInspector(*w.hexInspector);
     // A folder given on the command line stays.
     if (folder_.isEmpty() && !w.folder.isEmpty() && (plumacode::paths::isRemote(w.folder) || QFileInfo(w.folder).isDir())) {
         restoringWorkspace_ = true;
@@ -608,6 +614,16 @@ void MainWindow::applyWordWrap() {
     const bool on = wordWrap();
     for (DocumentTab* tab : allTabs()) tab->setWordWrap(on);
     if (wordWrapAction_) wordWrapAction_->setChecked(on);
+}
+
+void MainWindow::setHexInspector(bool on) {
+    hexInspector_ = on;
+    for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(on);
+    if (hexInspectorAction_) hexInspectorAction_->setChecked(on);
+}
+
+bool MainWindow::hexInspector() const {
+    return hexInspector_.value_or(settings_->settings().hexInspector);
 }
 
 void MainWindow::rememberMarkdownMode(DocumentTab* tab) {
@@ -1012,6 +1028,41 @@ void MainWindow::createMenus() {
     codeCommand(folding, "unfold_all", tr("Unfold A&ll"), &EditorView::unfoldAll);
     // E-06.
     codeCommand(edit, "move_to_brackets", tr("Go to &Matching Bracket"), &EditorView::goToMatchingBracket);
+
+    // HX-13..HX-15: the hex editor's tools on the selected bytes; only there.
+    using HexToolFn = std::function<void(HexEditor*)>;
+    auto hexCommand = [this, command](QMenu* menu, const char* id, const QString& text, HexToolFn fn) {
+        QAction* action = command(menu, id, text, [this, fn] {
+            if (DocumentTab* tab = currentDocument(); tab && tab->hexEditor()) fn(tab->hexEditor());
+        });
+        action->setEnabled(false);
+        hexActions_.append(action);
+        return action;
+    };
+    QMenu* bytes = edit->addMenu(tr("&Bytes"));
+    // HX-11: the data inspector beside the hex view, in all the window's documents.
+    hexInspectorAction_ = command(bytes, "toggle_hex_inspector", tr("&Data Inspector"), [this] { setHexInspector(!hexInspector()); });
+    hexInspectorAction_->setCheckable(true);  // checked once the settings are read
+    bytes->addSeparator();
+    using CodeFormat = plumacode::hextools::CodeFormat;
+    QMenu* copyAs = bytes->addMenu(tr("Copy &As"));
+    hexCommand(copyAs, "hex_copy_as_hex", tr("&Hex Digits"), [](HexEditor* h) { h->copyAs(CodeFormat::Hex); });
+    hexCommand(copyAs, "hex_copy_as_c", tr("&C Array"), [](HexEditor* h) { h->copyAs(CodeFormat::C); });
+    hexCommand(copyAs, "hex_copy_as_python", tr("&Python Bytes"), [](HexEditor* h) { h->copyAs(CodeFormat::Python); });
+    hexCommand(copyAs, "hex_copy_as_base64", tr("&Base64"), [](HexEditor* h) { h->copyAs(CodeFormat::Base64); });
+    hexCommand(copyAs, "hex_copy_as_escaped", tr("&Escaped String"), [](HexEditor* h) { h->copyAs(CodeFormat::Escaped); });
+    bytes->addSeparator();
+    using Tool = HexEditor::BytesTool;
+    hexCommand(bytes, "hex_fill", tr("&Fill Selection…"), [](HexEditor* h) { h->openBytesBar(Tool::Fill); });
+    hexCommand(bytes, "hex_insert", tr("&Insert Bytes…"), [](HexEditor* h) { h->openBytesBar(Tool::Insert); });
+    hexCommand(bytes, "hex_operation", tr("&Operation on Selection…"), [](HexEditor* h) { h->openBytesBar(Tool::Xor); });
+    bytes->addSeparator();
+    hexCommand(bytes, "hex_reverse", tr("&Reverse Bytes"), &HexEditor::reverseSelection);
+    hexCommand(bytes, "hex_swap_16", tr("Swap Byte Order, &16-bit"), [](HexEditor* h) { h->swapSelection(2); });
+    hexCommand(bytes, "hex_swap_32", tr("Swap Byte Order, &32-bit"), [](HexEditor* h) { h->swapSelection(4); });
+    hexCommand(bytes, "hex_swap_64", tr("Swap Byte Order, &64-bit"), [](HexEditor* h) { h->swapSelection(8); });
+    bytes->addSeparator();
+    hexCommand(bytes, "hex_checksums", tr("&Checksums…"), &HexEditor::showChecksums);
 
     // E-02. Esc goes back to a single selection (Scintilla's own key).
     QMenu* selection = menuBar()->addMenu(tr("&Selection"));
@@ -2563,6 +2614,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     if (!tab) return nullptr;
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->setWordWrap(wordWrap());
+    tab->setHexInspectorVisible(hexInspector());
     tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
     tab->viewport()->setProperty("plumaFiltered", true);
     // Zooming one editor with the mouse wheel zooms them all.
@@ -2616,6 +2668,8 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     connect(tab, &DocumentTab::linkActivated, this, [this, tab](const QString& url) { openLink(tab, url); });
     connect(tab, &DocumentTab::formatChanged, this, [this, tab] {
         if (hexAction_ && tab == currentDocument()) hexAction_->setChecked(tab->isHexView());  // HX-09
+        if (tab == currentDocument())
+            for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab->isHexView());
     });
     connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
     connect(tab, &DocumentTab::saveFinished, this,
@@ -3106,6 +3160,7 @@ void MainWindow::currentChanged() {
     }
     DocumentTab* tab = currentDocument();
     if (hexAction_) hexAction_->setChecked(tab && tab->isHexView());
+    for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab && tab->isHexView());
     if (tab) {
         checkDisk(tab);
         // RD-01: the order of use.

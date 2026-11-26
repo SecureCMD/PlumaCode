@@ -183,6 +183,8 @@ public:
     bool isHexView() const { return document()->hexActive_; }
     HexEditor* hexEditor() const { return document()->hexActive_ ? document()->hex_ : nullptr; }
     bool toggleHexMode(QString* error = nullptr);
+    // HX-11: whether the hex editor shows the data inspector.
+    void setHexInspectorVisible(bool visible);
     // Widget that receives drops and the first paint.
     QWidget* viewport() const;
 
@@ -282,6 +284,7 @@ private:
     bool markdownActive_ = false;
     HexEditor* hex_ = nullptr;  // created for the first hex document
     bool hexActive_ = false;
+    bool hexInspector_ = true;
     bool viewDirty_ = false;  // the text moved between views with unsaved changes
     plumacode::Settings settings_ = plumacode::Settings::defaults();
     plumacode::Theme theme_;

@@ -61,6 +61,9 @@ public:
     // HX-07: selects the next (or previous) match after the caret, wrapping around. False when
     // there is none.
     bool find(const QByteArray& pattern, bool forward, bool ignoreCase);
+    // HX-11, HX-14: `remove` bytes at `start` become `bytes`, as one undo step, and are
+    // selected (unless `select` is false: the caret stays). False when read-only.
+    bool replaceRange(qint64 start, qint64 remove, const QByteArray& bytes, bool select = true);
 
     // The text for the clipboard: hex digits from the hex column ("4D 5A 90"), the bytes from
     // the text one. And what a pasted text gives: hex digits from the hex column when it is

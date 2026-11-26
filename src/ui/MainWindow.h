@@ -185,6 +185,7 @@ public:
         int sideBarWidth = 0;
         QJsonObject grid;  // G-09: GroupGrid::save(); empty for one group
         std::optional<bool> wordWrap = std::nullopt;  // turned on or off in the window; none: the setting
+        std::optional<bool> hexInspector = std::nullopt;  // HX-11, likewise
         QStringList expanded;  // WS-04: the folders open in the side bar, relative to `folder`
     };
     Workspace workspace() const;
@@ -306,6 +307,9 @@ public:
     // E-08: View > Word Wrap, for every document of the window. Until the window turns it on or
     // off, the "wordWrap" setting decides; after that the window's choice, kept in the session.
     void setWordWrap(bool on);
+    // HX-11: the data inspector in the window's hex editors.
+    void setHexInspector(bool on);
+    bool hexInspector() const;
     bool wordWrap() const;
 
     // Markdown (MD-06): Cmd/Ctrl+E, remembered for each file while PlumaCode runs.
@@ -476,6 +480,9 @@ private:
     plumacode::Theme theme_;
     int zoom_ = 0;
     std::optional<bool> wordWrap_;
+    std::optional<bool> hexInspector_;  // HX-11
+    QAction* hexInspectorAction_ = nullptr;
+    QList<QAction*> hexActions_;  // HX-11..HX-15: only for a document in hex
     QAction* wordWrapAction_ = nullptr;
     void applyWordWrap();
     bool forcedColorScheme_ = false;  // the theme set the light/dark appearance, not the system
