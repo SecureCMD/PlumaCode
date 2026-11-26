@@ -1165,6 +1165,10 @@
         <source>The text column uses that table now (Edit → Bytes → Show → No Character Table goes back).</source>
         <translation>La columna de texto usa ahora esa tabla (Editar → Bytes → Presentación → Sin tabla de caracteres vuelve atrás).</translation>
     </message>
+    <message>
+        <source>Image</source>
+        <translation>Imagen</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -1241,6 +1245,61 @@
     <message>
         <source>Not an IPS or BPS patch.</source>
         <translation>No es un parche IPS ni BPS.</translation>
+    </message>
+</context>
+<context>
+    <name>HexPicture</name>
+    <message>
+        <source>Pixels</source>
+        <translation>Píxeles</translation>
+    </message>
+    <message>
+        <source>Grey, 1 byte</source>
+        <translation>Gris, 1 byte</translation>
+    </message>
+    <message>
+        <source>RGB, 3 bytes</source>
+        <translation>RGB, 3 bytes</translation>
+    </message>
+    <message>
+        <source>RGBA, 4 bytes</source>
+        <translation>RGBA, 4 bytes</translation>
+    </message>
+    <message>
+        <source>1 bit</source>
+        <translation>1 bit</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Ancho</translation>
+    </message>
+    <message>
+        <source> px</source>
+        <translation> px</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>From the Caret</source>
+        <translation>Desde el cursor</translation>
+    </message>
+    <message>
+        <source>Start the image at the caret (or the selection).</source>
+        <translation>Empieza la imagen en el cursor (o en la selección).</translation>
+    </message>
+    <message>
+        <source>No bytes from 0x%1.</source>
+        <translation>No hay bytes desde 0x%1.</translation>
+    </message>
+    <message>
+        <source>From 0x%1, %2 bytes, %3×%4 pixels.</source>
+        <translation>Desde 0x%1, %2 bytes, %3×%4 píxeles.</translation>
+    </message>
+    <message>
+        <source>The rest does not fit; From the Caret starts further on.</source>
+        <translation>El resto no cabe; «Desde el cursor» empieza más adelante.</translation>
     </message>
 </context>
 <context>
@@ -1351,6 +1410,10 @@
     <message>
         <source>A load command that does not fit</source>
         <translation>Un comando de carga que no cabe</translation>
+    </message>
+    <message>
+        <source>overflow, freelist or unused</source>
+        <translation>desbordamiento, libre o sin usar</translation>
     </message>
 </context>
 <context>
@@ -2963,6 +3026,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
             <numerusform>%1: de 0x%2 a 0x%3, en %n tramo; los huecos, rellenos con FF.</numerusform>
             <numerusform>%1: de 0x%2 a 0x%3, en %n tramos; los huecos, rellenos con FF.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Bytes as &amp;Image</source>
+        <translation>Bytes como &amp;imagen</translation>
     </message>
 </context>
 <context>

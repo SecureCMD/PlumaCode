@@ -2,6 +2,7 @@
 // Copyright (c) 2026 SecureCMD
 
 #include "core/HexTemplates.h"
+#include "core/HexTemplatesInternal.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -18,136 +19,7 @@ namespace plumacode::templates {
 
 namespace {
 
-// Counts and sizes taken from a file are capped: a crafted header cannot ask for millions of
-// fields or for gigabytes to be read.
-constexpr qint64 kMaxEntries = 4096;
-constexpr qint64 kMaxCrc = 16 << 20;
-
-QString note(const char* text) {
-    return QCoreApplication::translate("HexTemplates", text);
-}
-
-QString hex(quint64 v) {
-    return QStringLiteral("0x") + QString::number(v, 16).toUpper();
-}
-
-// Reads numbers from the buffer in one byte order, never past its end.
-class Reader {
-public:
-    Reader(const ByteBuffer& buffer, bool bigEndian) : buffer_(buffer), big_(bigEndian) {}
-
-    qint64 size() const { return buffer_.size(); }
-    bool has(qint64 offset, qint64 length) const {
-        return offset >= 0 && length >= 0 && offset <= size() && length <= size() - offset;
-    }
-    std::optional<quint64> u(qint64 offset, int bytes) const {
-        if (!has(offset, bytes)) return std::nullopt;
-        const QByteArray b = buffer_.read(offset, bytes);
-        quint64 v = 0;
-        for (int i = 0; i < bytes; ++i) v = (v << 8) | uchar(b[big_ ? i : bytes - 1 - i]);
-        return v;
-    }
-    QByteArray bytes(qint64 offset, qint64 length) const {
-        return has(offset, length) ? buffer_.read(offset, length) : QByteArray();
-    }
-    // A NUL-terminated (or `length`-long) name.
-    QString text(qint64 offset, qint64 length) const {
-        QByteArray b = bytes(offset, length);
-        if (const qsizetype nul = b.indexOf('\0'); nul >= 0) b.truncate(nul);
-        return QString::fromLatin1(b);
-    }
-    QString cString(qint64 offset, qint64 limit = 256) const {
-        if (!has(offset, 1)) return {};
-        return text(offset, std::min(limit, size() - offset));
-    }
-    bool bigEndian() const { return big_; }
-    void setBigEndian(bool big) { big_ = big; }
-    const ByteBuffer& buffer() const { return buffer_; }
-
-private:
-    const ByteBuffer& buffer_;
-    bool big_;
-};
-
-Field group(const QString& name, qint64 offset, qint64 length, const QString& value = {}) {
-    Field f;
-    f.name = name;
-    f.value = value;
-    f.offset = offset;
-    f.length = length;
-    return f;
-}
-
-// A group's extent: from its first child to the end of its last.
-void fit(Field& f) {
-    if (f.children.empty()) return;
-    qint64 start = f.children.front().offset;
-    qint64 end = start;
-    for (const Field& c : f.children) {
-        start = std::min(start, c.offset);
-        end = std::max(end, c.offset + c.length);
-    }
-    f.offset = start;
-    f.length = end - start;
-}
-
-// Adds a number field; false (and a note) when the file ends before it.
-using Names = std::map<quint64, const char*>;
-struct Builder {
-    const Reader& r;
-    Field& parent;
-
-    std::optional<quint64> number(const QString& name, qint64 offset, int bytes, bool asHex = false, const Names* names = nullptr) {
-        const std::optional<quint64> v = r.u(offset, bytes);
-        Field f = group(name, offset, bytes);
-        if (!v) {
-            f.length = std::max<qint64>(0, std::min<qint64>(bytes, r.size() - offset));
-            f.value = note(QT_TRANSLATE_NOOP("HexTemplates", "(the file ends here)"));
-            f.problem = true;
-            parent.children.push_back(f);
-            return std::nullopt;
-        }
-        f.value = asHex ? hex(*v) : QString::number(*v);
-        if (names) {
-            const auto it = names->find(*v);
-            if (it != names->end()) f.value += QStringLiteral(" (%1)").arg(QLatin1String(it->second));
-        }
-        parent.children.push_back(f);
-        return v;
-    }
-    void bytes(const QString& name, qint64 offset, qint64 length, const QString& value = {}) {
-        Field f = group(name, offset, std::max<qint64>(0, length), value);
-        if (!r.has(offset, length)) {
-            f.length = std::max<qint64>(0, std::min<qint64>(length, r.size() - offset));
-            f.value = note(QT_TRANSLATE_NOOP("HexTemplates", "(outside the file)"));
-            f.problem = true;
-        }
-        parent.children.push_back(f);
-    }
-};
-
-QString dosDateTime(quint64 time, quint64 date) {
-    const int year = 1980 + int(date >> 9);
-    const int month = int((date >> 5) & 15);
-    const int day = int(date & 31);
-    return QStringLiteral("%1-%2-%3 %4:%5:%6")
-        .arg(year)
-        .arg(month, 2, 10, QLatin1Char('0'))
-        .arg(day, 2, 10, QLatin1Char('0'))
-        .arg(int(time >> 11), 2, 10, QLatin1Char('0'))
-        .arg(int((time >> 5) & 63), 2, 10, QLatin1Char('0'))
-        .arg(int(time & 31) * 2, 2, 10, QLatin1Char('0'));
-}
-
-QString unixTime(quint64 seconds) {
-    return QDateTime::fromSecsSinceEpoch(qint64(seconds), QTimeZone::UTC).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss 'UTC'"));
-}
-
-Field problemField(const QString& what, qint64 offset) {
-    Field f = group(what, offset, 0);
-    f.problem = true;
-    return f;
-}
+using namespace detail;
 
 // --- PNG -----------------------------------------------------------------------------------
 
@@ -811,7 +683,9 @@ bool propagate(Field& f) {
 }  // namespace
 
 const std::vector<Format>& allFormats() {
-    static const std::vector<Format> all{Format::Png, Format::Zip, Format::Elf, Format::Pe, Format::MachO};
+    static const std::vector<Format> all{Format::Png,  Format::Zip,     Format::Elf,  Format::Pe,     Format::MachO,  Format::Gif,
+                                         Format::Jpeg, Format::Bmp,     Format::Riff, Format::IsoBmff, Format::Pdf,   Format::Sqlite,
+                                         Format::Gzip, Format::Tar,     Format::JavaClass, Format::Dex, Format::Wasm};
     return all;
 }
 
@@ -822,12 +696,35 @@ QString formatName(Format format) {
     case Format::Elf: return QStringLiteral("ELF");
     case Format::Pe: return QStringLiteral("PE (Windows)");
     case Format::MachO: return QStringLiteral("Mach-O");
+    case Format::Gif: return QStringLiteral("GIF");
+    case Format::Jpeg: return QStringLiteral("JPEG");
+    case Format::Bmp: return QStringLiteral("BMP");
+    case Format::Riff: return QStringLiteral("RIFF (WAV, AVI, WebP)");
+    case Format::IsoBmff: return QStringLiteral("MP4 / MOV / HEIF");
+    case Format::Pdf: return QStringLiteral("PDF");
+    case Format::Sqlite: return QStringLiteral("SQLite");
+    case Format::Gzip: return QStringLiteral("gzip");
+    case Format::Tar: return QStringLiteral("tar");
+    case Format::JavaClass: return QStringLiteral("Java class");
+    case Format::Dex: return QStringLiteral("DEX (Android)");
+    case Format::Wasm: return QStringLiteral("WebAssembly");
     }
     return {};
 }
 
 std::optional<Format> detect(const ByteBuffer& buffer) {
-    const QByteArray head = buffer.read(0, 8);
+    const QByteArray head = buffer.read(0, 16);
+    if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) return Format::Gif;
+    if (head.startsWith("\xFF\xD8\xFF")) return Format::Jpeg;
+    if (head.startsWith("BM") && head.size() >= 14) return Format::Bmp;
+    if (head.startsWith("RIFF")) return Format::Riff;
+    if (head.mid(4, 4) == "ftyp") return Format::IsoBmff;
+    if (head.startsWith("%PDF-")) return Format::Pdf;
+    if (head.startsWith(QByteArray("SQLite format 3\0", 16))) return Format::Sqlite;
+    if (head.startsWith("\x1F\x8B")) return Format::Gzip;
+    if (head.startsWith("dex\n")) return Format::Dex;
+    if (head.startsWith(QByteArray("\0asm", 4))) return Format::Wasm;
+    if (buffer.read(257, 5) == "ustar") return Format::Tar;
     if (head.startsWith(QByteArray("\x89PNG\r\n\x1a\n", 8))) return Format::Png;
     if (head.startsWith("PK\x03\x04") || head.startsWith("PK\x05\x06")) return Format::Zip;
     if (head.startsWith("\x7F" "ELF")) return Format::Elf;
@@ -839,6 +736,8 @@ std::optional<Format> detect(const ByteBuffer& buffer) {
         if (le == 0xBEBAFECA && head.size() >= 8 && uchar(head[4]) == 0 && uchar(head[5]) == 0 && uchar(head[6]) == 0 &&
             uchar(head[7]) > 0 && uchar(head[7]) <= 32)
             return Format::MachO;
+        // A Java class: CAFEBABE, a minor version and a major one of 45 (Java 1.1) or more.
+        if (le == 0xBEBAFECA && head.size() >= 8 && ((uchar(head[6]) << 8) | uchar(head[7])) >= 45) return Format::JavaClass;
     }
     return std::nullopt;
 }
@@ -851,6 +750,18 @@ std::vector<Field> parse(const ByteBuffer& buffer, Format format) {
     case Format::Elf: fields = parseElf(buffer); break;
     case Format::Pe: fields = parsePe(buffer); break;
     case Format::MachO: fields = parseMachO(buffer, 0); break;
+    case Format::Gif: fields = parseGif(buffer); break;
+    case Format::Jpeg: fields = parseJpeg(buffer); break;
+    case Format::Bmp: fields = parseBmp(buffer); break;
+    case Format::Riff: fields = parseRiff(buffer); break;
+    case Format::IsoBmff: fields = parseIsoBmff(buffer); break;
+    case Format::Pdf: fields = parsePdf(buffer); break;
+    case Format::Sqlite: fields = parseSqlite(buffer); break;
+    case Format::Gzip: fields = parseGzip(buffer); break;
+    case Format::Tar: fields = parseTar(buffer); break;
+    case Format::JavaClass: fields = parseJavaClass(buffer); break;
+    case Format::Dex: fields = parseDex(buffer); break;
+    case Format::Wasm: fields = parseWasm(buffer); break;
     }
     for (Field& f : fields) {
         clampToFile(f, buffer.size());

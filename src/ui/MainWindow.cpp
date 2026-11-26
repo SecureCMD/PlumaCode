@@ -1270,6 +1270,9 @@ void MainWindow::createMenus() {
         if (!path.isEmpty() && !h->loadCharTable(path)) statusBar_->showMessage(h->message()->text(), 5000);
     });
     hexCommand(show, "hex_no_char_table", tr("&No Character Table"), [](HexEditor* h) { h->view()->setCharTable(nullptr); });
+    // HX-31.
+    show->addSeparator();
+    hexCommand(show, "hex_picture", tr("Bytes as &Image"), &HexEditor::showPicture);
 
     // E-02. Esc goes back to a single selection (Scintilla's own key).
     QMenu* selection = menuBar()->addMenu(tr("&Selection"));

@@ -8,6 +8,8 @@ qt_add_library(plumacore STATIC
     core/HexTools.h
     core/HexTemplates.cpp
     core/HexTemplates.h
+    core/HexTemplatesInternal.h
+    core/HexTemplatesMore.cpp
     core/HexPatches.cpp
     core/HexPatches.h
     core/HexRecords.cpp
@@ -177,6 +179,8 @@ qt_add_library(plumaapp STATIC
     ui/HexEditor.cpp
     ui/HexEditor.h
     ui/HexEditorTools.cpp
+    ui/HexPicture.cpp
+    ui/HexPicture.h
     ui/HexInspector.cpp
     ui/HexInspector.h
     ui/HexMinimap.cpp

@@ -26,6 +26,7 @@
 
 class HexInspector;
 class HexMinimap;
+class HexPicture;
 class QSpinBox;
 class QTimer;
 class HexView;
@@ -117,6 +118,10 @@ public:
     QTreeWidget* stringList() const { return stringList_; }
     QSpinBox* stringMinimum() const { return stringMinimum_; }
     QCheckBox* stringUtf16() const { return stringUtf16_; }
+
+    // HX-31: the bytes as an image, in the side panel (from the selection, else the start).
+    void showPicture();
+    HexPicture* picture() const { return picture_; }
 
     // HX-21: what the notice above a file on a server read as shown says (the reading's progress).
     void setServerProgress(const QString& text);
@@ -243,6 +248,7 @@ private:
     QComboBox* bookmarkColour_ = nullptr;
     bool listingBookmarks_ = false;
     HexMinimap* minimap_ = nullptr;
+    HexPicture* picture_ = nullptr;
     QPointer<QDialog> statisticsDialog_;
     QPointer<QDialog> xorDialog_;
     QPointer<QDialog> relativeDialog_;
