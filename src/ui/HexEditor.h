@@ -18,6 +18,8 @@
 #include <QPointer>
 #include <QWidget>
 
+#include "core/HexCodecs.h"
+#include "core/HexPatches.h"
 #include "core/HexTemplates.h"
 #include "core/HexTools.h"
 
@@ -127,6 +129,26 @@ public:
     QComboBox* structureFormat() const { return structureFormat_; }
     QCheckBox* structureColours() const { return structureColours_; }
 
+    // HX-28: the selection (or the whole file) decompressed or decoded (`decode`), or
+    // compressed or encoded; nullopt (with a message) when it is not that or too large. No
+    // codec: the one the first bytes say.
+    std::optional<QByteArray> convert(std::optional<plumacode::codecs::Codec> codec, bool decode,
+                                      plumacode::codecs::Codec* used = nullptr);
+    // HX-29: keys found in the selection (or the file): single-byte ones with the most text
+    // when `plaintext` is empty, else those under which it appears; lined up with the file's
+    // start. And the selection (or the file) XORed with one, as one undo step.
+    std::vector<plumacode::hextools::XorKey> findXorKeys(const QByteArray& plaintext, int maxLength = 16);
+    bool applyXorKey(const QByteArray& key);
+    void showXorKeys();
+    QDialog* xorDialog() const { return xorDialog_; }
+    // HX-33: a file's bytes in place of the selection or at the caret; the selection to a
+    // file; the changes since opening to an IPS or BPS patch; a patch applied, as one undo
+    // step. False with a message when they cannot.
+    bool insertFile(const QString& path);
+    bool saveSelection(const QString& path);
+    bool exportPatch(const QString& path, plumacode::patches::Format format);
+    bool applyPatch(const QString& path);
+
     // HX-15: the selection to the clipboard as code.
     bool copyAs(plumacode::hextools::CodeFormat format);
     // HX-13: the checksums of the selection, else of the whole file, in a window; with a
@@ -173,6 +195,9 @@ private:
     void listBookmarks();
     void colourStructure();
     QTreeWidgetItem* structureItem(const plumacode::templates::Field& field) const;
+    // The selection, else the whole file (up to 512 MB), once it is all here.
+    std::optional<std::pair<qint64, qint64>> selectionOrAll();
+    bool writeFile(const QString& path, const QByteArray& bytes);
     // The selection, or a message saying to select bytes first.
     std::optional<std::pair<qint64, qint64>> selectedRange();
 
@@ -205,6 +230,7 @@ private:
     bool listingBookmarks_ = false;
     HexMinimap* minimap_ = nullptr;
     QPointer<QDialog> statisticsDialog_;
+    QPointer<QDialog> xorDialog_;
     QWidget* stringsTab_ = nullptr;
     QTreeWidget* stringList_ = nullptr;
     QSpinBox* stringMinimum_ = nullptr;

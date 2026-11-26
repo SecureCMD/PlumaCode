@@ -91,6 +91,8 @@ public:
 
     // Starts an empty document; `path` (may be empty) is where it will be saved.
     void startNew(const QString& path = {});
+    // HX-28: a new document in hex with these bytes, as unsaved changes.
+    void startNewHex(const QByteArray& bytes);
     // Shows recovered unsaved text (NF-05). The document stays modified until it is saved.
     // With `hex`, `utf8` are the bytes of the hex editor (HX-10).
     void restore(const QString& path, const plumacode::TextFormat& format, const QString& language,

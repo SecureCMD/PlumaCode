@@ -28,6 +28,7 @@
 #include <QSpinBox>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QTemporaryDir>
 #include <QTest>
@@ -1256,6 +1257,133 @@ private slots:
         QVERIFY(!v.buffer().isEdited(0));
         QVERIFY(v.buffer().isEdited(1));
         v.grab();
+    }
+
+    // HX-28: the selection (or the file) decompressed or decoded, in a new document.
+    void convert() {
+        const QByteArray text("hello hello hello PlumaCode");
+        const QByteArray zlib = QByteArray::fromHex("789ccb48cdc9c957c8402203724a73139df35352018dac0a17");
+        HexEditor e;
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(QByteArray("ab") + zlib));
+        QCOMPARE(e.convert(std::nullopt, true), std::nullopt);  // "ab" first: not compressed
+        QVERIFY(e.message()->text().contains(QStringLiteral("zlib")));
+        v->select(2, 2 + zlib.size());
+        plumacode::codecs::Codec used{};
+        QCOMPARE(e.convert(std::nullopt, true, &used), std::optional(text));
+        QCOMPARE(used, plumacode::codecs::Codec::Zlib);
+        QCOMPARE(e.convert(plumacode::codecs::Codec::Base64, false), std::optional(zlib.toBase64()));
+
+        const QString bin = dir_.filePath(QStringLiteral("c/packed.bin"));
+        QVERIFY(writeFile(bin, zlib));
+        MainWindow w;
+        QVERIFY(w.openFile(bin));
+        DocumentTab* packed = w.currentDocument();
+        if (!packed->isHexView()) run(w, "toggle_hex");  // no zero byte: opened as text
+        run(w, "hex_decode_auto");  // nothing selected: the whole file
+        DocumentTab* unpacked = w.currentDocument();
+        QVERIFY(unpacked != packed);
+        QVERIFY(unpacked->isHexView() && unpacked->isUntitled() && unpacked->isModified());
+        QCOMPARE(unpacked->hexEditor()->view()->buffer().bytes(), text);
+        QVERIFY(unpacked->fileName().contains(QStringLiteral("zlib")));
+        run(w, "hex_encode_gzip");
+        QCOMPARE(plumacode::codecs::decode(plumacode::codecs::Codec::Gzip, w.currentDocument()->hexEditor()->view()->buffer().bytes()).bytes,
+                 text);
+        run(w, "hex_decode_xz");  // not xz: no document, a message
+        QCOMPARE(w.currentDocument()->hexEditor()->view()->buffer().bytes().left(2), QByteArray::fromHex("1F8B"));
+    }
+
+    // HX-29: XOR keys, single-byte or from known text, lined up with the file's start.
+    void xorKeys() {
+        const QByteArray plain("..The quick brown fox jumps over the lazy dog, and PlumaCode shows the bytes.");
+        const QByteArray secret("K3y!");
+        QByteArray data = plain;
+        for (qsizetype i = 0; i < data.size(); ++i) data[i] = char(data[i] ^ secret[i % secret.size()]);
+        HexEditor e;
+        e.resize(900, 400);
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(data));
+        v->select(3, data.size());  // the key still lines up with the file's start
+        const auto keys = e.findXorKeys("quick brown", 8);
+        QVERIFY(!keys.empty());
+        QCOMPARE(keys[0].key, secret);
+        QCOMPARE(keys[0].offset, 6);
+        QVERIFY(e.applyXorKey(secret));
+        QCOMPARE(v->buffer().bytes().mid(3), plain.mid(3));
+        v->undo();
+        QCOMPARE(v->buffer().bytes(), data);
+        v->setCaret(0);
+        QVERIFY(e.applyXorKey(secret));  // nothing selected: the whole file
+        QCOMPARE(v->buffer().bytes(), plain);
+        v->undo();
+
+        QByteArray single = plain;
+        for (char& c : single) c = char(c ^ 0x21);
+        v->setBuffer(ByteBuffer(single));
+        QCOMPARE(e.findXorKeys({}).front().key, QByteArray("\x21"));
+
+        // The window: known text, Find, the list, XOR.
+        e.showXorKeys();
+        QDialog* dialog = e.xorDialog();
+        QVERIFY(dialog);
+        auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("hexXorList"));
+        QPushButton* find = nullptr;
+        QPushButton* apply = nullptr;
+        for (QPushButton* b : dialog->findChildren<QPushButton*>()) {
+            if (b->text() == QStringLiteral("&Find")) find = b;
+            if (b->text() == QStringLiteral("&XOR with the Key")) apply = b;
+        }
+        QVERIFY(list && find && apply);
+        find->click();
+        QVERIFY(list->topLevelItemCount() > 0);
+        QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("21"));
+        QVERIFY(list->topLevelItem(0)->text(3).startsWith(QStringLiteral("..The quick")));
+        apply->click();
+        QCOMPARE(v->buffer().bytes(), plain);
+        dialog->close();
+    }
+
+    // HX-33: inserting a file, saving the selection, patches made and applied.
+    void filesAndPatches() {
+        const QString part = dir_.filePath(QStringLiteral("p/part.bin"));
+        QVERIFY(writeFile(part, "PART"));
+        const QByteArray original = QByteArray::fromHex("00112233445566778899");
+        HexEditor e;
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(original));
+        const QString ips = dir_.filePath(QStringLiteral("p/changes.ips"));
+        QVERIFY(!e.exportPatch(ips, plumacode::patches::Format::Ips));
+        QVERIFY(e.message()->text().contains(QStringLiteral("Nothing")));
+        v->setCaret(2);
+        QVERIFY(e.insertFile(part));
+        QCOMPARE(v->buffer().bytes(), QByteArray::fromHex("0011") + "PART" + QByteArray::fromHex("2233445566778899"));
+        v->select(0, 2);
+        QVERIFY(e.insertFile(part));  // in place of the selection
+        QCOMPARE(v->buffer().bytes().left(8), QByteArray("PARTPART"));
+        v->undo();
+        v->select(2, 6);
+        const QString saved = dir_.filePath(QStringLiteral("p/selection.bin"));
+        QVERIFY(e.saveSelection(saved));
+        QCOMPARE(readFile(saved), QByteArray("PART"));
+        QVERIFY(!e.insertFile(dir_.filePath(QStringLiteral("p/missing.bin"))));
+
+        const QString bps = dir_.filePath(QStringLiteral("p/changes.bps"));
+        QVERIFY(e.exportPatch(ips, plumacode::patches::Format::Ips));
+        QVERIFY(e.exportPatch(bps, plumacode::patches::Format::Bps));
+        const QByteArray modified = v->buffer().bytes();
+        for (const QString& patch : {ips, bps}) {
+            HexEditor other;
+            other.view()->setBuffer(ByteBuffer(original));
+            QVERIFY(other.applyPatch(patch));
+            QCOMPARE(other.view()->buffer().bytes(), modified);
+            other.view()->undo();  // one step
+            QCOMPARE(other.view()->buffer().bytes(), original);
+        }
+        HexEditor wrong;
+        wrong.view()->setBuffer(ByteBuffer(QByteArray("other bytes")));
+        QVERIFY(!wrong.applyPatch(bps));
+        QVERIFY(wrong.message()->text().contains(QStringLiteral("CRC")));
+        QCOMPARE(wrong.view()->buffer().bytes(), QByteArray("other bytes"));
     }
 
     // HX-17: the bookmarks and the caret of a document in hex, through the session.
