@@ -6,7 +6,8 @@
 // HX-11: the data inspector at its right. HX-13..HX-15: the tools on the selected bytes:
 // checksums, fill, insert, XOR/AND/OR/add/subtract, reverse and swap, copy as code.
 // HX-19: find as text, as hex digits with wildcards ("4D ?? 90") or as a number; find all,
-// with a list of the matches; replace one or all.
+// with a list of the matches; replace one or all. HX-17: bookmarks, listed beside the
+// inspector, added from a bar with their note and colour.
 
 #pragma once
 
@@ -19,6 +20,7 @@
 class HexInspector;
 class HexView;
 class QComboBox;
+class QTabWidget;
 class QTreeWidget;
 
 class QCheckBox;
@@ -58,8 +60,9 @@ public:
     void closeBar();
     bool isBarOpen() const;
 
-    // HX-11.
+    // HX-11. The side panel, with the inspector and the bookmarks (HX-17).
     HexInspector* inspector() const { return inspector_; }
+    QTabWidget* sidePanel() const { return side_; }
     void setInspectorVisible(bool visible);
     bool isInspectorVisible() const;
 
@@ -75,6 +78,14 @@ public:
     bool applyOperation(plumacode::hextools::Operation operation, const QByteArray& operand);
     bool reverseSelection();
     bool swapSelection(int width);
+    // HX-17: the bar to bookmark the selection (or the byte at the caret) with a note.
+    void openBookmarkBar();
+    // Adds it; false when there is nothing to mark.
+    bool addBookmark(const QString& note, int colour);
+    QTreeWidget* bookmarkList() const { return bookmarkList_; }
+    QLineEdit* bookmarkNoteField() const { return bookmarkNote_; }
+    QComboBox* bookmarkColourBox() const { return bookmarkColour_; }
+
     // HX-15: the selection to the clipboard as code.
     bool copyAs(plumacode::hextools::CodeFormat format);
     // HX-13: the checksums of the selection, else of the whole file, in a window; with a
@@ -112,6 +123,7 @@ private:
     // The matches from the start, not overlapping; at most `limit`.
     std::vector<qint64> matches(const plumacode::hextools::BytePattern& pattern, qint64 limit) const;
     bool ignoreCase() const;
+    void listBookmarks();
     // The selection, or a message saying to select bytes first.
     std::optional<std::pair<qint64, qint64>> selectedRange();
 
@@ -134,4 +146,10 @@ private:
     QLineEdit* bytesCount_ = nullptr;
     QLineEdit* bytesPattern_ = nullptr;
     QPointer<QDialog> checksumsDialog_;
+    QTabWidget* side_ = nullptr;
+    QTreeWidget* bookmarkList_ = nullptr;
+    QWidget* bookmarkBar_ = nullptr;
+    QLineEdit* bookmarkNote_ = nullptr;
+    QComboBox* bookmarkColour_ = nullptr;
+    bool listingBookmarks_ = false;
 };

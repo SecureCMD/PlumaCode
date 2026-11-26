@@ -12,6 +12,7 @@
 
 #include <QAbstractScrollArea>
 #include <QByteArray>
+#include <QPointer>
 
 #include "core/ByteBuffer.h"
 #include "core/HexTools.h"
@@ -78,6 +79,28 @@ public:
     static QString hexText(QByteArrayView bytes);
     static std::optional<QByteArray> parseHex(const QString& text);
 
+    // HX-12: compared with another view (nullptr: no longer, in both): the bytes that differ
+    // from the other's at the same offset are tinted, and the two scroll together.
+    void setPartner(HexView* other);
+    HexView* partner() const { return partner_; }
+    // The first offset at or after `from` (forward), or the last before it, where the two
+    // differ (or only one has a byte); nullopt when there is none.
+    std::optional<qint64> difference(qint64 from, bool forward) const;
+    // Selects the next (or previous) run of different bytes after (before) the one at the
+    // caret; false when there is none.
+    bool goToDifference(bool forward);
+    // How many bytes differ (those only one side has count too); nullopt when cancelled.
+    qint64 differenceCount() const;
+
+    // HX-17: bookmarks, tinted in their colour; the note shows in a tooltip.
+    const QList<plumacode::hextools::Bookmark>& bookmarks() const { return bookmarks_; }
+    void setBookmarks(const QList<plumacode::hextools::Bookmark>& bookmarks);
+    void addBookmark(const plumacode::hextools::Bookmark& bookmark);
+    void removeBookmark(qsizetype index);
+    void setBookmarkNote(qsizetype index, const QString& note);
+    // The bookmark after (before) the caret, selected; false when there is none.
+    bool goToBookmark(bool forward);
+
     // The offset as the offsets' column writes it (HX-18: in hex or decimal).
     QString offsetText(qint64 offset) const;
     // Where a byte is drawn (tests, What Is This?).
@@ -89,6 +112,7 @@ signals:
     void contentChanged();
     void modifiedChanged();
     void overwriteModeChanged();
+    void bookmarksChanged();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -100,6 +124,7 @@ protected:
     void focusInEvent(QFocusEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
     bool focusNextPrevChild(bool next) override;
+    bool viewportEvent(QEvent* event) override;
     void scrollContentsBy(int dx, int dy) override;
 
 private:
@@ -135,7 +160,14 @@ private:
     bool editable() const;
     void updateScrollBar();
 
+    // From `from` in either direction, the first offset whose bytes differ (`different`) or are
+    // equal in the two views.
+    std::optional<qint64> scan(qint64 from, bool forward, bool different) const;
+
     plumacode::ByteBuffer buffer_;
+    QPointer<HexView> partner_;
+    QList<plumacode::hextools::Bookmark> bookmarks_;  // by start
+    QList<QMetaObject::Connection> partnerConnections_;
     Layout layout_;
     QFont font_;
     plumacode::Theme theme_;

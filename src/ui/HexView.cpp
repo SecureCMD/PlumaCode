@@ -11,6 +11,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QScrollBar>
+#include <QToolTip>
 
 #include <algorithm>
 
@@ -141,6 +142,185 @@ void HexView::setCaret(qint64 offset, qint64 anchor) {
 void HexView::select(qint64 start, qint64 end) {
     if (end <= start) setCaret(start);
     else setCaret(end - 1, start);
+}
+
+// --- HX-17 --------------------------------------------------------------------------------
+
+void HexView::setBookmarks(const QList<plumacode::hextools::Bookmark>& bookmarks) {
+    bookmarks_ = bookmarks;
+    std::stable_sort(bookmarks_.begin(), bookmarks_.end(), [](const auto& a, const auto& b) { return a.start < b.start; });
+    viewport()->update();
+    emit bookmarksChanged();
+}
+
+void HexView::addBookmark(const plumacode::hextools::Bookmark& bookmark) {
+    QList<plumacode::hextools::Bookmark> list = bookmarks_;
+    list.append(bookmark);
+    setBookmarks(list);
+}
+
+void HexView::removeBookmark(qsizetype index) {
+    if (index < 0 || index >= bookmarks_.size()) return;
+    bookmarks_.removeAt(index);
+    viewport()->update();
+    emit bookmarksChanged();
+}
+
+void HexView::setBookmarkNote(qsizetype index, const QString& note) {
+    if (index < 0 || index >= bookmarks_.size() || bookmarks_[index].note == note) return;
+    bookmarks_[index].note = note;
+    emit bookmarksChanged();
+}
+
+bool HexView::goToBookmark(bool forward) {
+    if (bookmarks_.isEmpty()) return false;
+    const qint64 at = hasSelection() ? selection().first : caret_;
+    const plumacode::hextools::Bookmark* found = nullptr;
+    if (forward) {
+        for (const auto& b : bookmarks_)
+            if (b.start > at) {
+                found = &b;
+                break;
+            }
+    } else {
+        for (auto it = bookmarks_.crbegin(); it != bookmarks_.crend(); ++it)
+            if (it->start < at) {
+                found = &*it;
+                break;
+            }
+    }
+    if (!found) return false;
+    select(found->start, std::min(found->start + found->length, buffer_.size()));
+    return true;
+}
+
+bool HexView::viewportEvent(QEvent* event) {
+    if (event->type() == QEvent::ToolTip) {
+        // HX-17: the note of the bookmark under the mouse.
+        auto* help = static_cast<QHelpEvent*>(event);
+        if (const auto hit = hitTest(help->pos()); hit && hit->first < buffer_.size()) {
+            QStringList notes;
+            for (const auto& b : std::as_const(bookmarks_))
+                if (hit->first >= b.start && hit->first < b.start + b.length && !b.note.isEmpty()) notes << b.note;
+            if (!notes.isEmpty()) {
+                QToolTip::showText(help->globalPos(), notes.join(u'\n'), viewport());
+                return true;
+            }
+        }
+        QToolTip::hideText();
+        event->ignore();
+        return true;
+    }
+    return QAbstractScrollArea::viewportEvent(event);
+}
+
+// --- HX-12 --------------------------------------------------------------------------------
+
+void HexView::setPartner(HexView* other) {
+    if (partner_ == other) return;
+    HexView* old = partner_;
+    for (const QMetaObject::Connection& c : std::as_const(partnerConnections_)) disconnect(c);
+    partnerConnections_.clear();
+    partner_ = other;
+    if (old && old->partner_ == this) old->setPartner(nullptr);
+    if (other) {
+        // Each repaints when the other changes, and follows its scrolling.
+        partnerConnections_ << connect(other, &HexView::contentChanged, viewport(), qOverload<>(&QWidget::update))
+                            << connect(other, &QObject::destroyed, viewport(), qOverload<>(&QWidget::update))
+                            << connect(other->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+                                   if (verticalScrollBar()->value() != value) verticalScrollBar()->setValue(value);
+                               });
+        if (other->partner_ != this) other->setPartner(this);
+        verticalScrollBar()->setValue(other->verticalScrollBar()->value());
+    }
+    viewport()->update();
+}
+
+std::optional<qint64> HexView::scan(qint64 from, bool forward, bool different) const {
+    if (!partner_) return std::nullopt;
+    const plumacode::ByteBuffer& a = buffer_;
+    const plumacode::ByteBuffer& b = partner_->buffer_;
+    const qint64 common = std::min(a.size(), b.size());
+    const qint64 total = std::max(a.size(), b.size());
+    constexpr qint64 kBlock = 64 << 10;
+    if (forward) {
+        for (qint64 at = std::max<qint64>(0, from); at < total;) {
+            if (at >= common) return different ? std::optional<qint64>(at) : std::nullopt;  // only one has them
+            const qint64 n = std::min(kBlock, common - at);
+            const QByteArray x = a.read(at, n);
+            const QByteArray y = b.read(at, n);
+            for (qint64 i = 0; i < n; ++i)
+                if ((x[i] != y[i]) == different) return at + i;
+            at += n;
+        }
+        return std::nullopt;
+    }
+    for (qint64 end = std::min(from, total); end > 0;) {
+        if (end > common) {
+            if (different) return end - 1;
+            end = common;
+            continue;
+        }
+        const qint64 start = std::max<qint64>(0, end - kBlock);
+        const QByteArray x = a.read(start, end - start);
+        const QByteArray y = b.read(start, end - start);
+        for (qint64 i = end - start - 1; i >= 0; --i)
+            if ((x[i] != y[i]) == different) return start + i;
+        end = start;
+    }
+    return std::nullopt;
+}
+
+std::optional<qint64> HexView::difference(qint64 from, bool forward) const {
+    return scan(from, forward, true);
+}
+
+bool HexView::goToDifference(bool forward) {
+    if (!partner_) return false;
+    const qint64 total = std::max(buffer_.size(), partner_->buffer_.size());
+    const auto [selStart, selEnd] = selection();
+    if (forward) {
+        // Past the run the caret is in, to the next one.
+        qint64 from = hasSelection() ? selEnd : caret_;
+        if (!hasSelection() && difference(from, true) == from) from = scan(from, true, false).value_or(total);
+        const std::optional<qint64> start = difference(from, true);
+        if (!start) return false;
+        const qint64 end = scan(*start, true, false).value_or(total);
+        select(*start, std::min(end, buffer_.size()) > *start ? std::min(end, buffer_.size()) : *start + 1);
+        if (*start >= buffer_.size()) setCaret(buffer_.size());  // only the other has them: here, the end
+        return true;
+    }
+    qint64 from = hasSelection() ? selStart : caret_;
+    if (!hasSelection() && from > 0 && difference(from, true) == from) {
+        const std::optional<qint64> equal = scan(from, false, false);
+        from = equal ? *equal + 1 : 0;
+    }
+    const std::optional<qint64> last = difference(from, false);
+    if (!last) return false;
+    const std::optional<qint64> before = scan(*last, false, false);
+    const qint64 start = before ? *before + 1 : 0;
+    if (start >= buffer_.size()) {
+        setCaret(buffer_.size());
+        return true;
+    }
+    select(start, std::min(*last + 1, buffer_.size()));
+    return true;
+}
+
+qint64 HexView::differenceCount() const {
+    if (!partner_) return 0;
+    const plumacode::ByteBuffer& a = buffer_;
+    const plumacode::ByteBuffer& b = partner_->buffer_;
+    const qint64 common = std::min(a.size(), b.size());
+    qint64 count = std::max(a.size(), b.size()) - common;
+    constexpr qint64 kBlock = 1 << 20;
+    for (qint64 at = 0; at < common; at += kBlock) {
+        const qint64 n = std::min(kBlock, common - at);
+        const QByteArray x = a.read(at, n);
+        const QByteArray y = b.read(at, n);
+        for (qint64 i = 0; i < n; ++i) count += x[i] != y[i];
+    }
+    return count;
 }
 
 // --- Layout -------------------------------------------------------------------------------
@@ -299,6 +479,13 @@ void HexView::paintEvent(QPaintEvent*) {
     const QByteArray around = buffer_.read(first * perRow_ - before, qint64(count) * perRow_ + before + 3);
     const std::vector<plumacode::hextools::TextCell> cells =
         plumacode::hextools::textCells(display_.encoding, around, before, qsizetype(count) * perRow_);
+    // HX-12: the other's bytes, to tint those that differ.
+    const QByteArray theirs = partner_ ? partner_->buffer_.read(first * perRow_, qint64(count) * perRow_) : QByteArray();
+    const qint64 theirSize = partner_ ? partner_->buffer_.size() : 0;
+    QColor differs = color(e.diffModified);
+    differs.setAlpha(80);
+    QColor onlyHere = color(e.diffAdded);
+    onlyHere.setAlpha(80);
     const bool focused = hasFocus();
     const QColor caretColor = color(e.caret);
     QColor dim = color(e.foreground);
@@ -319,6 +506,28 @@ void HexView::paintEvent(QPaintEvent*) {
             const uchar byte = uchar(bytes[qsizetype(r * perRow_ + c)]);
             const QRect hex = byteRect(offset, Pane::Hex);
             const QRect text = byteRect(offset, Pane::Text);
+            // HX-17: under the differences and the selection.
+            for (const auto& b : std::as_const(bookmarks_)) {
+                if (b.start > offset) break;
+                if (offset < b.start + b.length) {
+                    QColor tint = color(plumacode::hextools::bookmarkColour(b.colour));
+                    tint.setAlpha(110);
+                    const QRect band = offset + 1 < b.start + b.length && c + 1 < perRow_
+                                           ? QRect(hex.left(), y, hexColumnX(c + 1) - hexColumnX(c), lh)
+                                           : hex;
+                    p.fillRect(band, tint);
+                    p.fillRect(text, tint);
+                }
+            }
+            if (partner_) {
+                const qsizetype i = qsizetype(r * perRow_ + c);
+                const bool beyond = offset >= theirSize;
+                if (beyond || theirs[i] != bytes[i]) {
+                    const QColor tint = beyond ? onlyHere : differs;
+                    p.fillRect(hex, tint);
+                    p.fillRect(text, tint);
+                }
+            }
             if (offset >= selStart && offset < selEnd) {
                 // Over the space after the digits too, unless it is the last one selected.
                 const QRect band = offset + 1 < selEnd && c + 1 < perRow_ ? QRect(hex.left(), y, hexColumnX(c + 1) - hexColumnX(c), lh) : hex;

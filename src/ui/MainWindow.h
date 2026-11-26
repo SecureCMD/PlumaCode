@@ -109,6 +109,7 @@ public:
         int group = 0;          // U-05: the group it is in
         bool selected = false;  // the group's current tab
         bool isView = false;    // G-03: another view of the document of that file
+        QList<plumacode::hextools::Bookmark> bookmarks;  // HX-17
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -286,6 +287,8 @@ public:
     bool compareWith(const QString& path);
     // DG-13: the document beside its base (git's or the saved), compared.
     bool compareWithBase();
+    // HX-12: two documents in hex, compared byte by byte and scrolling together.
+    void linkHexComparison(DocumentTab* left, DocumentTab* other);
     // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
     void showChange();
     void closeChange();

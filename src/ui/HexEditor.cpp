@@ -11,6 +11,8 @@
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QPainter>
+#include <QTabWidget>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -35,8 +37,35 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     top->setContentsMargins(0, 0, 0, 0);
     top->setSpacing(0);
     top->addWidget(view_, 1);
-    inspector_ = new HexInspector(view_, this);  // HX-11
-    top->addWidget(inspector_);
+    // HX-11, HX-17: the inspector and the bookmarks, in tabs at the right.
+    side_ = new QTabWidget(this);
+    side_->setObjectName(QStringLiteral("hexSidePanel"));
+    side_->setDocumentMode(true);
+    inspector_ = new HexInspector(view_, side_);
+    side_->addTab(inspector_, tr("Inspector"));
+    bookmarkList_ = new QTreeWidget(side_);
+    bookmarkList_->setObjectName(QStringLiteral("hexBookmarks"));
+    bookmarkList_->setAccessibleName(tr("Bookmarks"));
+    bookmarkList_->setColumnCount(3);
+    bookmarkList_->setHeaderLabels({tr("Offset"), tr("Bytes"), tr("Note")});
+    bookmarkList_->setRootIsDecorated(false);
+    bookmarkList_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
+    bookmarkList_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    bookmarkList_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    bookmarkList_->installEventFilter(this);
+    side_->addTab(bookmarkList_, tr("Bookmarks"));
+    top->addWidget(side_);
+    connect(view_, &HexView::bookmarksChanged, this, &HexEditor::listBookmarks);
+    connect(bookmarkList_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item, int column) {
+        if (column == 2) return;  // the note is edited
+        const qint64 start = item->data(0, Qt::UserRole).toLongLong();
+        view_->select(start, std::min(start + item->data(1, Qt::UserRole).toLongLong(), view_->buffer().size()));
+        view_->setFocus();
+    });
+    connect(bookmarkList_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int column) {
+        if (listingBookmarks_ || column != 2) return;
+        view_->setBookmarkNote(bookmarkList_->indexOfTopLevelItem(item), item->text(2));
+    });
     layout->addLayout(top, 1);
     setFocusProxy(view_);
 
@@ -128,6 +157,35 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     goToField_->installEventFilter(this);
     connect(goToField_, &QLineEdit::returnPressed, this, &HexEditor::goTo);
 
+    // HX-17: a bookmark's note and colour.
+    bookmarkBar_ = new QWidget(this);
+    bookmarkBar_->setObjectName(QStringLiteral("hexBookmarkBar"));
+    auto* mark = new QHBoxLayout(bookmarkBar_);
+    mark->setContentsMargins(6, 4, 6, 4);
+    bookmarkNote_ = new QLineEdit(bookmarkBar_);
+    bookmarkNote_->setAccessibleName(tr("Note"));
+    bookmarkNote_->setPlaceholderText(tr("A note for the bookmark (optional)"));
+    bookmarkColour_ = new QComboBox(bookmarkBar_);
+    bookmarkColour_->setAccessibleName(tr("Colour"));
+    const QString colourNames[plumacode::hextools::kBookmarkColours] = {tr("Yellow"), tr("Green"), tr("Blue"),
+                                                                        tr("Red"), tr("Purple"), tr("Orange")};
+    for (int i = 0; i < plumacode::hextools::kBookmarkColours; ++i) {
+        QPixmap swatch(12, 12);
+        swatch.fill(QColor::fromRgb(QRgb(plumacode::hextools::bookmarkColour(i))));
+        bookmarkColour_->addItem(QIcon(swatch), colourNames[i], i);
+    }
+    auto* add = new QPushButton(tr("Add &Bookmark"), bookmarkBar_);
+    mark->addWidget(new QLabel(tr("Bookmark:"), bookmarkBar_));
+    mark->addWidget(bookmarkNote_, 1);
+    mark->addWidget(bookmarkColour_);
+    mark->addWidget(add);
+    layout->addWidget(bookmarkBar_);
+    bookmarkBar_->hide();
+    bookmarkNote_->installEventFilter(this);
+    connect(add, &QPushButton::clicked, this, [this] {
+        if (addBookmark(bookmarkNote_->text(), bookmarkColour_->currentData().toInt())) closeBar();
+    });
+
     // HX-14: fill, insert and the operations, with their pattern.
     bytesBar_ = new QWidget(this);
     bytesBar_->setObjectName(QStringLiteral("hexBytesBar"));
@@ -173,7 +231,7 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
 }
 
 bool HexEditor::isBarOpen() const {
-    return !findBar_->isHidden() || !goToBar_->isHidden() || !bytesBar_->isHidden();
+    return !findBar_->isHidden() || !goToBar_->isHidden() || !bytesBar_->isHidden() || !bookmarkBar_->isHidden();
 }
 
 void HexEditor::closeBar() {
@@ -184,6 +242,7 @@ void HexEditor::closeBar() {
     results_->hide();
     goToBar_->hide();
     bytesBar_->hide();
+    bookmarkBar_->hide();
     message_->hide();
     if (had) view_->setFocus();
 }
@@ -191,6 +250,7 @@ void HexEditor::closeBar() {
 void HexEditor::openFind() {
     goToBar_->hide();
     bytesBar_->hide();
+    bookmarkBar_->hide();
     replaceRow_->hide();
     message_->hide();
     // The selection, if short, as the pattern: in the form of the column it is in.
@@ -377,6 +437,7 @@ int HexEditor::findAll() {
 void HexEditor::openGoTo() {
     findBar_->hide();
     bytesBar_->hide();
+    bookmarkBar_->hide();
     message_->hide();
     goToField_->setPlaceholderText(
         tr("0 – 0x%1: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here").arg(QString::number(std::max<qint64>(0, view_->buffer().size() - 1), 16).toUpper()));
@@ -431,6 +492,25 @@ bool HexEditor::eventFilter(QObject* watched, QEvent* event) {
             return true;
         }
     }
+    if (event->type() == QEvent::KeyPress && watched == bookmarkNote_) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_Escape) {
+            closeBar();
+            return true;
+        }
+        if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+            if (addBookmark(bookmarkNote_->text(), bookmarkColour_->currentData().toInt())) closeBar();
+            return true;
+        }
+    }
+    // HX-17: Delete (or Backspace) removes the bookmark chosen in the list.
+    if (event->type() == QEvent::KeyPress && watched == bookmarkList_) {  // while a note is edited, its field has the keys
+        auto* key = static_cast<QKeyEvent*>(event);
+        if ((key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace) && bookmarkList_->currentItem()) {
+            view_->removeBookmark(bookmarkList_->indexOfTopLevelItem(bookmarkList_->currentItem()));
+            return true;
+        }
+    }
     if (event->type() == QEvent::KeyPress && watched == replaceField_) {
         auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_Escape) {
@@ -459,12 +539,12 @@ bool HexEditor::eventFilter(QObject* watched, QEvent* event) {
 // --- HX-11 ---------------------------------------------------------------------------------
 
 void HexEditor::setInspectorVisible(bool visible) {
-    inspector_->setVisible(visible);
+    side_->setVisible(visible);
     if (visible) inspector_->refresh();
 }
 
 bool HexEditor::isInspectorVisible() const {
-    return !inspector_->isHidden();
+    return !side_->isHidden();
 }
 
 // --- HX-14 ---------------------------------------------------------------------------------
@@ -486,6 +566,7 @@ std::optional<std::pair<qint64, qint64>> HexEditor::selectedRange() {
 void HexEditor::openBytesBar(BytesTool tool) {
     findBar_->hide();
     goToBar_->hide();
+    bookmarkBar_->hide();
     message_->hide();
     bytesTool_->setCurrentIndex(bytesTool_->findData(int(tool)));
     bytesBar_->show();
@@ -661,4 +742,54 @@ void HexEditor::showChecksums() {
     layout->addWidget(buttons);
     checksumsDialog_ = dialog;
     dialog->show();
+}
+
+// --- HX-17 ---------------------------------------------------------------------------------
+
+void HexEditor::openBookmarkBar() {
+    findBar_->hide();
+    goToBar_->hide();
+    bytesBar_->hide();
+    message_->hide();
+    bookmarkNote_->clear();
+    bookmarkBar_->show();
+    bookmarkNote_->setFocus();
+}
+
+bool HexEditor::addBookmark(const QString& note, int colour) {
+    const auto [start, end] = view_->selection();
+    qint64 from = start;
+    qint64 length = end - start;
+    if (length <= 0) {
+        if (view_->caret() >= view_->buffer().size()) {
+            say(tr("Select the bytes first."));
+            return false;
+        }
+        from = view_->caret();
+        length = 1;
+    }
+    view_->addBookmark({from, length, colour, note.trimmed()});
+    return true;
+}
+
+void HexEditor::listBookmarks() {
+    listingBookmarks_ = true;
+    const int current = bookmarkList_->currentIndex().row();
+    bookmarkList_->clear();
+    const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    for (const plumacode::hextools::Bookmark& b : view_->bookmarks()) {
+        const QString offset = view_->offsetText(b.start);
+        auto* item = new QTreeWidgetItem(bookmarkList_, {view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset,
+                                                         QLocale().toString(b.length), b.note});
+        QPixmap swatch(10, 10);
+        swatch.fill(QColor::fromRgb(QRgb(plumacode::hextools::bookmarkColour(b.colour))));
+        item->setIcon(0, QIcon(swatch));
+        item->setFont(0, mono);
+        item->setData(0, Qt::UserRole, b.start);
+        item->setData(1, Qt::UserRole, b.length);
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+    }
+    if (current >= 0 && current < bookmarkList_->topLevelItemCount()) bookmarkList_->setCurrentItem(bookmarkList_->topLevelItem(current));
+    listingBookmarks_ = false;
+    side_->setTabText(1, view_->bookmarks().isEmpty() ? tr("Bookmarks") : tr("Bookmarks (%1)").arg(view_->bookmarks().size()));
 }

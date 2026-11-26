@@ -25,6 +25,18 @@ bool writeAtomically(const QString& path, const QByteArray& bytes) {
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
 }
 
+
+// HX-17.
+QJsonArray bookmarksJson(const QList<plumacode::hextools::Bookmark>& bookmarks) {
+    QJsonArray out;
+    for (const auto& b : bookmarks)
+        out.append(QJsonObject{{QStringLiteral("start"), b.start},
+                               {QStringLiteral("length"), b.length},
+                               {QStringLiteral("colour"), b.colour},
+                               {QStringLiteral("note"), b.note}});
+    return out;
+}
+
 QJsonObject describe(const MainWindow::SessionTab& tab) {
     const plumacode::TextFormat& f = tab.doc.format;
     const auto& stamp = tab.doc.stamp;
@@ -48,6 +60,7 @@ QJsonObject describe(const MainWindow::SessionTab& tab) {
         {QStringLiteral("group"), tab.group},
         {QStringLiteral("selected"), tab.selected},
         {QStringLiteral("view"), tab.isView},
+        {QStringLiteral("bookmarks"), bookmarksJson(tab.bookmarks)},
     };
 }
 
@@ -72,6 +85,14 @@ MainWindow::SessionTab read(const QJsonObject& o) {
     tab.group = std::clamp(o.value(QStringLiteral("group")).toInt(), 0, 31);
     tab.selected = o.value(QStringLiteral("selected")).toBool();
     tab.isView = o.value(QStringLiteral("view")).toBool();
+    for (const QJsonValue v : o.value(QStringLiteral("bookmarks")).toArray()) {
+        const QJsonObject b = v.toObject();
+        const qint64 start = b.value(QStringLiteral("start")).toInteger(-1);
+        const qint64 length = b.value(QStringLiteral("length")).toInteger(0);
+        if (start < 0 || length <= 0) continue;
+        tab.bookmarks.append({start, length, std::clamp(b.value(QStringLiteral("colour")).toInt(), 0, plumacode::hextools::kBookmarkColours - 1),
+                              b.value(QStringLiteral("note")).toString()});
+    }
     return tab;
 }
 

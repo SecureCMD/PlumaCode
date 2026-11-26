@@ -554,6 +554,13 @@ QString decodeText(TextEncoding encoding, QByteArrayView bytes) {
     return {};
 }
 
+// --- Bookmarks -----------------------------------------------------------------------------
+
+quint32 bookmarkColour(int index) {
+    static const quint32 colours[kBookmarkColours] = {0xE5C07B, 0x98C379, 0x61AFEF, 0xE06C75, 0xC678DD, 0xD19A66};
+    return colours[((index % kBookmarkColours) + kBookmarkColours) % kBookmarkColours];
+}
+
 // --- Patterns ------------------------------------------------------------------------------
 
 bool BytePattern::hasWildcards() const {
