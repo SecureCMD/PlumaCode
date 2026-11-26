@@ -60,6 +60,10 @@
     "hexGroupSize": 1,
     "hexOffsets": "hex",
     "hexTextEncoding": "ascii",
+    // The hex column in binary, 8 bits a byte (typing 0 and 1 changes one bit); and the bytes
+    // coloured by kind: zero, printable ASCII, white space and control, and above 0x7F.
+    "hexBits": false,
+    "hexByteColours": false,
 
     // What the window shows at the right of its menu bar, in order. "clock": the date and the
     // time, which stay there in full screen too. [] shows nothing.

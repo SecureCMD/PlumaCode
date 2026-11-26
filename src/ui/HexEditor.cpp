@@ -208,6 +208,8 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     top->addWidget(minimap_);
     top->addWidget(side_);
     connect(view_, &HexView::bookmarksChanged, this, &HexEditor::listBookmarks);
+    // HX-18, HX-26: the lists write offsets as the view does.
+    connect(view_, &HexView::offsetsChanged, this, &HexEditor::relabelOffsets);
     connect(bookmarkList_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item, int column) {
         if (column == 2) return;  // the note is edited
         const qint64 start = item->data(0, Qt::UserRole).toLongLong();
@@ -302,7 +304,8 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     go->setContentsMargins(6, 4, 6, 4);
     goToField_ = new QLineEdit(goToBar_);
     goToField_->setAccessibleName(tr("Go to offset"));
-    go->addWidget(new QLabel(tr("Offset:"), goToBar_));
+    goToLabel_ = new QLabel(tr("Offset:"), goToBar_);
+    go->addWidget(goToLabel_);
     go->addWidget(goToField_, 1);
     layout->addWidget(goToBar_);
     goToBar_->hide();
@@ -602,7 +605,7 @@ int HexEditor::findAll() {
         if (p->bytes.size() > 16) hex += QStringLiteral(" …");
         // As the offsets' column writes them (HX-18).
         const QString offset = view_->offsetText(at[size_t(i)]);
-        auto* item = new QTreeWidgetItem({view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset, hex});
+        auto* item = new QTreeWidgetItem({offsetLabel(offset), hex});
         item->setData(0, Qt::UserRole, at[size_t(i)]);
         item->setData(1, Qt::UserRole, qint64(p->bytes.size()));
         item->setFont(0, mono);
@@ -621,14 +624,31 @@ void HexEditor::openGoTo() {
     bytesBar_->hide();
     bookmarkBar_->hide();
     message_->hide();
+    settingBase_ = false;
+    goToLabel_->setText(view_->baseAddress() ? tr("Address:") : tr("Offset:"));
+    goToField_->setAccessibleName(tr("Go to offset"));
+    const qint64 last = std::max<qint64>(0, view_->buffer().size() - 1);
     goToField_->setPlaceholderText(
-        tr("0 – 0x%1: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here").arg(QString::number(std::max<qint64>(0, view_->buffer().size() - 1), 16).toUpper()));
+        view_->baseAddress()
+            ? tr("0x%1 – 0x%2: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here")
+                  .arg(QString::number(view_->baseAddress(), 16).toUpper(), QString::number(view_->baseAddress() + quint64(last), 16).toUpper())
+            : tr("0 – 0x%1: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here").arg(QString::number(last, 16).toUpper()));
     goToBar_->show();
     goToField_->setFocus();
     goToField_->selectAll();
 }
 
-std::optional<qint64> HexEditor::parseOffset(const QString& text, qint64 caret) {
+void HexEditor::openBaseAddress() {
+    openGoTo();
+    settingBase_ = true;
+    goToLabel_->setText(tr("Base address:"));
+    goToField_->setAccessibleName(tr("Base address"));
+    goToField_->setPlaceholderText(tr("Where the file's first byte is in memory, as 0x08000000; 0 for none"));
+    goToField_->setText(view_->baseAddress() ? QStringLiteral("0x") + QString::number(view_->baseAddress(), 16).toUpper() : QString());
+    goToField_->selectAll();
+}
+
+std::optional<qint64> HexEditor::parseOffset(const QString& text, qint64 caret, quint64 base) {
     QString t = text.trimmed();
     if (t.isEmpty()) return std::nullopt;
     int sign = 0;
@@ -637,29 +657,58 @@ std::optional<qint64> HexEditor::parseOffset(const QString& text, qint64 caret) 
         t = t.mid(1).trimmed();
     }
     bool ok = false;
-    qint64 value = 0;
+    quint64 value = 0;
     if (t.startsWith(QLatin1String("0x"), Qt::CaseInsensitive)) {
-        value = t.mid(2).toLongLong(&ok, 16);
+        value = t.mid(2).toULongLong(&ok, 16);
     } else if (t.endsWith(u'h', Qt::CaseInsensitive)) {
-        value = t.chopped(1).trimmed().toLongLong(&ok, 16);
+        value = t.chopped(1).trimmed().toULongLong(&ok, 16);
     } else if (t.startsWith(u'$')) {
-        value = t.mid(1).toLongLong(&ok, 16);
+        value = t.mid(1).toULongLong(&ok, 16);
     } else {
-        value = t.toLongLong(&ok, 10);
+        value = t.toULongLong(&ok, 10);
     }
-    if (!ok || value < 0) return std::nullopt;
-    return sign == 0 ? value : caret + sign * value;
+    if (!ok) return std::nullopt;
+    if (sign != 0) return value > quint64(std::numeric_limits<qint64>::max()) ? std::nullopt : std::optional<qint64>(caret + sign * qint64(value));
+    // HX-26: with a base address, a number is an address.
+    if (value < base || value - base > quint64(std::numeric_limits<qint64>::max())) return std::nullopt;
+    return qint64(value - base);
 }
 
 void HexEditor::goTo() {
-    const std::optional<qint64> offset = parseOffset(goToField_->text(), view_->caret());
+    if (settingBase_) {
+        const std::optional<qint64> base = parseOffset(goToField_->text().isEmpty() ? QStringLiteral("0") : goToField_->text(), 0);
+        if (!base || goToField_->text().trimmed().startsWith(u'+') || goToField_->text().trimmed().startsWith(u'-')) {
+            message_->setText(tr("Not an address."));
+            message_->show();
+            return;
+        }
+        closeBar();
+        view_->setBaseAddress(quint64(*base));
+        return;
+    }
+    const std::optional<qint64> offset = parseOffset(goToField_->text(), view_->caret(), view_->baseAddress());
     if (!offset || *offset < 0 || *offset > view_->buffer().size()) {
-        message_->setText(tr("Not an offset of this file."));
+        message_->setText(view_->baseAddress() ? tr("Not an address in this file.") : tr("Not an offset of this file."));
         message_->show();
         return;
     }
     closeBar();
-    view_->setCaret(*offset);
+    view_->jumpTo(*offset);
+}
+
+bool HexEditor::followPointer(int width) {
+    const std::optional<quint64> value = view_->pointerAt(view_->caret(), width, inspector_->bigEndian());
+    if (!value) {
+        say(tr("There are not %n bytes at the caret.", nullptr, width));
+        return false;
+    }
+    const quint64 base = view_->baseAddress();
+    if (*value < base || *value - base > quint64(view_->buffer().size())) {
+        say(tr("0x%1 is not in this file.").arg(QString::number(*value, 16).toUpper()));
+        return false;
+    }
+    view_->jumpTo(qint64(*value - base));
+    return true;
 }
 
 bool HexEditor::eventFilter(QObject* watched, QEvent* event) {
@@ -730,6 +779,25 @@ bool HexEditor::isInspectorVisible() const {
 }
 
 // --- HX-14 ---------------------------------------------------------------------------------
+
+QString HexEditor::offsetLabel(const QString& offset) const {
+    return view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset;
+}
+
+void HexEditor::relabelOffsets() {
+    listBookmarks();
+    for (QTreeWidget* list : {results_, stringList_})
+        for (int i = 0; i < list->topLevelItemCount(); ++i) {
+            QTreeWidgetItem* item = list->topLevelItem(i);
+            item->setText(0, offsetLabel(view_->offsetText(item->data(0, Qt::UserRole).toLongLong())));
+        }
+    std::function<void(QTreeWidgetItem*)> walk = [&](QTreeWidgetItem* item) {
+        if (const auto* field = reinterpret_cast<const plumacode::templates::Field*>(item->data(0, Qt::UserRole).value<quintptr>()))
+            item->setText(2, offsetLabel(view_->offsetText(field->offset)));
+        for (int i = 0; i < item->childCount(); ++i) walk(item->child(i));
+    };
+    for (int i = 0; i < structureTree_->topLevelItemCount(); ++i) walk(structureTree_->topLevelItem(i));
+}
 
 void HexEditor::say(const QString& text) {
     message_->setText(text);
@@ -976,7 +1044,7 @@ void HexEditor::listBookmarks() {
     const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     for (const plumacode::hextools::Bookmark& b : view_->bookmarks()) {
         const QString offset = view_->offsetText(b.start);
-        auto* item = new QTreeWidgetItem(bookmarkList_, {view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset,
+        auto* item = new QTreeWidgetItem(bookmarkList_, {offsetLabel(offset),
                                                          QLocale().toString(b.length), b.note});
         QPixmap swatch(10, 10);
         swatch.fill(QColor::fromRgb(QRgb(plumacode::hextools::bookmarkColour(b.colour))));
@@ -1105,7 +1173,7 @@ int HexEditor::extractStrings() {
         const QString offset = view_->offsetText(f.offset);
         QString text = f.text;
         if (f.length / (f.utf16 ? 2 : 1) > text.size()) text += QStringLiteral("…");
-        auto* item = new QTreeWidgetItem({view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset, text});
+        auto* item = new QTreeWidgetItem({offsetLabel(offset), text});
         item->setData(0, Qt::UserRole, f.offset);
         item->setData(1, Qt::UserRole, f.length);
         item->setFont(0, mono);
@@ -1128,7 +1196,7 @@ const quint32 kPartColours[] = {0x61AFEF, 0x98C379, 0xE5C07B, 0xC678DD, 0x56B6C2
 
 QTreeWidgetItem* HexEditor::structureItem(const plumacode::templates::Field& field) const {
     const QString offset = view_->offsetText(field.offset);
-    auto* item = new QTreeWidgetItem({field.name, field.value, view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset,
+    auto* item = new QTreeWidgetItem({field.name, field.value, offsetLabel(offset),
                                       QLocale().toString(field.length)});
     item->setData(0, Qt::UserRole, quintptr(&field));
     item->setToolTip(1, field.value);

@@ -2,6 +2,12 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Addresses and pointers in the hex editor:** a base address (Edit → Bytes → Addresses → Set Base Address…) shows addresses instead of offsets, and Go to takes them; Follow 16/32/64-bit Pointer goes where the value at the caret points, and Go Back and Go Forward return.
+- **Bits and byte colours in the hex editor:** Edit → Bytes → Show → Bits shows each byte as its 8 bits, typed one at a time; Colour by Byte Kind colours zeros, printable ASCII, control characters and high bytes apart (`"hexBits"`, `"hexByteColours"`). Display options moved into that Show submenu.
+- **Changed bytes since saving:** the bytes typed or pasted are tinted until the file is saved, not until it is closed.
+
 ## 3.0.0
 
 The third major version: a hex editor, with a data inspector, byte tools, search with wildcards, binary comparison, bookmarks, entropy and strings, the structure of PNG, ZIP, ELF, PE and Mach-O files, and large binary files on servers read as you look at them. Also recent documents with Ctrl+Tab, a clock in the menu bar and scroll bars in the theme editor.
