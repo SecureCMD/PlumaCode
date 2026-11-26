@@ -103,6 +103,14 @@ private slots:
                                   QStringLiteral("hex_base_address"), QStringLiteral("hex_follow_16"),
                                   QStringLiteral("hex_follow_32"), QStringLiteral("hex_follow_64"), QStringLiteral("hex_back"),
                                   QStringLiteral("hex_forward"), QStringLiteral("hex_binary"), QStringLiteral("hex_byte_colours"),
+                                  // HX-28, HX-29, HX-33.
+                                  QStringLiteral("hex_xor_key"), QStringLiteral("hex_decode_auto"), QStringLiteral("hex_decode_zlib"),
+                                  QStringLiteral("hex_encode_zlib"), QStringLiteral("hex_decode_deflate"), QStringLiteral("hex_encode_deflate"),
+                                  QStringLiteral("hex_decode_gzip"), QStringLiteral("hex_encode_gzip"), QStringLiteral("hex_decode_xz"),
+                                  QStringLiteral("hex_encode_xz"), QStringLiteral("hex_decode_lzma"), QStringLiteral("hex_encode_lzma"),
+                                  QStringLiteral("hex_decode_base64"), QStringLiteral("hex_encode_base64"), QStringLiteral("hex_decode_hex"),
+                                  QStringLiteral("hex_encode_hex"), QStringLiteral("hex_insert_file"), QStringLiteral("hex_save_selection"),
+                                  QStringLiteral("hex_create_ips"), QStringLiteral("hex_create_bps"), QStringLiteral("hex_apply_patch"),
                                   // HX-17.
                                   QStringLiteral("hex_add_bookmark"), QStringLiteral("hex_next_bookmark"),
                                   QStringLiteral("hex_prev_bookmark"), QStringLiteral("hex_clear_bookmarks"),

@@ -1083,11 +1083,78 @@ void MainWindow::createMenus() {
     hexCommand(bytes, "hex_fill", tr("&Fill Selection…"), [](HexEditor* h) { h->openBytesBar(Tool::Fill); });
     hexCommand(bytes, "hex_insert", tr("&Insert Bytes…"), [](HexEditor* h) { h->openBytesBar(Tool::Insert); });
     hexCommand(bytes, "hex_operation", tr("&Operation on Selection…"), [](HexEditor* h) { h->openBytesBar(Tool::Xor); });
+    // HX-29.
+    hexCommand(bytes, "hex_xor_key", tr("Find XOR &Key…"), &HexEditor::showXorKeys);
     bytes->addSeparator();
     hexCommand(bytes, "hex_reverse", tr("&Reverse Bytes"), &HexEditor::reverseSelection);
     hexCommand(bytes, "hex_swap_16", tr("Swap Byte Order, &16-bit"), [](HexEditor* h) { h->swapSelection(2); });
     hexCommand(bytes, "hex_swap_32", tr("Swap Byte Order, &32-bit"), [](HexEditor* h) { h->swapSelection(4); });
     hexCommand(bytes, "hex_swap_64", tr("Swap Byte Order, &64-bit"), [](HexEditor* h) { h->swapSelection(8); });
+    // HX-28: the result in a new document.
+    QMenu* convert = bytes->addMenu(tr("Con&vert"));
+    QMenu* decodeMenu = convert->addMenu(tr("&Decode or Decompress"));
+    QMenu* encodeMenu = convert->addMenu(tr("&Encode or Compress"));
+    auto openConverted = [this](HexEditor* h, std::optional<plumacode::codecs::Codec> codec, bool decode) {
+        plumacode::codecs::Codec used{};
+        const std::optional<QByteArray> result = h->convert(codec, decode, &used);
+        if (!result) {
+            statusBar_->showMessage(h->message()->text(), 5000);
+            return;
+        }
+        const QString source = currentDocument() ? currentDocument()->fileName() : QString();
+        DocumentTab* tab = newDocument();
+        tab->setUntitledName(decode ? tr("%1, %2 decoded").arg(source, plumacode::codecs::codecName(used))
+                                    : tr("%1, %2").arg(source, plumacode::codecs::codecName(used)));
+        tab->startNewHex(*result);
+        updateTabTitles();
+    };
+    hexCommand(decodeMenu, "hex_decode_auto", tr("&Automatic, from the First Bytes"),
+               [openConverted](HexEditor* h) { openConverted(h, std::nullopt, true); });
+    decodeMenu->addSeparator();
+    {
+        using plumacode::codecs::Codec;
+        const std::pair<Codec, QString> codecTexts[] = {
+            {Codec::Zlib, tr("&zlib")},     {Codec::Deflate, tr("&Deflate (Raw)")}, {Codec::Gzip, tr("&gzip")},
+            {Codec::Xz, tr("&xz")},         {Codec::Lzma, tr("&LZMA (.lzma)")},     {Codec::Base64, tr("&Base64")},
+            {Codec::HexText, tr("&Hex Digits")},
+        };
+        for (const auto& [codec, text] : codecTexts) {
+            const Codec c = codec;
+            const QByteArray id = plumacode::codecs::codecId(c).toLatin1();
+            hexCommand(decodeMenu, QByteArray("hex_decode_" + id).constData(), text, [openConverted, c](HexEditor* h) { openConverted(h, c, true); });
+            hexCommand(encodeMenu, QByteArray("hex_encode_" + id).constData(), text, [openConverted, c](HexEditor* h) { openConverted(h, c, false); });
+        }
+    }
+    // HX-33.
+    QMenu* files = bytes->addMenu(tr("Fil&es and Patches"));
+    hexCommand(files, "hex_insert_file", tr("&Insert File…"), [this](HexEditor* h) {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Insert File"));
+        if (!path.isEmpty() && !h->insertFile(path)) statusBar_->showMessage(h->message()->text(), 5000);
+    });
+    hexCommand(files, "hex_save_selection", tr("&Save Selection As…"), [this](HexEditor* h) {
+        if (h->view()->selection().second <= h->view()->selection().first) {
+            statusBar_->showMessage(tr("Select the bytes first."), 3000);
+            return;
+        }
+        const QString path = QFileDialog::getSaveFileName(this, tr("Save Selection As"));
+        if (!path.isEmpty() && !h->saveSelection(path)) statusBar_->showMessage(h->message()->text(), 5000);
+    });
+    files->addSeparator();
+    auto exportPatch = [this](HexEditor* h, plumacode::patches::Format format) {
+        const bool ips = format == plumacode::patches::Format::Ips;
+        DocumentTab* tab = currentDocument();
+        const QString base = tab && !tab->path().isEmpty() ? QFileInfo(tab->path()).completeBaseName() : QStringLiteral("changes");
+        const QString path = QFileDialog::getSaveFileName(this, ips ? tr("Create IPS Patch") : tr("Create BPS Patch"),
+                                                          base + (ips ? QStringLiteral(".ips") : QStringLiteral(".bps")),
+                                                          ips ? tr("IPS patches (*.ips)") : tr("BPS patches (*.bps)"));
+        if (!path.isEmpty() && !h->exportPatch(path, format)) statusBar_->showMessage(h->message()->text(), 5000);
+    };
+    hexCommand(files, "hex_create_ips", tr("Create I&PS Patch…"), [exportPatch](HexEditor* h) { exportPatch(h, plumacode::patches::Format::Ips); });
+    hexCommand(files, "hex_create_bps", tr("Create &BPS Patch…"), [exportPatch](HexEditor* h) { exportPatch(h, plumacode::patches::Format::Bps); });
+    hexCommand(files, "hex_apply_patch", tr("&Apply Patch…"), [this](HexEditor* h) {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Apply Patch"), {}, tr("Patches (*.ips *.bps);;All files (*)"));
+        if (!path.isEmpty() && !h->applyPatch(path)) statusBar_->showMessage(h->message()->text(), 5000);
+    });
     bytes->addSeparator();
     hexCommand(bytes, "hex_checksums", tr("&Checksums…"), &HexEditor::showChecksums);
     // HX-20.

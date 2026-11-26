@@ -6,6 +6,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QLocale>
+#include <QSet>
 #include <QStringDecoder>
 #include <QTimeZone>
 
@@ -683,6 +684,100 @@ std::optional<BytePattern> parseHexPattern(const QString& text) {
     }
     if (digits != 0 || out.bytes.isEmpty()) return std::nullopt;
     return out;
+}
+
+// --- HX-29 ---------------------------------------------------------------------------------
+
+double textScore(QByteArrayView bytes) {
+    if (bytes.isEmpty()) return 0;
+    qint64 points = 0;
+    for (const char ch : bytes) {
+        const uchar c = uchar(ch);
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == ' ') points += 4;
+        else if (c >= '0' && c <= '9') points += 3;
+        else if (c >= 0x21 && c < 0x7F) points += 2;
+        else if (c == '\n' || c == '\r' || c == '\t') points += 2;
+    }
+    return double(points) / (4.0 * double(bytes.size()));
+}
+
+std::vector<XorKey> singleByteXorKeys(QByteArrayView data, int count) {
+    // A histogram is enough: each key's score is a sum over the 256 byte values.
+    std::array<qint64, 256> histogram{};
+    for (const char c : data) ++histogram[uchar(c)];
+    std::vector<XorKey> keys;
+    for (int k = 0; k < 256; ++k) {
+        qint64 points = 0;
+        for (int b = 0; b < 256; ++b) {
+            if (!histogram[size_t(b)]) continue;
+            const char decoded = char(b ^ k);
+            points += qint64(textScore(QByteArrayView(&decoded, 1)) * 4) * histogram[size_t(b)];
+        }
+        keys.push_back({QByteArray(1, char(k)), data.isEmpty() ? 0 : double(points) / (4.0 * double(data.size())), -1});
+    }
+    std::stable_sort(keys.begin(), keys.end(), [](const XorKey& a, const XorKey& b) { return a.score > b.score; });
+    keys.resize(size_t(std::clamp(count, 0, 256)));
+    return keys;
+}
+
+QByteArray alignKey(const QByteArray& key, qint64 at) {
+    if (key.isEmpty()) return key;
+    const qsizetype shift = qsizetype(at % key.size());
+    return key.mid(shift) + key.left(shift);
+}
+
+namespace {
+
+// The key's own shortest period ("ABAB" is "AB").
+QByteArray shortestKey(const QByteArray& key) {
+    for (qsizetype p = 1; p < key.size(); ++p) {
+        if (key.size() % p) continue;
+        bool periodic = true;
+        for (qsizetype i = p; i < key.size() && periodic; ++i) periodic = key[i] == key[i - p];
+        if (periodic) return key.left(p);
+    }
+    return key;
+}
+
+}  // namespace
+
+std::vector<XorKey> xorKeysForPlaintext(QByteArrayView data, QByteArrayView plaintext, int maxLength, int limit) {
+    std::vector<XorKey> found;
+    const qsizetype m = plaintext.size();
+    const int longest = std::min<int>(maxLength, int(m / 2));
+    if (m < 2 || longest < 1 || data.size() < m) return found;
+    auto x = std::vector<uchar>(size_t(m));
+    auto failure = std::vector<qsizetype>(size_t(m));
+    QSet<QByteArray> seen;
+    for (qsizetype p = 0; p + m <= data.size(); ++p) {
+        for (qsizetype j = 0; j < m; ++j) x[size_t(j)] = uchar(data[p + j]) ^ uchar(plaintext[j]);
+        // The shortest period of x (Knuth-Morris-Pratt's failure function).
+        failure[0] = 0;
+        for (qsizetype j = 1; j < m; ++j) {
+            qsizetype k = failure[size_t(j - 1)];
+            while (k > 0 && x[size_t(j)] != x[size_t(k)]) k = failure[size_t(k - 1)];
+            failure[size_t(j)] = x[size_t(j)] == x[size_t(k)] ? k + 1 : k;
+        }
+        const qsizetype period = m - failure[size_t(m - 1)];
+        if (period > longest) continue;
+        QByteArray key(period, '\0');
+        for (qsizetype j = 0; j < period; ++j) key[(p + j) % period] = char(x[size_t(j)]);
+        key = shortestKey(key);
+        if (seen.contains(key)) continue;
+        seen.insert(key);
+        found.push_back({key, 0, p});
+        if (found.size() >= 1000) break;
+    }
+    // Scored on what the whole data (its first 64 KB) becomes.
+    const QByteArrayView sample = data.first(std::min<qsizetype>(data.size(), 64 * 1024));
+    for (XorKey& k : found) {
+        QByteArray decoded(sample.size(), Qt::Uninitialized);
+        for (qsizetype i = 0; i < sample.size(); ++i) decoded[i] = char(sample[i] ^ k.key[i % k.key.size()]);
+        k.score = textScore(decoded);
+    }
+    std::stable_sort(found.begin(), found.end(), [](const XorKey& a, const XorKey& b) { return a.score > b.score; });
+    if (found.size() > size_t(std::max(0, limit))) found.resize(size_t(std::max(0, limit)));
+    return found;
 }
 
 }  // namespace plumacode::hextools

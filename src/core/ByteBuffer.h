@@ -67,6 +67,17 @@ public:
     // saved (HX-36).
     bool isEdited(qint64 position) const;
 
+    // HX-33: the bytes as they were opened, before any edit, and the current bytes as runs of
+    // them (`added` false: from the original at `start`) or of bytes typed since (`added`).
+    qint64 originalSize() const;
+    QByteArray readOriginal(qint64 position, qint64 length) const;
+    struct Span {
+        bool added = false;
+        qint64 start = 0;
+        qint64 length = 0;
+    };
+    std::vector<Span> spans() const;
+
     // One step of the history: at `position`, `removed` bytes became `inserted` bytes.
     struct Step {
         qint64 position = 0;
