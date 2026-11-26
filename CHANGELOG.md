@@ -6,6 +6,9 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 - **Addresses and pointers in the hex editor:** a base address (Edit → Bytes → Addresses → Set Base Address…) shows addresses instead of offsets, and Go to takes them; Follow 16/32/64-bit Pointer goes where the value at the caret points, and Go Back and Go Forward return.
 - **Bits and byte colours in the hex editor:** Edit → Bytes → Show → Bits shows each byte as its 8 bits, typed one at a time; Colour by Byte Kind colours zeros, printable ASCII, control characters and high bytes apart (`"hexBits"`, `"hexByteColours"`). Display options moved into that Show submenu.
+- **Convert in the hex editor:** decompress or decode the selection as zlib, deflate, gzip, xz, LZMA, Base64 or hex digits, or compress or encode it, into a new document (Edit → Bytes → Convert).
+- **Find XOR keys:** single-byte keys that give the most text, or repeating keys under which a known text appears, and apply one (Edit → Bytes → Find XOR Key…).
+- **Files and patches:** insert a file at the caret, save the selection as a file, create IPS or BPS patches with the changes and apply them (Edit → Bytes → Files and Patches).
 - **Changed bytes since saving:** the bytes typed or pasted are tinted until the file is saved, not until it is closed.
 
 ## 3.0.0

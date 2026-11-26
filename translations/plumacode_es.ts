@@ -474,6 +474,93 @@
     </message>
 </context>
 <context>
+    <name>HexCodecs</name>
+    <message>
+        <source>The result would be larger than 512 MB.</source>
+        <translation>El resultado pasaría de 512 MB.</translation>
+    </message>
+    <message>
+        <source>Could not start zlib.</source>
+        <translation>No se pudo iniciar zlib.</translation>
+    </message>
+    <message>
+        <source>The compressed data ends too soon.</source>
+        <translation>Los datos comprimidos se acaban antes de tiempo.</translation>
+    </message>
+    <message>
+        <source>Not valid compressed data (%1).</source>
+        <translation>No son datos comprimidos válidos (%1).</translation>
+    </message>
+    <message>
+        <source>Could not compress the bytes.</source>
+        <translation>No se pudieron comprimir los bytes.</translation>
+    </message>
+    <message>
+        <source>Not gzip data: it starts with 1F 8B.</source>
+        <translation>No son datos gzip: empiezan por 1F 8B.</translation>
+    </message>
+    <message>
+        <source>There is something after the gzip data.</source>
+        <translation>Hay algo después de los datos gzip.</translation>
+    </message>
+    <message>
+        <source>Not deflate inside the gzip data.</source>
+        <translation>Los datos gzip no llevan deflate dentro.</translation>
+    </message>
+    <message>
+        <source>The CRC-32 of the gzip data does not match.</source>
+        <translation>El CRC-32 de los datos gzip no cuadra.</translation>
+    </message>
+    <message>
+        <source>The size in the gzip data does not match.</source>
+        <translation>El tamaño de los datos gzip no cuadra.</translation>
+    </message>
+    <message>
+        <source>Not %1 data.</source>
+        <translation>No son datos %1.</translation>
+    </message>
+    <message>
+        <source>The %1 data is damaged.</source>
+        <translation>Los datos %1 están dañados.</translation>
+    </message>
+    <message>
+        <source>Not enough memory.</source>
+        <translation>No hay memoria suficiente.</translation>
+    </message>
+    <message>
+        <source>The %1 data uses options this version does not know.</source>
+        <translation>Los datos %1 usan opciones que esta versión no conoce.</translation>
+    </message>
+    <message>
+        <source>Not valid %1 data.</source>
+        <translation>No son datos %1 válidos.</translation>
+    </message>
+    <message>
+        <source>Deflate (raw)</source>
+        <translation>Deflate (en bruto)</translation>
+    </message>
+    <message>
+        <source>Hex digits</source>
+        <translation>Dígitos hex</translation>
+    </message>
+    <message>
+        <source>Could not start liblzma.</source>
+        <translation>No se pudo iniciar liblzma.</translation>
+    </message>
+    <message>
+        <source>Not Base64 text.</source>
+        <translation>No es texto Base64.</translation>
+    </message>
+    <message>
+        <source>Not hex digits: “%1”.</source>
+        <translation>No son dígitos hex: «%1».</translation>
+    </message>
+    <message>
+        <source>An odd number of hex digits.</source>
+        <translation>Un número impar de dígitos hex.</translation>
+    </message>
+</context>
+<context>
     <name>HexEditor</name>
     <message>
         <source>Find</source>
@@ -930,6 +1017,106 @@
         <source>0x%1 is not in this file.</source>
         <translation>0x%1 no está en este archivo.</translation>
     </message>
+    <message>
+        <source>Up to 512 MB at a time.</source>
+        <translation>Hasta 512 MB de una vez.</translation>
+    </message>
+    <message>
+        <source>The first bytes are not zlib, gzip, xz or LZMA.</source>
+        <translation>Los primeros bytes no son zlib, gzip, xz ni LZMA.</translation>
+    </message>
+    <message>
+        <source>%1: %2 bytes became %3.</source>
+        <translation>%1: %2 bytes pasaron a ser %3.</translation>
+    </message>
+    <message>
+        <source>No key gives that text.</source>
+        <translation>Ninguna clave da ese texto.</translation>
+    </message>
+    <message>
+        <source>Find XOR Key</source>
+        <translation>Buscar la clave XOR</translation>
+    </message>
+    <message>
+        <source>In the selected bytes.</source>
+        <translation>En los bytes seleccionados.</translation>
+    </message>
+    <message>
+        <source>In the whole document.</source>
+        <translation>En todo el documento.</translation>
+    </message>
+    <message>
+        <source>&amp;One byte: the keys that make the most text</source>
+        <translation>De &amp;un byte: las claves que dan más texto</translation>
+    </message>
+    <message>
+        <source>&amp;Known text, with a key of up to</source>
+        <translation>Con un te&amp;xto conocido, con una clave de hasta</translation>
+    </message>
+    <message>
+        <source> bytes</source>
+        <translation> bytes</translation>
+    </message>
+    <message>
+        <source>Text you expect in the decrypted bytes, such as a word or a header</source>
+        <translation>Un texto que esperas en los bytes descifrados, como una palabra o una cabecera</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Clave</translation>
+    </message>
+    <message>
+        <source>Found at</source>
+        <translation>Encontrado en</translation>
+    </message>
+    <message>
+        <source>Decrypted</source>
+        <translation>Descifrado</translation>
+    </message>
+    <message>
+        <source>&amp;XOR with the Key</source>
+        <translation>Hacer &amp;XOR con la clave</translation>
+    </message>
+    <message>
+        <source>Type at least 2 characters of the text.</source>
+        <translation>Escribe al menos 2 caracteres del texto.</translation>
+    </message>
+    <message>
+        <source>The keys line up with the start of the file. “Decrypted” shows the first bytes with each key.</source>
+        <translation>Las claves se alinean con el principio del archivo. «Descifrado» muestra los primeros bytes con cada clave.</translation>
+    </message>
+    <message>
+        <source>Done: Undo puts the bytes back.</source>
+        <translation>Hecho: Deshacer devuelve los bytes.</translation>
+    </message>
+    <message>
+        <source>Could not read %1: %2</source>
+        <translation>No se pudo leer %1: %2</translation>
+    </message>
+    <message>
+        <source>The file is empty.</source>
+        <translation>El archivo está vacío.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 bytes.</source>
+        <translation>Insertados %1 bytes.</translation>
+    </message>
+    <message>
+        <source>Could not write %1: %2</source>
+        <translation>No se pudo escribir %1: %2</translation>
+    </message>
+    <message>
+        <source>Wrote %1 bytes to %2.</source>
+        <translation>Escritos %1 bytes en %2.</translation>
+    </message>
+    <message>
+        <source>Nothing has changed since the file was opened.</source>
+        <translation>No ha cambiado nada desde que se abrió el archivo.</translation>
+    </message>
+    <message>
+        <source>Patched: %1 bytes, from %2.</source>
+        <translation>Parcheado: %1 bytes, antes %2.</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -979,6 +1166,33 @@
     <message>
         <source>Entropy of the whole file: dark where a byte repeats, green for text and code, red for compressed or encrypted data. Click to go there.</source>
         <translation>Entropía de todo el archivo: oscuro donde se repite un byte, verde para texto y código, rojo para datos comprimidos o cifrados. Haz clic para ir allí.</translation>
+    </message>
+</context>
+<context>
+    <name>HexPatches</name>
+    <message>
+        <source>IPS patches are for files up to 16 MB; use BPS.</source>
+        <translation>Los parches IPS son para archivos de hasta 16 MB; usa BPS.</translation>
+    </message>
+    <message>
+        <source>The IPS patch is damaged.</source>
+        <translation>El parche IPS está dañado.</translation>
+    </message>
+    <message>
+        <source>The BPS patch is damaged.</source>
+        <translation>El parche BPS está dañado.</translation>
+    </message>
+    <message>
+        <source>This patch is for other bytes: the original&apos;s size or CRC-32 differs.</source>
+        <translation>Este parche es para otros bytes: el tamaño o el CRC-32 del original no coinciden.</translation>
+    </message>
+    <message>
+        <source>Read all the file first.</source>
+        <translation>Lee primero todo el archivo.</translation>
+    </message>
+    <message>
+        <source>Not an IPS or BPS patch.</source>
+        <translation>No es un parche IPS ni BPS.</translation>
     </message>
 </context>
 <context>
@@ -2440,6 +2654,114 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Sho&amp;w</source>
         <translation>&amp;Presentación</translation>
+    </message>
+    <message>
+        <source>Find XOR &amp;Key…</source>
+        <translation>Buscar la c&amp;lave XOR…</translation>
+    </message>
+    <message>
+        <source>Con&amp;vert</source>
+        <translation>Conver&amp;tir</translation>
+    </message>
+    <message>
+        <source>&amp;Decode or Decompress</source>
+        <translation>&amp;Decodificar o descomprimir</translation>
+    </message>
+    <message>
+        <source>&amp;Encode or Compress</source>
+        <translation>&amp;Codificar o comprimir</translation>
+    </message>
+    <message>
+        <source>%1, %2 decoded</source>
+        <translation>%1, %2 decodificado</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>&amp;Automatic, from the First Bytes</source>
+        <translation>&amp;Automático, por los primeros bytes</translation>
+    </message>
+    <message>
+        <source>&amp;zlib</source>
+        <translation>&amp;zlib</translation>
+    </message>
+    <message>
+        <source>&amp;Deflate (Raw)</source>
+        <translation>&amp;Deflate (en bruto)</translation>
+    </message>
+    <message>
+        <source>&amp;gzip</source>
+        <translation>&amp;gzip</translation>
+    </message>
+    <message>
+        <source>&amp;xz</source>
+        <translation>&amp;xz</translation>
+    </message>
+    <message>
+        <source>&amp;LZMA (.lzma)</source>
+        <translation>&amp;LZMA (.lzma)</translation>
+    </message>
+    <message>
+        <source>Fil&amp;es and Patches</source>
+        <translation>&amp;Archivos y parches</translation>
+    </message>
+    <message>
+        <source>&amp;Insert File…</source>
+        <translation>&amp;Insertar archivo…</translation>
+    </message>
+    <message>
+        <source>Insert File</source>
+        <translation>Insertar archivo</translation>
+    </message>
+    <message>
+        <source>&amp;Save Selection As…</source>
+        <translation>&amp;Guardar la selección como…</translation>
+    </message>
+    <message>
+        <source>Select the bytes first.</source>
+        <translation>Selecciona antes los bytes.</translation>
+    </message>
+    <message>
+        <source>Save Selection As</source>
+        <translation>Guardar la selección como</translation>
+    </message>
+    <message>
+        <source>Create IPS Patch</source>
+        <translation>Crear parche IPS</translation>
+    </message>
+    <message>
+        <source>Create BPS Patch</source>
+        <translation>Crear parche BPS</translation>
+    </message>
+    <message>
+        <source>IPS patches (*.ips)</source>
+        <translation>Parches IPS (*.ips)</translation>
+    </message>
+    <message>
+        <source>BPS patches (*.bps)</source>
+        <translation>Parches BPS (*.bps)</translation>
+    </message>
+    <message>
+        <source>Create I&amp;PS Patch…</source>
+        <translation>Crear parche I&amp;PS…</translation>
+    </message>
+    <message>
+        <source>Create &amp;BPS Patch…</source>
+        <translation>Crear parche &amp;BPS…</translation>
+    </message>
+    <message>
+        <source>&amp;Apply Patch…</source>
+        <translation>&amp;Aplicar parche…</translation>
+    </message>
+    <message>
+        <source>Apply Patch</source>
+        <translation>Aplicar parche</translation>
+    </message>
+    <message>
+        <source>Patches (*.ips *.bps);;All files (*)</source>
+        <translation>Parches (*.ips *.bps);;Todos los archivos (*)</translation>
     </message>
 </context>
 <context>

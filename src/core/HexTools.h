@@ -176,5 +176,25 @@ struct BytePattern {
 };
 std::optional<BytePattern> parseHexPattern(const QString& text);
 
+// --- HX-29 ---------------------------------------------------------------------------------
+
+// A repeating XOR key, as it lines up with the first byte of the data it was found in (byte i
+// is XORed with key[i % size]), and how much of the data it turns into text (0 to 1).
+struct XorKey {
+    QByteArray key;
+    double score = 0;
+    qint64 offset = -1;  // where the known text was found; -1 for a single-byte guess
+    bool operator==(const XorKey&) const = default;
+};
+// How much of `bytes` reads as text: letters, digits, spaces and punctuation (0 to 1).
+double textScore(QByteArrayView bytes);
+// The `count` single-byte keys that make most text of `data`, best first.
+std::vector<XorKey> singleByteXorKeys(QByteArrayView data, int count = 8);
+// Keys of 1 to `maxLength` bytes (and at most half the known text) under which `plaintext`
+// appears somewhere in `data`; each key once, the most text first; at most `limit`.
+std::vector<XorKey> xorKeysForPlaintext(QByteArrayView data, QByteArrayView plaintext, int maxLength = 16, int limit = 20);
+// The key as it lines up with offset `at` instead of 0.
+QByteArray alignKey(const QByteArray& key, qint64 at);
+
 }  // namespace hextools
 }  // namespace plumacode
