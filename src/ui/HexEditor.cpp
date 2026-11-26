@@ -29,6 +29,7 @@
 
 #include "ui/HexInspector.h"
 #include "ui/HexMinimap.h"
+#include "ui/HexPicture.h"
 #include "ui/HexView.h"
 
 namespace hextools = plumacode::hextools;
@@ -167,6 +168,12 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     structureMessage_->setWordWrap(true);
     structure->addWidget(structureMessage_);
     side_->addTab(structureTab_, tr("Structure"));
+    // HX-31.
+    picture_ = new HexPicture(view_, side_);
+    side_->addTab(picture_, tr("Image"));
+    connect(side_, &QTabWidget::currentChanged, this, [this] {
+        if (side_->currentWidget() == picture_) picture_->refresh();
+    });
     structureTimer_ = new QTimer(this);
     structureTimer_->setSingleShot(true);
     structureTimer_->setInterval(800);
@@ -1128,6 +1135,13 @@ void HexEditor::showStatistics() {
     layout->addWidget(buttons);
     statisticsDialog_ = dialog;
     dialog->show();
+}
+
+void HexEditor::showPicture() {
+    setInspectorVisible(true);
+    side_->setCurrentWidget(picture_);
+    const auto [s, e] = view_->selection();
+    picture_->setStart(e > s ? s : 0);
 }
 
 void HexEditor::showStrings() {

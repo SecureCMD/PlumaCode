@@ -45,6 +45,7 @@
 #include "ui/HexEditor.h"
 #include "ui/HexInspector.h"
 #include "ui/HexMinimap.h"
+#include "ui/HexPicture.h"
 #include "ui/HexView.h"
 #include "ui/MainWindow.h"
 #include "ui/StatusBar.h"
@@ -1495,6 +1496,54 @@ private slots:
         QCOMPARE(w.currentDocument()->hexEditor()->view()->charTablePath(), tbl);
         run(w, "hex_no_char_table");
         QVERIFY(!w.currentDocument()->hexEditor()->view()->charTable());
+    }
+
+    // HX-31: the bytes as an image in the side panel; a click goes to the byte.
+    void picture() {
+        HexEditor e;
+        e.resize(1100, 500);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        QByteArray bytes;
+        for (int i = 0; i < 64; ++i) bytes.append(char(i * 4));
+        bytes.append(QByteArray::fromHex("FF0000" "00FF00" "0000FF"));
+        v->setBuffer(ByteBuffer(bytes));
+        e.showPicture();
+        HexPicture* p = e.picture();
+        QVERIFY(p->isVisible());
+        p->setImageWidth(8);
+        QCOMPARE(p->image().size(), QSize(8, (int(bytes.size()) + 7) / 8));
+        QCOMPARE(p->image().pixel(1, 0), qRgb(4, 4, 4));
+        QCOMPARE(p->image().pixel(0, 1), qRgb(32, 32, 32));
+        QCOMPARE(p->offsetAt(3, 2), 19);
+        QCOMPARE(p->offsetAt(100, 0), -1);
+        // A click (×2 zoom) puts the caret there.
+        p->setZoom(2);
+        QTest::mouseClick(p->canvas(), Qt::LeftButton, {}, QPoint(3 * 2 + 1, 2 * 2 + 1));
+        QCOMPARE(v->caret(), 19);
+        // RGB from the three colours; the start at the selection.
+        p->setMode(HexPicture::Mode::Rgb);
+        p->setImageWidth(3);
+        v->select(64, 73);
+        e.showPicture();
+        QCOMPARE(p->start(), 64);
+        QCOMPARE(p->image().size(), QSize(3, 1));
+        QCOMPARE(p->image().pixel(0, 0), qRgb(255, 0, 0));
+        QCOMPARE(p->image().pixel(2, 0), qRgb(0, 0, 255));
+        QCOMPARE(p->offsetAt(1, 0), 67);
+        p->setMode(HexPicture::Mode::Bits);
+        p->setStart(64);
+        QCOMPARE(p->image().pixel(0, 0), qRgb(255, 255, 255));  // FF
+        QCOMPARE(p->image().pixel(0, 3), qRgb(0, 0, 0));        // the 9th bit: 00
+        // It follows edits.
+        p->setMode(HexPicture::Mode::Grey);
+        p->setStart(0);
+        p->setImageWidth(8);
+        v->replaceRange(0, 1, QByteArray(1, char(200)), false);
+        p->refresh();
+        QCOMPARE(p->image().pixel(0, 0), qRgb(200, 200, 200));
+        p->grab();
     }
 
     // HX-17: the bookmarks and the caret of a document in hex, through the session.

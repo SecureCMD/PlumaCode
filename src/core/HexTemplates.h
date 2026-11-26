@@ -24,7 +24,8 @@ class ByteBuffer;
 
 namespace templates {
 
-enum class Format { Png, Zip, Elf, Pe, MachO };
+// HX-30: and the formats of HexTemplatesMore.cpp.
+enum class Format { Png, Zip, Elf, Pe, MachO, Gif, Jpeg, Bmp, Riff, IsoBmff, Pdf, Sqlite, Gzip, Tar, JavaClass, Dex, Wasm };
 const std::vector<Format>& allFormats();
 QString formatName(Format format);
 
