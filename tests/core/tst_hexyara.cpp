@@ -31,7 +31,8 @@ class TestHexYara : public QObject {
 
 private slots:
     void strings() {
-        const QByteArray data("MZ\x90\0" "Hello, World! hello\0w\0o\0r\0l\0d\0 helloworld", 50);
+        static const char raw[] = "MZ\x90\0" "Hello, World! hello\0w\0o\0r\0l\0d\0 helloworld";
+        const QByteArray data(raw, sizeof raw - 1);
         // Comments in the rules, written so that moc does not take them for its own.
         const QString slash = QStringLiteral("/");
         const QString rules = slash + slash + QStringLiteral(" A comment.") + QStringLiteral("\n"
