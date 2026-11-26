@@ -2,7 +2,7 @@
 // Copyright (c) 2026 SecureCMD
 //
 // HX-28: decompressing and decoding, compressing and encoding. HX-33: IPS and BPS patches.
-// HX-29: XOR keys.
+// HX-29: XOR keys. HX-32: Intel HEX and S-record. HX-34: character tables, relative search.
 
 #include <QRandomGenerator>
 #include <QTest>
@@ -10,6 +10,7 @@
 #include "core/ByteBuffer.h"
 #include "core/HexCodecs.h"
 #include "core/HexPatches.h"
+#include "core/HexRecords.h"
 #include "core/HexTools.h"
 
 using namespace plumacode;
@@ -144,6 +145,121 @@ private slots:
         QByteArray damaged = p.bytes;
         damaged[6] = char(damaged[6] ^ 1);
         QVERIFY(!patches::apply(QByteArray("abc"), damaged).ok());
+    }
+
+    void intelHexAndSRecord() {
+        using records::Format;
+        // Wikipedia's examples.
+        const QByteArray intel(":10010000214601360121470136007EFE09D2190140\n"
+                               ":100110002146017E17C20001FF5F16002148011928\n"
+                               ":10012000194E79234623965778239EDA3F01B2CAA7\n"
+                               ":100130003F0156702B5E712B722B732146013421C7\n"
+                               ":00000001FF\n");
+        records::ReadResult r = records::read(intel);
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(r.image.format, Format::IntelHex);
+        QCOMPARE(r.image.base, quint64(0x100));
+        QCOMPARE(r.image.bytes.size(), 64);
+        QCOMPARE(r.image.bytes.left(4), QByteArray::fromHex("21460136"));
+        QCOMPARE(records::read(records::write(Format::IntelHex, r.image.bytes, 0x100).text).image.bytes, r.image.bytes);
+        const QByteArray srec("S00F000068656C6C6F202020202000003C\n"
+                              "S11F00007C0802A6900100049421FFF07C6C1B787C8C23783C6000003863000026\n"
+                              "S11F001C4BFFFFE5398000007D83637880010014382100107C0803A64E800020E9\n"
+                              "S111003848656C6C6F20776F726C642E0A0042\n"
+                              "S5030003F9\n"
+                              "S9030000FC\n");
+        r = records::read(srec);
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(r.image.format, Format::SRecord);
+        QCOMPARE(r.image.base, quint64(0));
+        QCOMPARE(r.image.bytes.size(), 0x46);
+        QVERIFY(r.image.bytes.endsWith(QByteArray("Hello world.\n\0", 14)));
+        QCOMPARE(r.image.header.left(5), QByteArray("hello"));
+        QCOMPARE(r.image.start, std::optional<quint64>(0));
+        const QByteArray written = records::write(Format::SRecord, r.image.bytes, 0).text;
+        QVERIFY(written.startsWith("S0") && written.contains("\nS1") && written.contains("\nS5") && written.contains("\nS9"));
+        QCOMPARE(records::read(written).image.bytes, r.image.bytes);
+
+        // Large addresses: extended linear records (04) across 64 KB, two ranges with a gap, a
+        // start address; S3 records for 32-bit addresses.
+        QByteArray a(100, 'a');
+        QByteArray b(40, 'b');
+        QByteArray two = records::write(Format::IntelHex, a, 0x0800FFE0).text;
+        two.chop(QByteArray(":00000001FF\r\n").size());
+        two += records::write(Format::IntelHex, b, 0x08020000, 0x08000101).text;
+        QVERIFY(two.contains(":020000040801"));
+        r = records::read(two);
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(r.image.base, quint64(0x0800FFE0));
+        QCOMPARE(r.image.ranges.size(), size_t(2));
+        QCOMPARE(r.image.start, std::optional<quint64>(0x08000101));
+        QCOMPARE(r.image.bytes.size(), 0x08020000 + 40 - 0x0800FFE0);
+        QCOMPARE(r.image.bytes.mid(100, 3), QByteArray(3, char(0xFF)));  // the gap
+        QCOMPARE(r.image.bytes.right(40), b);
+        const QByteArray s3 = records::write(Format::SRecord, b, 0x08020000, 0x08000101).text;
+        QVERIFY(s3.contains("\nS3") && s3.contains("\nS7"));
+        QCOMPARE(records::read(s3).image.base, quint64(0x08020000));
+
+        // Errors say the line.
+        QByteArray bad = intel;
+        bad.replace("2CAA7", "2CAA8");
+        r = records::read(bad);
+        QVERIFY(!r.ok());
+        QCOMPARE(r.line, 3);
+        QVERIFY(r.error.contains(QStringLiteral("checksum")));
+        QCOMPARE(records::read("hello").line, 1);
+        QVERIFY(!records::read(":10010000214601360121470136007EFE09D2190140\n:10010000214601360121470136007EFE09D2190140\n").ok());  // overlap
+        QByteArray far = records::write(Format::IntelHex, "x", 0).text;
+        far.chop(QByteArray(":00000001FF\r\n").size());
+        far += records::write(Format::IntelHex, "y", 0x40000000).text;
+        QVERIFY(records::read(far).error.contains(QStringLiteral("MB")));
+        QVERIFY(!records::write(Format::IntelHex, "x", 0x100000000ULL).ok());
+    }
+
+    void characterTables() {
+        QString error;
+        QVERIFY(!hextools::parseCharTable("41=A\nnonsense\n", &error));
+        QVERIFY(error.contains(QStringLiteral("2")));
+        QVERIFY(!hextools::parseCharTable("4G=A\n", &error));
+        const auto table = hextools::parseCharTable("# a table\n41=A\n42=B\n20= \n8283=the\n*FE\n/FF\n3D==\n");
+        QVERIFY(table);
+        QCOMPARE(table->longestKey, 2);
+        QCOMPARE(table->decode.at(QByteArray("=")), QStringLiteral("="));
+        const QByteArray bytes = QByteArray::fromHex("8283204142FE41FF00");
+        QCOMPARE(hextools::tableDecode(*table, bytes), QStringLiteral("the AB\nA<00>"));
+        QCOMPARE(hextools::tableEncode(*table, QStringLiteral("the AB")), std::optional(QByteArray::fromHex("8283204142")));
+        QCOMPARE(hextools::tableEncode(*table, QStringLiteral("C")), std::nullopt);
+        const auto cells = hextools::tableCells(*table, bytes, 0, int(bytes.size()));
+        QCOMPARE(cells.size(), size_t(bytes.size()));
+        QCOMPARE(cells[0].text, QStringLiteral("t"));
+        QCOMPARE(cells[1].text, QString());
+        QCOMPARE(cells[5].text, QStringLiteral("↵"));
+        QVERIFY(!cells[8].printable);
+        const auto again = hextools::parseCharTable(hextools::charTableText(*table));
+        QVERIFY(again);
+        QCOMPARE(again->decode, table->decode);
+    }
+
+    void relativeSearch() {
+        // "HELLO" with A = 0x80, between other bytes.
+        QByteArray data = QByteArray::fromHex("0011223344");
+        for (const char c : QByteArray("HELLO WORLD")) data.append(c == ' ' ? char(0) : char(c - 'A' + 0x80));
+        ByteBuffer buffer(data);
+        const auto found = hextools::relativeSearch(buffer, QStringLiteral("HELLO"), 10);
+        QVERIFY(found);
+        QCOMPARE(found->size(), size_t(1));
+        QCOMPARE(found->front().offset, 5);
+        QCOMPARE(found->front().shift, 0x80 - 'A');
+        const hextools::CharTable table = hextools::relativeTable(QStringLiteral("HELLO"), found->front().shift);
+        QCOMPARE(hextools::tableDecode(table, buffer.read(5, 5)), QStringLiteral("HELLO"));
+        QCOMPARE(hextools::relativeSearch(buffer, QStringLiteral("WORLD"), 10)->front().offset, 11);
+        QVERIFY(hextools::relativeSearch(buffer, QStringLiteral("HELP"), 10)->empty());
+        // Across the 1 MB blocks.
+        QByteArray big(3 << 20, '\0');
+        big.replace((1 << 20) - 2, 4, "ABCD");
+        const auto across = hextools::relativeSearch(ByteBuffer(big), QStringLiteral("abcd"), 10);
+        QCOMPARE(across->size(), size_t(1));
+        QCOMPARE(across->front().offset, (1 << 20) - 2);
     }
 
     void xorKeys() {

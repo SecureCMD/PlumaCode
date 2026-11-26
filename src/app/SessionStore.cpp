@@ -62,6 +62,7 @@ QJsonObject describe(const MainWindow::SessionTab& tab) {
         {QStringLiteral("view"), tab.isView},
         {QStringLiteral("bookmarks"), bookmarksJson(tab.bookmarks)},
         {QStringLiteral("baseAddress"), QString::number(tab.baseAddress)},
+        {QStringLiteral("charTable"), tab.charTable},
     };
 }
 
@@ -87,6 +88,7 @@ MainWindow::SessionTab read(const QJsonObject& o) {
     tab.selected = o.value(QStringLiteral("selected")).toBool();
     tab.isView = o.value(QStringLiteral("view")).toBool();
     tab.baseAddress = o.value(QStringLiteral("baseAddress")).toString().toULongLong();
+    tab.charTable = o.value(QStringLiteral("charTable")).toString();
     for (const QJsonValue v : o.value(QStringLiteral("bookmarks")).toArray()) {
         const QJsonObject b = v.toObject();
         const qint64 start = b.value(QStringLiteral("start")).toInteger(-1);

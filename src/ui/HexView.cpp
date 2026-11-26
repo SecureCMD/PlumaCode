@@ -436,6 +436,21 @@ QString HexView::offsetText(qint64 offset) const {
     return QStringLiteral("%1").arg(base_ + quint64(offset), layout_.digits, display_.decimalOffsets ? 10 : 16, QLatin1Char('0')).toUpper();
 }
 
+void HexView::setCharTable(std::shared_ptr<const plumacode::hextools::CharTable> table, const QString& path) {
+    table_ = std::move(table);
+    tablePath_ = table_ ? path : QString();
+    viewport()->update();
+    emit caretMoved();
+}
+
+std::optional<QByteArray> HexView::encodeText(const QString& text) const {
+    return table_ ? plumacode::hextools::tableEncode(*table_, text) : plumacode::hextools::encodeText(display_.encoding, text);
+}
+
+QString HexView::decodeText(QByteArrayView bytes) const {
+    return table_ ? plumacode::hextools::tableDecode(*table_, bytes) : plumacode::hextools::decodeText(display_.encoding, bytes);
+}
+
 void HexView::setBaseAddress(quint64 base) {
     if (base == base_) return;
     base_ = base;
@@ -494,7 +509,8 @@ int HexView::hexColumnX(int column) const {
 plumacode::hextools::TextCell HexView::textCell(qint64 offset) const {
     const qint64 from = std::max<qint64>(0, offset - 3);
     const QByteArray bytes = buffer_.read(from, offset - from + 4);
-    const auto cells = plumacode::hextools::textCells(display_.encoding, bytes, offset - from, 1);
+    const auto cells = table_ ? plumacode::hextools::tableCells(*table_, bytes, offset - from, 1)
+                              : plumacode::hextools::textCells(display_.encoding, bytes, offset - from, 1);
     return cells.empty() ? plumacode::hextools::TextCell{} : cells.front();
 }
 
@@ -582,7 +598,8 @@ void HexView::paintEvent(QPaintEvent*) {
     const qint64 before = std::min<qint64>(3, first * perRow_);
     const QByteArray around = buffer_.read(first * perRow_ - before, qint64(count) * perRow_ + before + 3);
     const std::vector<plumacode::hextools::TextCell> cells =
-        plumacode::hextools::textCells(display_.encoding, around, before, qsizetype(count) * perRow_);
+        table_ ? plumacode::hextools::tableCells(*table_, around, before, qsizetype(count) * perRow_)
+               : plumacode::hextools::textCells(display_.encoding, around, before, qsizetype(count) * perRow_);
     // HX-16: the regions on screen (a file can have thousands).
     QList<const Region*> shownRegions;
     {
@@ -898,7 +915,7 @@ void HexView::copy() {
     const QByteArray bytes = buffer_.read(start, end - start);
     auto* mime = new QMimeData;
     // As text, in the text column's encoding (ASCII: UTF-8 when it is, else a character a byte).
-    mime->setText(pane_ == Pane::Hex ? hexText(bytes) : plumacode::hextools::decodeText(display_.encoding, bytes));
+    mime->setText(pane_ == Pane::Hex ? hexText(bytes) : decodeText(bytes));
     mime->setData(kBytesMime, bytes);
     QApplication::clipboard()->setMimeData(mime);
 }
@@ -920,7 +937,7 @@ void HexView::paste() {
         const QString text = mime->text();
         const std::optional<QByteArray> hex = pane_ == Pane::Hex ? parseHex(text) : std::nullopt;
         if (hex) bytes = *hex;
-        else if (const auto encoded = plumacode::hextools::encodeText(display_.encoding, text)) bytes = *encoded;
+        else if (const auto encoded = encodeText(text)) bytes = *encoded;
         else bytes = text.toUtf8();
     }
     if (bytes.isEmpty()) return;
@@ -1056,7 +1073,7 @@ void HexView::keyPressEvent(QKeyEvent* event) {
 
 void HexView::typeText(const QString& text) {
     // HX-18: in the text column's encoding; a character it has no byte for does nothing.
-    const std::optional<QByteArray> bytes = plumacode::hextools::encodeText(display_.encoding, text);
+    const std::optional<QByteArray> bytes = encodeText(text);
     if (bytes) typeBytes(*bytes);
     else QApplication::beep();
 }

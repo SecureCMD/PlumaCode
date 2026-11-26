@@ -33,11 +33,13 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTabWidget>
+#include <QTimer>
 #include <QTreeWidget>
 
 #include "app/SessionStore.h"
 #include "app/SettingsStore.h"
 #include "core/ByteBuffer.h"
+#include "core/HexRecords.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/HexEditor.h"
@@ -1384,6 +1386,115 @@ private slots:
         QVERIFY(!wrong.applyPatch(bps));
         QVERIFY(wrong.message()->text().contains(QStringLiteral("CRC")));
         QCOMPARE(wrong.view()->buffer().bytes(), QByteArray("other bytes"));
+    }
+
+    // HX-32: an Intel HEX file opened as its bytes at its base address, and exported again.
+    void firmware() {
+        QByteArray image(300, '\0');
+        for (int i = 0; i < image.size(); ++i) image[i] = char(i * 7);
+        const QString path = dir_.filePath(QStringLiteral("f/app.hex"));
+        QVERIFY(writeFile(path, plumacode::records::write(plumacode::records::Format::IntelHex, image, 0x08000000, 0x08000101).text));
+        MainWindow w;
+        DocumentTab* tab = w.openRecords(path);
+        QVERIFY(tab);
+        QCOMPARE(w.currentDocument(), tab);
+        QVERIFY(tab->isHexView());
+        QVERIFY(tab->fileName().contains(QStringLiteral("app.hex")));
+        HexEditor* h = tab->hexEditor();
+        QCOMPARE(h->view()->buffer().bytes(), image);
+        QCOMPARE(h->view()->baseAddress(), quint64(0x08000000));
+        QCOMPARE(h->recordsPath(), QFileInfo(path).absoluteFilePath());
+        QVERIFY(w.commands().action(QStringLiteral("hex_export_srec"))->isEnabled());
+        // Edited, then written back as S-records: the same addresses and start.
+        h->view()->replaceRange(0, 1, "Z");
+        const QString srec = dir_.filePath(QStringLiteral("f/app.srec"));
+        QVERIFY(h->exportRecords(srec, plumacode::records::Format::SRecord));
+        const plumacode::records::ReadResult back = plumacode::records::read(readFile(srec));
+        QVERIFY(back.ok());
+        QCOMPARE(back.image.base, quint64(0x08000000));
+        QCOMPARE(back.image.start, std::optional<quint64>(0x08000101));
+        QCOMPARE(back.image.bytes, QByteArray("Z") + image.mid(1));
+        // Not firmware: no document.
+        const QString text = dir_.filePath(QStringLiteral("f/notes.txt"));
+        QVERIFY(writeFile(text, "hello\n"));
+        const int before = int(w.documents().size());
+        QTimer::singleShot(0, [] {
+            if (QWidget* box = QApplication::activeModalWidget()) box->close();
+        });
+        QVERIFY(!w.openRecords(text));
+        QCOMPARE(int(w.documents().size()), before);
+    }
+
+    // HX-34: a character table for the text column, kept by the session; relative search.
+    void characterTables() {
+        const QString tbl = dir_.filePath(QStringLiteral("t/game.tbl"));
+        QVERIFY(writeFile(tbl, "80=A\n81=B\n82=C\n90= \nA0=the\n*FE\n"));
+        QByteArray data = QByteArray::fromHex("A0908081828090FE00");
+        HexEditor e;
+        e.resize(900, 300);
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(data));
+        QVERIFY(!e.loadCharTable(dir_.filePath(QStringLiteral("t/missing.tbl"))));
+        QVERIFY(e.loadCharTable(tbl));
+        QVERIFY(v->charTable());
+        QCOMPARE(v->charTablePath(), tbl);
+        QCOMPARE(v->decodeText(data.left(7)), QStringLiteral("the ABCA "));
+        QVERIFY(v->describeCaret().contains(QStringLiteral("t")));
+        // Typing and finding text in the table's bytes.
+        v->setPane(HexView::Pane::Text);
+        v->setCaret(2);
+        type(v, "C");
+        QCOMPARE(uchar(v->buffer().at(2)), uchar(0x82));
+        v->undo();
+        e.openFind();
+        e.setFindMode(int(HexEditor::FindMode::Text));
+        e.findField()->setText(QStringLiteral("BC"));
+        QVERIFY(e.findNext());
+        QCOMPARE(v->selection(), std::make_pair(qint64(3), qint64(5)));
+        v->copy();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("BC"));
+        v->grab();
+        v->setCharTable(nullptr);
+        QVERIFY(!v->charTable());
+        e.closeBar();
+
+        // Relative search finds "ABCA" without a table, and its table reads it.
+        const auto found = e.relativeSearch(QStringLiteral("ABCA"));
+        QVERIFY(found);
+        QCOMPARE(found->size(), size_t(1));
+        QCOMPARE(found->front().offset, 2);
+        QVERIFY(e.useRelativeTable(QStringLiteral("ABCA"), found->front().shift));
+        QCOMPARE(v->decodeText(data.mid(2, 4)), QStringLiteral("ABCA"));
+        v->setCharTable(nullptr);
+        e.showRelativeSearch();
+        QDialog* dialog = e.relativeDialog();
+        QVERIFY(dialog);
+        auto* text = dialog->findChild<QLineEdit*>(QStringLiteral("hexRelativeText"));
+        auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("hexRelativeList"));
+        text->setText(QStringLiteral("ABC"));
+        QTest::keyClick(text, Qt::Key_Return);
+        QCOMPARE(list->topLevelItemCount(), 1);
+        QVERIFY(list->topLevelItem(0)->text(2).startsWith(QStringLiteral("ABCA")));
+        emit list->itemActivated(list->topLevelItem(0), 0);
+        QCOMPARE(v->selection(), std::make_pair(qint64(2), qint64(5)));
+        dialog->close();
+
+        // Through the session.
+        const QString bin = dir_.filePath(QStringLiteral("t/rom.bin"));
+        QVERIFY(writeFile(bin, data));
+        QList<MainWindow::SessionTab> saved;
+        {
+            MainWindow w;
+            QVERIFY(w.openFile(bin));
+            QVERIFY(w.currentDocument()->hexEditor()->loadCharTable(tbl));
+            saved = w.sessionTabs(true);
+        }
+        QCOMPARE(saved[0].charTable, tbl);
+        MainWindow w;
+        w.restoreSession(saved, 0);
+        QCOMPARE(w.currentDocument()->hexEditor()->view()->charTablePath(), tbl);
+        run(w, "hex_no_char_table");
+        QVERIFY(!w.currentDocument()->hexEditor()->view()->charTable());
     }
 
     // HX-17: the bookmarks and the caret of a document in hex, through the session.

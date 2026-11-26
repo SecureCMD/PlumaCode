@@ -1117,6 +1117,54 @@
         <source>Patched: %1 bytes, from %2.</source>
         <translation>Parcheado: %1 bytes, antes %2.</translation>
     </message>
+    <message>
+        <source>Character table with %1 entries.</source>
+        <translation>Tabla de caracteres con %1 entradas.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Buscando…</translation>
+    </message>
+    <message>
+        <source>Relative Search</source>
+        <translation>Buscar por diferencias</translation>
+    </message>
+    <message>
+        <source>Finds text in an encoding you do not know, when its letters are in alphabetical order: the bytes must differ from each other as the letters do. Type a word you expect, such as a name in a game.</source>
+        <translation>Encuentra texto en una codificación que no conoces, cuando sus letras van en orden alfabético: los bytes tienen que diferir entre sí como las letras. Escribe una palabra que esperes, como un nombre en un juego.</translation>
+    </message>
+    <message>
+        <source>A word of 3 letters or more, as LINK or Hello</source>
+        <translation>Una palabra de 3 letras o más, como LINK o Hola</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <translation>Letras</translation>
+    </message>
+    <message>
+        <source>Text with that table</source>
+        <translation>Texto con esa tabla</translation>
+    </message>
+    <message>
+        <source>&amp;Use as Character Table</source>
+        <translation>&amp;Usar como tabla de caracteres</translation>
+    </message>
+    <message>
+        <source>Type at least 3 letters.</source>
+        <translation>Escribe al menos 3 letras.</translation>
+    </message>
+    <message>
+        <source>Not found.</source>
+        <translation>No se encuentra.</translation>
+    </message>
+    <message>
+        <source>Matches: %1. Enter or a double-click goes to one.</source>
+        <translation>Coincidencias: %1. Intro o un doble clic va a una.</translation>
+    </message>
+    <message>
+        <source>The text column uses that table now (Edit → Bytes → Show → No Character Table goes back).</source>
+        <translation>La columna de texto usa ahora esa tabla (Editar → Bytes → Presentación → Sin tabla de caracteres vuelve atrás).</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -1196,6 +1244,77 @@
     </message>
 </context>
 <context>
+    <name>HexRecords</name>
+    <message>
+        <source>Not Intel HEX or S-record: the first line starts with neither “:” nor “S”.</source>
+        <translation>No es Intel HEX ni S-record: la primera línea no empieza por «:» ni por «S».</translation>
+    </message>
+    <message>
+        <source>There are records after the end record.</source>
+        <translation>Hay registros después del registro de fin.</translation>
+    </message>
+    <message>
+        <source>An Intel HEX line starts with “:”.</source>
+        <translation>Una línea Intel HEX empieza por «:».</translation>
+    </message>
+    <message>
+        <source>Not hex digits, or too short.</source>
+        <translation>No son dígitos hex, o es demasiado corta.</translation>
+    </message>
+    <message>
+        <source>The byte count does not match the line.</source>
+        <translation>El número de bytes no cuadra con la línea.</translation>
+    </message>
+    <message>
+        <source>Wrong checksum.</source>
+        <translation>La suma de control no es correcta.</translation>
+    </message>
+    <message>
+        <source>Records overlap at address 0x%1.</source>
+        <translation>Hay registros que se solapan en la dirección 0x%1.</translation>
+    </message>
+    <message>
+        <source>A segment address record has 2 bytes.</source>
+        <translation>Un registro de dirección de segmento tiene 2 bytes.</translation>
+    </message>
+    <message>
+        <source>A start address record has 4 bytes.</source>
+        <translation>Un registro de dirección de inicio tiene 4 bytes.</translation>
+    </message>
+    <message>
+        <source>A linear address record has 2 bytes.</source>
+        <translation>Un registro de dirección lineal tiene 2 bytes.</translation>
+    </message>
+    <message>
+        <source>Unknown record type %1.</source>
+        <translation>Tipo de registro desconocido: %1.</translation>
+    </message>
+    <message>
+        <source>An S-record line starts with “S” and its type.</source>
+        <translation>Una línea S-record empieza por «S» y su tipo.</translation>
+    </message>
+    <message>
+        <source>Unknown record type S%1.</source>
+        <translation>Tipo de registro desconocido: S%1.</translation>
+    </message>
+    <message>
+        <source>There are no data records.</source>
+        <translation>No hay registros de datos.</translation>
+    </message>
+    <message>
+        <source>The addresses span %1 MB, more than %2 MB.</source>
+        <translation>Las direcciones abarcan %1 MB, más de %2 MB.</translation>
+    </message>
+    <message>
+        <source>Intel HEX has addresses of 32 bits: up to 0xFFFFFFFF.</source>
+        <translation>Intel HEX tiene direcciones de 32 bits: hasta 0xFFFFFFFF.</translation>
+    </message>
+    <message>
+        <source>S-record has addresses of 32 bits: up to 0xFFFFFFFF.</source>
+        <translation>S-record tiene direcciones de 32 bits: hasta 0xFFFFFFFF.</translation>
+    </message>
+</context>
+<context>
     <name>HexTemplates</name>
     <message>
         <source>(the file ends here)</source>
@@ -1232,6 +1351,21 @@
     <message>
         <source>A load command that does not fit</source>
         <translation>Un comando de carga que no cabe</translation>
+    </message>
+</context>
+<context>
+    <name>HexTools</name>
+    <message>
+        <source>Line %1 is not “hex digits=text”.</source>
+        <translation>La línea %1 no es «dígitos hex=texto».</translation>
+    </message>
+    <message>
+        <source>Line %1: “%2” are not hex digits.</source>
+        <translation>Línea %1: «%2» no son dígitos hex.</translation>
+    </message>
+    <message>
+        <source>There are no characters in the table.</source>
+        <translation>La tabla no tiene caracteres.</translation>
     </message>
 </context>
 <context>
@@ -2762,6 +2896,73 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Patches (*.ips *.bps);;All files (*)</source>
         <translation>Parches (*.ips *.bps);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>Relative Searc&amp;h…</source>
+        <translation>Buscar por di&amp;ferencias…</translation>
+    </message>
+    <message>
+        <source>&amp;Open Intel HEX or S-Record…</source>
+        <translation>Abrir Intel HEX o S-&amp;record…</translation>
+    </message>
+    <message>
+        <source>Open Intel HEX or S-Record</source>
+        <translation>Abrir Intel HEX o S-record</translation>
+    </message>
+    <message>
+        <source>Firmware (*.hex *.ihex *.ihx *.srec *.s19 *.s28 *.s37 *.mot);;All files (*)</source>
+        <translation>Firmware (*.hex *.ihex *.ihx *.srec *.s19 *.s28 *.s37 *.mot);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>Export as Intel HEX</source>
+        <translation>Exportar como Intel HEX</translation>
+    </message>
+    <message>
+        <source>Export as S-Record</source>
+        <translation>Exportar como S-record</translation>
+    </message>
+    <message>
+        <source>Export as Intel &amp;HEX…</source>
+        <translation>Exportar como Intel &amp;HEX…</translation>
+    </message>
+    <message>
+        <source>Export as S-Re&amp;cord…</source>
+        <translation>Exportar como &amp;S-record…</translation>
+    </message>
+    <message>
+        <source>Character &amp;Table…</source>
+        <translation>Tabla de caracte&amp;res…</translation>
+    </message>
+    <message>
+        <source>Character Table</source>
+        <translation>Tabla de caracteres</translation>
+    </message>
+    <message>
+        <source>Character tables (*.tbl);;All files (*)</source>
+        <translation>Tablas de caracteres (*.tbl);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>&amp;No Character Table</source>
+        <translation>&amp;Sin tabla de caracteres</translation>
+    </message>
+    <message>
+        <source>Could not read %1: %2</source>
+        <translation>No se pudo leer %1: %2</translation>
+    </message>
+    <message>
+        <source>%1, line %2: %3</source>
+        <translation>%1, línea %2: %3</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: from 0x%2 to 0x%3, in %n range(s); gaps filled with FF.</source>
+        <translation>
+            <numerusform>%1: de 0x%2 a 0x%3, en %n tramo; los huecos, rellenos con FF.</numerusform>
+            <numerusform>%1: de 0x%2 a 0x%3, en %n tramos; los huecos, rellenos con FF.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
