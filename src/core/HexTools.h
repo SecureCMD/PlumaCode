@@ -8,6 +8,8 @@
 //   HX-14  operations on bytes: fill with a pattern, XOR/AND/OR/add/subtract, reverse them,
 //          swap the order within 16/32/64-bit values.
 //   HX-15  bytes as code: hex digits, a C array, Python bytes, Base64, an escaped string.
+//   HX-18  the text column in ASCII, Latin-1, UTF-8 or EBCDIC.
+//   HX-19  patterns of hex digits with wildcards ("4D ?? 9?").
 
 #pragma once
 
@@ -85,6 +87,46 @@ std::optional<QByteArray> swapped(QByteArrayView bytes, int width);
 
 enum class CodeFormat { Hex, C, Python, Base64, Escaped };
 QString codeText(CodeFormat format, QByteArrayView bytes);
+
+// --- HX-18 ---------------------------------------------------------------------------------
+
+enum class TextEncoding { Ascii, Latin1, Utf8, Ebcdic };
+const std::vector<TextEncoding>& allTextEncodings();
+// As in the settings: "ascii", "latin1", "utf8", "ebcdic".
+QString textEncodingId(TextEncoding encoding);
+std::optional<TextEncoding> textEncodingFromId(const QString& id);
+
+// How the hex editor shows the bytes.
+struct Display {
+    int group = 1;  // bytes together in the hex column: 1, 2, 4 or 8
+    bool decimalOffsets = false;
+    TextEncoding encoding = TextEncoding::Ascii;
+    bool operator==(const Display&) const = default;
+};
+
+// What the text column shows for each of the `count` bytes at `from` in `bytes`: a character,
+// "" for the rest of a UTF-8 character drawn at its first byte, or "." (not printable) for a
+// byte that is not one. `bytes` may hold up to 3 bytes more before `from` and after, so that
+// UTF-8 characters across the edges are drawn whole.
+struct TextCell {
+    QString text;
+    bool printable = false;
+};
+std::vector<TextCell> textCells(TextEncoding encoding, QByteArrayView bytes, qsizetype from, qsizetype count);
+// The bytes of typed or pasted text (ASCII: its UTF-8); nullopt when a character has none.
+std::optional<QByteArray> encodeText(TextEncoding encoding, const QString& text);
+// Bytes as text, for the clipboard (ASCII: UTF-8 when they are, else one character a byte).
+QString decodeText(TextEncoding encoding, QByteArrayView bytes);
+
+// --- HX-19 ---------------------------------------------------------------------------------
+
+// Hex digits, with "?" for any digit: the bytes, and a mask with the bits that must match.
+struct BytePattern {
+    QByteArray bytes;
+    QByteArray mask;
+    bool hasWildcards() const;
+};
+std::optional<BytePattern> parseHexPattern(const QString& text);
 
 }  // namespace hextools
 }  // namespace plumacode

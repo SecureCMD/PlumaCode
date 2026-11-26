@@ -11,7 +11,6 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QScrollBar>
-#include <QStringDecoder>
 
 #include <algorithm>
 
@@ -28,10 +27,6 @@ constexpr int kMergeText = 2;  // and typing text another
 
 QColor color(plumacode::Rgb rgb) {
     return QColor::fromRgb(QRgb(rgb));
-}
-
-bool printable(uchar c) {
-    return c >= 0x20 && c < 0x7F;
 }
 
 int hexDigit(QChar c) {
@@ -94,6 +89,14 @@ void HexView::setBytesPerRow(int bytes) {
     relayout();
 }
 
+void HexView::setDisplay(const Display& display) {
+    Display d = display;
+    if (d.group != 1 && d.group != 2 && d.group != 4 && d.group != 8) d.group = 1;
+    if (d == display_) return;
+    display_ = d;
+    relayout();
+}
+
 void HexView::setReadOnly(bool readOnly) {
     readOnly_ = readOnly;
     if (readOnly) caret_ = std::min(caret_, std::max<qint64>(0, buffer_.size() - 1));
@@ -150,8 +153,10 @@ void HexView::relayout() {
     l.ascent = metrics.ascent();
     // Offsets with as many digits as the size needs, eight at least.
     l.digits = 8;
-    while (l.digits < 16 && (buffer_.size() >> (4 * l.digits)) > 0) l.digits += 2;
-    auto widthFor = [&](int n) { return (l.digits + 2 + n * 3 + (n - 1) / 8 + 1 + n + 2) * l.charWidth; };
+    if (display_.decimalOffsets) l.digits = std::max(8, int(QString::number(buffer_.size()).size()));
+    else
+        while (l.digits < 16 && (buffer_.size() >> (4 * l.digits)) > 0) l.digits += 2;
+    auto widthFor = [&](int n) { return (l.digits + 2 + hexWidthChars(n) + 2 + n + 2) * l.charWidth; };
     if (requestedPerRow_ > 0) {
         perRow_ = requestedPerRow_;
     } else {
@@ -160,7 +165,7 @@ void HexView::relayout() {
     }
     l.offsetX = l.charWidth;
     l.hexX = l.offsetX + (l.digits + 2) * l.charWidth;
-    l.textX = l.hexX + (perRow_ * 3 + (perRow_ - 1) / 8 + 1) * l.charWidth;
+    l.textX = l.hexX + (hexWidthChars(perRow_) + 2) * l.charWidth;
     l.width = l.textX + (perRow_ + 1) * l.charWidth;
     updateScrollBar();
     viewport()->update();
@@ -183,8 +188,30 @@ int HexView::visibleRows() const {
     return std::max(1, viewport()->height() / layout_.lineHeight);
 }
 
+QString HexView::offsetText(qint64 offset) const {
+    return QStringLiteral("%1").arg(offset, layout_.digits, display_.decimalOffsets ? 10 : 16, QLatin1Char('0')).toUpper();
+}
+
+int HexView::hexColumnChars(int column) const {
+    // Two digits a byte, a space between groups, and another every eight bytes (when the groups
+    // are smaller).
+    const int g = display_.group;
+    return column * 2 + column / g + (g < 8 ? column / 8 : 0);
+}
+
+int HexView::hexWidthChars(int bytes) const {
+    return bytes <= 0 ? 0 : hexColumnChars(bytes - 1) + 2;
+}
+
 int HexView::hexColumnX(int column) const {
-    return layout_.hexX + (column * 3 + column / 8) * layout_.charWidth;
+    return layout_.hexX + hexColumnChars(column) * layout_.charWidth;
+}
+
+plumacode::hextools::TextCell HexView::textCell(qint64 offset) const {
+    const qint64 from = std::max<qint64>(0, offset - 3);
+    const QByteArray bytes = buffer_.read(from, offset - from + 4);
+    const auto cells = plumacode::hextools::textCells(display_.encoding, bytes, offset - from, 1);
+    return cells.empty() ? plumacode::hextools::TextCell{} : cells.front();
 }
 
 void HexView::updateScrollBar() {
@@ -267,6 +294,11 @@ void HexView::paintEvent(QPaintEvent*) {
     const qint64 first = firstRow();
     const int count = visibleRows() + 1;
     const QByteArray bytes = buffer_.read(first * perRow_, qint64(count) * perRow_);
+    // HX-18: the text column's characters, with 3 bytes more each side for UTF-8.
+    const qint64 before = std::min<qint64>(3, first * perRow_);
+    const QByteArray around = buffer_.read(first * perRow_ - before, qint64(count) * perRow_ + before + 3);
+    const std::vector<plumacode::hextools::TextCell> cells =
+        plumacode::hextools::textCells(display_.encoding, around, before, qsizetype(count) * perRow_);
     const bool focused = hasFocus();
     const QColor caretColor = color(e.caret);
     QColor dim = color(e.foreground);
@@ -280,8 +312,7 @@ void HexView::paintEvent(QPaintEvent*) {
         if (caret_ / perRow_ == row && !hasSelection())
             p.fillRect(QRect(layout_.hexX - cw + dx, y, layout_.width, lh), color(e.currentLine));
         p.setPen(color(e.lineNumber));
-        p.drawText(layout_.offsetX + dx, y + layout_.ascent,
-                   QStringLiteral("%1").arg(rowStart, layout_.digits, 16, QLatin1Char('0')).toUpper());
+        p.drawText(layout_.offsetX + dx, y + layout_.ascent, offsetText(rowStart));
         for (int c = 0; c < perRow_; ++c) {
             const qint64 offset = rowStart + c;
             if (offset >= buffer_.size()) break;
@@ -299,8 +330,11 @@ void HexView::paintEvent(QPaintEvent*) {
             p.setPen(edited ? color(e.diffModified) : color(e.foreground));
             static const char digits[] = "0123456789ABCDEF";
             p.drawText(hex.left(), y + layout_.ascent, QString(QLatin1Char(digits[byte >> 4])) + QLatin1Char(digits[byte & 15]));
-            if (!printable(byte) && !edited) p.setPen(dim);
-            p.drawText(text.left(), y + layout_.ascent, QString(printable(byte) ? QLatin1Char(char(byte)) : QLatin1Char('.')));
+            const size_t cell = size_t(r) * size_t(perRow_) + size_t(c);
+            const plumacode::hextools::TextCell none{QStringLiteral("."), false};
+            const plumacode::hextools::TextCell& t = cell < cells.size() ? cells[cell] : none;
+            if (!t.printable && !edited) p.setPen(dim);
+            if (!t.text.isEmpty()) p.drawText(text.left(), y + layout_.ascent, t.text);
         }
     }
 
@@ -320,10 +354,9 @@ void HexView::paintEvent(QPaintEvent*) {
         const uchar byte = caret_ < buffer_.size() ? buffer_.at(caret_) : 0;
         if (caret_ < buffer_.size()) {
             static const char digits[] = "0123456789ABCDEF";
-            const QChar ch = pane_ == Pane::Hex ? QLatin1Char(digits[nibble_ ? byte & 15 : byte >> 4])
-                                                : (printable(byte) ? QLatin1Char(char(byte)) : QLatin1Char('.'));
+            const QString ch = pane_ == Pane::Hex ? QString(QLatin1Char(digits[nibble_ ? byte & 15 : byte >> 4])) : textCell(caret_).text;
             p.setPen(color(e.background));
-            p.drawText(active.left(), active.top() + layout_.ascent, QString(ch));
+            p.drawText(active.left(), active.top() + layout_.ascent, ch);
         }
     } else {
         p.fillRect(QRect(active.left(), active.top(), std::max(2, cw / 4), lh), caretColor);
@@ -465,15 +498,8 @@ void HexView::copy() {
     const auto [start, end] = selection();
     const QByteArray bytes = buffer_.read(start, end - start);
     auto* mime = new QMimeData;
-    if (pane_ == Pane::Hex) {
-        mime->setText(hexText(bytes));
-    } else {
-        // As text: UTF-8 when it is, else one character per byte.
-        QStringDecoder utf8(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
-        QString text = utf8(bytes);
-        if (utf8.hasError()) text = QString::fromLatin1(bytes);
-        mime->setText(text);
-    }
+    // As text, in the text column's encoding (ASCII: UTF-8 when it is, else a character a byte).
+    mime->setText(pane_ == Pane::Hex ? hexText(bytes) : plumacode::hextools::decodeText(display_.encoding, bytes));
     mime->setData(kBytesMime, bytes);
     QApplication::clipboard()->setMimeData(mime);
 }
@@ -494,7 +520,9 @@ void HexView::paste() {
     } else if (mime->hasText()) {
         const QString text = mime->text();
         const std::optional<QByteArray> hex = pane_ == Pane::Hex ? parseHex(text) : std::nullopt;
-        bytes = hex ? *hex : text.toUtf8();
+        if (hex) bytes = *hex;
+        else if (const auto encoded = plumacode::hextools::encodeText(display_.encoding, text)) bytes = *encoded;
+        else bytes = text.toUtf8();
     }
     if (bytes.isEmpty()) return;
     buffer_.closeStep();
@@ -507,14 +535,24 @@ void HexView::selectAll() {
     setCaret(buffer_.size() - 1, 0);
 }
 
-bool HexView::find(const QByteArray& pattern, bool forward, bool ignoreCase) {
+bool HexView::find(const QByteArray& pattern, bool forward, bool ignoreCase, const QByteArray& mask) {
     if (pattern.isEmpty()) return false;
     const auto [start, end] = selection();
     const qint64 from = forward ? (hasSelection() ? start + 1 : caret_) : (hasSelection() ? start : caret_);
-    std::optional<qint64> found = buffer_.find(pattern, from, forward, ignoreCase);
-    if (!found) found = buffer_.find(pattern, forward ? 0 : buffer_.size(), forward, ignoreCase);  // around
+    std::optional<qint64> found = buffer_.find(pattern, from, forward, ignoreCase, mask);
+    if (!found) found = buffer_.find(pattern, forward ? 0 : buffer_.size(), forward, ignoreCase, mask);  // around
     if (!found) return false;
     select(*found, *found + pattern.size());
+    return true;
+}
+
+bool HexView::replaceAll(const std::vector<qint64>& positions, qint64 length, const QByteArray& bytes) {
+    if (!editable() || positions.empty()) return false;
+    buffer_.closeStep();
+    buffer_.replaceAll(positions, length, bytes);
+    buffer_.closeStep();
+    nibble_ = 0;
+    edited(positions.front());
     return true;
 }
 
@@ -614,13 +652,20 @@ void HexView::keyPressEvent(QKeyEvent* event) {
         if (d >= 0 && text.size() == 1) typeHexDigit(d);
         return;  // other characters do nothing in the hex column
     }
-    typeBytes(text.toUtf8());
+    typeText(text);
+}
+
+void HexView::typeText(const QString& text) {
+    // HX-18: in the text column's encoding; a character it has no byte for does nothing.
+    const std::optional<QByteArray> bytes = plumacode::hextools::encodeText(display_.encoding, text);
+    if (bytes) typeBytes(*bytes);
+    else QApplication::beep();
 }
 
 void HexView::inputMethodEvent(QInputMethodEvent* event) {
     // Composed characters (dead keys, accents) in the text column.
     const QString text = event->commitString();
-    if (!text.isEmpty() && pane_ == Pane::Text) typeBytes(text.toUtf8());
+    if (!text.isEmpty() && pane_ == Pane::Text) typeText(text);
     event->accept();
 }
 
