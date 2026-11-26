@@ -8,6 +8,8 @@ qt_add_library(plumacore STATIC
     core/HexTools.h
     core/HexTemplates.cpp
     core/HexTemplates.h
+    core/HexPatches.cpp
+    core/HexPatches.h
     core/Indentation.cpp
     core/Indentation.h
     core/FuzzyMatcher.cpp
@@ -70,6 +72,18 @@ if(MSVC)
     target_compile_options(plumacore PRIVATE /W4 /permissive- /utf-8)
 else()
     target_compile_options(plumacore PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# plumacodecs: HX-28, compressing and decoding bytes, with the zlib libgit2 bundles and liblzma.
+include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
+include("${PROJECT_SOURCE_DIR}/cmake/Xz.cmake")
+qt_add_library(plumacodecs STATIC core/HexCodecs.cpp core/HexCodecs.h)
+target_link_libraries(plumacodecs PUBLIC plumacore PRIVATE plumacode_libgit2 liblzma)
+target_include_directories(plumacodecs SYSTEM PRIVATE "${libgit2_SOURCE_DIR}/deps/zlib" "${xz_SOURCE_DIR}/src/liblzma/api")
+if(MSVC)
+    target_compile_options(plumacodecs PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(plumacodecs PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # plumamd: native Markdown live-preview engine (design decision 002).
@@ -160,6 +174,7 @@ qt_add_library(plumaapp STATIC
     ui/FunctionKeyBar.h
     ui/HexEditor.cpp
     ui/HexEditor.h
+    ui/HexEditorTools.cpp
     ui/HexInspector.cpp
     ui/HexInspector.h
     ui/HexMinimap.cpp
@@ -231,7 +246,7 @@ else()
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
 endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumamd)
+target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumacodecs plumamd)
 # DG-14: reading a file's version in its git repository, built in.
 include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
 target_link_libraries(plumaapp PRIVATE plumacode_libgit2)
@@ -400,7 +415,7 @@ endif()
 # plumaapp, so the tests have them too; Qt's own (qtbase_es) come from the Qt in use.
 find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
 qt_add_translations(TARGETS plumaapp
-    SOURCE_TARGETS plumacore plumamd plumaapp plumacode
+    SOURCE_TARGETS plumacore plumacodecs plumamd plumaapp plumacode
     TS_FILES "${PROJECT_SOURCE_DIR}/translations/plumacode_es.ts"
     RESOURCE_PREFIX "/i18n"
     LUPDATE_OPTIONS -no-obsolete -locations none)

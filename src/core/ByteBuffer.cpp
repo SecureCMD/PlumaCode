@@ -244,6 +244,26 @@ void ByteBuffer::copyFrom(const Piece& piece, qint64 offset, qint64 length, char
     else original_->copy(piece.start + offset, length, out);
 }
 
+qint64 ByteBuffer::originalSize() const {
+    return original_ ? original_->size : 0;
+}
+
+QByteArray ByteBuffer::readOriginal(qint64 position, qint64 length) const {
+    const qint64 size = originalSize();
+    position = std::clamp<qint64>(position, 0, size);
+    length = std::clamp<qint64>(length, 0, size - position);
+    QByteArray out(length, Qt::Uninitialized);
+    if (length > 0) original_->copy(position, length, out.data());
+    return out;
+}
+
+std::vector<ByteBuffer::Span> ByteBuffer::spans() const {
+    std::vector<Span> out;
+    out.reserve(pieces_.size());
+    for (const Piece& p : pieces_) out.push_back({p.added, p.start, p.length});
+    return out;
+}
+
 uchar ByteBuffer::at(qint64 position) const {
     if (position < 0 || position >= size_) return 0;
     const auto [index, start] = locate(position);

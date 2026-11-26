@@ -791,6 +791,14 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
     emit modifiedChanged();
 }
 
+void DocumentTab::startNewHex(const QByteArray& bytes) {
+    startNew();
+    showHex(plumacode::ByteBuffer());
+    hex_->view()->replaceRange(0, 0, bytes, false);
+    hex_->view()->setCaret(0);
+    emit formatChanged();  // the window's hex commands
+}
+
 void DocumentTab::startNew(const QString& path) {
     if (primary_) return primary_->startNew(path);
     cancelLoad();
