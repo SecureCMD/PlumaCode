@@ -1088,6 +1088,8 @@ void MainWindow::createMenus() {
     hexCommand(bytes, "hex_xor_key", tr("Find XOR &Key…"), &HexEditor::showXorKeys);
     // HX-34.
     hexCommand(bytes, "hex_relative_search", tr("Relative Searc&h…"), &HexEditor::showRelativeSearch);
+    // HX-27.
+    hexCommand(bytes, "hex_yara", tr("&YARA Rules…"), &HexEditor::showYara);
     bytes->addSeparator();
     hexCommand(bytes, "hex_reverse", tr("&Reverse Bytes"), &HexEditor::reverseSelection);
     hexCommand(bytes, "hex_swap_16", tr("Swap Byte Order, &16-bit"), [](HexEditor* h) { h->swapSelection(2); });

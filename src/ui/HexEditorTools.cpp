@@ -7,6 +7,8 @@
 #include <QApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QPlainTextEdit>
 #include <QFile>
 #include <QFontDatabase>
 #include <QHBoxLayout>
@@ -25,6 +27,7 @@
 #include "core/ByteBuffer.h"
 #include "core/HexPatches.h"
 #include "core/HexRecords.h"
+#include "core/HexYara.h"
 #include "ui/HexEditor.h"
 #include "ui/HexInspector.h"
 #include "ui/HexView.h"
@@ -461,5 +464,164 @@ void HexEditor::showRelativeSearch() {
     });
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
     relativeDialog_ = dialog;
+    dialog->show();
+}
+
+// --- HX-27 ---------------------------------------------------------------------------------
+
+namespace {
+
+// The rules last used, for the next time the window opens (in any document).
+QString& lastRules() {
+    static QString rules = QStringLiteral(
+        "rule Example\n"
+        "{\n"
+        "    strings:\n"
+        "        $text = \"hello\" nocase\n"
+        "        $hex = { 4D 5A ?? 00 }\n"
+        "    condition:\n"
+        "        any of them\n"
+        "}\n");
+    return rules;
+}
+
+constexpr qint64 kMaxYara = qint64(64) << 20;
+
+}  // namespace
+
+std::optional<std::vector<yara::RuleResult>> HexEditor::runYara(const QString& rules) {
+    lastRules() = rules;  // also when they fail: to be fixed the next time
+    yara::Error error;
+    const std::optional<yara::Rules> compiled = yara::Rules::compile(rules, &error);
+    if (!compiled) {
+        say(tr("Line %1: %2").arg(error.line).arg(error.message));
+        return std::nullopt;
+    }
+    const auto range = selectionOrAll();
+    if (!range) return std::nullopt;
+    if (range->second - range->first > kMaxYara) {
+        say(tr("Up to 64 MB at a time: select part of the file."));
+        return std::nullopt;
+    }
+    const QByteArray bytes = view_->buffer().read(range->first, range->second - range->first);
+    std::unique_ptr<QProgressDialog> progress;
+    std::optional<std::vector<yara::RuleResult>> results = compiled->scan(bytes, [&](int permille) {
+        if (bytes.size() < (4 << 20)) return true;
+        if (!progress) {
+            progress = std::make_unique<QProgressDialog>(tr("Scanning…"), tr("Cancel"), 0, 1000, this);
+            progress->setWindowModality(Qt::WindowModal);
+            progress->setMinimumDuration(300);
+        }
+        progress->setValue(permille);
+        return !progress->wasCanceled();
+    });
+    if (!results) return std::nullopt;
+    // Offsets in the file, not in the range.
+    for (yara::RuleResult& r : *results)
+        for (yara::StringMatch& m : r.matches) m.offset += range->first;
+    int matched = 0;
+    for (const yara::RuleResult& r : *results) matched += r.matched;
+    say(tr("Rules that match: %1 of %2.").arg(matched).arg(results->size()));
+    return results;
+}
+
+int HexEditor::bookmarkYara(const std::vector<yara::RuleResult>& results) {
+    QList<hextools::Bookmark> marks = view_->bookmarks();
+    int added = 0;
+    int colour = 0;
+    for (const yara::RuleResult& r : results) {
+        if (!r.matched) continue;
+        for (const yara::StringMatch& m : r.matches) {
+            if (added >= 1000) break;
+            marks.append({m.offset, m.length, colour % hextools::kBookmarkColours, QStringLiteral("%1: %2").arg(r.name, m.id)});
+            ++added;
+        }
+        ++colour;
+    }
+    std::sort(marks.begin(), marks.end(), [](const hextools::Bookmark& a, const hextools::Bookmark& b) { return a.start < b.start; });
+    view_->setBookmarks(marks);
+    return added;
+}
+
+void HexEditor::showYara() {
+    if (needsAll([this] { showYara(); })) return;
+    if (yaraDialog_) {
+        yaraDialog_->raise();
+        yaraDialog_->activateWindow();
+        return;
+    }
+    auto* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setObjectName(QStringLiteral("hexYara"));
+    dialog->setWindowTitle(tr("YARA Rules"));
+    auto* layout = new QVBoxLayout(dialog);
+    const auto [selStart, selEnd] = view_->selection();
+    layout->addWidget(new QLabel(selEnd > selStart ? tr("In the selected bytes.") : tr("In the whole document."), dialog));
+    auto* editor = new QPlainTextEdit(dialog);
+    editor->setObjectName(QStringLiteral("hexYaraRules"));
+    editor->setAccessibleName(tr("Rules"));
+    editor->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    editor->setPlainText(lastRules());
+    editor->setMinimumSize(640, 200);
+    layout->addWidget(editor, 1);
+    auto* list = new QTreeWidget(dialog);
+    list->setObjectName(QStringLiteral("hexYaraResults"));
+    list->setHeaderLabels({tr("Rule or string"), tr("Offset"), tr("Bytes")});
+    list->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    list->setMinimumHeight(180);
+    layout->addWidget(list, 1);
+    auto* note = new QLabel(dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    QPushButton* open = buttons->addButton(tr("&Open Rules…"), QDialogButtonBox::ActionRole);
+    QPushButton* scan = buttons->addButton(tr("&Scan"), QDialogButtonBox::ActionRole);
+    QPushButton* mark = buttons->addButton(tr("&Bookmark Matches"), QDialogButtonBox::ActionRole);
+    mark->setEnabled(false);
+    layout->addWidget(buttons);
+    auto results = std::make_shared<std::vector<yara::RuleResult>>();
+    const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+
+    connect(open, &QPushButton::clicked, dialog, [dialog, editor] {
+        const QString path = QFileDialog::getOpenFileName(dialog, tr("Open Rules"), {}, tr("YARA rules (*.yar *.yara);;All files (*)"));
+        if (path.isEmpty()) return;
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly)) editor->setPlainText(QString::fromUtf8(file.read(4 << 20)));
+    });
+    connect(scan, &QPushButton::clicked, dialog, [this, editor, list, note, mark, results, mono] {
+        list->clear();
+        const auto found = runYara(editor->toPlainText());
+        note->setText(message_->text());
+        *results = found.value_or(std::vector<yara::RuleResult>{});
+        mark->setEnabled(false);
+        for (const yara::RuleResult& r : *results) {
+            auto* rule = new QTreeWidgetItem(list, {r.name, QString(), r.matched ? tr("matches") : tr("does not match")});
+            QFont bold = list->font();
+            bold.setBold(r.matched);
+            rule->setFont(0, bold);
+            mark->setEnabled(mark->isEnabled() || (r.matched && !r.matches.empty()));
+            for (size_t i = 0; i < r.matches.size() && i < 2000; ++i) {
+                const yara::StringMatch& m = r.matches[i];
+                auto* item = new QTreeWidgetItem(rule, {m.id, QStringLiteral("0x") + view_->offsetText(m.offset),
+                                                        HexView::hexText(view_->buffer().read(m.offset, std::min<qint64>(m.length, 16))) +
+                                                            (m.length > 16 ? QStringLiteral(" …") : QString())});
+                item->setData(0, Qt::UserRole, m.offset);
+                item->setData(1, Qt::UserRole, m.length);
+                item->setFont(1, mono);
+                item->setFont(2, mono);
+            }
+            rule->setExpanded(r.matched);
+        }
+    });
+    connect(list, &QTreeWidget::itemActivated, dialog, [this](QTreeWidgetItem* item) {
+        if (!item->parent()) return;
+        const qint64 at = item->data(0, Qt::UserRole).toLongLong();
+        view_->select(at, at + item->data(1, Qt::UserRole).toLongLong());
+    });
+    connect(mark, &QPushButton::clicked, dialog, [this, results, note] {
+        note->setText(tr("Bookmarks added: %1.").arg(bookmarkYara(*results)));
+    });
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
+    yaraDialog_ = dialog;
     dialog->show();
 }

@@ -29,6 +29,7 @@
 #include <QSpinBox>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTemporaryDir>
@@ -1655,6 +1656,59 @@ private slots:
         d->list()->setCurrentItem(d->list()->topLevelItem(1));
         QVERIFY(d->goToTarget());
         QCOMPARE(v->caret(), 11);
+    }
+
+    // HX-27: YARA rules over the file or the selection, their window, bookmarks of the matches.
+    void yaraRules() {
+        HexEditor e;
+        e.resize(1000, 400);
+        HexView* v = e.view();
+        QByteArray data(200, '\0');
+        data.replace(0, 2, "MZ");
+        data.replace(50, 5, "EVIL!");
+        data.replace(150, 5, "evil?");
+        v->setBuffer(ByteBuffer(data));
+        const QString rules = QStringLiteral("rule Bad : test { strings: $e = \"evil\" nocase condition: uint16(0) == 0x5A4D and #e == 2 }\n"
+                                             "rule Other { condition: filesize > 1MB }");
+        auto results = e.runYara(rules);
+        QVERIFY(results);
+        QCOMPARE(results->size(), size_t(2));
+        QVERIFY((*results)[0].matched);
+        QVERIFY(!(*results)[1].matched);
+        QCOMPARE((*results)[0].matches.size(), size_t(2));
+        QCOMPARE((*results)[0].matches[1].offset, 150);
+        QCOMPARE(e.bookmarkYara(*results), 2);
+        QCOMPARE(v->bookmarks().size(), 2);
+        QCOMPARE(v->bookmarks()[0].note, QStringLiteral("Bad: $e"));
+        // The selection: offsets still in the file; "MZ" is not in it.
+        v->select(100, 200);
+        results = e.runYara(rules);
+        QVERIFY(!(*results)[0].matched);
+        QCOMPARE((*results)[0].matches.size(), size_t(1));
+        QCOMPARE((*results)[0].matches[0].offset, 150);
+        // Errors say the line.
+        QVERIFY(!e.runYara(QStringLiteral("rule a {\n condition: $x\n}")));
+        QVERIFY(e.message()->text().contains(QStringLiteral("Line 2")));
+
+        // The window.
+        v->setCaret(0);
+        e.showYara();
+        QDialog* dialog = e.yaraDialog();
+        QVERIFY(dialog);
+        auto* editor = dialog->findChild<QPlainTextEdit*>(QStringLiteral("hexYaraRules"));
+        auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("hexYaraResults"));
+        QVERIFY(editor->toPlainText().contains(QStringLiteral("rule a")));  // the last ones run
+        editor->setPlainText(rules);
+        QPushButton* scan = nullptr;
+        for (QPushButton* b : dialog->findChildren<QPushButton*>())
+            if (b->text() == QStringLiteral("&Scan")) scan = b;
+        QVERIFY(scan);
+        scan->click();
+        QCOMPARE(list->topLevelItemCount(), 2);
+        QCOMPARE(list->topLevelItem(0)->childCount(), 2);
+        emit list->itemActivated(list->topLevelItem(0)->child(0), 0);
+        QCOMPARE(v->selection(), std::make_pair(qint64(50), qint64(54)));
+        dialog->close();
     }
 
     // HX-17: the bookmarks and the caret of a document in hex, through the session.
