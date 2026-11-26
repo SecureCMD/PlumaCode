@@ -160,6 +160,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.integer("tabSize", s.tabSize, 1, 16);
     r.integer("hexBytesPerRow", s.hexBytesPerRow, 0, 64);
     r.boolean("hexInspector", s.hexInspector);
+    r.boolean("hexMinimap", s.hexMinimap);
     if (const QJsonValue group = r.take("hexGroupSize"); !group.isUndefined()) {
         const int n = group.toInt(-1);
         if (n == 1 || n == 2 || n == 4 || n == 8) s.hexDisplay.group = n;

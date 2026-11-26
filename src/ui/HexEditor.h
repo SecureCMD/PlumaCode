@@ -7,7 +7,8 @@
 // checksums, fill, insert, XOR/AND/OR/add/subtract, reverse and swap, copy as code.
 // HX-19: find as text, as hex digits with wildcards ("4D ?? 90") or as a number; find all,
 // with a list of the matches; replace one or all. HX-17: bookmarks, listed beside the
-// inspector, added from a bar with their note and colour.
+// inspector, added from a bar with their note and colour. HX-20: the entropy map beside the
+// view, byte statistics with a histogram, and the strings in the file.
 
 #pragma once
 
@@ -18,6 +19,8 @@
 #include "core/HexTools.h"
 
 class HexInspector;
+class HexMinimap;
+class QSpinBox;
 class HexView;
 class QComboBox;
 class QTabWidget;
@@ -86,6 +89,21 @@ public:
     QLineEdit* bookmarkNoteField() const { return bookmarkNote_; }
     QComboBox* bookmarkColourBox() const { return bookmarkColour_; }
 
+    // HX-20.
+    HexMinimap* minimap() const { return minimap_; }
+    void setMinimapVisible(bool visible);
+    // The histogram of the selection (or the whole file), with progress for large ranges, in
+    // a window with its entropy.
+    void showStatistics();
+    QDialog* statisticsDialog() const { return statisticsDialog_; }
+    // The strings in the selection (or the whole file), listed in the side panel's Strings tab;
+    // how many.
+    int extractStrings();
+    void showStrings();
+    QTreeWidget* stringList() const { return stringList_; }
+    QSpinBox* stringMinimum() const { return stringMinimum_; }
+    QCheckBox* stringUtf16() const { return stringUtf16_; }
+
     // HX-15: the selection to the clipboard as code.
     bool copyAs(plumacode::hextools::CodeFormat format);
     // HX-13: the checksums of the selection, else of the whole file, in a window; with a
@@ -152,4 +170,11 @@ private:
     QLineEdit* bookmarkNote_ = nullptr;
     QComboBox* bookmarkColour_ = nullptr;
     bool listingBookmarks_ = false;
+    HexMinimap* minimap_ = nullptr;
+    QPointer<QDialog> statisticsDialog_;
+    QWidget* stringsTab_ = nullptr;
+    QTreeWidget* stringList_ = nullptr;
+    QSpinBox* stringMinimum_ = nullptr;
+    QCheckBox* stringUtf16_ = nullptr;
+    QLabel* stringMessage_ = nullptr;
 };

@@ -739,6 +739,82 @@
         <source>Bookmarks (%1)</source>
         <translation>Marcadores (%1)</translation>
     </message>
+    <message>
+        <source>%1 (%2): %3</source>
+        <translation>%1 (%2): %3</translation>
+    </message>
+    <message>
+        <source>Shortest string</source>
+        <translation>Cadena más corta</translation>
+    </message>
+    <message>
+        <source> characters</source>
+        <translation> caracteres</translation>
+    </message>
+    <message>
+        <source>UTF-16</source>
+        <translation>UTF-16</translation>
+    </message>
+    <message>
+        <source>Characters of two bytes, as Windows programs keep their texts</source>
+        <translation>Caracteres de dos bytes, como guardan sus textos los programas de Windows</translation>
+    </message>
+    <message>
+        <source>&amp;Find</source>
+        <translation>&amp;Buscar</translation>
+    </message>
+    <message>
+        <source>Strings</source>
+        <translation>Cadenas</translation>
+    </message>
+    <message>
+        <source>Counting the bytes…</source>
+        <translation>Contando los bytes…</translation>
+    </message>
+    <message>
+        <source>Byte Statistics</source>
+        <translation>Estadísticas de bytes</translation>
+    </message>
+    <message>
+        <source>as compressed or encrypted data</source>
+        <translation>como datos comprimidos o cifrados</translation>
+    </message>
+    <message>
+        <source>mostly the same byte</source>
+        <translation>casi todo el mismo byte</translation>
+    </message>
+    <message>
+        <source>Entropy: %1 bits per byte%2</source>
+        <translation>Entropía: %1 bits por byte%2</translation>
+    </message>
+    <message>
+        <source>Zero bytes: %1%. Text (printable ASCII): %2%. The most frequent: %3, %4%.</source>
+        <translation>Bytes a cero: %1 %. Texto (ASCII imprimible): %2 %. El más frecuente: %3, %4 %.</translation>
+    </message>
+    <message>
+        <source>Looking for strings…</source>
+        <translation>Buscando cadenas…</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>Cancelado.</translation>
+    </message>
+    <message>
+        <source>in the selection</source>
+        <translation>en la selección</translation>
+    </message>
+    <message>
+        <source>in the document</source>
+        <translation>en el documento</translation>
+    </message>
+    <message>
+        <source>The first %1 strings %2.</source>
+        <translation>Las primeras %1 cadenas %2.</translation>
+    </message>
+    <message>
+        <source>Strings %1: %2.</source>
+        <translation>Cadenas %1: %2.</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -781,6 +857,40 @@
     <message>
         <source>Not a %1 value.</source>
         <translation>No es un valor %1 válido.</translation>
+    </message>
+</context>
+<context>
+    <name>HexMinimap</name>
+    <message>
+        <source>Entropy of the whole file: dark where a byte repeats, green for text and code, red for compressed or encrypted data. Click to go there.</source>
+        <translation>Entropía de todo el archivo: oscuro donde se repite un byte, verde para texto y código, rojo para datos comprimidos o cifrados. Haz clic para ir allí.</translation>
+    </message>
+</context>
+<context>
+    <name>HexView</name>
+    <message>
+        <source>Selection from offset %2 to %3, length %1</source>
+        <translation>Selección del desplazamiento %2 al %3, longitud %1</translation>
+    </message>
+    <message>
+        <source>End of the bytes, offset %1</source>
+        <translation>Fin de los bytes, desplazamiento %1</translation>
+    </message>
+    <message>
+        <source>space</source>
+        <translation>espacio</translation>
+    </message>
+    <message>
+        <source>part of a character</source>
+        <translation>parte de un carácter</translation>
+    </message>
+    <message>
+        <source>not a character</source>
+        <translation>no es un carácter</translation>
+    </message>
+    <message>
+        <source>Offset %1: %2, %3</source>
+        <translation>Desplazamiento %1: %2, %3</translation>
     </message>
 </context>
 <context>
@@ -2112,6 +2222,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>No more differences.</source>
         <translation>No hay más diferencias.</translation>
+    </message>
+    <message>
+        <source>Byte S&amp;tatistics…</source>
+        <translation>Estadísticas de &amp;bytes…</translation>
+    </message>
+    <message>
+        <source>E&amp;xtract Strings</source>
+        <translation>E&amp;xtraer cadenas</translation>
     </message>
 </context>
 <context>
