@@ -815,6 +815,46 @@
         <source>Strings %1: %2.</source>
         <translation>Cadenas %1: %2.</translation>
     </message>
+    <message>
+        <source>Format</source>
+        <translation>Formato</translation>
+    </message>
+    <message>
+        <source>As the file says</source>
+        <translation>El que dice el archivo</translation>
+    </message>
+    <message>
+        <source>Colours</source>
+        <translation>Colores</translation>
+    </message>
+    <message>
+        <source>Tint each part of the file on its bytes</source>
+        <translation>Teñir cada parte del archivo sobre sus bytes</translation>
+    </message>
+    <message>
+        <source>Structure</source>
+        <translation>Estructura</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Parte</translation>
+    </message>
+    <message>
+        <source>Structure (%1)</source>
+        <translation>Estructura (%1)</translation>
+    </message>
+    <message>
+        <source>Something is wrong here, or the file ends</source>
+        <translation>Aquí hay algo mal, o se acaba el archivo</translation>
+    </message>
+    <message>
+        <source>Not a format PlumaCode knows: PNG, ZIP, ELF, PE or Mach-O.</source>
+        <translation>No es un formato que PlumaCode conozca: PNG, ZIP, ELF, PE o Mach-O.</translation>
+    </message>
+    <message>
+        <source>The bytes are not %1.</source>
+        <translation>Los bytes no son %1.</translation>
+    </message>
 </context>
 <context>
     <name>HexInspector</name>
@@ -864,6 +904,45 @@
     <message>
         <source>Entropy of the whole file: dark where a byte repeats, green for text and code, red for compressed or encrypted data. Click to go there.</source>
         <translation>Entropía de todo el archivo: oscuro donde se repite un byte, verde para texto y código, rojo para datos comprimidos o cifrados. Haz clic para ir allí.</translation>
+    </message>
+</context>
+<context>
+    <name>HexTemplates</name>
+    <message>
+        <source>(the file ends here)</source>
+        <translation>(aquí se acaba el archivo)</translation>
+    </message>
+    <message>
+        <source>(outside the file)</source>
+        <translation>(fuera del archivo)</translation>
+    </message>
+    <message>
+        <source>does not match (%1)</source>
+        <translation>no coincide (%1)</translation>
+    </message>
+    <message>
+        <source>No end of central directory: the file may be cut short</source>
+        <translation>Sin fin del directorio central: puede que el archivo esté cortado</translation>
+    </message>
+    <message>
+        <source>Not a directory entry here</source>
+        <translation>Aquí no hay una entrada del directorio</translation>
+    </message>
+    <message>
+        <source>No local header for %1</source>
+        <translation>No hay cabecera local para %1</translation>
+    </message>
+    <message>
+        <source>No PE header: a DOS program</source>
+        <translation>Sin cabecera PE: un programa de DOS</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>ninguno</translation>
+    </message>
+    <message>
+        <source>A load command that does not fit</source>
+        <translation>Un comando de carga que no cabe</translation>
     </message>
 </context>
 <context>
@@ -2230,6 +2309,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>E&amp;xtract Strings</source>
         <translation>E&amp;xtraer cadenas</translation>
+    </message>
+    <message>
+        <source>Str&amp;ucture</source>
+        <translation>Estr&amp;uctura</translation>
     </message>
 </context>
 <context>

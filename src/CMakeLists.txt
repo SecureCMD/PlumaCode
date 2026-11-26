@@ -6,6 +6,8 @@ qt_add_library(plumacore STATIC
     core/ByteBuffer.h
     core/HexTools.cpp
     core/HexTools.h
+    core/HexTemplates.cpp
+    core/HexTemplates.h
     core/Indentation.cpp
     core/Indentation.h
     core/FuzzyMatcher.cpp

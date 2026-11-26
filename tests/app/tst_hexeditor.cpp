@@ -7,11 +7,13 @@
 // HX-11, HX-13..HX-15: the data inspector, checksums, the operations on bytes, copy as code.
 // HX-18, HX-19: grouping, decimal offsets and the text column's encoding; find with wildcards
 // or numbers, find all, replace. HX-12: two files compared byte by byte. HX-17: bookmarks.
-// HX-20: the entropy map, statistics and strings. HX-22: what a screen reader hears.
+// HX-20: the entropy map, statistics and strings. HX-22: what a screen reader hears. HX-16: the
+// structure tab.
 
 #include <QAccessible>
 #include <QAction>
 #include <QApplication>
+#include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCryptographicHash>
@@ -20,6 +22,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QSpinBox>
@@ -28,6 +31,7 @@
 #include <QScrollBar>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTabWidget>
 #include <QTreeWidget>
 
 #include "app/SessionStore.h"
@@ -787,6 +791,68 @@ private slots:
         QCOMPARE(heard.first(), QStringLiteral("Offset 2: 20, space"));
         QAccessible::installUpdateHandler(nullptr);
         QAccessible::setActive(false);
+    }
+
+    // HX-16: a PNG's structure, read when it opens (its parts tinted), in the tree; choosing a
+    // part selects its bytes; read again after an edit; another format, or none.
+    void structure() {
+        QImage image(4, 3, QImage::Format_ARGB32);
+        image.fill(Qt::red);
+        QByteArray png;
+        QBuffer out(&png);
+        QVERIFY(out.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&out, "PNG"));
+        HexEditor e;
+        e.resize(1200, 500);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(png));
+        QCOMPARE(e.sidePanel()->tabText(3), QStringLiteral("Structure (PNG)"));
+        QTRY_VERIFY(!v->regions().isEmpty());  // read at once, for the colours
+        QCOMPARE(v->regions().first().start, 0);
+        QCOMPARE(v->regions().first().length, 8);  // the signature
+
+        e.showStructure();
+        QTreeWidget* tree = e.structureTree();
+        QVERIFY(tree->isVisible());
+        QVERIFY(tree->topLevelItemCount() >= 4);  // signature, IHDR, IDAT…, IEND
+        QTreeWidgetItem* ihdr = tree->topLevelItem(1);
+        QCOMPARE(ihdr->text(0), QStringLiteral("Chunk IHDR"));
+        QCOMPARE(ihdr->text(2), QStringLiteral("0x00000008"));
+        tree->expandItem(ihdr);
+        QTreeWidgetItem* data = nullptr;
+        for (int i = 0; i < ihdr->childCount(); ++i)
+            if (ihdr->child(i)->text(0) == QLatin1String("Data")) data = ihdr->child(i);
+        QVERIFY(data);
+        tree->expandItem(data);
+        QCOMPARE(data->child(0)->text(0), QStringLiteral("Width"));
+        QCOMPARE(data->child(0)->text(1), QStringLiteral("4"));
+        tree->setCurrentItem(data->child(1));  // Height
+        QCOMPARE(v->selection(), std::make_pair(qint64(20), qint64(24)));
+        QCOMPARE(tree->topLevelItem(tree->topLevelItemCount() - 1)->text(0), QStringLiteral("Chunk IEND"));
+        tree->grab();
+
+        // A changed byte: its chunk's CRC no longer matches, after a pause.
+        v->setCaret(16);
+        type(v, "ff");
+        QTRY_VERIFY(e.structureTree()->topLevelItemCount() > 0 &&
+                    e.structureTree()->topLevelItem(1)->foreground(0).color() == QColor(0xE0, 0x40, 0x40));
+
+        // Without colours; read as another format.
+        e.structureColours()->setChecked(false);
+        QVERIFY(v->regions().isEmpty());
+        e.structureColours()->setChecked(true);
+        QVERIFY(!v->regions().isEmpty());
+        e.structureFormat()->setCurrentIndex(e.structureFormat()->findData(int(plumacode::templates::Format::Elf)));
+        QCOMPARE(tree->topLevelItemCount(), 0);
+        QVERIFY(v->regions().isEmpty());
+        e.structureFormat()->setCurrentIndex(0);
+        QVERIFY(tree->topLevelItemCount() >= 4);
+        // Bytes of no known format.
+        v->setBuffer(ByteBuffer(QByteArray("just text")));
+        QCOMPARE(e.sidePanel()->tabText(3), QStringLiteral("Structure"));
+        QCOMPARE(e.readStructure(), 0);
     }
 
     // HX-11: the inspector shows the bytes at the caret, in either order, and writes a value

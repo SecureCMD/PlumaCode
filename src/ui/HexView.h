@@ -102,6 +102,16 @@ public:
     // The bookmark after (before) the caret, selected; false when there is none.
     bool goToBookmark(bool forward);
 
+    // HX-16: ranges tinted lightly in a colour, under the bookmarks: the parts of a file's
+    // structure. By start.
+    struct Region {
+        qint64 start = 0;
+        qint64 length = 0;
+        quint32 rgb = 0;
+    };
+    void setRegions(QList<Region> regions);
+    const QList<Region>& regions() const { return regions_; }
+
     // HX-22: what a screen reader hears where the caret is: the offset, the byte and its
     // character, or the selection. Said a moment after the caret stops, while it has the focus.
     QString describeCaret() const;
@@ -175,6 +185,7 @@ private:
     QPointer<HexView> partner_;
     QTimer announce_;
     QList<plumacode::hextools::Bookmark> bookmarks_;  // by start
+    QList<Region> regions_;                           // by start
     QList<QMetaObject::Connection> partnerConnections_;
     Layout layout_;
     QFont font_;

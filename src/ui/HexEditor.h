@@ -8,7 +8,8 @@
 // HX-19: find as text, as hex digits with wildcards ("4D ?? 90") or as a number; find all,
 // with a list of the matches; replace one or all. HX-17: bookmarks, listed beside the
 // inspector, added from a bar with their note and colour. HX-20: the entropy map beside the
-// view, byte statistics with a histogram, and the strings in the file.
+// view, byte statistics with a histogram, and the strings in the file. HX-16: the file's
+// structure (PNG, ZIP, ELF, PE, Mach-O) in a tree, its parts tinted on the bytes.
 
 #pragma once
 
@@ -16,15 +17,18 @@
 #include <QPointer>
 #include <QWidget>
 
+#include "core/HexTemplates.h"
 #include "core/HexTools.h"
 
 class HexInspector;
 class HexMinimap;
 class QSpinBox;
+class QTimer;
 class HexView;
 class QComboBox;
 class QTabWidget;
 class QTreeWidget;
+class QTreeWidgetItem;
 
 class QCheckBox;
 class QLabel;
@@ -104,6 +108,14 @@ public:
     QSpinBox* stringMinimum() const { return stringMinimum_; }
     QCheckBox* stringUtf16() const { return stringUtf16_; }
 
+    // HX-16: the Structure tab, read again; how many parts it found at the top.
+    void showStructure();
+    int readStructure();
+    QTreeWidget* structureTree() const { return structureTree_; }
+    // -1: the format the file's first bytes say; else a plumacode::templates::Format.
+    QComboBox* structureFormat() const { return structureFormat_; }
+    QCheckBox* structureColours() const { return structureColours_; }
+
     // HX-15: the selection to the clipboard as code.
     bool copyAs(plumacode::hextools::CodeFormat format);
     // HX-13: the checksums of the selection, else of the whole file, in a window; with a
@@ -142,6 +154,8 @@ private:
     std::vector<qint64> matches(const plumacode::hextools::BytePattern& pattern, qint64 limit) const;
     bool ignoreCase() const;
     void listBookmarks();
+    void colourStructure();
+    QTreeWidgetItem* structureItem(const plumacode::templates::Field& field) const;
     // The selection, or a message saying to select bytes first.
     std::optional<std::pair<qint64, qint64>> selectedRange();
 
@@ -177,4 +191,12 @@ private:
     QSpinBox* stringMinimum_ = nullptr;
     QCheckBox* stringUtf16_ = nullptr;
     QLabel* stringMessage_ = nullptr;
+    QWidget* structureTab_ = nullptr;
+    QTreeWidget* structureTree_ = nullptr;
+    QComboBox* structureFormat_ = nullptr;
+    QCheckBox* structureColours_ = nullptr;
+    QLabel* structureMessage_ = nullptr;
+    QTimer* structureTimer_ = nullptr;
+    std::vector<plumacode::templates::Field> structure_;
+    bool structureRead_ = false;
 };
