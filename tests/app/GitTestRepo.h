@@ -73,6 +73,17 @@ public:
         return bare;
     }
 
+    // Another person's clone of `bare`, in a folder of its own named `name`.
+    QString clone(const QString& bare, const QString& name) const {
+        const QString path = QDir(dir_.path()).filePath(name);
+        git({"clone", "-q", bare, path}, dir_.path());
+        git({"config", "user.name", "Other"}, path);
+        git({"config", "user.email", "other@example.com"}, path);
+        git({"config", "commit.gpgsign", "false"}, path);
+        git({"config", "core.autocrlf", "false"}, path);
+        return path;
+    }
+
 private:
     QTemporaryDir dir_;
     QString path_;

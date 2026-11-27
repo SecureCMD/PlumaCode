@@ -14,6 +14,7 @@
 #include <QPointer>
 
 #include "core/GitParse.h"
+#include "git/GitRepository.h"
 #include "core/Theme.h"
 
 class ChangesView;
@@ -25,6 +26,7 @@ class GitRepository;
 class GitSideBar;
 class QLabel;
 class QSplitter;
+class QTimer;
 class QuickPanel;
 
 class RepositoryWindow : public QMainWindow {
@@ -50,6 +52,19 @@ public:
     // editor's session folder); empty: nothing is kept. Read at once.
     void setStateFile(const QString& path);
     bool restoredGeometry() const { return restoredGeometry_; }
+
+    // GT-14: Pull rebases instead of merging (setting "gitPullRebase"); the remotes are fetched
+    // every `minutes` while the window is open (0: never; "gitAutoFetch").
+    void setRemoteOptions(bool pullRebase, int autoFetchMinutes);
+    // GT-14: the toolbar's Fetch, Pull and Push.
+    void fetch();
+    void pull();
+    void push();
+    QAction* fetchAction() const { return fetch_; }
+    QAction* pullAction() const { return pull_; }
+    QAction* pushAction() const { return push_; }
+    // A fetch, pull or push running: what it is doing, and its Cancel button.
+    bool remoteBusy() const { return remoteBusy_; }
 
     // GT-12: whether to ask before throwing changes away (tests answer for the person).
     static void setConfirmDiscardForTesting(bool confirm);
@@ -84,6 +99,11 @@ private:
     // A command failed: its message in a box, and the activity has the rest.
     void failed(const QString& what, const QString& error);
     void saveState() const;
+    // GT-14: a fetch, pull or push is starting (`what` for the status bar) or has ended.
+    void remoteStarted(const QString& what);
+    void remoteEnded(const QString& what, const GitRepository::Outcome& outcome, const std::function<void()>& again = {});
+    void updateRemoteActions();
+    void runPull(bool stash);
 
     QPointer<GitRepository> repository_;
     GitSideBar* sideBar_ = nullptr;
@@ -95,6 +115,14 @@ private:
     QDockWidget* activity_ = nullptr;
     QPlainTextEdit* activityText_ = nullptr;
     QString stateFile_;
+    QAction* fetch_ = nullptr;
+    QAction* pull_ = nullptr;
+    QAction* push_ = nullptr;
+    QWidget* progress_ = nullptr;
+    QLabel* progressText_ = nullptr;
+    QTimer* autoFetch_ = nullptr;
+    bool pullRebase_ = false;
+    bool remoteBusy_ = false;
     QString lastMessage_;  // the last commit's, while "Amend" filled it in
     bool restoredGeometry_ = false;
     QLabel* branchLabel_ = nullptr;

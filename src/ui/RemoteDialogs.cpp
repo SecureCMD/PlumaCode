@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFileInfo>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -164,11 +165,13 @@ void RemoteFolderDialog::go(const QString& path) {
                         });
 }
 
-void askSshQuestion(const Connection::Question& question, const Connection::Answer& answer) {
+namespace {
+
+void ask(const Connection::Question& question, const Connection::Answer& answer, const QString& title, const QString& name) {
     QWidget* parent = QApplication::activeWindow();
     if (!question.secret) {
         // A new host: ssh shows its key's fingerprint and asks whether to trust it.
-        auto* box = new QMessageBox(QMessageBox::Question, QObject::tr("Connect to %1").arg(question.destination),
+        auto* box = new QMessageBox(QMessageBox::Question, title,
                                     question.prompt, QMessageBox::Yes | QMessageBox::No, parent);
         box->setAttribute(Qt::WA_DeleteOnClose);
         box->setDefaultButton(QMessageBox::No);
@@ -180,9 +183,9 @@ void askSshQuestion(const Connection::Question& question, const Connection::Answ
     }
     // A password, passphrase or code. "Show" lets the user check what they typed.
     auto* dialog = new QDialog(parent);
-    dialog->setObjectName(QStringLiteral("sshSecret"));
+    dialog->setObjectName(name);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(QObject::tr("Connect to %1").arg(question.destination));
+    dialog->setWindowTitle(title);
     auto* layout = new QVBoxLayout(dialog);
     if (question.retry) {
         auto* refused = new QLabel(QObject::tr("That was not accepted. Try again."), dialog);
@@ -196,15 +199,17 @@ void askSshQuestion(const Connection::Question& question, const Connection::Answ
     label->setWordWrap(true);
     layout->addWidget(label);
     auto* field = new QLineEdit(dialog);
-    field->setEchoMode(QLineEdit::Password);
+    field->setEchoMode(question.visible ? QLineEdit::Normal : QLineEdit::Password);
     field->setMinimumWidth(300);
     label->setBuddy(field);
     layout->addWidget(field);
-    auto* show = new QCheckBox(QObject::tr("Show"), dialog);
-    show->setObjectName(QStringLiteral("sshShow"));
-    QObject::connect(show, &QCheckBox::toggled, field,
-                     [field](bool on) { field->setEchoMode(on ? QLineEdit::Normal : QLineEdit::Password); });
-    layout->addWidget(show);
+    if (!question.visible) {
+        auto* show = new QCheckBox(QObject::tr("Show"), dialog);
+        show->setObjectName(QStringLiteral("sshShow"));
+        QObject::connect(show, &QCheckBox::toggled, field,
+                         [field](bool on) { field->setEchoMode(on ? QLineEdit::Normal : QLineEdit::Password); });
+        layout->addWidget(show);
+    }
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
     layout->addWidget(buttons);
     QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
@@ -214,4 +219,14 @@ void askSshQuestion(const Connection::Question& question, const Connection::Answ
     });
     field->setFocus();
     dialog->open();
+}
+
+}  // namespace
+
+void askSshQuestion(const Connection::Question& question, const Connection::Answer& answer) {
+    ask(question, answer, QObject::tr("Connect to %1").arg(question.destination), QStringLiteral("sshSecret"));
+}
+
+void askGitQuestion(const Connection::Question& question, const Connection::Answer& answer) {
+    ask(question, answer, QObject::tr("git — %1").arg(QFileInfo(question.destination).fileName()), QStringLiteral("gitSecret"));
 }

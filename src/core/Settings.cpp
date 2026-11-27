@@ -183,6 +183,8 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     else if (git.toString() == QLatin1String("system")) s.git = plumacode::Settings::Git::System;
     else if (!git.isUndefined()) r.problem("git", QCoreApplication::translate("Settings", "must be \"builtin\" or \"system\""));
     r.string("gitPath", s.gitPath);
+    r.boolean("gitPullRebase", s.gitPullRebase);
+    r.integer("gitAutoFetch", s.gitAutoFetch, 0, 1440);
     if (const QJsonValue dialog = r.take("fileDialog"); dialog.toString() == QLatin1String("dos")) s.dosFileDialog = true;
     else if (dialog.toString() == QLatin1String("system")) s.dosFileDialog = false;
     else if (!dialog.isUndefined()) r.problem("fileDialog", QCoreApplication::translate("Settings", "must be \"system\" or \"dos\""));
