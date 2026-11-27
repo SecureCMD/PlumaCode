@@ -164,6 +164,11 @@ instead of letting them go on to the right; the file does not change. It applies
 document of the window, and the session remembers it. `"wordWrap": true` in the settings
 turns it on by default.
 
+**Colour codes** written as `#RRGGBB` (in CSS, code, settings or Markdown) are shown on their
+colour, with black or white text, whichever reads better, so you can see the colour without
+leaving the editor. Short (`#fff`) and alpha (`#RRGGBBAA`) forms, and codes inside a longer
+word or number, are left as they are.
+
 **View → Layout** splits the window into groups of tabs, in columns and rows as in VS Code.
 **Split Right** (Cmd/Ctrl+\\) and **Split Down** (Cmd/Ctrl+K, Cmd/Ctrl+\\) show the current
 document in a new group beside it: both groups show the same text and undo history, each with
@@ -483,11 +488,11 @@ for macOS next to it; commit the results.
 | `tst_textfile` | Encodings, BOMs and line endings round-trip byte-exactly |
 | `tst_fidelity` | A file opened in the Markdown view and saved is byte-identical, whatever happened in between |
 | `tst_tables` | Tables edited in their cells: caret and clicks in every cell, keys, wrapping, widths, resizing with the mouse, the table menu, and undo |
-| `tst_layout` | Click <-> cursor, keyboard navigation, checkboxes, IME, and the incremental layout cache through random edits |
+| `tst_layout` | Click <-> cursor, keyboard navigation, checkboxes, IME, the incremental layout cache through random edits, and `#RRGGBB` codes on their colour |
 | `tst_documenttab` | The code editor opens and saves files byte-exactly in every encoding and line ending; binaries need confirmation |
 | `tst_mainwindow` | Tabs, opening and saving, unsaved-changes prompts, the status bar and its menus, dropped files, files changed or deleted on disk |
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
-| `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
+| `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, highlighting of every supported language, and `#RRGGBB` codes on their colour |
 | `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |
 | `tst_accessibility` | Screen readers get the editor's text in UTF-16 offsets (lines, words, characters), its caret and selections, can edit it, and hear changes; documents are named by their tab, and every button, field and list has a name in words |
 | `tst_language` | The language follows the system or the `language` setting; in Spanish no menu item is left in English, and Qt's own texts are translated too |
@@ -502,6 +507,7 @@ for macOS next to it; commit the results.
 | `tst_hextools` | The hex editor's tools: binary alignment (insertions, deletions and changes at random cover both files in order; periodic data; 32 MB in a moment; cancelling); the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
 | `tst_hexcodecs` | Decompressing data other programs made (zlib, deflate, gzip, xz, LZMA), cut short and damaged; every codec both ways; output limits against small files that expand hugely; IPS patches (run-length records, truncation, the "EOF" offset) and BPS ones (from a buffer with moved bytes, random changes, the wrong original, damage); XOR keys of one byte and from known text; disassembly in every architecture (all bytes covered, jump and call targets) and the test's own executable from its entry point; Intel HEX and S-record read (Wikipedia's examples, extended addresses, gaps, errors by line) and written; character tables and relative search across blocks |
 | `tst_hexyara` | YARA rules: text, hex (nibble wildcards, jumps, alternatives) and regex strings with their modifiers, overlapping matches, every kind of condition, undefined values, earlier rules, and errors that say the line |
+| `tst_colourcodes` | `#RRGGBB` codes found in text (and what is not one), and black or white text for each colour |
 | `tst_hexpattern` | Templates of one's own: every kind of type and field, conditions, placement, expressions over earlier fields, errors with their line, and random bytes under a template that trusts them (no crash, no hang, fields within the file) |
 | `tst_hextemplates` | The structure templates: PNG, ZIP, ELF, PE and Mach-O (and universal), GIF, JPEG, BMP, WAV, MP4, PDF, SQLite, gzip, tar, Java class, DEX and WebAssembly files made byte by byte read back as their fields, the test's own executable, and the same files cut short and damaged at random (every field within the file, no crash) |
 | `tst_bytebuffer` | The hex editor's bytes: edits anywhere against a plain array, undo and redo, the saved state, large files read by blocks, search across edits, with wildcards, and replacing all as one step |
