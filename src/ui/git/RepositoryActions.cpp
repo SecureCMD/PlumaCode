@@ -5,6 +5,7 @@
 // and commits, from the context menus of the side bar and the history.
 
 #include <QCheckBox>
+#include <QDir>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -115,6 +116,11 @@ void RepositoryWindow::fillRefMenu(QMenu* menu, int k, const QString& name) {
     const auto kind = GitSideBar::Kind(k);
     const QString current = repository_->branch();
     const bool remotes = !repository_->remotes().isEmpty();
+    if (kind == GitSideBar::Kind::Submodule || kind == GitSideBar::Kind::Worktree) {
+        const QString full = kind == GitSideBar::Kind::Submodule ? QDir(repository_->root()).filePath(name) : name;
+        menu->addAction(tr("Open in &Editor"), this, [this, full] { emit openRequested(full, 0); });
+        return;
+    }
     if (kind == GitSideBar::Kind::WorkingCopy) {
         menu->addAction(tr("&Stash Changes…"), this, &RepositoryWindow::stashChanges);
         return;

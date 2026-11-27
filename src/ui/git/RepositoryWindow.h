@@ -17,6 +17,7 @@
 #include "git/GitRepository.h"
 #include "core/Theme.h"
 
+class BlameView;
 class ChangesView;
 class CommitView;
 class HistoryView;
@@ -55,6 +56,11 @@ public:
     CommitView* commitView() const { return commitView_; }
     // GT-30: what the middle and the right show: the working copy, or a history and a commit.
     void showWorkingCopy();
+    // GT-42: the reflog, a file's history, the history of some of its lines, and its blame.
+    void showReflog();
+    void showFileHistory(const QString& path);
+    void showLineHistory(const QString& path, int first, int last);
+    BlameView* blame(const QString& path, int line);
     void showHistory(const QString& ref);
     bool showingHistory() const;
     QDockWidget* activityPanel() const { return activity_; }
@@ -137,6 +143,8 @@ public:
 signals:
     // GT-08: open `path` (absolute) in the editor, at `line` (1-based; 0: where it was).
     void openRequested(const QString& path, int line);
+    // GT-43: open the repository at `path` (a submodule, another worktree) in its own window.
+    void openRepositoryRequested(const QString& path);
 
 protected:
     bool event(QEvent* event) override;

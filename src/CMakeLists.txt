@@ -187,6 +187,8 @@ qt_add_library(plumaapp STATIC
     editor/IndentFolder.cpp
     editor/IndentFolder.h
     ui/CommandRegistry.cpp
+    ui/git/BlameView.cpp
+    ui/git/BlameView.h
     ui/git/ChangesView.cpp
     ui/git/ChangesView.h
     ui/git/CommitComposer.cpp

@@ -105,6 +105,16 @@ private slots:
             QCOMPARE(lines(rows[i]), lines(once[i]));
         }
     }
+
+    // kPatchLogFormat: a commit's changes after it are left out.
+    void withPatches() {
+        const QByteArray out = "\x1e" "aaa\0bbb\0Ana\0a@x\0" "1700000000\0\0Change\0\ndiff --git a/f b/f\n@@ -1 +1 @@\n-x\n+y\n"
+                               "\x1e" "bbb\0\0Ana\0a@x\0" "1600000000\0\0First\0\ndiff --git a/f b/f\n"_ba;
+        const QList<Commit> c = parseLog(out);
+        QCOMPARE(c.size(), 2);
+        QCOMPARE(c[0].subject, u"Change"_s);
+        QCOMPARE(c[1].subject, u"First"_s);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestGitLog)

@@ -39,6 +39,7 @@
 #include "ui/QuickPanel.h"
 #include "ui/RemoteDialogs.h"
 #include "ui/StatusBar.h"
+#include "ui/git/BlameView.h"
 #include "ui/git/ChangesView.h"
 #include "ui/git/CommitComposer.h"
 #include "ui/git/DiffView.h"
@@ -1090,6 +1091,120 @@ private slots:
         window.undo();
         QTRY_VERIFY_WITH_TIMEOUT(!t.git({"branch", "--list", "other"}).isEmpty(), 10000);
         RepositoryWindow::setConfirmDiscardForTesting(true);
+    }
+
+    // GT-42: the reflog, a file's history across a rename, a line's history, and blame (also
+    // from the editor's Git menu).
+    void reflogHistoryBlame() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("old.txt"), "one\ntwo\nthree\n", QStringLiteral("Add"));
+        t.commit(QStringLiteral("old.txt"), "one\nTWO\nthree\n", QStringLiteral("Change two"));
+        t.git({"mv", "old.txt", "new.txt"});
+        t.git({"commit", "-q", "-m", "Rename"});
+        t.commit(QStringLiteral("new.txt"), "ONE\nTWO\nthree\n", QStringLiteral("Change one"));
+        t.git({"switch", "-q", "-c", "side"});
+        t.git({"switch", "-q", "main"});
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        HistoryModel* model = window.history()->model();
+        auto subjects = [&] {
+            QStringList list;
+            for (int r = 0; r < model->rowCount(); ++r) list << model->commit(r).subject;
+            return list;
+        };
+
+        window.showReflog();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.history()->loading() && model->rowCount() >= 5, 10000);
+        QVERIFY2(subjects().first().startsWith(QStringLiteral("checkout: moving from side to main")), qPrintable(subjects().join(u'|')));
+        QVERIFY(!model->graph());
+
+        // The file's history goes back past its rename.
+        window.showFileHistory(QStringLiteral("new.txt"));
+        QTRY_VERIFY_WITH_TIMEOUT(!window.history()->loading() && model->rowCount() == 4, 10000);
+        QCOMPARE(subjects(), (QStringList{"Change one", "Rename", "Change two", "Add"}));
+
+        // Line 2's history: the commits that changed it.
+        window.showLineHistory(QStringLiteral("new.txt"), 2, 2);
+        QTRY_VERIFY_WITH_TIMEOUT(!window.history()->loading() && model->rowCount() == 2, 10000);
+        QCOMPARE(subjects(), (QStringList{"Change two", "Add"}));
+
+        // Blame: who changed each line, the second chosen; a line's commit in the history.
+        BlameView* blame = window.blame(QStringLiteral("new.txt"), 2);
+        QVERIFY(blame);
+        QTRY_VERIFY_WITH_TIMEOUT(blame->loaded(), 10000);
+        QCOMPARE(blame->lines().size(), 3);
+        QCOMPARE(blame->lines()[0].summary, QStringLiteral("Change one"));
+        QCOMPARE(blame->lines()[1].summary, QStringLiteral("Change two"));
+        QCOMPARE(blame->lines()[2].summary, QStringLiteral("Add"));
+        QCOMPARE(blame->list()->currentItem()->text(3), QStringLiteral("2"));
+        shot(blame, QStringLiteral("git-blame"));
+        emit blame->list()->itemActivated(blame->list()->currentItem(), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(!window.history()->loading() && model->rowCount() > 0 && model->commit(0).subject == u"Change two", 10000);
+        blame->close();
+    }
+
+    // GT-43: a submodule and another worktree in the side bar, opened in their own window.
+    void submodulesAndWorktrees() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("First"));
+        const QString bare = t.addRemote({QStringLiteral("main")});
+        t.git({"-c", "protocol.file.allow=always", "submodule", "add", "-q", bare, "lib/dep"});
+        t.git({"commit", "-q", "-m", "Add a submodule"});
+        const QString tree = QDir(t.path()).filePath(QStringLiteral("../tree"));
+        t.git({"worktree", "add", "-q", "-b", "elsewhere", tree});
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_COMPARE_WITH_TIMEOUT(repo->submodules().size(), 1, 10000);
+        QCOMPARE(repo->submodules().first().path, QStringLiteral("lib/dep"));
+        QTRY_COMPARE_WITH_TIMEOUT(repo->worktrees().size(), 2, 10000);
+        QTreeWidgetItem* sub = window.sideBar()->itemFor(GitSideBar::Kind::Submodule, QStringLiteral("lib/dep"));
+        QVERIFY(sub);
+        QTreeWidgetItem* worktree = nullptr;
+        for (QTreeWidgetItemIterator it(window.sideBar()->tree()); *it; ++it)
+            if (GitSideBar::Kind((*it)->data(0, GitSideBar::kKindRole).toInt()) == GitSideBar::Kind::Worktree) worktree = *it;
+        QVERIFY(worktree);
+        QCOMPARE(worktree->text(1), QStringLiteral("elsewhere"));
+        QSignalSpy open(&window, &RepositoryWindow::openRepositoryRequested);
+        emit window.sideBar()->tree()->itemActivated(sub, 0);
+        QCOMPARE(open.size(), 1);
+        QCOMPARE(QDir::cleanPath(open.first().first().toString()), QDir::cleanPath(t.file(QStringLiteral("lib/dep"))));
+        emit window.sideBar()->tree()->itemActivated(worktree, 0);
+        QCOMPARE(open.size(), 2);
+        shot(&window, QStringLiteral("git-submodules"));
+    }
+
+    // GT-42: from the editor: Git → Blame and Who Changed This Line.
+    void blameFromTheEditor() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "one\ntwo\n", QStringLiteral("First"));
+        t.commit(QStringLiteral("a.txt"), "one\nTWO\n", QStringLiteral("Second"));
+        MainWindow w;
+        w.show();
+        QVERIFY(w.openFolder(t.path()));
+        w.openAt(t.file(QStringLiteral("a.txt")), 2);
+        QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument() && w.currentDocument()->editor()->caretLine() == 2, 10000);
+        w.commands().action(QStringLiteral("git_blame"))->trigger();
+        BlameView* blame = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((blame = [] {
+            for (QWidget* x : QApplication::topLevelWidgets())
+                if (auto* b = qobject_cast<BlameView*>(x); b && b->isVisible()) return b;
+            return static_cast<BlameView*>(nullptr);
+        }()) && blame->loaded(), 10000);
+        QCOMPARE(blame->list()->currentItem()->text(3), QStringLiteral("2"));
+        blame->close();
+        w.commands().action(QStringLiteral("git_line_history"))->trigger();
+        RepositoryWindow* window = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((window = RepositoryWindow::of(w.repository())) && window->showingHistory(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!window->history()->loading() && window->history()->model()->rowCount() == 2, 10000);
+        QCOMPARE(window->history()->model()->commit(0).subject, QStringLiteral("Second"));
     }
 };
 

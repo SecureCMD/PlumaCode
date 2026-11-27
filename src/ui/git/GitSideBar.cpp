@@ -5,6 +5,8 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QClipboard>
 #include <QHeaderView>
 #include <QKeyEvent>
@@ -54,6 +56,7 @@ GitSideBar::GitSideBar(QWidget* parent) : QWidget(parent) {
         case Kind::Remote:
         case Kind::Tag: emit historyChosen(item->data(0, kNameRole).toString()); break;
         case Kind::Stash: emit stashChosen(item->data(0, kNameRole).toString()); break;
+        case Kind::Reflog: emit reflogChosen(); break;
         default: break;
         }
     });
@@ -69,6 +72,11 @@ GitSideBar::GitSideBar(QWidget* parent) : QWidget(parent) {
 void GitSideBar::fillMenu(QMenu* menu, QTreeWidgetItem* item) {
     const Kind kind = Kind(item->data(0, kKindRole).toInt());
     const QString name = item->data(0, kNameRole).toString();
+    if (kind == Kind::Submodule || kind == Kind::Worktree) {
+        menu->addAction(tr("&Open"), this, [this, item] { activate(item); });
+        if (menuHook) menuHook(menu, kind, name);
+        return;
+    }
     if (kind != Kind::Local && kind != Kind::Remote && kind != Kind::Tag && kind != Kind::Stash && kind != Kind::WorkingCopy) return;
     if (kind == Kind::Local || kind == Kind::Remote) menu->addAction(tr("&Check Out"), this, [this, item] { activate(item); });
     if (menuHook) menuHook(menu, kind, name);
@@ -86,6 +94,9 @@ void GitSideBar::activate(QTreeWidgetItem* item) {
     case Kind::Remote: emit checkoutRemoteRequested(name); break;
     case Kind::WorkingCopy: emit workingCopyChosen(); break;
     case Kind::History: emit historyChosen({}); break;
+    case Kind::Reflog: emit reflogChosen(); break;
+    case Kind::Submodule: emit submoduleOpenRequested(name); break;
+    case Kind::Worktree: emit worktreeOpenRequested(name); break;
     default: item->setExpanded(!item->isExpanded()); break;
     }
 }
@@ -159,6 +170,7 @@ void GitSideBar::update(const GitRepository& repository) {
                                         status.files.isEmpty() ? QString() : QString::number(status.files.size()));
     workingCopy->setToolTip(0, tr("The changes not yet in a commit"));
     leaf(workspace, Kind::History, tr("History"), {})->setToolTip(0, tr("The commits of the current branch"));
+    leaf(workspace, Kind::Reflog, tr("Reflog"), {})->setToolTip(0, tr("Where HEAD has been: commits, checkouts, resets… (to find lost work)"));
     if (!repository.stashes().isEmpty()) {
         QTreeWidgetItem* stashes = leaf(workspace, Kind::Stashes, tr("Stashes"), {}, QString::number(repository.stashes().size()));
         for (const gitparse::Stash& s : repository.stashes()) {
@@ -195,6 +207,27 @@ void GitSideBar::update(const GitRepository& repository) {
             item->setToolTip(0, ref.subject.isEmpty() ? ref.name : ref.name + u'\n' + ref.subject);
         } else {
             tagList.append(ref);
+        }
+    }
+    // GT-43: submodules, and the other worktrees of the repository.
+    if (!repository.submodules().isEmpty()) {
+        QTreeWidgetItem* subs = section(tr("Submodules"), QStringLiteral("submodules"));
+        for (const gitparse::Submodule& m : repository.submodules()) {
+            QString badge;
+            if (m.state == '+') badge = tr("moved");
+            else if (m.state == '-') badge = tr("not here");
+            else if (m.state == 'U') badge = tr("conflict");
+            QTreeWidgetItem* item = leaf(subs, Kind::Submodule, m.path, m.path, badge);
+            item->setToolTip(0, tr("%1 at %2 %3\nDouble-click to open it").arg(m.path, m.oid.left(7), m.describe));
+        }
+    }
+    if (repository.worktrees().size() > 1) {
+        QTreeWidgetItem* trees = section(tr("Worktrees"), QStringLiteral("worktrees"));
+        for (const gitparse::Worktree& w : repository.worktrees()) {
+            if (QDir::cleanPath(w.path) == QDir::cleanPath(repository.root()) || w.bare) continue;
+            QTreeWidgetItem* item = leaf(trees, Kind::Worktree, QFileInfo(w.path).fileName(), w.path,
+                                         w.branch.isEmpty() ? w.oid.left(7) : w.branch);
+            item->setToolTip(0, tr("%1\nDouble-click to open it").arg(w.path));
         }
     }
     if (!tagList.isEmpty()) {
