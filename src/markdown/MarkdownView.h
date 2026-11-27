@@ -71,6 +71,11 @@ public:
     void setTheme(const plumacode::Theme& theme);
     void followSystemTheme();
     static bool systemIsDark();
+    // MD-18: whether the colours shown are dark, and the round button at the top right that
+    // asks for the other appearance (appearanceToggleRequested: the window decides).
+    bool isDark() const { return dark_; }
+    void setAppearanceButtonVisible(bool on);
+    QToolButton* appearanceButton() const { return appearanceButton_; }
 
     // Markdown editing commands (also bound to keys, see keyPressEvent). Each one is a single
     // undo step.
@@ -106,6 +111,8 @@ signals:
     void linkActivated(const QString& url);
     // MD-07: the user chose to load remote images always, not only in this document.
     void remoteImagesAlwaysRequested();
+    // MD-18: the appearance button was clicked.
+    void appearanceToggleRequested();
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -150,6 +157,11 @@ private:
     QList<qreal> dragWidths_;
     // The options button beside the table under the mouse.
     QToolButton* tableButton_ = nullptr;
+    // MD-18.
+    QToolButton* appearanceButton_ = nullptr;
+    bool dark_ = false;
+    void updateAppearanceButton(const plumacode::Theme& theme);
+    void placeAppearanceButton();
     int buttonTable_ = -1;
     int hoverRow_ = 0;
     int hoverColumn_ = 0;

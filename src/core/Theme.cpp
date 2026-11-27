@@ -238,4 +238,10 @@ std::optional<Theme> Theme::load(const QString& path, QString* error, std::optio
     return fromJsonc(file.readAll(), error, nullptr, systemDark);
 }
 
+bool markdownIsDark(const Theme& theme) {
+    const Rgb c = theme.markdown.colors.background;
+    // Perceived lightness (Rec. 601 luma) under half: dark.
+    return 0.299 * ((c >> 16) & 0xFF) + 0.587 * ((c >> 8) & 0xFF) + 0.114 * (c & 0xFF) < 128;
+}
+
 }  // namespace plumacode

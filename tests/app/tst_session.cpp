@@ -147,11 +147,13 @@ private slots:
             Window w;
             w.setSession(&store);
             w.setWordWrap(true);
+            w.toggleMarkdownAppearance();  // MD-18: the other appearance than the theme's
             QVERIFY(w.close());
         }
         saved = store.load();
         QVERIFY(saved);
         QCOMPARE(saved->workspace.wordWrap, std::optional<bool>(true));
+        QVERIFY(saved->workspace.markdownDark.has_value());
         Window w2;
         w2.restoreWorkspace(saved->workspace);
         QVERIFY(w2.wordWrap());
