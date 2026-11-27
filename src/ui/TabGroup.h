@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// TT-01..03: a group of document tabs whose names are never cut short. The tabs that do not fit
+// are hidden (a run of whole tabs that always holds the current one is shown) and listed in a
+// panel that a button at the end of the bar opens; the button says how many there are. In the
+// panel a click shows a tab; dragging one moves it among the others, or to the bar, where it
+// goes where it is dropped.
+
+#pragma once
+
+#include <QPointer>
+#include <QTabWidget>
+
+class QFrame;
+class QListWidget;
+class QListWidgetItem;
+class QMimeData;
+class QToolButton;
+
+class TabGroup : public QTabWidget {
+    Q_OBJECT
+
+public:
+    explicit TabGroup(QWidget* parent = nullptr);
+
+    // Shows the tabs that fit (the current one always), hides the rest; done by itself when the
+    // group's size, its tabs or their names change.
+    void fitTabs();
+    // The tabs hidden now, in their order.
+    QList<int> hiddenTabs() const;
+    QToolButton* overflowButton() const { return button_; }
+
+    // The panel with the hidden tabs, under the button; its list.
+    void showOverflow();
+    void hideOverflow();
+    bool overflowShown() const;
+    QListWidget* overflowList() const { return list_; }
+
+    // A tab dragged from the panel, in the drag's data: which one (its widget's address).
+    static constexpr const char* kTabMime = "application/x-plumacode-overflow-tab";
+    // The tab of this group a drag carries, if any; `tab` dropped on the bar at `pos`, where
+    // it goes, made current.
+    QWidget* draggedTab(const QMimeData* mime) const;
+    void dropTab(QWidget* tab, const QPoint& pos);
+
+    // Moves the tab at `from` to `to` (as QTabBar::moveTab).
+    void moveTabTo(int from, int to);
+    // Where a tab dropped on the bar at `pos` (the bar's coordinates) goes.
+    int dropIndexAt(const QPoint& pos) const;
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+    void tabInserted(int index) override;
+    void tabRemoved(int index) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    void scheduleFit();
+    void fillList();
+    void listRowMoved();
+    void updateButton();
+    QWidget* listTab(const QListWidgetItem* item) const;
+
+    QToolButton* button_ = nullptr;
+    QPointer<QFrame> panel_;
+    QListWidget* list_ = nullptr;
+    int first_ = 0;  // the first tab shown, kept while the current one stays in view
+    bool fitting_ = false;
+    bool fitPending_ = false;
+};

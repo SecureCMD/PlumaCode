@@ -164,6 +164,11 @@ instead of letting them go on to the right; the file does not change. It applies
 document of the window, and the session remembers it. `"wordWrap": true` in the settings
 turns it on by default.
 
+**Tabs that do not fit** are never cut short: the names stay whole, and the tabs that do not
+fit go to a list that a button at the end of the bar opens (it shows how many there are). The
+current tab is always shown. In the list a click goes to a tab; drag one to reorder the list,
+or drag it to the bar to put it there.
+
 **View → Layout** splits the window into groups of tabs, in columns and rows as in VS Code.
 **Split Right** (Cmd/Ctrl+\\) and **Split Down** (Cmd/Ctrl+K, Cmd/Ctrl+\\) show the current
 document in a new group beside it: both groups show the same text and undo history, each with
@@ -514,7 +519,7 @@ for macOS next to it; commit the results.
 | `tst_themeeditor` | The theme editor: changes in every window at once, undo, redo, discard, saving a built-in theme as a new file with only the changes (and choosing it), changing a theme of your own in place with its comments, What Is This?, closing without saving |
 | `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents, Ctrl+Tab the documents by last use (hold, Tab, let go), the clock in the menu bar (format, the exact minute, on and off live) |
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
-| `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, and the session (including 1.0's) |
+| `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, the session (including 1.0's), and tabs that do not fit (the list at the end of the bar, reordering, dragging back to the bar) |
 | `tst_windows` | Several windows: new windows, open in a new window, each path from the system to its window, shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |

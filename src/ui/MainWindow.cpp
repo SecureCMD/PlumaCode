@@ -89,6 +89,7 @@
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
 #include "ui/StatusBar.h"
+#include "ui/TabGroup.h"
 #include "ui/ThemeEditor.h"
 
 namespace {
@@ -2595,12 +2596,11 @@ void MainWindow::applyKeymap() {
 }
 
 QTabWidget* MainWindow::createGroup() {
-    auto* group = new QTabWidget;
+    // TT-01: names never cut short; the tabs that do not fit, in a panel at the end of the bar.
+    auto* group = new TabGroup;
     group->setDocumentMode(true);
     group->setTabsClosable(true);
     group->setMovable(true);
-    group->setElideMode(Qt::ElideMiddle);
-    group->setUsesScrollButtons(true);
     group->tabBar()->installEventFilter(this);  // a click makes it current; a middle click closes a tab
     connect(group, &QTabWidget::tabCloseRequested, this, [this, group](int index) {
         closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
