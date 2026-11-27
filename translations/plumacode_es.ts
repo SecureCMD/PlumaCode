@@ -106,6 +106,34 @@
         <source>Modified</source>
         <translation>Modificado</translation>
     </message>
+    <message>
+        <source>Stage or unstage all the files</source>
+        <translation>Preparar o quitar todos los archivos</translation>
+    </message>
+    <message>
+        <source>Stage all</source>
+        <translation>Preparar todo</translation>
+    </message>
+    <message>
+        <source>&amp;Stage</source>
+        <translation>&amp;Preparar</translation>
+    </message>
+    <message>
+        <source>&amp;Unstage</source>
+        <translation>&amp;Quitar de lo preparado</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Changes in %1 Files…</source>
+        <translation>&amp;Descartar los cambios de %1 archivos…</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Changes…</source>
+        <translation>&amp;Descartar los cambios…</translation>
+    </message>
+    <message>
+        <source>Working Copy: %1 changed, %2 staged</source>
+        <translation>Copia de trabajo: %1 cambiados, %2 preparados</translation>
+    </message>
 </context>
 <context>
     <name>CommandLine</name>
@@ -124,6 +152,53 @@
     <message>
         <source>Cannot create %1.</source>
         <translation>No se puede crear %1.</translation>
+    </message>
+</context>
+<context>
+    <name>CommitComposer</name>
+    <message>
+        <source>Commit subject</source>
+        <translation>Asunto del commit</translation>
+    </message>
+    <message>
+        <source>Description (optional)</source>
+        <translation>Descripción (opcional)</translation>
+    </message>
+    <message>
+        <source>Commit description</source>
+        <translation>Descripción del commit</translation>
+    </message>
+    <message>
+        <source>A&amp;mend last commit</source>
+        <translation>Modificar el ú&amp;ltimo commit</translation>
+    </message>
+    <message>
+        <source>Replace the last commit with this one: its changes and the ones staged, with this message</source>
+        <translation>Sustituir el último commit por este: sus cambios y los preparados, con este mensaje</translation>
+    </message>
+    <message>
+        <source>Commit (⌘↩)</source>
+        <translation>Hacer commit (⌘↩)</translation>
+    </message>
+    <message>
+        <source>Commit (Ctrl+Enter)</source>
+        <translation>Hacer commit (Ctrl+Intro)</translation>
+    </message>
+    <message>
+        <source>A subject is easier to read in logs with %1 characters or fewer</source>
+        <translation>Un asunto de %1 caracteres o menos se lee mejor en el historial</translation>
+    </message>
+    <message>
+        <source>&amp;Amend Commit</source>
+        <translation>&amp;Modificar commit</translation>
+    </message>
+    <message>
+        <source>&amp;Commit 1 File</source>
+        <translation>&amp;Commit de 1 archivo</translation>
+    </message>
+    <message>
+        <source>&amp;Commit %1 Files</source>
+        <translation>&amp;Commit de %1 archivos</translation>
     </message>
 </context>
 <context>
@@ -214,6 +289,82 @@
     <message>
         <source>… the rest of the changes are too long to show.</source>
         <translation>… el resto de los cambios es demasiado largo para mostrarlo.</translation>
+    </message>
+    <message>
+        <source>Staged</source>
+        <translation>Preparado</translation>
+    </message>
+    <message>
+        <source>Not staged</source>
+        <translation>Sin preparar</translation>
+    </message>
+    <message>
+        <source>Unstage Lines</source>
+        <translation>Quitar líneas</translation>
+    </message>
+    <message>
+        <source>Unstage Hunk</source>
+        <translation>Quitar bloque</translation>
+    </message>
+    <message>
+        <source>Take these changes out of the next commit</source>
+        <translation>Sacar estos cambios del próximo commit</translation>
+    </message>
+    <message>
+        <source>Stage Lines</source>
+        <translation>Preparar líneas</translation>
+    </message>
+    <message>
+        <source>Stage Hunk</source>
+        <translation>Preparar bloque</translation>
+    </message>
+    <message>
+        <source>Put these changes in the next commit</source>
+        <translation>Meter estos cambios en el próximo commit</translation>
+    </message>
+    <message>
+        <source>Discard Lines…</source>
+        <translation>Descartar líneas…</translation>
+    </message>
+    <message>
+        <source>Discard Hunk…</source>
+        <translation>Descartar bloque…</translation>
+    </message>
+    <message>
+        <source>Throw these changes away from the working copy</source>
+        <translation>Tirar estos cambios de la copia de trabajo</translation>
+    </message>
+    <message>
+        <source>&amp;Unstage Lines</source>
+        <translation>&amp;Quitar líneas</translation>
+    </message>
+    <message>
+        <source>&amp;Unstage Hunk</source>
+        <translation>&amp;Quitar bloque</translation>
+    </message>
+    <message>
+        <source>&amp;Stage Lines</source>
+        <translation>&amp;Preparar líneas</translation>
+    </message>
+    <message>
+        <source>&amp;Stage Hunk</source>
+        <translation>&amp;Preparar bloque</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Lines…</source>
+        <translation>&amp;Descartar líneas…</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Hunk…</source>
+        <translation>&amp;Descartar bloque…</translation>
+    </message>
+    <message>
+        <source>&amp;Copy</source>
+        <translation>&amp;Copiar</translation>
+    </message>
+    <message>
+        <source>Open in the &amp;Editor</source>
+        <translation>Abrir en el &amp;editor</translation>
     </message>
 </context>
 <context>
@@ -609,6 +760,10 @@
     <message>
         <source>The branch changed, but your changes did not apply cleanly on it: they are kept in the stash, and the files with conflicts are marked.</source>
         <translation>Se cambió de rama, pero tus cambios no se aplicaron limpiamente en ella: siguen guardados en el stash y los archivos con conflictos están marcados.</translation>
+    </message>
+    <message>
+        <source>Could not delete %1.</source>
+        <translation>No se pudo borrar %1.</translation>
     </message>
 </context>
 <context>
@@ -3957,6 +4112,90 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Branch</source>
         <translation>Rama</translation>
     </message>
+    <message>
+        <source>Activity</source>
+        <translation>Actividad</translation>
+    </message>
+    <message>
+        <source>git activity</source>
+        <translation>Actividad de git</translation>
+    </message>
+    <message>
+        <source>&amp;Activity</source>
+        <translation>Ac&amp;tividad</translation>
+    </message>
+    <message>
+        <source>What git was asked to do, and what it answered</source>
+        <translation>Qué se le pidió a git y qué contestó</translation>
+    </message>
+    <message>
+        <source>git did not say why. See the activity.</source>
+        <translation>git no dijo por qué. Mira la actividad.</translation>
+    </message>
+    <message>
+        <source>Could not stage the changes.</source>
+        <translation>No se pudieron preparar los cambios.</translation>
+    </message>
+    <message>
+        <source>Could not unstage the changes.</source>
+        <translation>No se pudieron quitar los cambios de lo preparado.</translation>
+    </message>
+    <message>
+        <source>Could not discard the changes.</source>
+        <translation>No se pudieron descartar los cambios.</translation>
+    </message>
+    <message>
+        <source>Discard Changes</source>
+        <translation>Descartar cambios</translation>
+    </message>
+    <message>
+        <source>Discard the changes in %1?</source>
+        <translation>¿Descartar los cambios de %1?</translation>
+    </message>
+    <message>
+        <source>Discard the changes in %1 files?</source>
+        <translation>¿Descartar los cambios de %1 archivos?</translation>
+    </message>
+    <message>
+        <source>The files go back to how they are in the last commit. New files go to the trash.</source>
+        <translation>Los archivos vuelven a como están en el último commit. Los archivos nuevos van a la papelera.</translation>
+    </message>
+    <message>
+        <source>The files go back to how they are in the last commit. This cannot be undone.</source>
+        <translation>Los archivos vuelven a como están en el último commit. No se puede deshacer.</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>&amp;Descartar</translation>
+    </message>
+    <message>
+        <source>Discard these changes in %1?</source>
+        <translation>¿Descartar estos cambios de %1?</translation>
+    </message>
+    <message>
+        <source>They are taken out of the file in the working copy. This cannot be undone.</source>
+        <translation>Se quitan del archivo en la copia de trabajo. No se puede deshacer.</translation>
+    </message>
+    <message>
+        <source>Committing…</source>
+        <translation>Haciendo commit…</translation>
+    </message>
+    <message>
+        <source>The commit was not made.</source>
+        <translation>No se hizo el commit.</translation>
+    </message>
+    <message>
+        <source>The last commit was amended.</source>
+        <translation>Se modificó el último commit.</translation>
+    </message>
+    <message>
+        <source>Committed.</source>
+        <translation>Commit hecho.</translation>
+    </message>
+    <message>
+        <source>git %1 failed: see the activity</source>
+        <translation>git %1 falló: mira la actividad</translation>
+    </message>
 </context>
 <context>
     <name>Settings</name>
@@ -4057,6 +4296,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Open in &amp;New Window</source>
         <translation>Abrir en ventana &amp;nueva</translation>
+    </message>
+    <message>
+        <source>Open in &amp;Git</source>
+        <translation>Abrir en &amp;git</translation>
     </message>
 </context>
 <context>

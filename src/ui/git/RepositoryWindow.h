@@ -4,9 +4,12 @@
 // GT-01: a git repository's own window, laid out as Tower's: a tool bar at the top, the side
 // bar with the branches at the left (GitSideBar), the working copy's changed files in the middle
 // (ChangesView) and the chosen file's changes at the right (DiffView). One per repository.
+// GT-10..GT-13: files, hunks and lines staged from there, changes discarded, and the commit
+// written under the list (CommitComposer). GT-15: what git was asked and said, in a panel.
 
 #pragma once
 
+#include <QDateTime>
 #include <QMainWindow>
 #include <QPointer>
 
@@ -14,6 +17,9 @@
 #include "core/Theme.h"
 
 class ChangesView;
+class CommitComposer;
+class QDockWidget;
+class QPlainTextEdit;
 class DiffView;
 class GitRepository;
 class GitSideBar;
@@ -37,6 +43,16 @@ public:
     GitSideBar* sideBar() const { return sideBar_; }
     ChangesView* changes() const { return changes_; }
     DiffView* diff() const { return diff_; }
+    CommitComposer* composer() const { return composer_; }
+    QDockWidget* activityPanel() const { return activity_; }
+
+    // Where the window keeps its size, its columns and its options between runs (a file in the
+    // editor's session folder); empty: nothing is kept. Read at once.
+    void setStateFile(const QString& path);
+    bool restoredGeometry() const { return restoredGeometry_; }
+
+    // GT-12: whether to ask before throwing changes away (tests answer for the person).
+    static void setConfirmDiscardForTesting(bool confirm);
 
     // GT-04: checks out a branch, asking first, when changes are in the way, whether to put
     // them in a stash and back on the other branch. From the editor's window too (GT-05).
@@ -52,18 +68,35 @@ signals:
 
 protected:
     bool event(QEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
 
 private:
     void repositoryChanged();
     void showFile(const plumacode::gitparse::FileChange& file);
     void reloadDiff();
     void cycleFocus(int step);
+    void stage(const QStringList& paths, bool stage);
+    void discard(const QList<plumacode::gitparse::FileChange>& files);
+    void diffAction(int action, const plumacode::gitparse::FileDiff& diff, const QList<plumacode::gitparse::PatchPart>& parts);
+    void commit();
+    void amendToggled(bool amend);
+    void addActivity(const QDateTime& when, const QStringList& arguments, bool ok, const QString& output);
+    // A command failed: its message in a box, and the activity has the rest.
+    void failed(const QString& what, const QString& error);
+    void saveState() const;
 
     QPointer<GitRepository> repository_;
     GitSideBar* sideBar_ = nullptr;
     ChangesView* changes_ = nullptr;
     DiffView* diff_ = nullptr;
     QSplitter* splitter_ = nullptr;
+    QSplitter* middle_ = nullptr;
+    CommitComposer* composer_ = nullptr;
+    QDockWidget* activity_ = nullptr;
+    QPlainTextEdit* activityText_ = nullptr;
+    QString stateFile_;
+    QString lastMessage_;  // the last commit's, while "Amend" filled it in
+    bool restoredGeometry_ = false;
     QLabel* branchLabel_ = nullptr;
     QPointer<QuickPanel> picker_;
     int diffRequest_ = 0;

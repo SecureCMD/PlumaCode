@@ -20,6 +20,7 @@
 #include <QTimer>
 #include <QHash>
 #include <QKeySequence>
+#include <QCryptographicHash>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressDialog>
@@ -471,6 +472,10 @@ bool MainWindow::openFolder(const QString& path) {
         connect(sideBar_, &SideBar::openInNewWindowRequested, this, [this](const QString& path, bool folder) {
             if (folder) openFolderInNewWindow(path);
             else if (MainWindow* window = openNewWindow()) window->openFiles({path});
+        });
+        // GT-01: the repository a file or folder of the tree is in.
+        connect(sideBar_, &SideBar::openRepositoryRequested, this, [this](const QString& path) {
+            openRepository(QFileInfo(path).isDir() ? path : QFileInfo(path).absolutePath());
         });
     }
     sideBar_->setRoot(folder_);
@@ -2146,6 +2151,7 @@ void MainWindow::findRepository() {
     // GT-05: off the GUI thread; the window does not wait for it. Not on servers (D2-9).
     if (folder_.isEmpty() || plumacode::paths::isRemote(folder_)) {
         repository_ = nullptr;
+        if (sideBar_) sideBar_->setInRepository(false);
         updateBranchStatus();
         return;
     }
@@ -2155,6 +2161,7 @@ void MainWindow::findRepository() {
         if (repository_) disconnect(repository_, nullptr, this, nullptr);
         repository_ = repository;
         if (repository) connect(repository, &GitRepository::changed, this, &MainWindow::updateBranchStatus);
+        if (sideBar_) sideBar_->setInRepository(repository != nullptr);
         updateBranchStatus();
     });
 }
@@ -2186,9 +2193,9 @@ void MainWindow::switchBranch() {
     RepositoryWindow::pickBranch(this, branchPanel_, repository_);
 }
 
-void MainWindow::openRepository() {
+void MainWindow::openRepository(const QString& from) {
     // The window's folder, or the current document's.
-    QString folder = folder_;
+    QString folder = from.isEmpty() ? folder_ : from;
     if (folder.isEmpty() && currentDocument() && !currentDocument()->path().isEmpty())
         folder = QFileInfo(currentDocument()->path()).absolutePath();
     if (folder.isEmpty() || plumacode::paths::isRemote(folder)) {
@@ -2208,10 +2215,15 @@ void MainWindow::openRepository() {
         if (!window) {
             window = new RepositoryWindow(repository);
             connect(window, &RepositoryWindow::openRequested, this, &MainWindow::openFromRepository);
+            // Its size, columns and options, kept with the editor's session.
+            if (session_) {
+                const QByteArray hash = QCryptographicHash::hash(repository->root().toUtf8(), QCryptographicHash::Sha1).toHex().left(20);
+                window->setStateFile(session_->root() + QStringLiteral("/Git/") + QString::fromLatin1(hash) + QStringLiteral(".json"));
+            }
             const plumacode::Settings& s = settings_->settings();
             window->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? s.fontFamily : theme_.editor.fontFamily,
                                   theme_.editor.fontSize > 0 ? theme_.editor.fontSize : s.fontSize);
-            window->move(geometry().center() - window->rect().center());
+            if (!window->restoredGeometry()) window->move(geometry().center() - window->rect().center());
         }
         if (window->isMinimized()) window->showNormal();
         window->show();

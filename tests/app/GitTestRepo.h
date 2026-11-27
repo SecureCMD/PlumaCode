@@ -18,6 +18,7 @@
 class GitTestRepo {
 public:
     GitTestRepo() : path_(QDir(dir_.path()).filePath(QStringLiteral("work"))) {
+        GitRepository::setTrashForTesting(false);  // the system's trash stays as it is
         QDir().mkpath(path_);
         git({"init", "-q", "-b", "main"});
         git({"config", "user.name", "Test"});

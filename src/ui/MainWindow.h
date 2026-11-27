@@ -298,7 +298,8 @@ public:
     // its branch in the status bar, its window, a list to switch branches.
     void findRepository();
     void updateBranchStatus();
-    void openRepository();
+    // GT-01: the repository window of `folder` (empty: this window's folder or document's).
+    void openRepository(const QString& folder = {});
     void switchBranch();
     void openFromRepository(const QString& path, int line);
     // G-12: `path` in the group at the right (made if needed), and the two scrolling together.
