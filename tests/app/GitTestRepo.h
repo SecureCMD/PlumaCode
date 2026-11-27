@@ -67,7 +67,9 @@ public:
     // A bare repository as "origin", with `branches` pushed to it.
     QString addRemote(const QStringList& branches) {
         const QString bare = QDir(dir_.path()).filePath(QStringLiteral("origin.git"));
-        git({"init", "-q", "--bare", bare}, dir_.path());
+        // HEAD on main, as here: a clone of it checks main out (without -b it depends on
+        // init.defaultBranch, which the CI machines do not set).
+        git({"init", "-q", "--bare", "-b", "main", bare}, dir_.path());
         git({"remote", "add", "origin", bare});
         for (const QString& b : branches) git({"push", "-q", "-u", "origin", b});
         return bare;
