@@ -18,6 +18,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **YARA rules in the hex editor:** run YARA rules over the file or the selection, list the matches and bookmark them (Edit → Bytes → YARA Rules…). Text, hex and regex strings with their usual modifiers and conditions; not modules or loops.
 - **Templates of your own in the hex editor:** describe a format in a `.hexstruct` file (structs, enums, bitfields, arrays sized by earlier fields, conditions, placement) and read files with it in the Structure tab, from your settings' `templates` folder, a folder's `.plumacode/templates`, or any file.
 - **Changed bytes since saving:** the bytes typed or pasted are tinted until the file is saved, not until it is closed.
+- **Colour codes on their colour:** `#RRGGBB`, `#RGB`, `#RRGGBBAA` and `#RGBA` codes are shown on the colour they name (blended with the background when they have alpha), with black or white text, in the code editor and in Markdown.
 - **Light or dark Markdown preview:** a button at the top right of the preview (or View → Light or Dark Preview) shows it light or dark, whatever the theme.
 
 ### Fixes
