@@ -417,6 +417,14 @@
         <source>Open in the &amp;Editor</source>
         <translation>Abrir en el &amp;editor</translation>
     </message>
+    <message>
+        <source>Two &amp;Columns</source>
+        <translation>Dos &amp;columnas</translation>
+    </message>
+    <message>
+        <source>The old version at the left, the new at the right</source>
+        <translation>La versión antigua a la izquierda y la nueva a la derecha</translation>
+    </message>
 </context>
 <context>
     <name>DocumentTab</name>

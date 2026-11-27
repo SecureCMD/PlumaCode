@@ -878,6 +878,36 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(window.history()->model()->rowCount() >= 1 && !window.history()->loading(), 10000);
         QCOMPARE(window.history()->model()->commit(0).subject, QStringLiteral("To pick"));
     }
+
+    // GT-35: the diff in two columns: removed lines at the left, added at the right, aligned.
+    void twoColumns() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("f.txt"), "one\ntwo\nthree\nfour\n", QStringLiteral("First"));
+        t.write(QStringLiteral("f.txt"), "one\nTWO\nTHREE\nextra\nfour\n");
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.setAppearance(Theme::builtin(false), {}, 13);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_VERIFY_WITH_TIMEOUT(!window.diff()->kinds().isEmpty(), 10000);
+        window.diff()->setSideBySide(true);
+        QVERIFY(window.diff()->sideBySide());
+        // Two removed, three added: the left has a blank to keep them in line.
+        QCOMPARE(window.diff()->leftKinds(), "h --. "_ba);
+        QCOMPARE(window.diff()->rightKinds(), "h +++ "_ba);
+        QCOMPARE(window.diff()->leftEditor()->content(), "@@ -1,4 +1,5 @@\none\ntwo\nthree\n\nfour"_ba);
+        QCOMPARE(window.diff()->rightEditor()->content(), "@@ -1,4 +1,5 @@\none\nTWO\nTHREE\nextra\nfour"_ba);
+        QVERIFY(window.diff()->hunkButtons().isEmpty());  // staging is in one column
+        shot(&window, QStringLiteral("git-two-columns"));
+        // Read again (the file changed): still in two columns.
+        t.write(QStringLiteral("f.txt"), "one\nTWO\nfour\n");
+        repo->refreshNow();
+        QTRY_COMPARE_WITH_TIMEOUT(window.diff()->rightKinds(), "h +. "_ba, 10000);
+        window.diff()->setSideBySide(false);
+        QVERIFY(window.diff()->editor()->isVisible());
+    }
 };
 
 // GT-14: git runs this program to ask for passwords, as it runs PlumaCode.

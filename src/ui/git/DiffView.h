@@ -9,6 +9,8 @@
 // GT-11, GT-12: what is staged and what is not, each under its title when a file has both;
 // each hunk's header has buttons to stage, unstage or discard it, and with lines selected
 // those act only on the lines (as Tower's "Stage Lines"). The same in the context menu.
+// GT-35: "Two Columns" shows the old version at the left and the new at the right, lines
+// aligned (blank where the other side has none), scrolling together.
 
 #pragma once
 
@@ -55,6 +57,15 @@ public:
     void setOptions(int context, bool ignoreWhitespace);
 
     EditorView* editor() const { return editor_; }
+    // GT-35: two columns or one.
+    void setSideBySide(bool on);
+    bool sideBySide() const;
+    EditorView* leftEditor() const { return left_; }
+    EditorView* rightEditor() const { return right_; }
+    // What each line of the two columns is (tests): 'h' header, ' ' context, '-' removed (left),
+    // '+' added (right), '.' blank to align.
+    QByteArray leftKinds() const { return leftKinds_; }
+    QByteArray rightKinds() const { return rightKinds_; }
     QString path() const { return path_; }
     // The line of the file (1-based, in its new version) a line of the view (0-based) is, or
     // is nearest to (a removed line: the line after it; a header: its hunk's first line).
@@ -81,6 +92,8 @@ signals:
 
 private:
     void updateHeader();
+    // GT-35: the two columns from sections_.
+    void renderSides();
     void placeButtons();
     void contextMenu(const QPoint& pos);
     // Where a line of the view comes from.
@@ -98,6 +111,15 @@ private:
     QToolButton* more_ = nullptr;
     QCheckBox* whitespace_ = nullptr;
     QToolButton* open_ = nullptr;
+    QToolButton* split_ = nullptr;
+    QWidget* sides_ = nullptr;
+    EditorView* left_ = nullptr;
+    EditorView* right_ = nullptr;
+    QByteArray leftKinds_;
+    QByteArray rightKinds_;
+    QList<int> sideLines_;  // per row of the two columns: the line of the file (new version)
+    bool truncated_ = false;
+    bool syncing_ = false;
     QStackedWidget* stack_ = nullptr;
     EditorView* editor_ = nullptr;
     QLabel* message_ = nullptr;
