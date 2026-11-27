@@ -162,6 +162,9 @@ protected:
     void highlightBraces();
     // E-09: the colour codes (#RGB, #RRGGBB, with alpha too) of the lines on screen, each on its colour.
     void showColourCodes();
+    // The widths of the margins, when the font or the number of lines changes. GT-07: the
+    // diff view puts its own line numbers there.
+    virtual void updateLineNumberMargin();
 
 private:
     bool changeMargin_ = false;
@@ -169,7 +172,6 @@ private:
     void applyDefaults();
     void applyDocumentSettings();
     void applyStyles();
-    void updateLineNumberMargin();
     void autoIndentNewLines();
     void outdentClosingBracket();
     QByteArray indentUnit() const;

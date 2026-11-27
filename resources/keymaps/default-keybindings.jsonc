@@ -107,6 +107,9 @@
     { "keys": "Ctrl+Shift+O", "command": "toggle_outline" },
     { "keys": "Alt+Z", "command": "toggle_word_wrap" },
     { "keys": "Ctrl+K, H", "command": "toggle_hex" },
+    // GT-01, GT-05: the repository window, and switching branches.
+    { "keys": "Ctrl+K, G", "command": "open_repository" },
+    { "keys": "Ctrl+K, B", "command": "switch_branch" },
     { "keys": "Insert", "command": "toggle_overwrite" },
     { "keys": "Ctrl++", "command": "zoom_in" },
     { "keys": "Ctrl+=", "command": "zoom_in" },

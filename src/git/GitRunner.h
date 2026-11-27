@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// GT-02: runs the system's git for the repository window, never blocking the window. Reads
+// (status, branches, diffs) run side by side; a read started under a key replaces the one still
+// running under it. Commands that change the repository run one at a time, in order.
+
+#pragma once
+
+#include <QByteArray>
+#include <QHash>
+#include <QList>
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QStringList>
+
+#include <functional>
+
+#include <QProcess>
+
+class GitRunner : public QObject {
+    Q_OBJECT
+
+public:
+    struct Result {
+        bool started = false;  // false: git could not run (not installed, `program` wrong)
+        int exitCode = -1;
+        QByteArray out;
+        QByteArray err;
+        bool ok() const { return started && exitCode == 0; }
+        // stderr as one message (git's "fatal: "/"error: " prefixes kept: they say what failed).
+        QString message() const;
+    };
+    using Done = std::function<void(const Result&)>;
+
+    // `program`: git's path, or empty for "git" from the PATH. `workTree`: where git runs.
+    GitRunner(const QString& workTree, const QString& program, QObject* parent = nullptr);
+    ~GitRunner() override;
+
+    void setProgram(const QString& program);
+    QString program() const;
+    QString workTree() const { return workTree_; }
+
+    // A read; `key` not empty: the read still running under the same key is dropped.
+    void read(const QStringList& arguments, Done done, const QString& key = {});
+    // A command that changes the repository, after the ones before it.
+    void write(const QStringList& arguments, Done done);
+    bool writing() const { return writing_ != nullptr || !queue_.isEmpty(); }
+
+    // Run to the end (tests, and the few places that need an answer now: finding a repository).
+    static Result runNow(const QString& program, const QString& dir, const QStringList& arguments, int timeoutMs = 30000);
+    // The options every call gets: no colours, paths as they are (not quoted), English messages.
+    static QStringList baseArguments();
+
+signals:
+    // GT-15: every command, for the activity log.
+    void commandFinished(const QStringList& arguments, const GitRunner::Result& result);
+    void writingChanged(bool writing);
+
+private:
+    struct Pending {
+        QStringList arguments;
+        Done done;
+    };
+    QProcess* start(const QStringList& arguments, bool write, Done done);
+    void next();
+
+    QString workTree_;
+    QString program_;
+    QHash<QString, QPointer<QProcess>> keyed_;
+    QList<Pending> queue_;
+    QPointer<QProcess> writing_;
+};
