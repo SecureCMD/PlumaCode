@@ -96,6 +96,8 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     flowButton_->setMenu(flowMenu_);
     connect(flowMenu_, &QMenu::aboutToShow, this, &RepositoryWindow::fillFlowMenu);
     tools->addWidget(flowButton_);
+    QAction* stash = tools->addAction(tr("S&tash…"), this, &RepositoryWindow::stashChanges);
+    stash->setToolTip(tr("Put the changes in the working copy away in a stash"));
     tools->addSeparator();
     QAction* refresh = tools->addAction(tr("&Refresh"), this, [this] {
         if (repository_) repository_->refreshNow();
@@ -198,6 +200,12 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     connect(changes_, &ChangesView::fileChosen, this, &RepositoryWindow::showFile);
     connect(sideBar_, &GitSideBar::workingCopyChosen, this, &RepositoryWindow::showWorkingCopy);
     connect(sideBar_, &GitSideBar::historyChosen, this, &RepositoryWindow::showHistory);
+    connect(sideBar_, &GitSideBar::stashChosen, this, [this](const QString& name) {
+        showHistory(name);
+        history_->setTitle(tr("Stash %1").arg(name));
+    });
+    sideBar_->menuHook = [this](QMenu* menu, GitSideBar::Kind kind, const QString& name) { fillRefMenu(menu, int(kind), name); };
+    history_->menuHook = [this](QMenu* menu, const QString& oid) { fillCommitMenu(menu, oid); };
     connect(history_, &HistoryView::commitChosen, commitView_, &CommitView::showCommit);
     connect(commitView_, &CommitView::commitLinkActivated, this, [this](const QString& oid) {
         if (!history_->choose(oid)) commitView_->showCommit(oid);

@@ -53,20 +53,29 @@ GitSideBar::GitSideBar(QWidget* parent) : QWidget(parent) {
         case Kind::Local:
         case Kind::Remote:
         case Kind::Tag: emit historyChosen(item->data(0, kNameRole).toString()); break;
+        case Kind::Stash: emit stashChosen(item->data(0, kNameRole).toString()); break;
         default: break;
         }
     });
     connect(tree_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         QTreeWidgetItem* item = tree_->itemAt(pos);
         if (!item) return;
-        const Kind kind = Kind(item->data(0, kKindRole).toInt());
-        const QString name = item->data(0, kNameRole).toString();
-        if (kind != Kind::Local && kind != Kind::Remote && kind != Kind::Tag) return;
         QMenu menu(this);
-        if (kind != Kind::Tag) menu.addAction(tr("&Check Out"), this, [this, item] { activate(item); });
-        menu.addAction(tr("Copy &Name"), this, [name] { QApplication::clipboard()->setText(name); });
-        menu.exec(tree_->viewport()->mapToGlobal(pos));
+        fillMenu(&menu, item);
+        if (!menu.isEmpty()) menu.exec(tree_->viewport()->mapToGlobal(pos));
     });
+}
+
+void GitSideBar::fillMenu(QMenu* menu, QTreeWidgetItem* item) {
+    const Kind kind = Kind(item->data(0, kKindRole).toInt());
+    const QString name = item->data(0, kNameRole).toString();
+    if (kind != Kind::Local && kind != Kind::Remote && kind != Kind::Tag && kind != Kind::Stash && kind != Kind::WorkingCopy) return;
+    if (kind == Kind::Local || kind == Kind::Remote) menu->addAction(tr("&Check Out"), this, [this, item] { activate(item); });
+    if (menuHook) menuHook(menu, kind, name);
+    if (kind != Kind::WorkingCopy) {
+        menu->addSeparator();
+        menu->addAction(tr("Copy &Name"), this, [name] { QApplication::clipboard()->setText(name); });
+    }
 }
 
 void GitSideBar::activate(QTreeWidgetItem* item) {

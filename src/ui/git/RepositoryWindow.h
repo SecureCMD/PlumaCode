@@ -86,6 +86,30 @@ public:
     void flowContinue();
     void flowAbort();
 
+    // GT-32..GT-34: what the side bar's and the history's context menus do. Each asks what it
+    // needs in a dialog (named for the tests) and says how it went.
+    void fillRefMenu(QMenu* menu, int kind, const QString& name);
+    void fillCommitMenu(QMenu* menu, const QString& oid);
+    void newBranch(const QString& from);
+    void renameBranch(const QString& name);
+    void deleteBranch(const QString& name);
+    void deleteRemoteBranch(const QString& remoteName);
+    void deleteRemoteBranchNow(const QString& remoteName);
+    void mergeIntoCurrent(const QString& ref);
+    void rebaseCurrentOnto(const QString& ref);
+    void setUpstream(const QString& branch, const QString& remoteName);
+    void publishBranch(const QString& branch);
+    void compareWithCurrent(const QString& ref);
+    void createTag(const QString& at);
+    void deleteTag(const QString& name);
+    void pushTag(const QString& name);
+    void stashChanges();
+    void applyStash(const QString& name, bool pop);
+    void dropStash(const QString& name);
+    void cherryPick(const QString& oid);
+    void revertCommit(const QString& oid);
+    void resetTo(const QString& oid);
+
     // GT-12: whether to ask before throwing changes away (tests answer for the person).
     static void setConfirmDiscardForTesting(bool confirm);
 
@@ -126,6 +150,11 @@ private:
     void runPull(bool stash);
     void fillFlowMenu();
     void flowEnded(const QString& what, const GitRepository::Outcome& outcome);
+    // How a command of the menus went: a note in the status bar, or a box.
+    void report(const QString& what, const GitRepository::Outcome& outcome);
+    void act(const QString& what, const QStringList& arguments);
+    void actRemote(const QString& what, const QStringList& arguments);
+    QString remoteName() const;
 
     QPointer<GitRepository> repository_;
     GitSideBar* sideBar_ = nullptr;

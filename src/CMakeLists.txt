@@ -194,6 +194,9 @@ qt_add_library(plumaapp STATIC
     ui/git/DiffView.cpp
     ui/git/GitFlowDialogs.cpp
     ui/git/GitFlowDialogs.h
+    ui/git/GitInputDialog.cpp
+    ui/git/GitInputDialog.h
+    ui/git/RepositoryActions.cpp
     ui/git/DiffView.h
     ui/git/GitSideBar.cpp
     ui/git/GitSideBar.h

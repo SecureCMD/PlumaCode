@@ -128,6 +128,14 @@ public:
     };
     void commitDetail(const QString& oid, const DiffOptions& options, std::function<void(const CommitDetail&)> done);
 
+    // GT-32..GT-34: a command that changes the repository (branch, tag, stash, merge, rebase,
+    // cherry-pick, revert, reset…), with git's answer read as for the others.
+    void run(const QStringList& arguments, OutcomeDone done);
+    // The same for one that talks to a remote (pushing a tag, deleting a remote branch).
+    void runRemote(const QStringList& arguments, OutcomeDone done, GitRunner::Progress progress = {});
+    // A cherry-pick or revert stopped half way.
+    bool picking() const;
+
     // GT-14: the remotes ("origin"…), read with the rest.
     const QStringList& remotes() const { return remotes_; }
     // Fetches every remote (pruning remote branches deleted there). `ask`: git may ask for a
