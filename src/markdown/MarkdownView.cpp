@@ -944,6 +944,22 @@ bool MarkdownView::clearTableSelection() {
     return true;
 }
 
+namespace {
+
+// Where the caret may be in `cell`: in its text, or after it over spaces just typed (one of the
+// spaces before the pipe stays padding); `position` brought there otherwise.
+int caretInCell(const QTextDocument* document, const MdLayout::Cell& cell, int position) {
+    if (position >= cell.begin && position <= cell.end) return position;
+    if (position > cell.end && !cell.missing && cell.begin < cell.end) {
+        // A space typed at the end of the text is not padding yet: the next letter goes after it.
+        const QTextBlock block = document->findBlock(cell.end);
+        if (position - block.position() <= table::typedSpacesEnd(block.text(), cell.end - block.position())) return position;
+    }
+    return std::clamp(position, cell.begin, cell.end);
+}
+
+}  // namespace
+
 // Text typed or pasted into the cell under the caret: one line, pipes escaped. An empty cell
 // gets it between spaces ("| text |"); a cell that the row lacks is added first.
 void MarkdownView::insertIntoCell(const QString& typed) {
@@ -978,7 +994,7 @@ void MarkdownView::insertIntoCell(const QString& typed) {
         c.insertText(u' ' + text + u' ');
         c.setPosition(block.position() + s + 1 + int(text.size()));
     } else {
-        c.setPosition(std::clamp(c.position(), cell.begin, cell.end));
+        c.setPosition(caretInCell(document(), cell, c.position()));
         c.insertText(text);
     }
     c.endEditBlock();
@@ -998,8 +1014,8 @@ bool MarkdownView::tableKey(QKeyEvent* event) {
     const int columns = layout_->tableColumnCount(cell.first);
     // The caret between two cells (where only a click outside the text or a search puts it)
     // goes into the cell first, so that nothing is typed among the pipes.
-    if (!c.hasSelection() && (c.position() < cell.begin || c.position() > cell.end)) {
-        c.setPosition(std::clamp(c.position(), cell.begin, cell.end));
+    if (!c.hasSelection() && caretInCell(document(), cell, c.position()) != c.position()) {
+        c.setPosition(caretInCell(document(), cell, c.position()));
         setTextCursor(c);
     }
     auto moveTo = [&](int position) {

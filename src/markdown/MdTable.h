@@ -66,6 +66,11 @@ QStringList tidy(const QStringList& lines);
 // `rows` empty body rows. `name` turns a column number into its title.
 QStringList newTable(int columns, int rows, const QString& prefix, const std::function<QString(int)>& name);
 
+// How far spaces typed after a cell's text (which ends at `end` in `line`) reach: over all the
+// spaces after it, but one when a pipe follows (that one is the cell's padding). The caret may
+// be there, and the spaces show, as the next letter makes them part of the text.
+int typedSpacesEnd(const QString& line, int end);
+
 // Text typed or pasted into a cell: pipes escaped and line breaks turned into spaces, so that
 // it stays one cell.
 QString cellText(const QString& text);
