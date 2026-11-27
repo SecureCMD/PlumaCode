@@ -462,14 +462,18 @@ private slots:
         QVERIFY(repo);
         QTemporaryDir state;
         const QString file = QDir(state.path()).filePath(QStringLiteral("Git/r.json"));
+        QSize saved;
         {
             RepositoryWindow window(repo);
             window.setAttribute(Qt::WA_DeleteOnClose, false);
             window.setStateFile(file);
             QVERIFY(!window.restoredGeometry());
-            window.resize(900, 600);
+            // Small enough for any screen (the CI's virtual one is 800 wide): restoring fits a
+            // window to the screen.
+            window.resize(640, 480);
             window.show();
             QVERIFY(QTest::qWaitForWindowExposed(&window));
+            saved = window.size();
             window.changes()->setTree(true);
             window.diff()->setOptions(7, true);
             window.close();
@@ -479,7 +483,7 @@ private slots:
         again.setAttribute(Qt::WA_DeleteOnClose, false);
         again.setStateFile(file);
         QVERIFY(again.restoredGeometry());
-        QCOMPARE(again.size(), QSize(900, 600));
+        QCOMPARE(again.size(), saved);
         QVERIFY(again.changes()->isTree());
         QCOMPARE(again.diff()->context(), 7);
         QVERIFY(again.diff()->ignoreWhitespace());

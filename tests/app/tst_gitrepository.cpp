@@ -32,11 +32,15 @@ class TestGitRepository : public QObject {
         return found;
     }
 
-    // Waits until the repository has been read again after a change of ours.
+    // Waits until the repository has been read again after a change of ours. Twice: a read
+    // already running when it is called may have started before the change; the second one
+    // starts after the first has ended.
     void settle(GitRepository* repo) {
-        QSignalSpy spy(repo, &GitRepository::changed);
-        repo->refreshNow();
-        QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+        for (int i = 0; i < 2; ++i) {
+            QSignalSpy spy(repo, &GitRepository::changed);
+            repo->refreshNow();
+            QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+        }
     }
 
     GitRepository::Outcome run(std::function<void(GitRepository::OutcomeDone)> action) {
