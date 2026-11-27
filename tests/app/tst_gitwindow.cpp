@@ -523,6 +523,7 @@ private slots:
         window.fetchAction()->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(!window.remoteBusy(), 20000);
         QTRY_COMPARE_WITH_TIMEOUT(window.pullAction()->text(), QStringLiteral("&Pull ↓1"), 10000);
+        shot(&window, QStringLiteral("git-pull-push"));
         // Changes of ours, one to the file they changed: the question, then stash, pull and back.
         t.write(QStringLiteral("a.txt"), "mine\n");
         t.write(QStringLiteral("b.txt"), "b, mine\n");
