@@ -404,6 +404,16 @@ the middle, and the chosen file's changes at the right.
   search by message, author, commit or file. Choosing a branch or tag in the side bar shows its
   own history. A commit shows at the right with its whole message, author, date and parents
   (click one to go to it), the files it changed, and each file's diff.
+- **Branches, tags, stashes and commits:** the side bar's context menu merges a branch into the
+  current one, rebases the current one onto it, compares it with the current one (the commits
+  each has that the other has not), makes a new branch or a tag there, renames, deletes (asking
+  again when its commits are in no other branch, and optionally on the remote too), publishes,
+  and follows or stops following a remote branch. Remote branches can be deleted on the
+  remote; tags pushed and deleted. Stash… (toolbar, or the working copy's menu) puts the
+  changes away with a message, new files included; a stash's menu applies, pops or deletes it,
+  and choosing it shows its changes. A commit's context menu in the history makes a branch or a
+  tag there, cherry-picks it into the current branch, reverts it, or resets the current branch
+  to it (soft, mixed, or hard after asking twice).
 - **Git-flow:** the Git-flow button in the toolbar sets it up (the production and development
   branches, which it makes if missing, and the prefixes), then starts features, releases and
   hotfixes (a release or hotfix proposes the next version from the tags) and finishes them:
@@ -587,7 +597,7 @@ for macOS next to it; commit the results.
 | `tst_gitlog` | `git log` read (parents, decorations, UTF-8), and the graph of branches laid out in lanes: a straight history, a branch and its merge, two tips, and pages laid out as if all at once |
 | `tst_gitflowplan` | git-flow without git: its settings read and written with the `git flow` command's keys, branches recognised, the next version from the tags, branch names checked, and the commands that start and finish features (merge, rebase, squash), releases and hotfixes (tags, pushing) |
 | `tst_gitflow` | git-flow on a repository made by the test: set up, a feature, a release and a hotfix started and finished, a finish pushed (deleting the remote branch), a finish that stops with conflicts and goes on or is given up |
-| `tst_gitwindow` | The repository window: the side bar and its filter, the changed files, a file's diff (numbers, colours, words, fewer lines around), switching branches with a double click and through the stash question; from the editor: the branch in the status bar, the list of branches, the window opened once, a file opened at its line; staging a file by its box, a hunk by its button and lines by a selection, the staged and not staged parts, a commit and an amended one from the composer, a hook's error, discarding a hunk and a file, the activity, the window's state kept; Push and Pull from the toolbar with their counts, the stash question on pull, the credentials dialog; the Git-flow menu as the branch changes, setting up, starting and finishing through the dialogs, the next version proposed; the history with its graph and labels, a merge's detail and files, a search, a branch's own history |
+| `tst_gitwindow` | The repository window: the side bar and its filter, the changed files, a file's diff (numbers, colours, words, fewer lines around), switching branches with a double click and through the stash question; from the editor: the branch in the status bar, the list of branches, the window opened once, a file opened at its line; staging a file by its box, a hunk by its button and lines by a selection, the staged and not staged parts, a commit and an amended one from the composer, a hook's error, discarding a hunk and a file, the activity, the window's state kept; Push and Pull from the toolbar with their counts, the stash question on pull, the credentials dialog; the Git-flow menu as the branch changes, setting up, starting and finishing through the dialogs, the next version proposed; the history with its graph and labels, a merge's detail and files, a search, a branch's own history; a branch made, renamed and deleted (unmerged: asked again), a merge, a tag with a message made and deleted, a stash made with new files and popped, a cherry-pick, a revert, a hard reset, a comparison |
 | `tst_colourcodes` | Colour codes found in text in their four forms (and what is not one), alpha blended with the background, and black or white text for each colour |
 | `tst_hexpattern` | Templates of one's own: every kind of type and field, conditions, placement, expressions over earlier fields, errors with their line, and random bytes under a template that trusts them (no crash, no hang, fields within the file) |
 | `tst_hextemplates` | The structure templates: PNG, ZIP, ELF, PE and Mach-O (and universal), GIF, JPEG, BMP, WAV, MP4, PDF, SQLite, gzip, tar, Java class, DEX and WebAssembly files made byte by byte read back as their fields, the test's own executable, and the same files cut short and damaged at random (every field within the file, no crash) |

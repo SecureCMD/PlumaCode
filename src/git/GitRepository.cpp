@@ -733,3 +733,21 @@ void GitRepository::commitDetail(const QString& oid, const DiffOptions& options,
         }, QStringLiteral("commitDiff"));
     }, QStringLiteral("commit"));
 }
+
+// GT-32..GT-34 -------------------------------------------------------------------------------
+
+void GitRepository::run(const QStringList& arguments, OutcomeDone done) {
+    runner_->write(arguments, [done](const GitRunner::Result& r) {
+        if (done) done(outcomeOf(r));
+    });
+}
+
+void GitRepository::runRemote(const QStringList& arguments, OutcomeDone done, GitRunner::Progress progress) {
+    runner_->remote(arguments, [done](const GitRunner::Result& r) {
+        if (done) done(outcomeOf(r));
+    }, std::move(progress), true);
+}
+
+bool GitRepository::picking() const {
+    return QFileInfo::exists(gitDir_ + QStringLiteral("/CHERRY_PICK_HEAD")) || QFileInfo::exists(gitDir_ + QStringLiteral("/REVERT_HEAD"));
+}

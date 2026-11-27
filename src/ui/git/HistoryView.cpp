@@ -4,7 +4,9 @@
 #include "ui/git/HistoryView.h"
 
 #include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
+#include <QMenu>
 #include <QDateTime>
 #include <QFontDatabase>
 #include <QHBoxLayout>
@@ -238,6 +240,18 @@ HistoryView::HistoryView(QWidget* parent) : QWidget(parent) {
     });
     connect(scope_, &QComboBox::currentIndexChanged, this, &HistoryView::queryChanged);
     connect(model_, &HistoryModel::moreWanted, this, [this] { load(true); });
+    list_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(list_, &QTreeView::customContextMenuRequested, this, [this](const QPoint& pos) {
+        const QModelIndex index = list_->indexAt(pos);
+        if (!index.isValid()) return;
+        const gitlog::Commit commit = model_->commit(index.row());
+        QMenu menu(this);
+        if (menuHook) menuHook(&menu, commit.oid);
+        menu.addSeparator();
+        menu.addAction(tr("Copy Commit &Hash"), this, [oid = commit.oid] { QApplication::clipboard()->setText(oid); });
+        menu.addAction(tr("Copy &Subject"), this, [s = commit.subject] { QApplication::clipboard()->setText(s); });
+        menu.exec(list_->viewport()->mapToGlobal(pos));
+    });
     connect(list_->selectionModel(), &QItemSelectionModel::currentRowChanged, this, [this](const QModelIndex& now) {
         if (now.isValid()) emit commitChosen(model_->commit(now.row()).oid);
     });
@@ -322,6 +336,8 @@ void HistoryView::load(bool more) {
             self->list_->setCurrentIndex(self->model_->index(0, 0));
     });
 }
+
+void HistoryView::setTitle(const QString& title) { title_->setText(title); }
 
 QString HistoryView::currentOid() const {
     const QModelIndex i = list_->currentIndex();

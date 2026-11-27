@@ -41,6 +41,7 @@
 #include "ui/git/CommitComposer.h"
 #include "ui/git/DiffView.h"
 #include "ui/git/GitFlowDialogs.h"
+#include "ui/git/GitInputDialog.h"
 #include "ui/git/CommitView.h"
 #include "ui/git/GitSideBar.h"
 #include "ui/git/HistoryView.h"
@@ -72,6 +73,31 @@ QMessageBox* waitForBox(const QString& name) {
         return box != nullptr;
     }, 10000);
     return box;
+}
+
+// A dialog (or box) shown with the object name `name`, not yet answered.
+template <typename T = QDialog>
+T* shownDialog(const QString& name) {
+    T* found = nullptr;
+    (void)QTest::qWaitFor([&] {
+        for (QWidget* w : QApplication::topLevelWidgets())
+            if (w->objectName() == name && w->isVisible() && !w->property("answered").toBool()) found = qobject_cast<T*>(w);
+        return found != nullptr;
+    }, 10000);
+    if (found) found->setProperty("answered", true);
+    return found;
+}
+
+// Clicks the button named `button` of the box `name`.
+bool clickIn(const QString& name, const QString& button = QStringLiteral("yes")) {
+    QMessageBox* box = shownDialog<QMessageBox>(name);
+    if (!box) return false;
+    for (QAbstractButton* b : box->buttons())
+        if (b->objectName() == button) {
+            b->click();
+            return true;
+        }
+    return false;
 }
 
 }  // namespace
@@ -725,6 +751,132 @@ private slots:
         // Back to the working copy.
         window.showWorkingCopy();
         QVERIFY(!window.showingHistory());
+    }
+
+    // GT-32..GT-34: branches, tags, stashes and commits from the context menus.
+    void manage() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("First"));
+        t.commit(QStringLiteral("a.txt"), "a2\n", QStringLiteral("Second"));
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto branchHere = [&](const QString& name) { return !t.git({"branch", "--list", name}).isEmpty(); };
+        auto refresh = [&] {
+            QSignalSpy spy(repo, &GitRepository::changed);
+            repo->refreshNow();
+            QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+        };
+
+        // A new branch, checked out.
+        window.newBranch(QStringLiteral("main"));
+        auto* dialog = shownDialog<GitInputDialog>(QStringLiteral("gitNewBranch"));
+        QVERIFY(dialog);
+        dialog->field()->setText(QStringLiteral("main"));
+        QVERIFY(!dialog->acceptable());  // taken
+        dialog->field()->setText(QStringLiteral("topic"));
+        QVERIFY(dialog->acceptable());
+        dialog->accept();
+        QTRY_COMPARE_WITH_TIMEOUT(repo->branch(), QStringLiteral("topic"), 10000);
+        t.commit(QStringLiteral("t.txt"), "t\n", QStringLiteral("Topic work"));
+        refresh();
+
+        // The menu of a local branch.
+        QMenu menu;
+        window.fillRefMenu(&menu, int(GitSideBar::Kind::Local), QStringLiteral("main"));
+        QStringList texts;
+        for (QAction* a : menu.actions())
+            if (!a->isSeparator()) texts << a->text();
+        QVERIFY2(texts.contains(QStringLiteral("&Merge into topic")), qPrintable(texts.join(u'|')));
+        QVERIFY(texts.contains(QStringLiteral("Re&name…")));
+
+        // Rename it, back on main, then delete it: not merged, so asked twice.
+        window.renameBranch(QStringLiteral("topic"));
+        dialog = shownDialog<GitInputDialog>(QStringLiteral("gitRenameBranch"));
+        QVERIFY(dialog);
+        dialog->field()->setText(QStringLiteral("topic2"));
+        dialog->accept();
+        QTRY_VERIFY_WITH_TIMEOUT(branchHere(QStringLiteral("topic2")), 10000);
+        t.git({"switch", "-q", "main"});
+        refresh();
+        window.deleteBranch(QStringLiteral("topic2"));
+        dialog = shownDialog<GitInputDialog>(QStringLiteral("gitDeleteBranch"));
+        QVERIFY(dialog);
+        dialog->accept();
+        QVERIFY(clickIn(QStringLiteral("gitDeleteUnmerged")));
+        QTRY_VERIFY_WITH_TIMEOUT(!branchHere(QStringLiteral("topic2")), 10000);
+
+        // Merge a branch into the current one.
+        t.git({"switch", "-q", "-c", "side"});
+        t.commit(QStringLiteral("s.txt"), "s\n", QStringLiteral("Side"));
+        t.git({"switch", "-q", "main"});
+        refresh();
+        window.mergeIntoCurrent(QStringLiteral("side"));
+        QTRY_COMPARE_WITH_TIMEOUT(t.read(QStringLiteral("s.txt")), "s\n"_ba, 10000);
+
+        // An annotated tag, then deleted.
+        window.createTag(QStringLiteral("HEAD"));
+        dialog = shownDialog<GitInputDialog>(QStringLiteral("gitTagDialog"));
+        QVERIFY(dialog);
+        dialog->field(0)->setText(QStringLiteral("v2.0"));
+        dialog->field(1)->setText(QStringLiteral("Two"));
+        dialog->accept();
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"tag", "-n9", "-l", "v2.0"}).simplified(), "v2.0 Two"_ba, 10000);
+        refresh();
+        window.deleteTag(QStringLiteral("v2.0"));
+        dialog = shownDialog<GitInputDialog>(QStringLiteral("gitDeleteTag"));
+        QVERIFY(dialog);
+        dialog->accept();
+        QTRY_VERIFY_WITH_TIMEOUT(t.git({"tag", "-l", "v2.0"}).isEmpty(), 10000);
+
+        // A stash with a message and the new files, then popped.
+        t.write(QStringLiteral("a.txt"), "dirty\n");
+        t.write(QStringLiteral("new.txt"), "n\n");
+        refresh();
+        window.stashChanges();
+        dialog = shownDialog<GitInputDialog>(QStringLiteral("gitStashDialog"));
+        QVERIFY(dialog);
+        dialog->field()->setText(QStringLiteral("half done"));
+        dialog->accept();
+        QTRY_VERIFY_WITH_TIMEOUT(t.git({"stash", "list"}).contains("half done"), 10000);
+        QVERIFY(!QFile::exists(t.file(QStringLiteral("new.txt"))));
+        refresh();
+        QCOMPARE(repo->stashes().size(), 1);
+        window.applyStash(QStringLiteral("stash@{0}"), true);
+        QTRY_VERIFY_WITH_TIMEOUT(t.git({"stash", "list"}).isEmpty(), 10000);
+        QCOMPARE(t.read(QStringLiteral("a.txt")), "dirty\n"_ba);
+        QVERIFY(QFile::exists(t.file(QStringLiteral("new.txt"))));
+        t.git({"stash", "push", "-q", "--include-untracked"});
+
+        // Cherry-pick from another branch; revert it; reset hard to before.
+        const QByteArray before = t.git({"rev-parse", "HEAD"}).trimmed();
+        t.git({"switch", "-q", "-c", "pick"});
+        t.commit(QStringLiteral("p.txt"), "p\n", QStringLiteral("To pick"));
+        const QString picked = QString::fromLatin1(t.git({"rev-parse", "HEAD"}).trimmed());
+        t.git({"switch", "-q", "main"});
+        refresh();
+        window.cherryPick(picked);
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"log", "-1", "--format=%s"}).trimmed(), "To pick"_ba, 10000);
+        refresh();
+        window.revertCommit(QString::fromLatin1(t.git({"rev-parse", "HEAD"}).trimmed()));
+        QVERIFY(clickIn(QStringLiteral("gitRevertQuestion")));
+        QTRY_VERIFY_WITH_TIMEOUT(t.git({"log", "-1", "--format=%s"}).startsWith("Revert"), 10000);
+        QVERIFY(!QFile::exists(t.file(QStringLiteral("p.txt"))));
+        refresh();
+        window.resetTo(QString::fromLatin1(before));
+        QVERIFY(clickIn(QStringLiteral("gitResetQuestion"), QStringLiteral("hard")));
+        QVERIFY(clickIn(QStringLiteral("gitResetHard")));
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"rev-parse", "HEAD"}).trimmed(), before, 10000);
+
+        // Compare: the commits in one branch and not the other.
+        refresh();
+        window.compareWithCurrent(QStringLiteral("pick"));
+        QVERIFY(window.showingHistory());
+        QTRY_VERIFY_WITH_TIMEOUT(window.history()->model()->rowCount() >= 1 && !window.history()->loading(), 10000);
+        QCOMPARE(window.history()->model()->commit(0).subject, QStringLiteral("To pick"));
     }
 };
 

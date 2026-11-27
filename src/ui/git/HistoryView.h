@@ -19,6 +19,7 @@
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QTimer;
 class QTreeView;
 
@@ -69,6 +70,8 @@ public:
     // The history of `ref` (empty: the current branch).
     void showRef(const QString& ref);
     QString ref() const { return query_.ref; }
+    // What the title says (a comparison, a stash).
+    void setTitle(const QString& title);
     // Reads it again from the start (the repository changed), keeping the commit chosen.
     void reload();
     // Read again only if the branches moved since it was read.
@@ -83,6 +86,9 @@ public:
     // The commit chosen; empty if none.
     QString currentOid() const;
     bool choose(const QString& oid);
+
+    // GT-32, GT-34: what the window puts in a commit's context menu.
+    std::function<void(QMenu* menu, const QString& oid)> menuHook;
 
 signals:
     void commitChosen(const QString& oid);
