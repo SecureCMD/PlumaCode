@@ -77,7 +77,7 @@ private slots:
                                   QStringLiteral("finder_integration"), QStringLiteral("install_command"),
                                   QStringLiteral("zoom_window"), QStringLiteral("bring_all_to_front"),
                                   QStringLiteral("connect_to_server"), QStringLiteral("reconnect"),
-                                  QStringLiteral("disconnect"), QStringLiteral("load_remote_images"),
+                                  QStringLiteral("disconnect"), QStringLiteral("load_remote_images"), QStringLiteral("toggle_markdown_appearance"),
                                   QStringLiteral("always_load_remote_images"),
                                   // G-02, G-08: neither Sublime nor VS Code has keys for these.
                                   QStringLiteral("split_left"), QStringLiteral("split_up"),
