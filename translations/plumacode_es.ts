@@ -41,6 +41,73 @@
     </message>
 </context>
 <context>
+    <name>ChangesView</name>
+    <message>
+        <source>Working Copy</source>
+        <translation>Copia de trabajo</translation>
+    </message>
+    <message>
+        <source>&amp;Tree</source>
+        <translation>Á&amp;rbol</translation>
+    </message>
+    <message>
+        <source>Show the files in their folders</source>
+        <translation>Mostrar los archivos en sus carpetas</translation>
+    </message>
+    <message>
+        <source>Changed files</source>
+        <translation>Archivos cambiados</translation>
+    </message>
+    <message>
+        <source>&amp;Open in the Editor</source>
+        <translation>&amp;Abrir en el editor</translation>
+    </message>
+    <message>
+        <source>Show in &amp;Finder</source>
+        <translation>Mostrar en el &amp;Finder</translation>
+    </message>
+    <message>
+        <source>Show in &amp;Folder</source>
+        <translation>Mostrar en la &amp;carpeta</translation>
+    </message>
+    <message>
+        <source>Copy &amp;Path</source>
+        <translation>Copiar la r&amp;uta</translation>
+    </message>
+    <message>
+        <source>Working Copy: no changes</source>
+        <translation>Copia de trabajo: sin cambios</translation>
+    </message>
+    <message>
+        <source>Working Copy: %1 changed</source>
+        <translation>Copia de trabajo: %1 cambiados</translation>
+    </message>
+    <message>
+        <source>In conflict</source>
+        <translation>En conflicto</translation>
+    </message>
+    <message>
+        <source>New, not followed by git yet</source>
+        <translation>Nuevo, git aún no lo sigue</translation>
+    </message>
+    <message>
+        <source>Renamed from %1</source>
+        <translation>Renombrado desde %1</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Añadido</translation>
+    </message>
+    <message>
+        <source>Deleted</source>
+        <translation>Borrado</translation>
+    </message>
+    <message>
+        <source>Modified</source>
+        <translation>Modificado</translation>
+    </message>
+</context>
+<context>
     <name>CommandLine</name>
     <message>
         <source>Cannot replace %1.</source>
@@ -76,6 +143,77 @@
     <message>
         <source>“%1” is not a server name.</source>
         <translation>“%1” no es un nombre de servidor.</translation>
+    </message>
+</context>
+<context>
+    <name>DiffView</name>
+    <message>
+        <source>Fewer lines around each change</source>
+        <translation>Menos líneas alrededor de cada cambio</translation>
+    </message>
+    <message>
+        <source>More lines around each change</source>
+        <translation>Más líneas alrededor de cada cambio</translation>
+    </message>
+    <message>
+        <source>Ignore &amp;whitespace</source>
+        <translation>Ignorar &amp;espacios</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>&amp;Abrir</translation>
+    </message>
+    <message>
+        <source>Open the file in the editor</source>
+        <translation>Abrir el archivo en el editor</translation>
+    </message>
+    <message>
+        <source>Fewer lines around each change (now %1)</source>
+        <translation>Menos líneas alrededor de cada cambio (ahora %1)</translation>
+    </message>
+    <message>
+        <source>More lines around each change (now %1)</source>
+        <translation>Más líneas alrededor de cada cambio (ahora %1)</translation>
+    </message>
+    <message>
+        <source>Choose a file to see its changes.</source>
+        <translation>Elige un archivo para ver sus cambios.</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
+        <source>(new)</source>
+        <translation>(nuevo)</translation>
+    </message>
+    <message>
+        <source>(deleted)</source>
+        <translation>(borrado)</translation>
+    </message>
+    <message>
+        <source>%1 (from %2)</source>
+        <translation>%1 (antes %2)</translation>
+    </message>
+    <message>
+        <source>No changes in the text.</source>
+        <translation>Sin cambios en el texto.</translation>
+    </message>
+    <message>
+        <source>A binary file: its changes cannot be shown as text.</source>
+        <translation>Un archivo binario: sus cambios no se pueden mostrar como texto.</translation>
+    </message>
+    <message>
+        <source>Renamed from %1, with no other changes.</source>
+        <translation>Renombrado desde %1, sin más cambios.</translation>
+    </message>
+    <message>
+        <source>Its mode changed from %1 to %2.</source>
+        <translation>Su modo cambió de %1 a %2.</translation>
+    </message>
+    <message>
+        <source>… the rest of the changes are too long to show.</source>
+        <translation>… el resto de los cambios es demasiado largo para mostrarlo.</translation>
     </message>
 </context>
 <context>
@@ -460,6 +598,72 @@
     <message>
         <source>Function keys</source>
         <translation>Teclas de función</translation>
+    </message>
+</context>
+<context>
+    <name>GitRepository</name>
+    <message>
+        <source>PlumaCode: changes from %1</source>
+        <translation>PlumaCode: cambios de %1</translation>
+    </message>
+    <message>
+        <source>The branch changed, but your changes did not apply cleanly on it: they are kept in the stash, and the files with conflicts are marked.</source>
+        <translation>Se cambió de rama, pero tus cambios no se aplicaron limpiamente en ella: siguen guardados en el stash y los archivos con conflictos están marcados.</translation>
+    </message>
+</context>
+<context>
+    <name>GitSideBar</name>
+    <message>
+        <source>Branches</source>
+        <translation>Ramas</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filtrar</translation>
+    </message>
+    <message>
+        <source>Filter the branches</source>
+        <translation>Filtrar las ramas</translation>
+    </message>
+    <message>
+        <source>&amp;Check Out</source>
+        <translation>&amp;Cambiar a esta rama</translation>
+    </message>
+    <message>
+        <source>Copy &amp;Name</source>
+        <translation>Copiar el &amp;nombre</translation>
+    </message>
+    <message>
+        <source>Workspace</source>
+        <translation>Espacio de trabajo</translation>
+    </message>
+    <message>
+        <source>Working Copy</source>
+        <translation>Copia de trabajo</translation>
+    </message>
+    <message>
+        <source>The changes not yet in a commit</source>
+        <translation>Los cambios que aún no están en un commit</translation>
+    </message>
+    <message>
+        <source>Stashes</source>
+        <translation>Stashes</translation>
+    </message>
+    <message>
+        <source>Followed %1, which is gone</source>
+        <translation>Seguía a %1, que ya no existe</translation>
+    </message>
+    <message>
+        <source>Follows %1</source>
+        <translation>Sigue a %1</translation>
+    </message>
+    <message>
+        <source>Remotes</source>
+        <translation>Remotos</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Etiquetas</translation>
     </message>
 </context>
 <context>
@@ -3480,6 +3684,54 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Light or Dark Preview</source>
         <translation>Vista previa clara u oscura</translation>
     </message>
+    <message>
+        <source>&amp;Git</source>
+        <translation>&amp;Git</translation>
+    </message>
+    <message>
+        <source>Open &amp;Repository</source>
+        <translation>Abrir re&amp;positorio</translation>
+    </message>
+    <message>
+        <source>Switch &amp;Branch…</source>
+        <translation>Cambiar de &amp;rama…</translation>
+    </message>
+    <message>
+        <source>No branch: HEAD is at commit %1</source>
+        <translation>Sin rama: HEAD está en el commit %1</translation>
+    </message>
+    <message>
+        <source>Branch %1</source>
+        <translation>Rama %1</translation>
+    </message>
+    <message>
+        <source>Files changed: %1</source>
+        <translation>Archivos cambiados: %1</translation>
+    </message>
+    <message>
+        <source>Follows %1</source>
+        <translation>Sigue a %1</translation>
+    </message>
+    <message>
+        <source>Click to switch branch</source>
+        <translation>Clic para cambiar de rama</translation>
+    </message>
+    <message>
+        <source>Open Repository</source>
+        <translation>Abrir repositorio</translation>
+    </message>
+    <message>
+        <source>Open a folder that is in a git repository first.</source>
+        <translation>Abre antes una carpeta que esté en un repositorio git.</translation>
+    </message>
+    <message>
+        <source>Repositories on servers cannot be opened yet.</source>
+        <translation>Los repositorios en servidores aún no se pueden abrir.</translation>
+    </message>
+    <message>
+        <source>git is not installed, or the path in the &quot;gitPath&quot; setting is wrong. You can get it from https://git-scm.com.</source>
+        <translation>git no está instalado, o la ruta del ajuste &quot;gitPath&quot; no es correcta. Puedes descargarlo de https://git-scm.com.</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -3541,6 +3793,18 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Show</source>
         <translation>Mostrar</translation>
     </message>
+    <message>
+        <source>The folder does not exist.</source>
+        <translation>La carpeta no existe.</translation>
+    </message>
+    <message>
+        <source>The folder is not in a git repository.</source>
+        <translation>La carpeta no está en un repositorio git.</translation>
+    </message>
+    <message>
+        <source>git could not run. Is it installed?</source>
+        <translation>No se pudo ejecutar git. ¿Está instalado?</translation>
+    </message>
 </context>
 <context>
     <name>QuickPanel</name>
@@ -3601,6 +3865,97 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Folders</source>
         <translation>Carpetas</translation>
+    </message>
+</context>
+<context>
+    <name>RepositoryWindow</name>
+    <message>
+        <source>Repository</source>
+        <translation>Repositorio</translation>
+    </message>
+    <message>
+        <source>&amp;Refresh</source>
+        <translation>&amp;Actualizar</translation>
+    </message>
+    <message>
+        <source>Read the repository again</source>
+        <translation>Leer el repositorio otra vez</translation>
+    </message>
+    <message>
+        <source>&amp;Switch Branch…</source>
+        <translation>Cambiar de &amp;rama…</translation>
+    </message>
+    <message>
+        <source>Check out another branch</source>
+        <translation>Cambiar a otra rama</translation>
+    </message>
+    <message>
+        <source>Open in &amp;Editor</source>
+        <translation>Abrir en el &amp;editor</translation>
+    </message>
+    <message>
+        <source>Open the repository&apos;s folder in an editor window</source>
+        <translation>Abrir la carpeta del repositorio en una ventana del editor</translation>
+    </message>
+    <message>
+        <source>Working…</source>
+        <translation>Trabajando…</translation>
+    </message>
+    <message>
+        <source>detached at %1</source>
+        <translation>sin rama, en %1</translation>
+    </message>
+    <message>
+        <source>%1 — %2</source>
+        <translation>%1 — %2</translation>
+    </message>
+    <message>
+        <source>The branch follows no remote branch</source>
+        <translation>La rama no sigue a ninguna rama remota</translation>
+    </message>
+    <message>
+        <source>Follows %1</source>
+        <translation>Sigue a %1</translation>
+    </message>
+    <message>
+        <source>A submodule: its own commits changed.</source>
+        <translation>Un submódulo: cambiaron sus propios commits.</translation>
+    </message>
+    <message>
+        <source>Switch Branch</source>
+        <translation>Cambiar de rama</translation>
+    </message>
+    <message>
+        <source>Your changes in the working copy would be overwritten by %1.</source>
+        <translation>Tus cambios en la copia de trabajo quedarían sobrescritos por %1.</translation>
+    </message>
+    <message>
+        <source>PlumaCode can keep them in a stash, switch, and put them back on %1.</source>
+        <translation>PlumaCode puede guardarlos en un stash, cambiar de rama y volver a aplicarlos en %1.</translation>
+    </message>
+    <message>
+        <source>&amp;Stash and Switch</source>
+        <translation>Guardar en un &amp;stash y cambiar</translation>
+    </message>
+    <message>
+        <source>Could not switch to %1.</source>
+        <translation>No se pudo cambiar a %1.</translation>
+    </message>
+    <message>
+        <source>Switched to %1</source>
+        <translation>Ahora en %1</translation>
+    </message>
+    <message>
+        <source>current</source>
+        <translation>actual</translation>
+    </message>
+    <message>
+        <source>remote</source>
+        <translation>remota</translation>
+    </message>
+    <message>
+        <source>Branch</source>
+        <translation>Rama</translation>
     </message>
 </context>
 <context>
@@ -3863,6 +4218,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Address 0x%1 — </source>
         <translation>Dirección 0x%1 — </translation>
+    </message>
+    <message>
+        <source>Git branch</source>
+        <translation>Rama de git</translation>
     </message>
 </context>
 <context>

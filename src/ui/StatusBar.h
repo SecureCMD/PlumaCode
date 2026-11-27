@@ -30,6 +30,9 @@ public:
     // R-05, R-23: the server of the window's folder, if it is on one: its name and the state of
     // the connection, with "Reconnect" and "Disconnect". nullptr hides it.
     void setConnection(plumacode::remote::Connection* connection);
+    // GT-05: the git branch of the window's folder ("" hides it); a click asks for another.
+    void setBranch(const QString& text, const QString& toolTip);
+    QString branchText() const;
 
     // The menus, shared with the main window's menu bar.
     QMenu* indentationMenu() const { return indentationMenu_; }
@@ -52,6 +55,7 @@ signals:
     void markdownModeToggleRequested();
     // "Reopen with Encoding": the main window handles it, since it may need to ask the user.
     void reopenRequested(plumacode::Encoding encoding);
+    void branchClicked();
 
 private:
     void updatePosition();
@@ -69,6 +73,7 @@ private:
     QToolButton* language_ = nullptr;
     QToolButton* markdownMode_ = nullptr;
     QToolButton* connection_ = nullptr;
+    QToolButton* branch_ = nullptr;
     QMenu* connectionMenu_ = nullptr;
     QPointer<plumacode::remote::Connection> server_;
     QMetaObject::Connection serverConnection_;

@@ -23,6 +23,8 @@ qt_add_library(plumacore STATIC
     core/Indentation.cpp
     core/Indentation.h
     core/FuzzyMatcher.cpp
+    core/GitParse.cpp
+    core/GitParse.h
     core/FuzzyMatcher.h
     core/Jsonc.cpp
     core/Jsonc.h
@@ -30,6 +32,8 @@ qt_add_library(plumacore STATIC
     core/LineDiff.cpp
     core/ThemeImport.cpp
     core/ThemeImport.h
+    core/WordDiff.cpp
+    core/WordDiff.h
     core/LineDiff.h
     core/LanguageRegistry.h
     core/Settings.cpp
@@ -143,6 +147,10 @@ qt_add_library(plumaapp STATIC
     app/FinderIntegration.h
     app/GitBase.cpp
     app/GitBase.h
+    git/GitRepository.cpp
+    git/GitRepository.h
+    git/GitRunner.cpp
+    git/GitRunner.h
     app/Keymap.cpp
     app/Language.cpp
     app/Language.h
@@ -173,6 +181,14 @@ qt_add_library(plumaapp STATIC
     editor/IndentFolder.cpp
     editor/IndentFolder.h
     ui/CommandRegistry.cpp
+    ui/git/ChangesView.cpp
+    ui/git/ChangesView.h
+    ui/git/DiffView.cpp
+    ui/git/DiffView.h
+    ui/git/GitSideBar.cpp
+    ui/git/GitSideBar.h
+    ui/git/RepositoryWindow.cpp
+    ui/git/RepositoryWindow.h
     ui/CommandRegistry.h
     ui/DocumentTab.cpp
     ui/DocumentTab.h

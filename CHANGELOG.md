@@ -21,6 +21,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Colour codes on their colour:** `#RRGGBB`, `#RGB`, `#RRGGBBAA` and `#RGBA` codes are shown on the colour they name (blended with the background when they have alpha), with black or white text, in the code editor and in Markdown.
 - **Light or dark Markdown preview:** a button at the top right of the preview (or View → Light or Dark Preview) shows it light or dark, whatever the theme.
 - **Tabs that do not fit:** tab names are never cut short; the tabs that do not fit go to a list at the end of the bar, where they can be reordered or dragged back to the bar.
+- **Git, as Tower (first part):** Git → Open Repository opens the folder's repository in a window of its own: branches, remotes, tags and stashes at the left; the changed files in the middle; the chosen file's diff at the right, with old and new line numbers, changed words marked and syntax colours. A double click checks out a branch, offering to stash changes in the way and bring them back. The editor's status bar shows the branch, and a click switches it.
 
 ### Fixes
 

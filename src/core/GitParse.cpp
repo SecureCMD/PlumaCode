@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+
+#include "core/GitParse.h"
+
+namespace plumacode::gitparse {
+
+namespace {
+
+QString text(QByteArrayView bytes) { return QString::fromUtf8(bytes); }
+
+// The fields of `record` split at its first `count - 1` spaces: the last one keeps the rest
+// (a path, which can hold spaces).
+QList<QByteArrayView> fields(QByteArrayView record, int count) {
+    QList<QByteArrayView> out;
+    while (out.size() < count - 1) {
+        const qsizetype space = record.indexOf(' ');
+        if (space < 0) break;
+        out.append(record.first(space));
+        record = record.sliced(space + 1);
+    }
+    out.append(record);
+    return out;
+}
+
+// The records of `out`, ended (or separated) by `separator`.
+QList<QByteArrayView> records(QByteArrayView out, char separator) {
+    QList<QByteArrayView> list;
+    qsizetype from = 0;
+    while (from < out.size()) {
+        qsizetype end = out.indexOf(separator, from);
+        if (end < 0) end = out.size();
+        list.append(out.sliced(from, end - from));
+        from = end + 1;
+    }
+    return list;
+}
+
+int number(QByteArrayView bytes, int fallback = 0) {
+    bool ok = false;
+    const int n = bytes.toInt(&ok);
+    return ok ? n : fallback;
+}
+
+}  // namespace
+
+char FileChange::letter() const {
+    if (conflicted) return 'C';
+    if (untracked) return 'U';
+    for (char c : {staged, unstaged})
+        if (c == 'R' || c == 'C') return 'R';
+    if (staged == 'A') return 'A';
+    if (staged == 'D' || unstaged == 'D') return 'D';
+    return 'M';
+}
+
+std::optional<Status> parseStatus(QByteArrayView out) {
+    Status status;
+    const QList<QByteArrayView> list = records(out, '\0');
+    for (qsizetype i = 0; i < list.size(); ++i) {
+        const QByteArrayView record = list[i];
+        if (record.isEmpty()) continue;
+        if (record.startsWith("# ")) {
+            const QList<QByteArrayView> f = fields(record.sliced(2), 2);
+            if (f.size() < 2) continue;
+            if (f[0] == "branch.oid") {
+                status.oid = f[1] == "(initial)" ? QString() : text(f[1]);
+            } else if (f[0] == "branch.head") {
+                status.branch = f[1] == "(detached)" ? QString() : text(f[1]);
+            } else if (f[0] == "branch.upstream") {
+                status.upstream = text(f[1]);
+            } else if (f[0] == "branch.ab") {
+                const QList<QByteArrayView> ab = fields(f[1], 2);
+                if (ab.size() == 2) {
+                    status.ahead = number(ab[0].sliced(1));
+                    status.behind = number(ab[1].sliced(1));
+                }
+            }
+            continue;
+        }
+        FileChange change;
+        const char kind = record[0];
+        if (kind == '?' && record.size() > 2) {
+            change.path = text(record.sliced(2));
+            change.untracked = true;
+        } else if (kind == '!') {
+            continue;  // ignored files, if asked for
+        } else if (kind == '1' || kind == '2' || kind == 'u') {
+            const int count = kind == '1' ? 9 : kind == '2' ? 10 : 11;
+            const QList<QByteArrayView> f = fields(record, count);
+            if (f.size() != count || f[1].size() != 2) return std::nullopt;
+            change.staged = f[1][0];
+            change.unstaged = f[1][1];
+            change.submodule = f[2].startsWith('S');
+            change.path = text(f[count - 1]);
+            if (kind == '2') {
+                change.similarity = number(f[8].sliced(1));
+                if (i + 1 < list.size()) change.originalPath = text(list[++i]);
+            } else if (kind == 'u') {
+                change.conflicted = true;
+            }
+        } else {
+            return std::nullopt;
+        }
+        status.files.append(change);
+    }
+    return status;
+}
+
+// Fields separated by NUL (%00), refs by newlines: a subject has no newline.
+const char* const kRefsFormat =
+    "%(refname)%00%(objectname)%00%(*objectname)%00%(HEAD)%00%(upstream:short)%00"
+    "%(upstream:track,nobracket)%00%(committerdate:unix)%00%(*committerdate:unix)%00%(subject)";
+
+QList<Ref> parseRefs(QByteArrayView out) {
+    QList<Ref> refs;
+    for (QByteArrayView line : records(out, '\n')) {
+        const QList<QByteArrayView> f = records(line, '\0');
+        if (f.size() < 9) continue;
+        Ref ref;
+        ref.fullName = text(f[0]);
+        if (ref.fullName.startsWith(u"refs/heads/")) {
+            ref.kind = Ref::Kind::Local;
+            ref.name = ref.fullName.sliced(11);
+        } else if (ref.fullName.startsWith(u"refs/remotes/")) {
+            ref.kind = Ref::Kind::Remote;
+            ref.name = ref.fullName.sliced(13);
+            if (ref.name.endsWith(u"/HEAD")) continue;  // the remote's default branch: a pointer
+            ref.remote = ref.name.section(u'/', 0, 0);
+        } else if (ref.fullName.startsWith(u"refs/tags/")) {
+            ref.kind = Ref::Kind::Tag;
+            ref.name = ref.fullName.sliced(10);
+        } else {
+            continue;
+        }
+        // An annotated tag: the commit it points to and that commit's date.
+        ref.oid = text(f[2].isEmpty() ? f[1] : f[2]);
+        ref.head = f[3] == "*";
+        ref.upstream = text(f[4]);
+        for (QByteArrayView part : records(f[5], ',')) {
+            part = part.trimmed();
+            if (part == "gone") ref.upstreamGone = true;
+            else if (part.startsWith("ahead ")) ref.ahead = number(part.sliced(6));
+            else if (part.startsWith("behind ")) ref.behind = number(part.sliced(7));
+        }
+        ref.date = (f[7].isEmpty() ? f[6] : f[7]).toLongLong();
+        ref.subject = text(f[8]);
+        refs.append(ref);
+    }
+    return refs;
+}
+
+const char* const kStashFormat = "%gd%x1f%ct%x1f%gs";
+
+QList<Stash> parseStashes(QByteArrayView out) {
+    QList<Stash> stashes;
+    for (QByteArrayView record : records(out, '\0')) {
+        record = record.trimmed();
+        const QList<QByteArrayView> f = records(record, '\x1f');
+        if (f.size() < 3 || !f[0].startsWith("stash@{")) continue;
+        Stash stash;
+        stash.index = number(f[0].sliced(7).chopped(1), -1);
+        if (stash.index < 0) continue;
+        stash.date = f[1].toLongLong();
+        stash.message = text(f[2]);
+        stashes.append(stash);
+    }
+    return stashes;
+}
+
+QString unquotePath(QByteArrayView path) {
+    if (path.size() < 2 || !path.startsWith('"') || !path.endsWith('"')) return text(path);
+    QByteArray bytes;
+    path = path.sliced(1, path.size() - 2);
+    for (qsizetype i = 0; i < path.size(); ++i) {
+        const char c = path[i];
+        if (c != '\\' || i + 1 >= path.size()) {
+            bytes.append(c);
+            continue;
+        }
+        const char e = path[++i];
+        switch (e) {
+        case 'a': bytes.append('\a'); break;
+        case 'b': bytes.append('\b'); break;
+        case 'f': bytes.append('\f'); break;
+        case 'n': bytes.append('\n'); break;
+        case 'r': bytes.append('\r'); break;
+        case 't': bytes.append('\t'); break;
+        case 'v': bytes.append('\v'); break;
+        default:
+            if (e >= '0' && e <= '7' && i + 2 < path.size()) {
+                bytes.append(char(((e - '0') << 6) | ((path[i + 1] - '0') << 3) | (path[i + 2] - '0')));
+                i += 2;
+            } else {
+                bytes.append(e);  // \" and \\.
+            }
+        }
+    }
+    return QString::fromUtf8(bytes);
+}
+
+namespace {
+
+// A path in a "---"/"+++" line, or after "rename from": without git's "a/" or "b/" and the tab
+// git adds when the name has spaces. Empty for /dev/null.
+QString diffPath(QByteArrayView path, bool prefixed) {
+    if (path.endsWith('\t')) path.chop(1);
+    if (path == "/dev/null") return {};
+    QString unquoted = unquotePath(path);
+    if (prefixed && unquoted.size() > 2 && unquoted[1] == u'/') unquoted = unquoted.sliced(2);
+    return unquoted;
+}
+
+// The paths of "diff --git a/x b/y" when no other line says them (binary or mode changes): the
+// same path twice, or two quoted ones.
+void gitLinePaths(QByteArrayView rest, FileDiff& file) {
+    if (rest.startsWith('"')) {
+        const qsizetype end = rest.indexOf("\" ", 1);
+        if (end > 0) {
+            file.oldPath = diffPath(rest.first(end + 1), true);
+            file.newPath = diffPath(rest.sliced(end + 2), true);
+        }
+        return;
+    }
+    const qsizetype length = (rest.size() - 5) / 2;
+    if (length > 0 && rest.sliced(2, length) == rest.sliced(5 + length)) {
+        file.oldPath = file.newPath = text(rest.sliced(2, length));
+        return;
+    }
+    const qsizetype split = rest.indexOf(" b/");
+    if (split > 0) {
+        file.oldPath = text(rest.sliced(2, split - 2));
+        file.newPath = text(rest.sliced(split + 3));
+    }
+}
+
+// "-12,5" or "+3" (the count is 1 when left out).
+void range(QByteArrayView part, int& start, int& count) {
+    part = part.sliced(1);
+    const qsizetype comma = part.indexOf(',');
+    if (comma < 0) {
+        start = number(part);
+        count = 1;
+    } else {
+        start = number(part.first(comma));
+        count = number(part.sliced(comma + 1));
+    }
+}
+
+}  // namespace
+
+QList<FileDiff> parseDiff(QByteArrayView out) {
+    QList<FileDiff> files;
+    FileDiff* file = nullptr;
+    Hunk* hunk = nullptr;
+    int oldLeft = 0;
+    int newLeft = 0;
+    int oldLine = 0;
+    int newLine = 0;
+    bool pathsFromLines = false;
+    bool gone = false;  // after "new file mode": no old path; after "deleted file mode": no new
+    bool born = false;
+    for (QByteArrayView line : records(out, '\n')) {
+        if (hunk && (oldLeft > 0 || newLeft > 0)) {
+            const char c = line.isEmpty() ? ' ' : line[0];
+            DiffLine d;
+            d.text = line.isEmpty() ? QByteArray() : line.sliced(1).toByteArray();
+            if (c == ' ' && oldLeft > 0 && newLeft > 0) {
+                d.kind = DiffLine::Kind::Context;
+                d.oldLine = oldLine++;
+                d.newLine = newLine++;
+                --oldLeft;
+                --newLeft;
+            } else if (c == '-' && oldLeft > 0) {
+                d.kind = DiffLine::Kind::Removed;
+                d.oldLine = oldLine++;
+                --oldLeft;
+            } else if (c == '+' && newLeft > 0) {
+                d.kind = DiffLine::Kind::Added;
+                d.newLine = newLine++;
+                --newLeft;
+            } else if (c == '\\') {
+                if (!hunk->lines.isEmpty()) hunk->lines.last().noNewline = true;
+                continue;
+            } else {
+                hunk = nullptr;  // malformed: a hunk shorter than its header said
+                goto header;
+            }
+            hunk->lines.append(d);
+            continue;
+        }
+        if (line.startsWith('\\')) {
+            if (hunk && !hunk->lines.isEmpty()) hunk->lines.last().noNewline = true;
+            continue;
+        }
+    header:
+        if (line.startsWith("diff --git ") || line.startsWith("diff --cc ") || line.startsWith("diff --combined ")) {
+            files.append(FileDiff());
+            file = &files.last();
+            hunk = nullptr;
+            pathsFromLines = false;
+            gone = born = false;
+            if (line.startsWith("diff --git ")) gitLinePaths(line.sliced(11), *file);
+            else file->oldPath = file->newPath = diffPath(line.sliced(line.indexOf(' ', 5) + 1), false);
+            continue;
+        }
+        if (!file) continue;
+        if (line.startsWith("@@ ")) {
+            const qsizetype end = line.indexOf(" @@", 3);
+            if (end < 0) continue;
+            const QList<QByteArrayView> parts = fields(line.sliced(3, end - 3), 2);
+            if (parts.size() != 2 || !parts[0].startsWith('-') || !parts[1].startsWith('+')) continue;
+            file->hunks.append(Hunk());
+            hunk = &file->hunks.last();
+            range(parts[0], hunk->oldStart, hunk->oldCount);
+            range(parts[1], hunk->newStart, hunk->newCount);
+            hunk->section = line.sliced(end + 3).trimmed().toByteArray();
+            oldLeft = hunk->oldCount;
+            newLeft = hunk->newCount;
+            oldLine = hunk->oldStart;
+            newLine = hunk->newStart;
+        } else if (line.startsWith("--- ")) {
+            file->oldPath = diffPath(line.sliced(4), true);
+            pathsFromLines = true;
+        } else if (line.startsWith("+++ ")) {
+            file->newPath = diffPath(line.sliced(4), true);
+            pathsFromLines = true;
+        } else if (line.startsWith("new file mode ")) {
+            file->newMode = text(line.sliced(14));
+            born = true;
+        } else if (line.startsWith("deleted file mode ")) {
+            file->oldMode = text(line.sliced(18));
+            gone = true;
+        } else if (line.startsWith("old mode ")) {
+            file->oldMode = text(line.sliced(9));
+        } else if (line.startsWith("new mode ")) {
+            file->newMode = text(line.sliced(9));
+        } else if (line.startsWith("similarity index ")) {
+            file->similarity = number(line.sliced(17).chopped(1));
+        } else if (line.startsWith("rename from ") || line.startsWith("copy from ")) {
+            file->oldPath = diffPath(line.sliced(line.indexOf(" from ") + 6), false);
+            (line[0] == 'r' ? file->renamed : file->copied) = true;
+        } else if (line.startsWith("rename to ") || line.startsWith("copy to ")) {
+            file->newPath = diffPath(line.sliced(line.indexOf(" to ") + 4), false);
+        } else if (line.startsWith("Binary files ") || line == "GIT binary patch") {
+            file->binary = true;
+            if (line.startsWith("Binary files ") && !pathsFromLines) {
+                // "Binary files a/x and /dev/null differ"
+                QByteArrayView rest = line.sliced(13);
+                if (rest.endsWith(" differ")) rest.chop(7);
+                const qsizetype and_ = rest.indexOf(" and ");
+                if (and_ > 0) {
+                    if (rest.first(and_) == "/dev/null") gone = false, born = true;
+                    if (rest.sliced(and_ + 5) == "/dev/null") gone = true;
+                }
+            }
+        } else {
+            continue;
+        }
+        if (born && !pathsFromLines) file->oldPath.clear();
+        if (gone && !pathsFromLines) file->newPath.clear();
+    }
+    return files;
+}
+
+}  // namespace plumacode::gitparse

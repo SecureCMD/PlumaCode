@@ -359,6 +359,31 @@ text, with its unsaved changes; the bytes are those the file would have if saved
 - With a screen reader, moving the caret says the offset, the byte and its character, or the
   selection.
 
+## Git
+
+**Git → Open Repository** (Ctrl+K, G) opens the repository of the window's folder in a window
+of its own, laid out as Tower: the branches at the left, the working copy's changed files in
+the middle, and the chosen file's changes at the right.
+
+- **Branches:** the local branches (in folders by prefix, as `feature/`), the current one
+  marked, with how many commits each is ahead of (↑) and behind (↓) the branch it follows; each
+  remote with its branches; the tags; the stashes. A field below filters them. A double click
+  (or Enter) checks a branch out; on a remote branch, it checks out the local branch that
+  follows it, or makes one. When changes in the working copy are in the way, PlumaCode offers
+  to put them in a stash, switch, and put them back.
+- **Changes:** each changed file with a letter for its state (M modified, A added, D deleted,
+  R renamed, U untracked, C in conflict), as a list or a tree. Its changes show as a diff with
+  the old and new line numbers, removed and added lines on their colours, the words that
+  changed marked, and the file's syntax coloured; images are shown before and after. − and +
+  show fewer or more lines around each change; changes in spaces can be ignored. A double
+  click (or Open) opens the file in the editor at that line.
+- **The branch in the status bar:** the editor's status bar shows the branch of the window's
+  folder, a dot when there are changes, and ↑/↓. A click (or Git → Switch Branch…, Ctrl+K, B)
+  lists the branches to switch to by typing part of the name.
+
+The repository window runs the system's git (or `"gitPath"`), so hooks, credentials and your
+git settings work as in the terminal. Without git it says where to get it.
+
 ## Folders on servers (SSH)
 
 **File → Connect to Server…** opens a folder on another machine over SSH: type a host from your
@@ -516,6 +541,9 @@ for macOS next to it; commit the results.
 | `tst_hextools` | The hex editor's tools: binary alignment (insertions, deletions and changes at random cover both files in order; periodic data; 32 MB in a moment; cancelling); the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
 | `tst_hexcodecs` | Decompressing data other programs made (zlib, deflate, gzip, xz, LZMA), cut short and damaged; every codec both ways; output limits against small files that expand hugely; IPS patches (run-length records, truncation, the "EOF" offset) and BPS ones (from a buffer with moved bytes, random changes, the wrong original, damage); XOR keys of one byte and from known text; disassembly in every architecture (all bytes covered, jump and call targets) and the test's own executable from its entry point; Intel HEX and S-record read (Wikipedia's examples, extended addresses, gaps, errors by line) and written; character tables and relative search across blocks |
 | `tst_hexyara` | YARA rules: text, hex (nibble wildcards, jumps, alternatives) and regex strings with their modifiers, overlapping matches, every kind of condition, undefined values, earlier rules, and errors that say the line |
+| `tst_gitparse` | git's output read: the working copy's status (renames, conflicts, submodules, untracked files, paths with spaces and UTF-8), branches with their upstream and ↑↓, tags, stashes, quoted paths, unified diffs (added, deleted, renamed, binary, mode changes, no newline at the end); the words that change between two lines |
+| `tst_gitrepository` | A repository made by the test, read with the system's git: status, branches, remotes, tags, stashes, changes from outside seen; switching branches with and without changes in the way, with a stash that comes back (or stays when it conflicts); a remote branch checked out as a local one; each kind of file's changes |
+| `tst_gitwindow` | The repository window: the side bar and its filter, the changed files, a file's diff (numbers, colours, words, fewer lines around), switching branches with a double click and through the stash question; from the editor: the branch in the status bar, the list of branches, the window opened once, a file opened at its line |
 | `tst_colourcodes` | Colour codes found in text in their four forms (and what is not one), alpha blended with the background, and black or white text for each colour |
 | `tst_hexpattern` | Templates of one's own: every kind of type and field, conditions, placement, expressions over earlier fields, errors with their line, and random bytes under a template that trusts them (no crash, no hang, fields within the file) |
 | `tst_hextemplates` | The structure templates: PNG, ZIP, ELF, PE and Mach-O (and universal), GIF, JPEG, BMP, WAV, MP4, PDF, SQLite, gzip, tar, Java class, DEX and WebAssembly files made byte by byte read back as their fields, the test's own executable, and the same files cut short and damaged at random (every field within the file, no crash) |
