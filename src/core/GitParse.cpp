@@ -363,4 +363,95 @@ QList<FileDiff> parseDiff(QByteArrayView out) {
     return files;
 }
 
+QByteArray quotePath(const QString& path) {
+    const QByteArray bytes = path.toUtf8();
+    bool quote = false;
+    for (char c : bytes)
+        if (c == '"' || c == '\\' || (static_cast<unsigned char>(c) < 0x20) || c == 0x7f) quote = true;
+    if (!quote) return bytes;
+    QByteArray out("\"");
+    for (char c : bytes) {
+        switch (c) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\t': out += "\\t"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        default:
+            if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f)
+                out += '\\' + QByteArray::number(static_cast<unsigned char>(c), 8).rightJustified(3, '0');
+            else out += c;
+        }
+    }
+    return out + '"';
+}
+
+QByteArray buildPatch(const FileDiff& file, const QList<PatchPart>& parts, bool reverse) {
+    QByteArray body;
+    int delta = 0;  // how many lines the hunks before moved the next one's other side
+    int oldTotal = 0;
+    int newTotal = 0;
+    for (const PatchPart& part : parts) {
+        if (part.hunk < 0 || part.hunk >= file.hunks.size()) continue;
+        const Hunk& h = file.hunks[part.hunk];
+        QByteArray lines;
+        int oldCount = 0;
+        int newCount = 0;
+        bool changes = false;
+        for (qsizetype i = 0; i < h.lines.size(); ++i) {
+            const DiffLine& l = h.lines[i];
+            const bool chosen = part.lines.isEmpty() || part.lines.contains(int(i));
+            char mark = ' ';
+            if (l.kind == DiffLine::Kind::Added) {
+                // Not chosen: forward, it is not added; reverse, it is there and stays.
+                if (!chosen && !reverse) continue;
+                mark = chosen ? '+' : ' ';
+            } else if (l.kind == DiffLine::Kind::Removed) {
+                // Not chosen: forward, it is there and stays; reverse, it is gone and stays so.
+                if (!chosen && reverse) continue;
+                mark = chosen ? '-' : ' ';
+            }
+            changes = changes || mark != ' ';
+            if (mark != '+') ++oldCount;
+            if (mark != '-') ++newCount;
+            lines += mark;
+            lines += l.text;
+            lines += '\n';
+            if (l.noNewline) lines += "\\ No newline at end of file\n";
+        }
+        if (!changes) continue;
+        // The side the patch applies to keeps its numbers; the other moves by what the hunks
+        // before changed. A range of 0 lines starts at the line before it.
+        int oldStart = h.oldStart;
+        int newStart = h.newStart;
+        if (!reverse) {
+            const int first = (h.oldCount == 0 ? h.oldStart + 1 : h.oldStart) + delta;
+            newStart = newCount == 0 ? first - 1 : first;
+            delta += newCount - oldCount;
+        } else {
+            const int first = (h.newCount == 0 ? h.newStart + 1 : h.newStart) - delta;
+            oldStart = oldCount == 0 ? first - 1 : first;
+            delta += newCount - oldCount;
+        }
+        oldTotal += oldCount;
+        newTotal += newCount;
+        body += "@@ -" + QByteArray::number(oldStart) + ',' + QByteArray::number(oldCount) + " +" + QByteArray::number(newStart) + ','
+              + QByteArray::number(newCount) + " @@\n" + lines;
+    }
+    if (body.isEmpty()) return {};
+    // A side is /dev/null only while it stays empty: part of a new file staged is still a new
+    // file in the index, but unstaging part of one leaves the file there.
+    const bool created = file.added() && oldTotal == 0;
+    const bool deleted = file.deleted() && newTotal == 0;
+    const QString path = file.path();
+    const QByteArray a = quotePath(QStringLiteral("a/") + path);
+    const QByteArray b = quotePath(QStringLiteral("b/") + path);
+    QByteArray patch = "diff --git " + a + ' ' + b + '\n';
+    if (created) patch += "new file mode " + (file.newMode.isEmpty() ? QByteArray("100644") : file.newMode.toLatin1()) + '\n';
+    if (deleted) patch += "deleted file mode " + (file.oldMode.isEmpty() ? QByteArray("100644") : file.oldMode.toLatin1()) + '\n';
+    patch += "--- " + (created ? QByteArray("/dev/null") : a) + '\n';
+    patch += "+++ " + (deleted ? QByteArray("/dev/null") : b) + '\n';
+    return patch + body;
+}
+
 }  // namespace plumacode::gitparse

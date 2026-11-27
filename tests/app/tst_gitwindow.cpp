@@ -7,6 +7,10 @@
 // bar with its list of branches.
 
 #include <QAction>
+#include <QCheckBox>
+#include <QDockWidget>
+#include <QPlainTextEdit>
+#include <QToolButton>
 #include <QLineEdit>
 #include <QListView>
 #include <QMessageBox>
@@ -26,11 +30,13 @@
 #include "ui/QuickPanel.h"
 #include "ui/StatusBar.h"
 #include "ui/git/ChangesView.h"
+#include "ui/git/CommitComposer.h"
 #include "ui/git/DiffView.h"
 #include "ui/git/GitSideBar.h"
 #include "ui/git/RepositoryWindow.h"
 
 using namespace plumacode;
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -295,6 +301,192 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument() && w.currentDocument()->path().endsWith(QStringLiteral("a.txt")), 10000);
         QTRY_COMPARE_WITH_TIMEOUT(w.currentDocument()->editor()->caretLine(), 2, 10000);
         window->close();
+    }
+
+    // Waits for the window to show `path`'s changes as `kinds` (DiffView::kinds()).
+    static bool showsKinds(RepositoryWindow& window, const QString& path, const QByteArray& kinds) {
+        return QTest::qWaitFor([&] { return window.diff()->path() == path && window.diff()->kinds() == kinds; }, 10000);
+    }
+
+    // GT-10, GT-11, GT-13: a file staged by its box, a hunk by its button, lines by a
+    // selection, then a commit and an amended one.
+    void stageAndCommit() {
+        GitTestRepo t;
+        // Two changes far enough apart to be two hunks.
+        const QByteArray middle = "3\n4\n5\n6\n7\n8\n9\n10\n";
+        t.commit(QStringLiteral("f.txt"), "one\ntwo\n" + middle + "nine\nten\n", QStringLiteral("First"));
+        t.write(QStringLiteral("f.txt"), "one\nTWO\n" + middle + "NINE\nten\n");
+        t.write(QStringLiteral("g.txt"), "g\n");
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.setAppearance(Theme::builtin(false), {}, 13);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTreeWidget* list = window.changes()->list();
+        QTRY_COMPARE_WITH_TIMEOUT(list->topLevelItemCount(), 2, 10000);
+        CommitComposer* composer = window.composer();
+        QVERIFY(!composer->commitButton()->isEnabled());
+
+        // The box of g.txt (the second file): staged.
+        QTreeWidgetItem* g = list->topLevelItem(1);
+        QCOMPARE(g->data(0, ChangesView::kPathRole).toString(), QStringLiteral("g.txt"));
+        QCOMPARE(g->checkState(0), Qt::Unchecked);
+        g->setCheckState(0, Qt::Checked);
+        QTRY_VERIFY_WITH_TIMEOUT(t.git({"diff", "--cached", "--name-only"}) == "g.txt\n", 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(list->topLevelItem(1)->checkState(0), Qt::Checked, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(composer->commitButton()->text(), QStringLiteral("&Commit 1 File"), 10000);
+        QCOMPARE(window.changes()->allBox()->checkState(), Qt::PartiallyChecked);
+
+        // f.txt: two hunks; the second one's button stages it.
+        window.changes()->choose(QStringLiteral("f.txt"));
+        QVERIFY(showsKinds(window, QStringLiteral("f.txt"), "h -+   h   -+ "));
+        QList<QToolButton*> buttons;
+        QTRY_VERIFY_WITH_TIMEOUT((buttons = window.diff()->hunkButtons()).size() == 4, 10000);  // stage and discard, twice
+        QCOMPARE(buttons[0]->text(), QStringLiteral("Stage Hunk"));
+        QCOMPARE(buttons[1]->text(), QStringLiteral("Discard Hunk…"));
+        shot(&window, QStringLiteral("git-hunks"));
+        buttons[2]->click();
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"show", ":f.txt"}), "one\ntwo\n" + middle + "NINE\nten\n", 10000);
+        // Now partly staged: both parts, under their titles; the box half checked.
+        QVERIFY(showsKinds(window, QStringLiteral("f.txt"), "Sh   -+ Sh -+   "));
+        QCOMPARE(list->topLevelItem(0)->checkState(0), Qt::PartiallyChecked);
+        QTRY_VERIFY_WITH_TIMEOUT(window.diff()->hunkButtons().size() == 3, 10000);
+        QCOMPARE(window.diff()->hunkButtons()[0]->text(), QStringLiteral("Unstage Hunk"));
+        window.activateWindow();
+        (void)QTest::qWaitForWindowActive(&window);
+        shot(&window, QStringLiteral("git-partly-staged"));
+
+        // The staged hunk unstaged by its button; then only the "+TWO" line staged.
+        window.diff()->hunkButtons()[0]->click();
+        QVERIFY(showsKinds(window, QStringLiteral("f.txt"), "h -+   h   -+ "));
+        EditorView* e = window.diff()->editor();
+        // View lines: header, " one", "-two", "+TWO".
+        const sptr_t plus = e->send(SCI_POSITIONFROMLINE, 3);
+        e->send(SCI_SETSEL, plus, e->send(SCI_GETLINEENDPOSITION, 3));
+        QTRY_COMPARE_WITH_TIMEOUT(window.diff()->hunkButtons().value(0) ? window.diff()->hunkButtons()[0]->text() : QString(),
+                                  QStringLiteral("Stage Lines"), 10000);
+        window.diff()->hunkButtons()[0]->click();
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"show", ":f.txt"}), "one\ntwo\nTWO\n" + middle + "nine\nten\n", 10000);
+
+        // GT-13: a commit of what is staged.
+        QTRY_COMPARE_WITH_TIMEOUT(composer->commitButton()->text(), QStringLiteral("&Commit 2 Files"), 10000);
+        composer->subject()->setFocus();
+        QTest::keyClicks(composer->subject(), QStringLiteral("Add g"));
+        QTest::keyClick(composer->subject(), Qt::Key_Return);  // on to the body
+        if (window.isActiveWindow()) QVERIFY(composer->body()->hasFocus());  // focus needs the window in front
+        QTest::keyClicks(composer->body(), QStringLiteral("And a line."));
+        QTest::keyClick(composer->body(), Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"log", "-1", "--format=%B"}).trimmed(), "Add g\n\nAnd a line."_ba, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(composer->subject()->text().isEmpty(), 10000);
+        QCOMPARE(t.git({"show", "HEAD:f.txt"}), "one\ntwo\nTWO\n" + middle + "nine\nten\n");
+
+        // Amend: the last message filled in, changed, and the commit replaced.
+        composer->amendBox()->click();
+        QTRY_COMPARE_WITH_TIMEOUT(composer->message(), QStringLiteral("Add g\n\nAnd a line."), 10000);
+        QCOMPARE(composer->commitButton()->text(), QStringLiteral("&Amend Commit"));
+        composer->subject()->setText(QStringLiteral("Add g, amended"));
+        composer->commitButton()->click();
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"log", "-1", "--format=%s"}).trimmed(), "Add g, amended"_ba, 10000);
+        QCOMPARE(t.git({"rev-list", "--count", "HEAD"}).trimmed(), "2"_ba);
+
+        // GT-15: the activity has the commits.
+        window.activityPanel()->show();
+        const QString activity = window.activityPanel()->findChild<QPlainTextEdit*>()->toPlainText();
+        QVERIFY2(activity.contains(QStringLiteral("✓ git commit")), qPrintable(activity));
+        QVERIFY(activity.contains(QStringLiteral("git apply")));
+    }
+
+    // GT-13: a hook that stops the commit: its words in the box, the message kept.
+    void hookStopsCommit() {
+#ifdef Q_OS_WIN
+        QSKIP("hooks are shell scripts");
+#endif
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("First"));
+        t.write(QStringLiteral(".git/hooks/pre-commit"), "#!/bin/sh\necho 'lint: 3 problems' >&2\nexit 1\n");
+        QFile::setPermissions(t.file(QStringLiteral(".git/hooks/pre-commit")), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        t.write(QStringLiteral("a.txt"), "b\n");
+        t.git({"add", "a.txt"});
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QTRY_COMPARE_WITH_TIMEOUT(window.composer()->commitButton()->text(), QStringLiteral("&Commit 1 File"), 10000);
+        window.composer()->subject()->setText(QStringLiteral("Blocked"));
+        window.composer()->commitButton()->click();
+        QMessageBox* box = waitForBox(QStringLiteral("gitError"));
+        QVERIFY(box);
+        QVERIFY2(box->informativeText().contains(QStringLiteral("lint: 3 problems")), qPrintable(box->informativeText()));
+        box->close();
+        QCOMPARE(window.composer()->subject()->text(), QStringLiteral("Blocked"));
+        QVERIFY(window.composer()->commitButton()->isEnabled());
+    }
+
+    // GT-12: a hunk and a file thrown away, after asking.
+    void discard() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("f.txt"), "one\ntwo\n", QStringLiteral("First"));
+        t.write(QStringLiteral("f.txt"), "one\nTWO\n");
+        t.write(QStringLiteral("loose.txt"), "x\n");
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QTRY_COMPARE_WITH_TIMEOUT(window.changes()->list()->topLevelItemCount(), 2, 10000);
+        window.changes()->choose(QStringLiteral("f.txt"));
+        QVERIFY(showsKinds(window, QStringLiteral("f.txt"), "h -+"));
+        QTRY_VERIFY_WITH_TIMEOUT(window.diff()->hunkButtons().size() == 2, 10000);
+        window.diff()->hunkButtons()[1]->click();
+        QMessageBox* box = waitForBox(QStringLiteral("gitDiscardQuestion"));
+        QVERIFY(box);
+        for (QAbstractButton* b : box->buttons())
+            if (box->buttonRole(b) == QMessageBox::DestructiveRole) b->click();
+        QTRY_COMPARE_WITH_TIMEOUT(t.read(QStringLiteral("f.txt")), "one\ntwo\n"_ba, 10000);
+        // The file git does not follow, from the list's menu (here, the signal it sends).
+        QTRY_COMPARE_WITH_TIMEOUT(window.changes()->list()->topLevelItemCount(), 1, 10000);
+        RepositoryWindow::setConfirmDiscardForTesting(false);
+        emit window.changes()->discardRequested({repo->status().files});
+        RepositoryWindow::setConfirmDiscardForTesting(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(t.file(QStringLiteral("loose.txt"))), 10000);
+    }
+
+    // GT-01: the window's size, columns and options kept for the next time.
+    void remembersItsState() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("First"));
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        QTemporaryDir state;
+        const QString file = QDir(state.path()).filePath(QStringLiteral("Git/r.json"));
+        QSize saved;
+        {
+            RepositoryWindow window(repo);
+            window.setAttribute(Qt::WA_DeleteOnClose, false);
+            window.setStateFile(file);
+            QVERIFY(!window.restoredGeometry());
+            // Small enough for any screen (the CI's virtual one is 800 wide): restoring fits a
+            // window to the screen.
+            window.resize(640, 480);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            saved = window.size();
+            window.changes()->setTree(true);
+            window.diff()->setOptions(7, true);
+            window.close();
+        }
+        QVERIFY(QFile::exists(file));
+        RepositoryWindow again(repo);
+        again.setAttribute(Qt::WA_DeleteOnClose, false);
+        again.setStateFile(file);
+        QVERIFY(again.restoredGeometry());
+        QCOMPARE(again.size(), saved);
+        QVERIFY(again.changes()->isTree());
+        QCOMPARE(again.diff()->context(), 7);
+        QVERIFY(again.diff()->ignoreWhitespace());
     }
 };
 

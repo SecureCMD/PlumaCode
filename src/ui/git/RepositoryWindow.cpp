@@ -4,14 +4,23 @@
 #include "ui/git/RepositoryWindow.h"
 
 #include <QAction>
+#include <QCloseEvent>
+#include <QDockWidget>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPlainTextEdit>
+#include <QSaveFile>
 #include <QApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QEvent>
+#include <QFontDatabase>
 #include <QFileInfo>
 #include <QHash>
 #include <QImageReader>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
@@ -28,6 +37,7 @@
 #include "ui/Chrome.h"
 #include "ui/QuickPanel.h"
 #include "ui/git/ChangesView.h"
+#include "ui/git/CommitComposer.h"
 #include "ui/git/DiffView.h"
 #include "ui/git/GitSideBar.h"
 
@@ -39,6 +49,8 @@ QHash<const GitRepository*, QPointer<RepositoryWindow>>& windows() {
     static QHash<const GitRepository*, QPointer<RepositoryWindow>> open;
     return open;
 }
+
+bool confirmDiscard = true;
 
 bool isImage(const QString& path) {
     static const QStringList kinds{QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif"),
@@ -65,6 +77,23 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     QAction* switchBranch = tools->addAction(tr("&Switch Branch…"), this, [this] { pickBranch(this, picker_, repository_); });
     switchBranch->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_B));
     switchBranch->setToolTip(tr("Check out another branch"));
+    // GT-15: the activity, in a panel at the bottom.
+    activity_ = new QDockWidget(tr("Activity"), this);
+    activity_->setObjectName(QStringLiteral("gitActivity"));
+    activity_->setFeatures(QDockWidget::DockWidgetClosable);
+    activityText_ = new QPlainTextEdit(activity_);
+    activityText_->setReadOnly(true);
+    activityText_->setLineWrapMode(QPlainTextEdit::NoWrap);
+    activityText_->setMaximumBlockCount(5000);
+    activityText_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    activityText_->setAccessibleName(tr("git activity"));
+    activity_->setWidget(activityText_);
+    addDockWidget(Qt::BottomDockWidgetArea, activity_);
+    activity_->hide();
+    QAction* activity = activity_->toggleViewAction();
+    activity->setText(tr("&Activity"));
+    activity->setToolTip(tr("What git was asked to do, and what it answered"));
+    tools->addAction(activity);
     QAction* openFolder = tools->addAction(tr("Open in &Editor"), this, [this] {
         if (repository_) emit openRequested(repository_->root(), 0);
     });
@@ -79,10 +108,18 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
 
     splitter_ = new QSplitter(Qt::Horizontal, this);
     sideBar_ = new GitSideBar(splitter_);
-    changes_ = new ChangesView(splitter_);
+    middle_ = new QSplitter(Qt::Vertical, splitter_);
+    changes_ = new ChangesView(middle_);
+    composer_ = new CommitComposer(middle_);
+    middle_->addWidget(changes_);
+    middle_->addWidget(composer_);
+    middle_->setStretchFactor(0, 1);
+    middle_->setStretchFactor(1, 0);
+    middle_->setChildrenCollapsible(false);
+    middle_->setSizes({520, 170});
     diff_ = new DiffView(splitter_);
     splitter_->addWidget(sideBar_);
-    splitter_->addWidget(changes_);
+    splitter_->addWidget(middle_);
     splitter_->addWidget(diff_);
     splitter_->setStretchFactor(0, 0);
     splitter_->setStretchFactor(1, 1);
@@ -107,12 +144,25 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
         if (repository_ && !path.isEmpty()) emit openRequested(QDir(repository_->root()).filePath(path), line);
     });
     connect(diff_, &DiffView::optionsChanged, this, &RepositoryWindow::reloadDiff);
+    connect(changes_, &ChangesView::stageRequested, this, &RepositoryWindow::stage);
+    connect(changes_, &ChangesView::discardRequested, this, &RepositoryWindow::discard);
+    connect(diff_, &DiffView::actionRequested, this,
+            [this](DiffView::Action action, const gitparse::FileDiff& d, const QList<gitparse::PatchPart>& parts) {
+                diffAction(int(action), d, parts);
+            });
+    connect(composer_, &CommitComposer::commitRequested, this, &RepositoryWindow::commit);
+    connect(composer_, &CommitComposer::amendToggled, this, &RepositoryWindow::amendToggled);
+    for (const GitRepository::Activity& a : repository->activity())
+        addActivity(a.when, a.arguments, a.result.ok(), QString::fromUtf8(a.result.out + a.result.err));
+    connect(repository, &GitRepository::activityAdded, this, [this](const GitRepository::Activity& a) {
+        addActivity(a.when, a.arguments, a.result.ok(), a.result.started ? QString::fromUtf8(a.result.out + a.result.err) : a.result.message());
+    });
     connect(repository, &GitRepository::changed, this, &RepositoryWindow::repositoryChanged);
     connect(repository->runner(), &GitRunner::writingChanged, this, [this](bool writing) {
         if (writing) statusBar()->showMessage(tr("Working…"));
         else if (statusBar()->currentMessage() == tr("Working…")) statusBar()->clearMessage();
     });
-    // K-03: F6 goes from zone to zone (branches, files, changes); Esc from the changes back.
+    // K-03: F6 goes from zone to zone (branches, files, the commit, changes).
     auto* next = new QShortcut(QKeySequence(Qt::Key_F6), this);
     connect(next, &QShortcut::activated, this, [this] { cycleFocus(1); });
     auto* previous = new QShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F6), this);
@@ -145,7 +195,7 @@ bool RepositoryWindow::event(QEvent* event) {
 }
 
 void RepositoryWindow::cycleFocus(int step) {
-    const QList<QWidget*> zones{sideBar_->tree(), changes_->list(), diff_->editor()};
+    const QList<QWidget*> zones{sideBar_->tree(), changes_->list(), static_cast<QWidget*>(composer_->subject()), diff_->editor()};
     qsizetype at = -1;
     for (qsizetype i = 0; i < zones.size(); ++i)
         if (zones[i]->isAncestorOf(QApplication::focusWidget()) || zones[i] == QApplication::focusWidget()) at = i;
@@ -166,6 +216,9 @@ void RepositoryWindow::repositoryChanged() {
     sideBar_->update(*repository_);
     const auto before = changes_->currentFile();
     changes_->setFiles(status.files);
+    int staged = 0;
+    for (const gitparse::FileChange& f : status.files) staged += f.hasStaged() ? 1 : 0;
+    composer_->setStagedCount(staged);
     if (!repository_->lastError().isEmpty()) statusBar()->showMessage(repository_->lastError());
     // The file shown may have changed again.
     if (const auto now = changes_->currentFile()) showFile(*now);
@@ -193,11 +246,17 @@ void RepositoryWindow::showFile(const gitparse::FileChange& file) {
     GitRepository::DiffOptions options;
     options.context = diff_->context();
     options.ignoreWhitespace = diff_->ignoreWhitespace();
-    repository_->diff(file, options, [self, request, file](const QList<gitparse::FileDiff>& diff, bool truncated, const QString& error) {
+    DiffView::Actions actions;
+    // A file in conflict is resolved first (GT-40); a submodule has its own commits.
+    actions.stage = !file.conflicted && !file.submodule;
+    // Lines of a file git does not follow are not thrown away one by one: the whole file goes
+    // to the trash from the list.
+    actions.discard = actions.stage && !file.untracked;
+    repository_->changes(file, options, [self, request, file, actions](const GitRepository::FileChanges& c) {
         if (!self || request != self->diffRequest_) return;
-        if (!error.isEmpty()) self->diff_->showMessage(file.path, error);
+        if (!c.error.isEmpty()) self->diff_->showMessage(file.path, c.error);
         else if (file.submodule) self->diff_->showMessage(file.path, tr("A submodule: its own commits changed."));
-        else self->diff_->showDiff(file.path, diff, truncated);
+        else self->diff_->showChanges(file.path, c.staged, c.unstaged, c.truncated, actions);
     });
 }
 
@@ -291,4 +350,188 @@ void RepositoryWindow::reveal(const QString& path) {
 #else
     QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
 #endif
+}
+
+void RepositoryWindow::setConfirmDiscardForTesting(bool confirm) { confirmDiscard = confirm; }
+
+void RepositoryWindow::failed(const QString& what, const QString& error) {
+    auto* box = new QMessageBox(QMessageBox::Warning, what, what, QMessageBox::Ok, this);
+    box->setObjectName(QStringLiteral("gitError"));
+    box->setInformativeText(error.isEmpty() ? tr("git did not say why. See the activity.") : error);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
+}
+
+void RepositoryWindow::stage(const QStringList& chosen, bool stage) {
+    if (!repository_ || chosen.isEmpty()) return;
+    // A staged rename comes out of the index whole: its old name too.
+    QStringList paths = chosen;
+    for (const gitparse::FileChange& f : repository_->status().files)
+        if (chosen.contains(f.path) && !f.originalPath.isEmpty() && !paths.contains(f.originalPath)) paths << f.originalPath;
+    const QPointer<RepositoryWindow> self(this);
+    auto done = [self, stage](bool ok, const QString& error) {
+        if (self && !ok) self->failed(stage ? tr("Could not stage the changes.") : tr("Could not unstage the changes."), error);
+    };
+    if (stage) repository_->stage(paths, done);
+    else repository_->unstage(paths, done);
+}
+
+void RepositoryWindow::discard(const QList<gitparse::FileChange>& files) {
+    if (!repository_ || files.isEmpty()) return;
+    const QPointer<RepositoryWindow> self(this);
+    auto run = [self, files] {
+        if (!self || !self->repository_) return;
+        self->repository_->discard(files, [self](bool ok, const QString& error) {
+            if (self && !ok) self->failed(tr("Could not discard the changes."), error);
+        });
+    };
+    if (!confirmDiscard) {
+        run();
+        return;
+    }
+    bool untracked = false;
+    for (const gitparse::FileChange& f : files) untracked = untracked || f.untracked || f.staged == 'A';
+    auto* box = new QMessageBox(QMessageBox::Warning, tr("Discard Changes"),
+                                files.size() == 1 ? tr("Discard the changes in %1?").arg(files.first().path)
+                                                  : tr("Discard the changes in %1 files?").arg(files.size()),
+                                QMessageBox::NoButton, this);
+    box->setObjectName(QStringLiteral("gitDiscardQuestion"));
+    box->setInformativeText(untracked ? tr("The files go back to how they are in the last commit. New files go to the trash.")
+                                      : tr("The files go back to how they are in the last commit. This cannot be undone."));
+    QPushButton* yes = box->addButton(tr("&Discard"), QMessageBox::DestructiveRole);
+    box->addButton(QMessageBox::Cancel);
+    box->setDefaultButton(QMessageBox::Cancel);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    connect(box, &QMessageBox::finished, this, [box, yes, run] {
+        if (box->clickedButton() == yes) run();
+    });
+    box->open();
+}
+
+void RepositoryWindow::diffAction(int action, const gitparse::FileDiff& diff, const QList<gitparse::PatchPart>& parts) {
+    if (!repository_) return;
+    const auto what = DiffView::Action(action);
+    // Staging works forward on what is not staged; unstaging and discarding take changes back.
+    const QByteArray patch = gitparse::buildPatch(diff, parts, what != DiffView::Action::Stage);
+    if (patch.isEmpty()) return;
+    const QPointer<RepositoryWindow> self(this);
+    auto apply = [self, what, patch] {
+        if (!self || !self->repository_) return;
+        self->repository_->applyPatch(patch, what != DiffView::Action::Discard, what != DiffView::Action::Stage,
+                                      [self, what](bool ok, const QString& error) {
+            if (!self || ok) return;
+            self->failed(what == DiffView::Action::Stage     ? tr("Could not stage the changes.")
+                         : what == DiffView::Action::Unstage ? tr("Could not unstage the changes.")
+                                                             : tr("Could not discard the changes."),
+                         error);
+        });
+    };
+    if (what != DiffView::Action::Discard || !confirmDiscard) {
+        apply();
+        return;
+    }
+    auto* box = new QMessageBox(QMessageBox::Warning, tr("Discard Changes"), tr("Discard these changes in %1?").arg(diff.path()),
+                                QMessageBox::NoButton, this);
+    box->setObjectName(QStringLiteral("gitDiscardQuestion"));
+    box->setInformativeText(tr("They are taken out of the file in the working copy. This cannot be undone."));
+    QPushButton* yes = box->addButton(tr("&Discard"), QMessageBox::DestructiveRole);
+    box->addButton(QMessageBox::Cancel);
+    box->setDefaultButton(QMessageBox::Cancel);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    connect(box, &QMessageBox::finished, this, [box, yes, apply] {
+        if (box->clickedButton() == yes) apply();
+    });
+    box->open();
+}
+
+void RepositoryWindow::commit() {
+    if (!repository_ || !composer_->canCommit()) return;
+    composer_->setBusy(true);
+    statusBar()->showMessage(tr("Committing…"));
+    const QPointer<RepositoryWindow> self(this);
+    const bool amend = composer_->amend();
+    repository_->commit(composer_->message(), amend, [self, amend](bool ok, const QString& error) {
+        if (!self) return;
+        self->composer_->setBusy(false);
+        if (!ok) {
+            self->statusBar()->clearMessage();
+            // A hook's words as it wrote them (GT-13).
+            self->failed(tr("The commit was not made."), error);
+            return;
+        }
+        self->composer_->clear();
+        self->lastMessage_.clear();
+        self->statusBar()->showMessage(amend ? tr("The last commit was amended.") : tr("Committed."), 5000);
+        self->changes_->list()->setFocus();
+    });
+}
+
+void RepositoryWindow::amendToggled(bool amend) {
+    if (!repository_) return;
+    if (!amend) {
+        // The last commit's message, put there by "Amend" and not changed: taken away again.
+        if (!lastMessage_.isEmpty() && composer_->message() == lastMessage_) composer_->setMessage({});
+        lastMessage_.clear();
+        return;
+    }
+    if (!composer_->message().isEmpty()) return;
+    const QPointer<RepositoryWindow> self(this);
+    repository_->lastCommitMessage([self](const QString& message) {
+        if (!self || !self->composer_->amend() || !self->composer_->message().isEmpty()) return;
+        self->lastMessage_ = message;
+        self->composer_->setMessage(message);
+    });
+}
+
+void RepositoryWindow::addActivity(const QDateTime& when, const QStringList& arguments, bool ok, const QString& output) {
+    QString text = when.toString(QStringLiteral("HH:mm:ss")) + QStringLiteral("  ") + (ok ? QStringLiteral("✓") : QStringLiteral("✗"))
+                 + QStringLiteral(" git ");
+    QStringList shown;
+    for (const QString& a : arguments) shown << (a.contains(u' ') || a.isEmpty() ? u'"' + a + u'"' : a);
+    text += shown.join(u' ');
+    const QString body = output.trimmed();
+    if (!body.isEmpty()) {
+        QStringList lines = body.split(u'\n');
+        // A long answer (a diff applied, a push's progress): its end says what happened.
+        if (lines.size() > 40) lines = QStringList{QStringLiteral("…")} + lines.mid(lines.size() - 40);
+        for (const QString& l : std::as_const(lines)) text += QStringLiteral("\n      ") + l;
+    }
+    activityText_->appendPlainText(text);
+    if (!ok) statusBar()->showMessage(tr("git %1 failed: see the activity").arg(arguments.value(0)), 8000);
+}
+
+void RepositoryWindow::setStateFile(const QString& path) {
+    stateFile_ = path;
+    QFile f(path);
+    if (path.isEmpty() || !f.open(QIODevice::ReadOnly)) return;
+    const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+    restoredGeometry_ = restoreGeometry(QByteArray::fromBase64(o.value(QStringLiteral("geometry")).toString().toLatin1()));
+    splitter_->restoreState(QByteArray::fromBase64(o.value(QStringLiteral("columns")).toString().toLatin1()));
+    middle_->restoreState(QByteArray::fromBase64(o.value(QStringLiteral("middle")).toString().toLatin1()));
+    changes_->setTree(o.value(QStringLiteral("tree")).toBool());
+    diff_->setOptions(o.value(QStringLiteral("context")).toInt(3), o.value(QStringLiteral("ignoreWhitespace")).toBool());
+    activity_->setVisible(o.value(QStringLiteral("activity")).toBool());
+}
+
+void RepositoryWindow::saveState() const {
+    if (stateFile_.isEmpty()) return;
+    QJsonObject o;
+    o.insert(QStringLiteral("root"), repository_ ? repository_->root() : QString());
+    o.insert(QStringLiteral("geometry"), QString::fromLatin1(saveGeometry().toBase64()));
+    o.insert(QStringLiteral("columns"), QString::fromLatin1(splitter_->saveState().toBase64()));
+    o.insert(QStringLiteral("middle"), QString::fromLatin1(middle_->saveState().toBase64()));
+    o.insert(QStringLiteral("tree"), changes_->isTree());
+    o.insert(QStringLiteral("context"), diff_->context());
+    o.insert(QStringLiteral("ignoreWhitespace"), diff_->ignoreWhitespace());
+    o.insert(QStringLiteral("activity"), activity_->isVisible());
+    QDir().mkpath(QFileInfo(stateFile_).absolutePath());
+    QSaveFile f(stateFile_);
+    if (!f.open(QIODevice::WriteOnly)) return;
+    f.write(QJsonDocument(o).toJson());
+    f.commit();
+}
+
+void RepositoryWindow::closeEvent(QCloseEvent* event) {
+    saveState();
+    QMainWindow::closeEvent(event);
 }

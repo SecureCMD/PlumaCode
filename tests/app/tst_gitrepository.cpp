@@ -13,6 +13,7 @@
 #include "git/GitRunner.h"
 
 using namespace plumacode;
+using namespace Qt::StringLiterals;
 
 class TestGitRepository : public QObject {
     Q_OBJECT
@@ -31,11 +32,15 @@ class TestGitRepository : public QObject {
         return found;
     }
 
-    // Waits until the repository has been read again after a change of ours.
+    // Waits until the repository has been read again after a change of ours. Twice: a read
+    // already running when it is called may have started before the change; the second one
+    // starts after the first has ended.
     void settle(GitRepository* repo) {
-        QSignalSpy spy(repo, &GitRepository::changed);
-        repo->refreshNow();
-        QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+        for (int i = 0; i < 2; ++i) {
+            QSignalSpy spy(repo, &GitRepository::changed);
+            repo->refreshNow();
+            QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+        }
     }
 
     GitRepository::Outcome run(std::function<void(GitRepository::OutcomeDone)> action) {
@@ -47,6 +52,39 @@ class TestGitRepository : public QObject {
         });
         [&] { QTRY_VERIFY_WITH_TIMEOUT(done, 20000); }();
         return outcome;
+    }
+
+    // Runs a command that answers with GitRepository::Done; its error, empty when it went well.
+    QString act(std::function<void(GitRepository::Done)> action) {
+        QString error = QStringLiteral("(not done)");
+        bool done = false;
+        action([&](bool ok, const QString& e) {
+            error = ok ? QString() : (e.isEmpty() ? QStringLiteral("(failed)") : e);
+            done = true;
+        });
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(done, 20000); }();
+        return error;
+    }
+
+    GitRepository::FileChanges changesOf(GitRepository* repo, const QString& path) {
+        settle(repo);
+        GitRepository::FileChanges changes;
+        bool done = false;
+        for (const gitparse::FileChange& f : repo->status().files) {
+            if (f.path != path) continue;
+            repo->changes(f, {}, [&](const GitRepository::FileChanges& c) {
+                changes = c;
+                done = true;
+            });
+        }
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(done, 10000); }();
+        return changes;
+    }
+
+    const gitparse::FileChange* fileIn(GitRepository* repo, const QString& path) {
+        for (const gitparse::FileChange& f : repo->status().files)
+            if (f.path == path) return &f;
+        return nullptr;
     }
 
 private slots:
@@ -285,6 +323,164 @@ private slots:
             done = true;
         });
         QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+    }
+    // GT-10: whole files in and out of the index, as Tower's check boxes.
+    void stageAndUnstageFiles() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("first"));
+        t.write(QStringLiteral("a.txt"), "a\nb\n");
+        t.write(QStringLiteral("new file.txt"), "n\n");
+        QFile::remove(t.file(QStringLiteral("a.txt")));
+        t.write(QStringLiteral("a.txt"), "changed\n");
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        QCOMPARE(act([&](auto d) { repo->stage({QStringLiteral("a.txt"), QStringLiteral("new file.txt")}, d); }), QString());
+        settle(repo);
+        QCOMPARE(fileIn(repo, QStringLiteral("a.txt"))->staged, 'M');
+        QVERIFY(!fileIn(repo, QStringLiteral("a.txt"))->hasUnstaged());
+        QCOMPARE(fileIn(repo, QStringLiteral("new file.txt"))->staged, 'A');
+        QCOMPARE(act([&](auto d) { repo->unstage({QStringLiteral("a.txt"), QStringLiteral("new file.txt")}, d); }), QString());
+        settle(repo);
+        QVERIFY(!fileIn(repo, QStringLiteral("a.txt"))->hasStaged());
+        QVERIFY(fileIn(repo, QStringLiteral("new file.txt"))->untracked);
+        // A deleted file is staged as deleted.
+        QVERIFY(QFile::remove(t.file(QStringLiteral("a.txt"))));
+        QCOMPARE(act([&](auto d) { repo->stage({QStringLiteral("a.txt")}, d); }), QString());
+        settle(repo);
+        QCOMPARE(fileIn(repo, QStringLiteral("a.txt"))->staged, 'D');
+    }
+
+    // A staged rename, unstaged with both its names: both back as they were.
+    void unstageRename() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("old.txt"), "same\n", QStringLiteral("first"));
+        t.git({"mv", "old.txt", "new.txt"});
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        QCOMPARE(repo->status().files.size(), 1);
+        QCOMPARE(repo->status().files[0].originalPath, QStringLiteral("old.txt"));
+        QCOMPARE(act([&](auto d) { repo->unstage({QStringLiteral("new.txt"), QStringLiteral("old.txt")}, d); }), QString());
+        settle(repo);
+        QCOMPARE(t.git({"diff", "--cached", "--name-only"}), QByteArray());
+    }
+
+    void unstageBeforeFirstCommit() {
+        GitTestRepo t;
+        t.write(QStringLiteral("a.txt"), "a\n");
+        t.git({"add", "a.txt"});
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        QCOMPARE(act([&](auto d) { repo->unstage({QStringLiteral("a.txt")}, d); }), QString());
+        settle(repo);
+        QVERIFY(fileIn(repo, QStringLiteral("a.txt"))->untracked);
+    }
+
+    // GT-11: some lines of a hunk staged, then unstaged; the staged and not staged diffs.
+    void stageLines() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("f.txt"), "one\ntwo\nthree\nfour\n", QStringLiteral("first"));
+        t.write(QStringLiteral("f.txt"), "one\nTWO\nTHREE\nfour\n");
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        GitRepository::FileChanges c = changesOf(repo, QStringLiteral("f.txt"));
+        QVERIFY2(c.error.isEmpty(), qPrintable(c.error));
+        QVERIFY(c.staged.isEmpty());
+        QCOMPARE(c.unstaged.size(), 1);
+        // Lines: " one", "-two", "-three", "+TWO", "+THREE", " four": "two" becomes "TWO".
+        const QByteArray patch = gitparse::buildPatch(c.unstaged[0], {{0, {1, 3}}}, false);
+        QCOMPARE(act([&](auto d) { repo->applyPatch(patch, true, false, d); }), QString());
+        QCOMPARE(t.git({"show", ":f.txt"}), "one\nthree\nTWO\nfour\n"_ba);
+        QCOMPARE(t.read(QStringLiteral("f.txt")), "one\nTWO\nTHREE\nfour\n"_ba);  // the working copy as it was
+        c = changesOf(repo, QStringLiteral("f.txt"));
+        QCOMPARE(c.staged.size(), 1);
+        QCOMPARE(c.unstaged.size(), 1);
+        QVERIFY(fileIn(repo, QStringLiteral("f.txt"))->hasStaged());
+        QVERIFY(fileIn(repo, QStringLiteral("f.txt"))->hasUnstaged());
+        // The staged hunk unstaged: the index as in HEAD again.
+        const QByteArray back = gitparse::buildPatch(c.staged[0], {{0, {}}}, true);
+        QCOMPARE(act([&](auto d) { repo->applyPatch(back, true, true, d); }), QString());
+        settle(repo);
+        QVERIFY(!fileIn(repo, QStringLiteral("f.txt"))->hasStaged());
+    }
+
+    // GT-11: part of a file git does not follow yet.
+    void stageLinesOfNewFile() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("first"));
+        t.write(QStringLiteral("n.txt"), "1\n2\n3\n");
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        const GitRepository::FileChanges c = changesOf(repo, QStringLiteral("n.txt"));
+        QCOMPARE(c.unstaged.size(), 1);
+        QVERIFY(c.unstaged[0].added());
+        QCOMPARE(act([&](auto d) { repo->applyPatch(gitparse::buildPatch(c.unstaged[0], {{0, {0, 2}}}, false), true, false, d); }),
+                 QString());
+        QCOMPARE(t.git({"show", ":n.txt"}), "1\n3\n"_ba);
+    }
+
+    // GT-12: lines, then whole files, thrown away.
+    void discard() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("f.txt"), "one\ntwo\n", QStringLiteral("first"));
+        t.commit(QStringLiteral("g.txt"), "g\n", QStringLiteral("second"));
+        t.write(QStringLiteral("f.txt"), "one\nTWO\nthree\n");
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        // Lines: " one", "-two", "+TWO", "+three": only "+three" thrown away.
+        const GitRepository::FileChanges c = changesOf(repo, QStringLiteral("f.txt"));
+        QCOMPARE(act([&](auto d) { repo->applyPatch(gitparse::buildPatch(c.unstaged[0], {{0, {3}}}, true), false, true, d); }),
+                 QString());
+        QCOMPARE(t.read(QStringLiteral("f.txt")), "one\nTWO\n"_ba);
+        // Whole files: a changed one, a staged one, a new one and one new in the index.
+        t.write(QStringLiteral("g.txt"), "G\n");
+        t.git({"add", "g.txt"});
+        t.write(QStringLiteral("loose.txt"), "x\n");
+        t.write(QStringLiteral("added.txt"), "y\n");
+        t.git({"add", "added.txt"});
+        settle(repo);
+        QCOMPARE(act([&](auto d) { repo->discard(repo->status().files, d); }), QString());
+        settle(repo);
+        QVERIFY2(repo->status().files.isEmpty(), qPrintable(QString::number(repo->status().files.size())));
+        QCOMPARE(t.read(QStringLiteral("f.txt")), "one\ntwo\n"_ba);
+        QCOMPARE(t.read(QStringLiteral("g.txt")), "g\n"_ba);
+        QVERIFY(!QFile::exists(t.file(QStringLiteral("loose.txt"))));
+        QVERIFY(!QFile::exists(t.file(QStringLiteral("added.txt"))));
+    }
+
+    // GT-13: a commit, a hook that stops one, and amending.
+    void commitAndAmend() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("first"));
+        t.write(QStringLiteral("a.txt"), "b\n");
+        t.git({"add", "a.txt"});
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        QCOMPARE(act([&](auto d) { repo->commit(QStringLiteral("Change a\n\nThe body, ñ."), false, d); }), QString());
+        QCOMPARE(t.git({"log", "-1", "--format=%B"}).trimmed(), "Change a\n\nThe body, ñ."_ba);
+        settle(repo);
+        QString last;
+        bool done = false;
+        repo->lastCommitMessage([&](const QString& m) {
+            last = m;
+            done = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QCOMPARE(last, QStringLiteral("Change a\n\nThe body, ñ."));
+        QCOMPARE(act([&](auto d) { repo->commit(QStringLiteral("Change a, amended"), true, d); }), QString());
+        QCOMPARE(t.git({"rev-list", "--count", "HEAD"}).trimmed(), "2"_ba);
+        QCOMPARE(t.git({"log", "-1", "--format=%s"}).trimmed(), "Change a, amended"_ba);
+#ifndef Q_OS_WIN
+        // A hook that says no: its words come back as the error.
+        t.write(QStringLiteral(".git/hooks/pre-commit"), "#!/bin/sh\necho 'lint failed: x.cpp' >&2\nexit 1\n");
+        QFile::setPermissions(t.file(QStringLiteral(".git/hooks/pre-commit")), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        t.write(QStringLiteral("a.txt"), "c\n");
+        t.git({"add", "a.txt"});
+        const QString error = act([&](auto d) { repo->commit(QStringLiteral("Blocked"), false, d); });
+        QVERIFY2(error.contains(QStringLiteral("lint failed: x.cpp")), qPrintable(error));
+#endif
+        // GT-15: the commands that changed it, in the activity.
+        QVERIFY(!repo->activity().isEmpty());
+        QCOMPARE(repo->activity().last().arguments.first(), QStringLiteral("commit"));
     }
 };
 
