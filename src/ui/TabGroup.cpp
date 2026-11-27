@@ -11,6 +11,8 @@
 #include <QListWidget>
 #include <QMimeData>
 #include <QPainter>
+#include <QResizeEvent>
+#include <QStyleOptionTab>
 #include <QTabBar>
 #include <QTimer>
 #include <QToolButton>
@@ -46,6 +48,65 @@ QIcon chevron(const QColor& colour, qreal dpr) {
 
 constexpr int kWidgetRole = Qt::UserRole;
 
+// TT-02: the button that opens the panel, drawn as one more tab of the bar (the style's, or
+// the theme's style sheet's), right after the last tab shown; current while the panel is open.
+class OverflowTab : public QToolButton {
+public:
+    OverflowTab(QTabBar* bar, QWidget* parent) : QToolButton(parent), bar_(bar) { setAttribute(Qt::WA_Hover); }
+    bool open = false;
+    QColor ink;  // the tabs' names' colour; invalid: the bar's palette
+
+    QSize sizeHint() const override {
+        const QStyleOptionTab opt = option(QRect());
+        const QFontMetrics fm(bar_->font());
+        const QSize contents(fm.horizontalAdvance(text()) + kChevron + kGap, std::max(fm.height(), kChevron));
+        QSize size = bar_->style()->sizeFromContents(QStyle::CT_TabBarTab, &opt, contents, bar_);
+        if (bar_->count() > 0) size.setHeight(std::max(size.height(), bar_->tabRect(bar_->currentIndex() >= 0 ? bar_->currentIndex() : 0).height()));
+        return size;
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        QStyleOptionTab opt = option(rect());
+        opt.text.clear();
+        opt.icon = QIcon();
+        bar_->style()->drawControl(QStyle::CE_TabBarTabShape, &opt, &painter, bar_);
+        // The chevron and how many, centred, in the colour of the tabs' names.
+        const QColor colour = ink.isValid() ? ink : bar_->palette().color(QPalette::WindowText);
+        painter.setFont(bar_->font());
+        painter.setPen(colour);
+        const QFontMetrics fm(bar_->font());
+        const int textWidth = fm.horizontalAdvance(text());
+        const int contentWidth = kChevron + kGap + textWidth;
+        const int x = (width() - contentWidth) / 2;
+        const QPixmap arrow = icon().pixmap(QSize(kChevron, kChevron), devicePixelRatioF());
+        painter.drawPixmap(QPoint(x, (height() - kChevron) / 2), arrow);
+        painter.drawText(QRect(x + kChevron + kGap, 0, textWidth + 2, height()), Qt::AlignLeft | Qt::AlignVCenter, text());
+    }
+
+private:
+    QStyleOptionTab option(const QRect& rect) const {
+        QStyleOptionTab opt;
+        opt.initFrom(bar_);
+        opt.rect = rect;
+        opt.shape = bar_->shape();
+        opt.documentMode = bar_->documentMode();
+        opt.position = QStyleOptionTab::End;
+        opt.text = text();
+        opt.icon = icon();
+        opt.iconSize = QSize(12, 12);
+        opt.state = QStyle::State_Enabled;
+        if (underMouse()) opt.state |= QStyle::State_MouseOver;
+        if (open) opt.state |= QStyle::State_Selected;
+        return opt;
+    }
+
+    static constexpr int kChevron = 12;
+    static constexpr int kGap = 6;
+    QTabBar* bar_;
+};
+
 // The list of the panel: a dragged row also says which tab it is, for the bar to take it.
 class OverflowList : public QListWidget {
 public:
@@ -68,14 +129,11 @@ TabGroup::TabGroup(QWidget* parent) : QTabWidget(parent) {
     setTabBar(bar);
     setElideMode(Qt::ElideNone);  // names whole: what does not fit goes to the panel
     setUsesScrollButtons(false);
-    button_ = new QToolButton(this);
+    button_ = new OverflowTab(bar, this);
     button_->setObjectName(QStringLiteral("tabOverflowButton"));
-    button_->setAutoRaise(true);
     button_->setFocusPolicy(Qt::NoFocus);
     button_->setCursor(Qt::ArrowCursor);
-    button_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     button_->hide();
-    setCornerWidget(button_, Qt::TopRightCorner);
     connect(button_, &QToolButton::clicked, this, [this] { overflowShown() ? hideOverflow() : showOverflow(); });
 
     tabBar()->setAcceptDrops(true);  // a tab dragged from the panel
@@ -139,10 +197,23 @@ void TabGroup::fitTabs() {
         while (first > 0 && used + widths[first - 1] <= room) used += widths[--first];
     }
     first_ = first;
-    // Shown first, so that the current tab is never hidden (QTabBar would choose another).
-    for (int i = first; i <= last; ++i) bar->setTabVisible(i, true);
+    // Shown first, so that the current tab is never hidden (QTabBar would choose another). Only
+    // the tabs that change: QTabBar::setTabVisible() with the same value clears the bar's need
+    // to lay its tabs out again, which an earlier change had set, and leaves their places stale.
+    for (int i = first; i <= last; ++i)
+        if (!bar->isTabVisible(i)) bar->setTabVisible(i, true);
     for (int i = 0; i < n; ++i)
-        if (i < first || i > last) bar->setTabVisible(i, false);
+        if ((i < first || i > last) && bar->isTabVisible(i)) bar->setTabVisible(i, false);
+    // QTabBar::setTabVisible() does not tell the group that the bar's size changed: without
+    // this, the bar keeps its old width and cuts the tabs shown, or leaves room unused.
+    bar->updateGeometry();
+    QEvent relayout(QEvent::LayoutRequest);
+    QTabWidget::event(&relayout);
+    // Nor does it scroll the bar back: it keeps the offset it had while narrower, and the first
+    // tabs shown would be off to the left. A resize lays the tabs out and scrolls to the start
+    // (all the tabs shown fit).
+    QResizeEvent resize(bar->size(), bar->size());
+    QCoreApplication::sendEvent(bar, &resize);
     updateButton();
     if (overflowShown()) fillList();
     fitting_ = false;
@@ -162,12 +233,36 @@ void TabGroup::updateButton() {
         if (overflowShown()) hideOverflow();
         return;
     }
+    auto* tab = static_cast<OverflowTab*>(button_);
+    tab->open = overflowShown();
     button_->setText(QString::number(hidden));
-    button_->setIcon(chevron(tabBar()->palette().color(QPalette::WindowText), devicePixelRatioF()));
+    tab->ink = tab->open ? currentText_ : text_;
+    button_->setIcon(chevron(tab->ink.isValid() ? tab->ink : tabBar()->palette().color(QPalette::WindowText), devicePixelRatioF()));
     const QString tip = tr("Tabs that do not fit: %1").arg(hidden);
     button_->setToolTip(tip);
     button_->setAccessibleName(tip);
     button_->show();
+    placeButton();
+    button_->update();
+}
+
+void TabGroup::setTabTextColours(const QColor& text, const QColor& current) {
+    text_ = text;
+    currentText_ = current;
+    if (button_->isVisible()) updateButton();
+}
+
+// Right after the last tab shown, as tall as the bar.
+void TabGroup::placeButton() {
+    if (!button_->isVisible()) return;
+    const QRect bar = tabBar()->geometry();
+    int right = 0;
+    for (int i = 0; i < count(); ++i)
+        if (tabBar()->isTabVisible(i)) right = std::max(right, tabBar()->tabRect(i).right() + 1);
+    const int width = button_->sizeHint().width();
+    const int x = std::min(bar.left() + right, std::max(0, contentsRect().right() + 1 - width));
+    button_->setGeometry(x, bar.top(), width, bar.height());
+    button_->raise();
 }
 
 QWidget* TabGroup::listTab(const QListWidgetItem* item) const {
@@ -215,6 +310,7 @@ void TabGroup::showOverflow() {
     panel_->show();
     panel_->raise();
     list_->setFocus();
+    updateButton();  // drawn as the current tab while open
     qApp->installEventFilter(this);  // a click elsewhere closes it
 }
 
@@ -245,6 +341,7 @@ bool TabGroup::overflowShown() const {
 void TabGroup::hideOverflow() {
     qApp->removeEventFilter(this);
     if (panel_) panel_->hide();
+    if (button_->isVisible()) updateButton();
 }
 
 // Dragged in the list: the hidden tabs take the places they had, in the list's new order.
@@ -331,9 +428,12 @@ bool TabGroup::eventFilter(QObject* watched, QEvent* event) {
         return true;
     }
     if (event->type() == QEvent::LayoutRequest && watched == tabBar()) scheduleFit();  // a name changed
-    if (event->type() == QEvent::MouseButtonPress && overflowShown()) {
-        auto* target = qobject_cast<QWidget*>(watched);
-        const bool inside = target && (panel_->isAncestorOf(target) || target == panel_ || target == button_);
+    if ((event->type() == QEvent::Resize || event->type() == QEvent::Move) && watched == tabBar()) placeButton();
+    // A click elsewhere closes the panel. The same press reaches the window (a QWindow, not a
+    // widget) first: only the widget it goes to says where it is.
+    if (event->type() == QEvent::MouseButtonPress && overflowShown() && watched->isWidgetType()) {
+        auto* target = static_cast<QWidget*>(watched);
+        const bool inside = panel_->isAncestorOf(target) || target == panel_ || target == button_;
         if (!inside) hideOverflow();
     }
     return QTabWidget::eventFilter(watched, event);

@@ -452,7 +452,11 @@ private slots:
             QCOMPARE(shown.last() - shown.first() + 1, shown.size());  // one run
             QVERIFY(shown.contains(group->currentIndex()));
             QCOMPARE(shown.size() + group->hiddenTabs().size(), group->count());
-            for (int i : shown) QVERIFY2(bar->tabRect(i).right() <= bar->width(), qPrintable(QString::number(i)));
+            for (int i : shown) {
+                QVERIFY2(!bar->tabRect(i).isEmpty(), qPrintable(QString::number(i)));  // laid out, not stale
+                QVERIFY2(bar->tabRect(i).left() >= 0, qPrintable(QString::number(i)));  // not scrolled off
+                QVERIFY2(bar->tabRect(i).right() <= bar->width(), qPrintable(QString::number(i)));
+            }
             QVERIFY(group->overflowButton()->isVisible());
             QCOMPARE(group->overflowButton()->text(), QString::number(group->hiddenTabs().size()));
         };
@@ -476,11 +480,24 @@ private slots:
         for (int row = 0; row < list->count(); ++row)
             QCOMPARE(list->item(row)->text(), group->tabText(hidden[row]));
         QWidget* chosen = group->widget(hidden.last());
-        emit list->itemClicked(list->item(list->count() - 1));
+        // A real click, through the window (as the system delivers it), not to the list alone.
+        const QRect row = list->visualItemRect(list->item(list->count() - 1));
+        const QPoint inWindow = list->viewport()->mapTo(&w, row.center());
+        QTest::mouseClick(w.windowHandle(), Qt::LeftButton, {}, inWindow);
         QApplication::processEvents();
         QVERIFY(!group->overflowShown());
         QCOMPARE(group->currentWidget(), chosen);
         check();
+        // Drawn as one more tab, right after the last one shown.
+        const QRect last = bar->tabRect(visible().last());
+        QCOMPARE(group->overflowButton()->geometry().left(), bar->geometry().left() + last.right() + 1);
+        QCOMPARE(group->overflowButton()->height(), bar->height());
+        // A click elsewhere closes the panel.
+        group->showOverflow();
+        QVERIFY(group->overflowShown());
+        QTest::mouseClick(w.windowHandle(), Qt::LeftButton, {}, group->currentWidget()->mapTo(&w, QPoint(50, 80)));
+        QApplication::processEvents();
+        QVERIFY(!group->overflowShown());
 
         // Reordered in the panel: the hidden tabs swap places.
         group->setCurrentIndex(0);

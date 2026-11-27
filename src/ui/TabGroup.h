@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <QColor>
 #include <QPointer>
 #include <QTabWidget>
 
@@ -30,6 +31,9 @@ public:
     // The tabs hidden now, in their order.
     QList<int> hiddenTabs() const;
     QToolButton* overflowButton() const { return button_; }
+    // The colours of the tabs' names (the theme's), for the button's chevron: of the other
+    // tabs, and of the current one (the button while the panel is open).
+    void setTabTextColours(const QColor& text, const QColor& current);
 
     // The panel with the hidden tabs, under the button; its list.
     void showOverflow();
@@ -60,11 +64,14 @@ private:
     void fillList();
     void listRowMoved();
     void updateButton();
+    void placeButton();
     QWidget* listTab(const QListWidgetItem* item) const;
 
     QToolButton* button_ = nullptr;
     QPointer<QFrame> panel_;
     QListWidget* list_ = nullptr;
+    QColor text_;
+    QColor currentText_;
     int first_ = 0;  // the first tab shown, kept while the current one stays in view
     bool fitting_ = false;
     bool fitPending_ = false;

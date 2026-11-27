@@ -165,7 +165,7 @@ document of the window, and the session remembers it. `"wordWrap": true` in the 
 turns it on by default.
 
 **Tabs that do not fit** are never cut short: the names stay whole, and the tabs that do not
-fit go to a list that a button at the end of the bar opens (it shows how many there are). The
+fit go to a list that opens from one more tab at the end of the bar (it shows how many there are). The
 current tab is always shown. In the list a click goes to a tab; drag one to reorder the list,
 or drag it to the bar to put it there.
 
