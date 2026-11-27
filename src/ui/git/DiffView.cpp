@@ -4,6 +4,8 @@
 #include "ui/git/DiffView.h"
 
 #include <QCheckBox>
+#include <QContextMenuEvent>
+#include <QMenu>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QImage>
@@ -15,6 +17,8 @@
 #include <QVBoxLayout>
 
 #include <Scintilla.h>
+
+#include <functional>
 
 #include "core/LanguageRegistry.h"
 #include "core/WordDiff.h"
@@ -52,8 +56,12 @@ public:
         send(SCI_SETCARETLINEVISIBLE, 0);
     }
     int digits = 2;
+    std::function<void(const QPoint&)> menu;
 
 protected:
+    void contextMenuEvent(QContextMenuEvent* event) override {
+        if (menu) menu(event->pos());
+    }
     void updateLineNumberMargin() override {
         const QByteArray number(std::max(digits, 2), '9');
         const QByteArray sample = "_" + number + "  " + number;
@@ -133,6 +141,10 @@ DiffView::DiffView(QWidget* parent) : QWidget(parent) {
         const auto line = int(editor_->send(SCI_LINEFROMPOSITION, editor_->send(SCI_GETCURRENTPOS)));
         emit openRequested(path_, stack_->currentWidget() == editor_ ? fileLine(line) : 0);
     });
+    static_cast<DiffEditor*>(editor_)->menu = [this](const QPoint& pos) { contextMenu(pos); };
+    // The hunks' buttons follow the text as it scrolls, is selected (Stage Lines) or resized.
+    connect(editor_, &ScintillaEditBase::updateUi, this, [this] { placeButtons(); });
+    connect(editor_, &ScintillaEditBase::resized, this, [this] { placeButtons(); });
     connect(editor_, &ScintillaEditBase::doubleClick, this, [this](Scintilla::Position, Scintilla::Position line) {
         emit openRequested(path_, fileLine(int(line)));
     });
@@ -156,6 +168,14 @@ void DiffView::setAppearance(const Theme& theme, const QString& fontFamily, doub
     editor_->send(SCI_INDICSETFORE, kWordRemoved, bgr(e.diffDeleted));
     editor_->send(SCI_INDICSETFORE, kWordAdded, bgr(e.diffAdded));
     editor_->send(SCI_INDICSETFORE, kHeaderText, bgr(e.lineNumber));
+    // The hunks' buttons: on the editor's colours (a light theme on a dark system, too).
+    const QString hex = QStringLiteral("#%1");
+    auto colour = [&hex](Rgb rgb) { return hex.arg(rgb & 0xFFFFFF, 6, 16, QLatin1Char('0')); };
+    buttonStyle_ = QStringLiteral("QToolButton { background: %1; color: %2; border: 1px solid %3; border-radius: 3px; padding: 1px 8px; }"
+                                  "QToolButton:hover { border-color: %2; }"
+                                  "QToolButton:pressed { background: %3; }")
+                       .arg(colour(e.background), colour(e.foreground), colour(e.lineNumber));
+    for (QWidget* bar : std::as_const(buttonBars_)) bar->setStyleSheet(buttonStyle_);
     QPalette p = message_->palette();
     p.setColor(QPalette::Window, QColor::fromRgb(e.background));
     p.setColor(QPalette::WindowText, QColor::fromRgb(e.lineNumber));
@@ -181,7 +201,9 @@ void DiffView::showMessage(const QString& path, const QString& message) {
     stack_->setCurrentWidget(message_);
     kinds_.clear();
     fileLines_.clear();
+    where_.clear();
     updateHeader();
+    placeButtons();
 }
 
 void DiffView::showImages(const QString& path, const QImage& before, const QImage& after) {
@@ -201,26 +223,45 @@ void DiffView::showImages(const QString& path, const QImage& before, const QImag
     stack_->setCurrentWidget(imagesPage_);
     kinds_.clear();
     fileLines_.clear();
+    where_.clear();
     updateHeader();
+    placeButtons();
 }
 
 void DiffView::showDiff(const QString& path, const QList<gitparse::FileDiff>& diff, bool truncated) {
+    showChanges(path, {}, diff, truncated, {});
+}
+
+void DiffView::showChanges(const QString& path, const QList<gitparse::FileDiff>& staged, const QList<gitparse::FileDiff>& unstaged,
+                           bool truncated, Actions actions) {
+    // The same file read again (the window came to the front, a hunk was staged): where it was
+    // scrolled to stays, and so does the selection if nothing changed.
+    const bool same = path == path_ && stack_->currentWidget() == editor_;
+    const QByteArray oldKinds = kinds_;
+    const auto firstLine = editor_->send(SCI_GETFIRSTVISIBLELINE);
     path_ = path;
+    actions_ = actions;
+    sections_[0] = staged;
+    sections_[1] = unstaged;
     QString title = path;
-    for (const gitparse::FileDiff& f : diff)
-        if ((f.renamed || f.copied) && !f.oldPath.isEmpty() && f.oldPath != f.newPath)
-            title = tr("%1 (from %2)").arg(path, f.oldPath);
+    for (const QList<gitparse::FileDiff>* list : {&staged, &unstaged})
+        for (const gitparse::FileDiff& f : *list)
+            if ((f.renamed || f.copied) && !f.oldPath.isEmpty() && f.oldPath != f.newPath)
+                title = tr("%1 (from %2)").arg(path, f.oldPath);
     title_->setText(title);
 
     // An empty diff: only the mode, or a rename with nothing else changed.
-    bool hasHunks = false;
-    for (const gitparse::FileDiff& f : diff) hasHunks = hasHunks || !f.hunks.isEmpty();
-    if (!hasHunks) {
+    bool hasHunks[2] = {false, false};
+    for (int s = 0; s < 2; ++s)
+        for (const gitparse::FileDiff& f : sections_[s]) hasHunks[s] = hasHunks[s] || !f.hunks.isEmpty();
+    if (!hasHunks[0] && !hasHunks[1]) {
         QString note = tr("No changes in the text.");
-        for (const gitparse::FileDiff& f : diff) {
-            if (f.binary) note = tr("A binary file: its changes cannot be shown as text.");
-            else if (f.renamed) note = tr("Renamed from %1, with no other changes.").arg(f.oldPath);
-            else if (!f.oldMode.isEmpty() && !f.newMode.isEmpty()) note = tr("Its mode changed from %1 to %2.").arg(f.oldMode, f.newMode);
+        for (const QList<gitparse::FileDiff>* list : {&staged, &unstaged}) {
+            for (const gitparse::FileDiff& f : *list) {
+                if (f.binary) note = tr("A binary file: its changes cannot be shown as text.");
+                else if (f.renamed) note = tr("Renamed from %1, with no other changes.").arg(f.oldPath);
+                else if (!f.oldMode.isEmpty() && !f.newMode.isEmpty()) note = tr("Its mode changed from %1 to %2.").arg(f.oldMode, f.newMode);
+            }
         }
         showMessage(path, note);
         return;
@@ -229,6 +270,7 @@ void DiffView::showDiff(const QString& path, const QList<gitparse::FileDiff>& di
     QByteArray text;
     kinds_.clear();
     fileLines_.clear();
+    where_.clear();
     QList<QByteArray> oldNumbers;
     QList<QByteArray> newNumbers;
     struct Word {
@@ -238,64 +280,80 @@ void DiffView::showDiff(const QString& path, const QList<gitparse::FileDiff>& di
     };
     QList<Word> words;
     int maxLine = 0;
-    auto add = [&](const QByteArray& line, char kind, int oldLine, int newLine, int fileLine) {
+    auto add = [&](const QByteArray& line, char kind, int oldLine, int newLine, int fileLine, Where where) {
         QByteArray shown = line;
         if (shown.endsWith('\r')) shown.chop(1);
         if (!kinds_.isEmpty()) text.append('\n');
         text.append(shown);
         kinds_.append(kind);
         fileLines_.append(fileLine);
+        where_.append(where);
         oldNumbers.append(oldLine > 0 ? QByteArray::number(oldLine) : QByteArray());
         newNumbers.append(newLine > 0 ? QByteArray::number(newLine) : QByteArray());
         maxLine = std::max({maxLine, oldLine, newLine});
     };
-    for (const gitparse::FileDiff& f : diff) {
-        for (const gitparse::Hunk& h : f.hunks) {
-            QByteArray header = QByteArray("@@ -%1,%2 +%3,%4 @@").replace("%1", QByteArray::number(h.oldStart))
-                                    .replace("%2", QByteArray::number(h.oldCount)).replace("%3", QByteArray::number(h.newStart))
-                                    .replace("%4", QByteArray::number(h.newCount));
-            if (!h.section.isEmpty()) header += ' ' + h.section;
-            add(header, 'h', 0, 0, std::max(1, h.newStart));
-            int nextNew = h.newStart;
-            for (qsizetype i = 0; i < h.lines.size(); ++i) {
-                const gitparse::DiffLine& l = h.lines[i];
-                if (l.kind == gitparse::DiffLine::Kind::Removed) {
-                    // A run of removed lines and the added ones after it: their words paired
-                    // line by line.
-                    qsizetype r = i;
-                    while (r < h.lines.size() && h.lines[r].kind == gitparse::DiffLine::Kind::Removed) ++r;
-                    qsizetype a = r;
-                    while (a < h.lines.size() && h.lines[a].kind == gitparse::DiffLine::Kind::Added) ++a;
-                    const qsizetype removed = r - i;
-                    const qsizetype added = a - r;
-                    const int first = int(kinds_.size());
-                    for (qsizetype k = i; k < a; ++k) {
-                        const gitparse::DiffLine& d = h.lines[k];
-                        const bool isAdded = d.kind == gitparse::DiffLine::Kind::Added;
-                        add(d.text, isAdded ? '+' : '-', d.oldLine, d.newLine, isAdded ? d.newLine : std::max(1, nextNew));
-                        if (isAdded) nextNew = d.newLine + 1;
+    // Titles only when there are both parts: a file staged or not staged as a whole says so
+    // with its check box.
+    const bool titles = hasHunks[0] && hasHunks[1];
+    for (int s = 0; s < 2; ++s) {
+        if (!hasHunks[s]) continue;
+        if (titles) add((s == 0 ? tr("Staged") : tr("Not staged")).toUtf8(), 'S', 0, 0, 0, {});
+        for (int fi = 0; fi < sections_[s].size(); ++fi) {
+            const gitparse::FileDiff& f = sections_[s][fi];
+            for (int hi = 0; hi < f.hunks.size(); ++hi) {
+                const gitparse::Hunk& h = f.hunks[hi];
+                QByteArray header = QByteArray("@@ -%1,%2 +%3,%4 @@").replace("%1", QByteArray::number(h.oldStart))
+                                        .replace("%2", QByteArray::number(h.oldCount)).replace("%3", QByteArray::number(h.newStart))
+                                        .replace("%4", QByteArray::number(h.newCount));
+                if (!h.section.isEmpty()) header += ' ' + h.section;
+                add(header, 'h', 0, 0, std::max(1, h.newStart), {s, fi, hi, -1});
+                int nextNew = h.newStart;
+                for (qsizetype i = 0; i < h.lines.size(); ++i) {
+                    const gitparse::DiffLine& l = h.lines[i];
+                    if (l.kind == gitparse::DiffLine::Kind::Removed) {
+                        // A run of removed lines and the added ones after it: their words
+                        // paired line by line.
+                        qsizetype r = i;
+                        while (r < h.lines.size() && h.lines[r].kind == gitparse::DiffLine::Kind::Removed) ++r;
+                        qsizetype a = r;
+                        while (a < h.lines.size() && h.lines[a].kind == gitparse::DiffLine::Kind::Added) ++a;
+                        const qsizetype removed = r - i;
+                        const qsizetype added = a - r;
+                        const int first = int(kinds_.size());
+                        for (qsizetype k = i; k < a; ++k) {
+                            const gitparse::DiffLine& d = h.lines[k];
+                            const bool isAdded = d.kind == gitparse::DiffLine::Kind::Added;
+                            add(d.text, isAdded ? '+' : '-', d.oldLine, d.newLine, isAdded ? d.newLine : std::max(1, nextNew),
+                                {s, fi, hi, int(k)});
+                            if (isAdded) nextNew = d.newLine + 1;
+                        }
+                        for (qsizetype k = 0; k < std::min(removed, added); ++k) {
+                            QByteArray before = h.lines[i + k].text;
+                            QByteArray after = h.lines[r + k].text;
+                            if (before.endsWith('\r')) before.chop(1);
+                            if (after.endsWith('\r')) after.chop(1);
+                            const worddiff::Changes c = worddiff::compare(before, after);
+                            for (const worddiff::Range& w : c.removed) words.append({first + int(k), w, false});
+                            for (const worddiff::Range& w : c.added) words.append({first + int(removed + k), w, true});
+                        }
+                        i = a - 1;
+                        continue;
                     }
-                    for (qsizetype k = 0; k < std::min(removed, added); ++k) {
-                        QByteArray before = h.lines[i + k].text;
-                        QByteArray after = h.lines[r + k].text;
-                        if (before.endsWith('\r')) before.chop(1);
-                        if (after.endsWith('\r')) after.chop(1);
-                        const worddiff::Changes c = worddiff::compare(before, after);
-                        for (const worddiff::Range& w : c.removed) words.append({first + int(k), w, false});
-                        for (const worddiff::Range& w : c.added) words.append({first + int(removed + k), w, true});
-                    }
-                    i = a - 1;
-                    continue;
+                    const bool isAdded = l.kind == gitparse::DiffLine::Kind::Added;
+                    add(l.text, isAdded ? '+' : ' ', l.oldLine, l.newLine, l.newLine, {s, fi, hi, int(i)});
+                    nextNew = l.newLine + 1;
                 }
-                const bool isAdded = l.kind == gitparse::DiffLine::Kind::Added;
-                add(l.text, isAdded ? '+' : ' ', l.oldLine, l.newLine, l.newLine);
-                nextNew = l.newLine + 1;
             }
         }
     }
-    if (truncated) add(tr("… the rest of the changes are too long to show.").toUtf8(), 'h', 0, 0, 0);
+    if (truncated) add(tr("… the rest of the changes are too long to show.").toUtf8(), 'h', 0, 0, 0, {});
 
     auto* e = static_cast<DiffEditor*>(editor_);
+    if (same && kinds_ == oldKinds && text == e->content()) {
+        updateHeader();
+        placeButtons();
+        return;
+    }
     e->digits = int(QByteArray::number(maxLine).size());
     e->setLanguage(LanguageRegistry::forPath(path));
     e->send(SCI_SETREADONLY, 0);
@@ -310,7 +368,7 @@ void DiffView::showDiff(const QString& path, const QList<gitparse::FileDiff>& di
         const char kind = kinds_[line];
         if (kind == '-') e->send(SCI_MARKERADD, line, EditorView::kCompareRemoved);
         else if (kind == '+') e->send(SCI_MARKERADD, line, EditorView::kCompareAdded);
-        else if (kind == 'h') {
+        else if (kind == 'h' || kind == 'S') {
             e->send(SCI_MARKERADD, line, kHeaderMarker);
             const sptr_t start = e->send(SCI_POSITIONFROMLINE, line);
             e->send(SCI_SETINDICATORCURRENT, kHeaderText);
@@ -323,8 +381,130 @@ void DiffView::showDiff(const QString& path, const QList<gitparse::FileDiff>& di
         e->send(SCI_INDICATORFILLRANGE, start + w.range.start, w.range.length);
     }
     e->send(SCI_GOTOPOS, 0);
+    if (same) e->send(SCI_SETFIRSTVISIBLELINE, firstLine);
     stack_->setCurrentWidget(editor_);
     updateHeader();
+    placeButtons();
+}
+
+QList<gitparse::PatchPart> DiffView::partsAt(int viewLine, bool* lines) const {
+    if (lines) *lines = false;
+    if (viewLine < 0 || viewLine >= where_.size() || where_[viewLine].section < 0) return {};
+    const Where at = where_[viewLine];
+    // The selection's changed lines in the same hunk.
+    const auto from = int(editor_->send(SCI_LINEFROMPOSITION, editor_->send(SCI_GETSELECTIONSTART)));
+    const auto to = int(editor_->send(SCI_LINEFROMPOSITION, editor_->send(SCI_GETSELECTIONEND)));
+    QList<int> chosen;
+    if (editor_->send(SCI_GETSELECTIONEMPTY) == 0) {
+        for (int l = from; l <= to && l < where_.size(); ++l) {
+            const Where w = where_[l];
+            if (w.section == at.section && w.file == at.file && w.hunk == at.hunk && w.line >= 0 && kinds_[l] != ' ') chosen << w.line;
+        }
+    }
+    if (lines) *lines = !chosen.isEmpty();
+    return {{at.hunk, chosen}};
+}
+
+void DiffView::act(Action action, int viewLine) {
+    if (viewLine < 0 || viewLine >= where_.size()) return;
+    const Where at = where_[viewLine];
+    if (at.section < 0 || at.file < 0) return;
+    const QList<gitparse::PatchPart> parts = partsAt(viewLine, nullptr);
+    if (parts.isEmpty()) return;
+    emit actionRequested(action, sections_[at.section][at.file], parts);
+}
+
+QList<QToolButton*> DiffView::hunkButtons() const {
+    QList<QToolButton*> buttons;
+    for (QWidget* bar : buttonBars_)
+        if (bar->isVisible())
+            for (QToolButton* b : bar->findChildren<QToolButton*>())
+                if (!b->isHidden()) buttons << b;
+    return buttons;
+}
+
+void DiffView::placeButtons() {
+    // GT-11: on each hunk header on screen, at the right, as in Tower.
+    const bool shown = stack_->currentWidget() == editor_ && (actions_.stage || actions_.discard);
+    const auto first = int(editor_->send(SCI_GETFIRSTVISIBLELINE));
+    const auto count = int(editor_->send(SCI_LINESONSCREEN)) + 1;
+    int used = 0;
+    for (int line = first; shown && line < std::min<int>(first + count, where_.size()); ++line) {
+        if (kinds_[line] != 'h' || where_[line].section < 0) continue;
+        const Where at = where_[line];
+        bool lines = false;
+        partsAt(line, &lines);
+        if (used == buttonBars_.size()) {
+            auto* bar = new QWidget(editor_->viewport());
+            bar->setObjectName(QStringLiteral("diffHunkButtons"));
+            bar->setStyleSheet(buttonStyle_);
+            auto* layout = new QHBoxLayout(bar);
+            layout->setContentsMargins(0, 0, 0, 0);
+            layout->setSpacing(4);
+            for (int i = 0; i < 2; ++i) {
+                auto* b = new QToolButton(bar);
+                b->setAutoRaise(false);
+                b->setCursor(Qt::ArrowCursor);
+                b->setFocusPolicy(Qt::NoFocus);
+                layout->addWidget(b);
+            }
+            buttonBars_.append(bar);
+        }
+        QWidget* bar = buttonBars_[used++];
+        const QList<QToolButton*> buttons = bar->findChildren<QToolButton*>();
+        auto set = [this, line](QToolButton* b, Action action, const QString& text, const QString& tip) {
+            b->setText(text);
+            b->setToolTip(tip);
+            b->setProperty("action", int(action));
+            b->disconnect();
+            connect(b, &QToolButton::clicked, this, [this, action, line] { act(action, line); });
+            b->show();
+        };
+        if (at.section == 0) {
+            set(buttons[0], Action::Unstage, lines ? tr("Unstage Lines") : tr("Unstage Hunk"),
+                tr("Take these changes out of the next commit"));
+            buttons[1]->hide();
+        } else {
+            if (actions_.stage) set(buttons[0], Action::Stage, lines ? tr("Stage Lines") : tr("Stage Hunk"),
+                                    tr("Put these changes in the next commit"));
+            else buttons[0]->hide();
+            if (actions_.discard) set(buttons[1], Action::Discard, lines ? tr("Discard Lines…") : tr("Discard Hunk…"),
+                                      tr("Throw these changes away from the working copy"));
+            else buttons[1]->hide();
+        }
+        bar->adjustSize();
+        const sptr_t pos = editor_->send(SCI_POSITIONFROMLINE, line);
+        const auto y = int(editor_->send(SCI_POINTYFROMPOSITION, 0, pos));
+        const auto height = int(editor_->send(SCI_TEXTHEIGHT, line));
+        const int x = editor_->viewport()->width() - bar->width() - 6;
+        bar->move(x, y + (height - bar->height()) / 2);
+        bar->show();
+        bar->raise();
+    }
+    for (int i = used; i < buttonBars_.size(); ++i) buttonBars_[i]->hide();
+}
+
+void DiffView::contextMenu(const QPoint& pos) {
+    const sptr_t at = editor_->send(SCI_POSITIONFROMPOINT, pos.x(), pos.y());
+    const auto line = int(editor_->send(SCI_LINEFROMPOSITION, at));
+    QMenu menu(this);
+    if (line >= 0 && line < where_.size() && where_[line].section >= 0) {
+        bool lines = false;
+        partsAt(line, &lines);
+        if (where_[line].section == 0) {
+            menu.addAction(lines ? tr("&Unstage Lines") : tr("&Unstage Hunk"), this, [this, line] { act(Action::Unstage, line); });
+        } else {
+            if (actions_.stage)
+                menu.addAction(lines ? tr("&Stage Lines") : tr("&Stage Hunk"), this, [this, line] { act(Action::Stage, line); });
+            if (actions_.discard)
+                menu.addAction(lines ? tr("&Discard Lines…") : tr("&Discard Hunk…"), this, [this, line] { act(Action::Discard, line); });
+        }
+        if (!menu.isEmpty()) menu.addSeparator();
+    }
+    QAction* copy = menu.addAction(tr("&Copy"), this, [this] { editor_->send(SCI_COPY); });
+    copy->setEnabled(editor_->send(SCI_GETSELECTIONEMPTY) == 0);
+    menu.addAction(tr("Open in the &Editor"), this, [this, line] { emit openRequested(path_, fileLine(line)); });
+    menu.exec(editor_->mapToGlobal(pos));
 }
 
 int DiffView::fileLine(int viewLine) const {

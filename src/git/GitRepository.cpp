@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QFile>
 #include <QFileSystemWatcher>
 #include <QHash>
 #include <QTimer>
@@ -24,6 +25,8 @@ QHash<QString, QPointer<GitRepository>>& registry() {
 
 // git's tree with nothing in it: what a repository without commits is compared with.
 const char* const kEmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+bool useTrash = true;
 
 bool blockedByChanges(const QByteArray& err) {
     return err.contains("would be overwritten by checkout") || err.contains("would be overwritten by switch")
@@ -64,6 +67,8 @@ void GitRepository::find(const QString& folder, const QString& program, QObject*
 
 GitRepository* GitRepository::at(const QString& root) { return registry().value(QDir::cleanPath(root)); }
 
+void GitRepository::setTrashForTesting(bool trash) { useTrash = trash; }
+
 void GitRepository::forgetAllForTesting() {
     for (const QPointer<GitRepository>& r : std::as_const(registry()))
         if (r) delete r.data();
@@ -81,6 +86,15 @@ GitRepository::GitRepository(const QString& root, const QString& gitDir, const Q
     // would too, but later and not on every system).
     connect(runner_, &GitRunner::writingChanged, this, [this](bool writing) {
         if (!writing) refresh();
+    });
+    // GT-15: what changed the repository, and the reads that failed (a status that could not
+    // be read says why the window is empty).
+    connect(runner_, &GitRunner::commandFinished, this, [this](const QStringList& args, const GitRunner::Result& result, bool write) {
+        if (!write && result.ok()) return;
+        Activity a{QDateTime::currentDateTime(), args, result, write};
+        if (activity_.size() >= 200) activity_.removeFirst();
+        activity_.append(a);
+        emit activityAdded(a);
     });
     watch();
     refreshNow();
@@ -259,4 +273,146 @@ void GitRepository::headVersion(const QString& path, std::function<void(const QB
     runner_->read({QStringLiteral("show"), QStringLiteral("HEAD:") + path}, [done](const GitRunner::Result& result) {
         done(result.ok() ? result.out : QByteArray(), result.ok());
     }, QStringLiteral("head"));
+}
+
+void GitRepository::changes(const gitparse::FileChange& file, const DiffOptions& options, std::function<void(const FileChanges&)> done) {
+    QStringList common{QStringLiteral("--no-ext-diff"), QStringLiteral("--no-color"), QStringLiteral("--src-prefix=a/"),
+                       QStringLiteral("--dst-prefix=b/"), QStringLiteral("-U%1").arg(options.context)};
+    if (options.ignoreWhitespace) common << QStringLiteral("--ignore-all-space");
+    // A file in conflict, or one git does not follow: one diff, shown as not staged.
+    if (file.untracked || file.conflicted) {
+        diff(file, options, [done](const QList<gitparse::FileDiff>& d, bool truncated, const QString& error) {
+            done({{}, d, truncated, error});
+        });
+        return;
+    }
+    auto result = std::make_shared<FileChanges>();
+    auto left = std::make_shared<int>(int(file.hasStaged()) + int(file.hasUnstaged()));
+    if (*left == 0) {
+        QTimer::singleShot(0, this, [done] { done({}); });
+        return;
+    }
+    auto read = [this, result, left, done](QStringList args, bool staged, const QString& key) {
+        runner_->read(args, [result, left, done, staged](const GitRunner::Result& r) {
+            if (!r.ok()) {
+                result->error = r.message();
+            } else {
+                QByteArrayView out = r.out;
+                if (out.size() > kMaxDiffBytes) {
+                    result->truncated = true;
+                    out = out.first(out.first(kMaxDiffBytes).lastIndexOf('\n') + 1);
+                }
+                (staged ? result->staged : result->unstaged) = gitparse::parseDiff(out);
+            }
+            if (--*left == 0) done(*result);
+        }, key);
+    };
+    if (file.hasStaged()) {
+        QStringList args{QStringLiteral("diff"), QStringLiteral("--cached"),
+                         status_.oid.isEmpty() ? QString::fromLatin1(kEmptyTree) : QStringLiteral("HEAD"), QStringLiteral("--find-renames"),
+                         QStringLiteral("--submodule=short")};
+        args << common << QStringLiteral("--");
+        if (!file.originalPath.isEmpty()) args << file.originalPath;
+        args << file.path;
+        read(args, true, QStringLiteral("diffStaged"));
+    }
+    if (file.hasUnstaged()) {
+        QStringList args{QStringLiteral("diff"), QStringLiteral("--submodule=short")};
+        args << common << QStringLiteral("--") << file.path;
+        read(args, false, QStringLiteral("diffUnstaged"));
+    }
+}
+
+namespace {
+
+void report(GitRepository::Done done, const GitRunner::Result& result) {
+    if (done) done(result.ok(), result.ok() ? QString() : result.message());
+}
+
+}  // namespace
+
+void GitRepository::stage(const QStringList& paths, Done done) {
+    if (paths.isEmpty()) return done ? done(true, {}) : void();
+    // -A: a deleted file is staged as deleted.
+    runner_->write(QStringList{QStringLiteral("add"), QStringLiteral("-A"), QStringLiteral("--")} + paths,
+                   [done](const GitRunner::Result& r) { report(done, r); });
+}
+
+void GitRepository::unstage(const QStringList& paths, Done done) {
+    if (paths.isEmpty()) return done ? done(true, {}) : void();
+    // Before the first commit there is no HEAD to take the index back to.
+    const QStringList args = status_.oid.isEmpty()
+        ? QStringList{QStringLiteral("rm"), QStringLiteral("--cached"), QStringLiteral("-r"), QStringLiteral("-q"), QStringLiteral("--")}
+        : QStringList{QStringLiteral("restore"), QStringLiteral("--staged"), QStringLiteral("--")};
+    runner_->write(args + paths, [done](const GitRunner::Result& r) { report(done, r); });
+}
+
+void GitRepository::applyPatch(const QByteArray& patch, bool cached, bool reverse, Done done) {
+    if (patch.isEmpty()) return done ? done(true, {}) : void();
+    QStringList args{QStringLiteral("apply"), QStringLiteral("--whitespace=nowarn"), QStringLiteral("--recount")};
+    if (cached) args << QStringLiteral("--cached");
+    if (reverse) args << QStringLiteral("--reverse");
+    args << QStringLiteral("-");
+    runner_->write(args, [done](const GitRunner::Result& r) { report(done, r); }, patch);
+}
+
+void GitRepository::discard(const QList<gitparse::FileChange>& files, Done done) {
+    QStringList restore;  // in HEAD: back as they were there
+    QStringList forget;   // new in the index: out of it, then to the trash
+    QStringList trash;    // not followed, or new: to the trash
+    for (const gitparse::FileChange& f : files) {
+        if (f.untracked) {
+            trash << f.path;
+        } else if (f.staged == 'A' || status_.oid.isEmpty()) {
+            forget << f.path;
+            trash << f.path;
+        } else {
+            restore << f.path;
+            // Renamed: the old name comes back from HEAD, the new one goes.
+            if (!f.originalPath.isEmpty()) restore << f.originalPath;
+        }
+    }
+    auto toTrash = [this, trash]() -> QString {
+        QStringList failed;
+        for (const QString& path : trash) {
+            const QString full = QDir(root_).filePath(path);
+            if (!QFileInfo::exists(full)) continue;
+            if (!(useTrash && QFile::moveToTrash(full)) && !QFile::remove(full)) failed << path;
+        }
+        return failed.isEmpty() ? QString() : tr("Could not delete %1.").arg(failed.join(QStringLiteral(", ")));
+    };
+    auto errors = std::make_shared<QStringList>();
+    auto finish = [this, errors, toTrash, done] {
+        const QString trashed = toTrash();
+        if (!trashed.isEmpty()) errors->append(trashed);
+        refresh();
+        if (done) done(errors->isEmpty(), errors->join(u'\n'));
+    };
+    auto collect = [errors](const GitRunner::Result& r) {
+        if (!r.ok()) errors->append(r.message());
+    };
+    if (!forget.isEmpty())
+        runner_->write(QStringList{QStringLiteral("rm"), QStringLiteral("--cached"), QStringLiteral("-q"), QStringLiteral("-f"), QStringLiteral("--")} + forget,
+                       collect);
+    if (!restore.isEmpty())
+        runner_->write(QStringList{QStringLiteral("restore"), QStringLiteral("--source=HEAD"), QStringLiteral("--staged"),
+                                   QStringLiteral("--worktree"), QStringLiteral("--")} + restore,
+                       collect);
+    runner_->afterWrites(finish);
+}
+
+void GitRepository::commit(const QString& message, bool amend, Done done) {
+    QStringList args{QStringLiteral("commit"), QStringLiteral("--cleanup=whitespace"), QStringLiteral("-F"), QStringLiteral("-")};
+    if (amend) args << QStringLiteral("--amend");
+    runner_->write(args, [done](const GitRunner::Result& r) { report(done, r); }, message.toUtf8());
+}
+
+void GitRepository::lastCommitMessage(std::function<void(const QString&)> done) {
+    if (status_.oid.isEmpty()) {
+        QTimer::singleShot(0, this, [done] { done({}); });
+        return;
+    }
+    runner_->read({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%B")}, [done](const GitRunner::Result& r) {
+        done(r.ok() ? QString::fromUtf8(r.out).trimmed() : QString());
+    });
 }

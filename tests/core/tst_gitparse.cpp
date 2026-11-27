@@ -226,6 +226,68 @@ private slots:
         QCOMPARE(changes.removed, (QList<worddiff::Range>{{0, 4}}));
         QCOMPARE(changes.added, (QList<worddiff::Range>{{0, 5}}));
     }
+
+    // GT-11: a hunk, or some of its lines, as a patch for `git apply`.
+    void patchOfLines() {
+        const QList<FileDiff> d = parseDiff("diff --git a/f.txt b/f.txt\n"
+                                            "--- a/f.txt\n"
+                                            "+++ b/f.txt\n"
+                                            "@@ -1,4 +1,4 @@ ctx\n"
+                                            " one\n"
+                                            "-two\n"
+                                            "-three\n"
+                                            "+TWO\n"
+                                            "+THREE\n"
+                                            " four\n"
+                                            "@@ -10,2 +10,3 @@\n"
+                                            " ten\n"
+                                            "+ten and a half\n"
+                                            " eleven\n"_ba);
+        QCOMPARE(d.size(), 1);
+        // The whole of the second hunk, forward: as it was.
+        QCOMPARE(buildPatch(d[0], {{1, {}}}, false), "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n"
+                                                     "@@ -10,2 +10,3 @@\n ten\n+ten and a half\n eleven\n"_ba);
+        // Only "-two" and "+TWO", forward: "three" stays, "+THREE" is left out.
+        QCOMPARE(buildPatch(d[0], {{0, {1, 3}}}, false), "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n"
+                                                         "@@ -1,4 +1,4 @@\n one\n-two\n three\n+TWO\n four\n"_ba);
+        // The same lines, reverse: "-three" is gone (left out), "+THREE" stays as context.
+        QCOMPARE(buildPatch(d[0], {{0, {1, 3}}}, true), "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n"
+                                                        "@@ -1,4 +1,4 @@\n one\n-two\n+TWO\n THREE\n four\n"_ba);
+        // Two hunks, the first one adding one line less than it did: the second's new side moves.
+        QCOMPARE(buildPatch(d[0], {{0, {1, 2, 3}}, {1, {}}}, false),
+                 "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n"
+                 "@@ -1,4 +1,3 @@\n one\n-two\n-three\n+TWO\n four\n"
+                 "@@ -10,2 +9,3 @@\n ten\n+ten and a half\n eleven\n"_ba);
+        // Context only: nothing to apply.
+        QVERIFY(buildPatch(d[0], {{0, {0, 5}}}, false).isEmpty());
+    }
+
+    void patchOfNewFile() {
+        const QList<FileDiff> d = parseDiff("diff --git a/n b/n\n"
+                                            "new file mode 100755\n"
+                                            "--- /dev/null\n"
+                                            "+++ b/n\n"
+                                            "@@ -0,0 +1,3 @@\n"
+                                            "+a\n"
+                                            "+b\n"
+                                            "+c\n"
+                                            "\\ No newline at end of file\n"_ba);
+        QVERIFY(d[0].added());
+        // Part of it staged: still a new file.
+        QCOMPARE(buildPatch(d[0], {{0, {0, 2}}}, false), "diff --git a/n b/n\nnew file mode 100755\n--- /dev/null\n+++ b/n\n"
+                                                         "@@ -0,0 +1,2 @@\n+a\n+c\n\\ No newline at end of file\n"_ba);
+        // Part of it unstaged: the file stays, with the rest.
+        QCOMPARE(buildPatch(d[0], {{0, {1}}}, true), "diff --git a/n b/n\n--- a/n\n+++ b/n\n"
+                                                     "@@ -1,2 +1,3 @@\n a\n+b\n c\n\\ No newline at end of file\n"_ba);
+        // All of it unstaged: the file goes.
+        QVERIFY(buildPatch(d[0], {{0, {}}}, true).startsWith("diff --git a/n b/n\nnew file mode 100755\n--- /dev/null\n"_ba));
+    }
+
+    void quotedPaths() {
+        QCOMPARE(quotePath(u"a b/ñ.txt"_s), "a b/ñ.txt"_ba);
+        QCOMPARE(quotePath(u"tab\there"_s), "\"tab\\there\""_ba);
+        QCOMPARE(unquotePath(quotePath(u"q\"uo\\te"_s)), u"q\"uo\\te"_s);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestGitParse)

@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <QDateTime>
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -16,8 +17,8 @@
 #include <functional>
 
 #include "core/GitParse.h"
+#include "git/GitRunner.h"
 
-class GitRunner;
 class QFileSystemWatcher;
 class QTimer;
 
@@ -34,6 +35,8 @@ public:
     static GitRepository* at(const QString& root);
     // Tests: forget every repository found.
     static void forgetAllForTesting();
+    // Tests: discarded files are deleted, not sent to the system's trash.
+    static void setTrashForTesting(bool trash);
 
     QString root() const { return root_; }
     QString gitDir() const { return gitDir_; }
@@ -77,15 +80,57 @@ public:
     };
     using DiffDone = std::function<void(const QList<plumacode::gitparse::FileDiff>& diff, bool truncated, const QString& error)>;
     void diff(const plumacode::gitparse::FileChange& file, const DiffOptions& options, DiffDone done);
+    // GT-11: a file's changes as the window shows them: what is staged (the index against
+    // HEAD) and what is not (the working copy against the index; a file git does not follow
+    // yet: all of it). A file in conflict: against HEAD, as not staged.
+    struct FileChanges {
+        QList<plumacode::gitparse::FileDiff> staged;
+        QList<plumacode::gitparse::FileDiff> unstaged;
+        bool truncated = false;
+        QString error;
+    };
+    void changes(const plumacode::gitparse::FileChange& file, const DiffOptions& options,
+                 std::function<void(const FileChanges&)> done);
     // A file's bytes in the last commit (empty if it is not there).
     void headVersion(const QString& path, std::function<void(const QByteArray&, bool found)> done);
 
     // Above this, a diff is shown cut (GT-07).
     static constexpr qsizetype kMaxDiffBytes = 8 * 1024 * 1024;
 
+    // What the commands that change the repository report: ok, or git's message.
+    using Done = std::function<void(bool ok, const QString& error)>;
+
+    // GT-10: stages the files `paths` as they are in the working copy (new, changed or
+    // deleted), or takes them out of the index (as in HEAD again; before the first commit,
+    // not followed).
+    void stage(const QStringList& paths, Done done);
+    void unstage(const QStringList& paths, Done done);
+    // GT-11, GT-12: applies `patch` (gitparse::buildPatch) to the index (`cached`) or to the
+    // working copy, forward or in reverse.
+    void applyPatch(const QByteArray& patch, bool cached, bool reverse, Done done);
+    // GT-12: the files back as in HEAD, staged changes too. Files git does not follow, and
+    // files new in the index, go to the system's trash.
+    void discard(const QList<plumacode::gitparse::FileChange>& files, Done done);
+
+    // GT-13: a commit of what is staged with `message`; `amend`: replacing the last one. The
+    // repository's hooks run; when one stops the commit, `error` is what it printed.
+    void commit(const QString& message, bool amend, Done done);
+    // The last commit's message (to amend it); empty before the first commit.
+    void lastCommitMessage(std::function<void(const QString&)> done);
+
+    // GT-15: what git was asked to do and answered, newest last (the last 200).
+    struct Activity {
+        QDateTime when;
+        QStringList arguments;
+        GitRunner::Result result;
+        bool write = false;
+    };
+    const QList<Activity>& activity() const { return activity_; }
+
 signals:
     // Read again: the status, the branches, or both.
     void changed();
+    void activityAdded(const GitRepository::Activity& activity);
 
 private:
     GitRepository(const QString& root, const QString& gitDir, const QString& commonDir, const QString& program);
@@ -102,6 +147,7 @@ private:
     QList<plumacode::gitparse::Ref> refs_;
     QList<plumacode::gitparse::Stash> stashes_;
     QString lastError_;
+    QList<Activity> activity_;
     bool loaded_ = false;
     int reading_ = 0;
     bool again_ = false;
