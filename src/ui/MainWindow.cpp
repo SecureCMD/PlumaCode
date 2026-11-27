@@ -575,6 +575,7 @@ MainWindow::Workspace MainWindow::workspace() const {
     if (grid_->count() > 1) w.grid = grid_->save();
     if (sideBar_ && !folder_.isEmpty()) w.expanded = sideBar_->expandedFolders();
     w.wordWrap = wordWrap_;
+    w.markdownDark = markdownDark_;
     w.hexInspector = hexInspector_;
     w.hexDisplay = hexDisplay_;
     if (sideBar_) {
@@ -587,6 +588,7 @@ MainWindow::Workspace MainWindow::workspace() const {
 void MainWindow::restoreWorkspace(const Workspace& w) {
     if (!w.grid.isEmpty()) applyLayout(w.grid);
     if (w.wordWrap) setWordWrap(*w.wordWrap);
+    if (w.markdownDark) setMarkdownDark(w.markdownDark);
     if (w.hexInspector) setHexInspector(*w.hexInspector);
     if (w.hexDisplay) setHexDisplay(*w.hexDisplay);
     // A folder given on the command line stays.
@@ -615,6 +617,17 @@ void MainWindow::setZoom(int points) {
 void MainWindow::setWordWrap(bool on) {
     wordWrap_ = on;
     applyWordWrap();
+}
+
+void MainWindow::setMarkdownDark(std::optional<bool> dark) {
+    // The theme's own appearance needs no override: a theme changed later then shows as it is.
+    if (dark && *dark == plumacode::markdownIsDark(theme_)) dark.reset();
+    markdownDark_ = dark;
+    for (DocumentTab* tab : allTabs()) tab->setMarkdownDark(markdownDark_);
+}
+
+void MainWindow::toggleMarkdownAppearance() {
+    setMarkdownDark(!markdownDark_.value_or(plumacode::markdownIsDark(theme_)));
 }
 
 bool MainWindow::wordWrap() const {
@@ -1409,6 +1422,8 @@ void MainWindow::createMenus() {
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
     // MD-06, MD-11.
     command(view, "toggle_markdown_preview", tr("Toggle Mar&kdown Preview"), [this] { toggleMarkdownMode(); });
+    // MD-18: also the round button at the top right of the preview.
+    command(view, "toggle_markdown_appearance", tr("Light or Dark Preview"), [this] { toggleMarkdownAppearance(); });
     command(view, "toggle_outline", tr("&Outline"), [this] {
         QDockWidget* panel = outlinePanel();
         panel->setVisible(panel->isHidden());
@@ -2887,6 +2902,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     if (!tab) return nullptr;
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->setWordWrap(wordWrap());
+    tab->setMarkdownDark(markdownDark_);
     tab->setHexInspectorVisible(hexInspector());
     tab->setHexDisplay(hexDisplay());
     tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
@@ -2946,6 +2962,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
             for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab->isHexView());
     });
     connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
+    connect(tab, &DocumentTab::markdownAppearanceToggleRequested, this, &MainWindow::toggleMarkdownAppearance);
     connect(tab, &DocumentTab::saveFinished, this,
             [this, tab](const QString& path, const plumacode::FileResult& result) { remoteSaveFinished(tab, path, result); });
     connect(tab, &DocumentTab::loadFinished, this, [this, tab](bool ok, const QString& error) {
