@@ -4,6 +4,7 @@
 #include "markdown/MdLayout.h"
 
 #include "core/SyntaxHighlighter.h"
+#include "markdown/MdTable.h"
 #include "markdown/MdText.h"
 
 #include <QApplication>
@@ -1069,6 +1070,12 @@ QString MdLayout::clippedCellText(const QPointF& point) const {
     return document()->findBlockByNumber(n).text().mid(cell.begin, cell.end - cell.begin);
 }
 
+int MdLayout::shownCellEnd(const LineInfo::Cell& cell, const QString& text, int position) const {
+    if (cell.begin >= cell.end || selectionFrom_ != selectionTo_ || caret_ <= position + cell.end) return cell.end;
+    const int caret = caret_ - position;
+    return caret <= plumamd::table::typedSpacesEnd(text, cell.end) ? caret : cell.end;
+}
+
 QList<QTextLayout::FormatRange> MdLayout::tableRowFormats(const LineInfo& info, const QString& text, int position,
                                                           bool header) const {
     QTextCharFormat hidden;
@@ -1112,17 +1119,18 @@ QList<QTextLayout::FormatRange> MdLayout::tableRowFormats(const LineInfo& info, 
     int pos = 0;
     for (const LineInfo::Cell& cell : info.cells) {
         between(pos, cell.begin);
+        const int end = shownCellEnd(cell, text, position);
         // The cells under the caret or the selection show their markers, as the active line does.
         const bool active = selectionFrom_ >= 0 && position + cell.begin <= selectionTo_ &&
-                            position + cell.end >= selectionFrom_;
-        for (int i = cell.begin; i < cell.end;) {
+                            position + end >= selectionFrom_;
+        for (int i = cell.begin; i < end;) {
             int j = i + 1;
-            while (j < cell.end && info.roles.value(j) == info.roles.value(i)) ++j;
+            while (j < end && info.roles.value(j) == info.roles.value(i)) ++j;
             const quint8 role = info.roles.value(i) | (header ? RoleBold : 0);
             ranges.append({i, j - i, charFormat(info, role, 0, active, false)});
             i = j;
         }
-        pos = cell.end;
+        pos = end;
     }
     between(pos, int(text.size()));
     return ranges;
@@ -1133,11 +1141,12 @@ QList<qreal> MdLayout::measureCells(const LineInfo& info, const QString& text, i
     const auto formats = tableRowFormats(info, text, position, header);
     QList<qreal> widths;
     for (const LineInfo::Cell& cell : info.cells) {
-        QTextLayout measure(text.mid(cell.begin, cell.end - cell.begin), text_);
+        const int end = shownCellEnd(cell, text, position);
+        QTextLayout measure(text.mid(cell.begin, end - cell.begin), text_);
         QList<QTextLayout::FormatRange> own;
         for (const QTextLayout::FormatRange& f : formats) {
             const int from = std::max(f.start, cell.begin);
-            const int to = std::min(f.start + f.length, cell.end);
+            const int to = std::min(f.start + f.length, end);
             if (to > from) own.append({from - cell.begin, to - from, f.format});
         }
         measure.setFormats(own);
@@ -1181,12 +1190,15 @@ std::shared_ptr<const MdLayout::TableGeometry> MdLayout::tableGeometry(const Tab
             const LineInfo& info = blocks_[r].info();
             const int position = b.position();
             quint64 active = 0;
+            int typed = 0;  // spaces just typed that show
             for (int c = 0; c < info.cells.size() && c < 64; ++c) {
                 const LineInfo::Cell& cell = info.cells.at(c);
-                if (selectionFrom_ >= 0 && position + cell.begin <= selectionTo_ && position + cell.end >= selectionFrom_)
+                const int end = shownCellEnd(cell, b.text(), position);
+                typed += end - cell.end;
+                if (selectionFrom_ >= 0 && position + cell.begin <= selectionTo_ && position + end >= selectionFrom_)
                     active |= quint64(1) << c;
             }
-            const size_t key = qHashMulti(0, blocks_[r].hash, r == table.first, active);
+            const size_t key = qHashMulti(0, blocks_[r].hash, r == table.first, active, typed);
             auto cached = naturalWidths_.constFind(key);
             if (cached == naturalWidths_.cend()) {
                 cached = naturalWidths_.insert(key, measureCells(info, b.text(), position, r == table.first));
@@ -1250,7 +1262,7 @@ qreal MdLayout::layoutTableRow(int blockNumber, const QTextBlock& b, const Table
         TableCellLines cell;
         if (c < info.cells.size()) {
             cell.begin = info.cells.at(c).begin;
-            cell.end = info.cells.at(c).end;
+            cell.end = shownCellEnd(info.cells.at(c), text, b.position());
         } else {
             cell.begin = cell.end = length;
         }
@@ -1316,9 +1328,12 @@ qreal MdLayout::layoutTableRow(int blockNumber, const QTextBlock& b, const Table
         const qreal room = cell.rect.width() - 2 * kCellPaddingH;
         const qreal lh = line.height();
         if (placed.at(l).content) {
-            const qreal width = line.naturalTextWidth();
+            // The cell's text only: the pipes and spaces around it, hidden, still take a little.
+            const qreal x1 = line.cursorToX(std::max(line.textStart(), cell.begin));
+            const qreal x2 = line.cursorToX(std::min(line.textStart() + line.textLength(), cell.end));
+            const qreal width = x2 - x1;
             if (width > room + 0.5) cell.clipped = true;
-            line.setPosition(QPointF(cell.rect.left() + kCellPaddingH + alignOffset(c, room, width),
+            line.setPosition(QPointF(cell.rect.left() + kCellPaddingH + alignOffset(c, room, width) - x1,
                                      row->gridTop + kCellPaddingV + cellY[c] + lh * (kCellLineFactor - 1) / 2));
             cellY[c] += lh * kCellLineFactor;
             previous[c] = l;
