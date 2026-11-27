@@ -249,7 +249,7 @@ void EditorView::applyDefaults() {
     send(SCI_SETAUTOMATICFOLD, SC_AUTOMATICFOLD_SHOW | SC_AUTOMATICFOLD_CLICK | SC_AUTOMATICFOLD_CHANGE);
     send(SCI_SETFOLDFLAGS, SC_FOLDFLAG_LINEAFTER_CONTRACTED);
     send(SCI_BRACEHIGHLIGHTINDICATOR, 1, kBraceIndicator);
-    // E-09: each range's own colour, given with its value.
+    // E-09: each range's own colour, given with its value (showColourCodes).
     send(SCI_INDICSETSTYLE, kColourIndicator, INDIC_FULLBOX);
     send(SCI_INDICSETALPHA, kColourIndicator, 255);
     send(SCI_INDICSETOUTLINEALPHA, kColourIndicator, 255);
@@ -340,6 +340,7 @@ void EditorView::setAppearance(const plumacode::Theme& theme, const QString& fon
     fontFamily_ = fontFamily;
     fontSize_ = fontSize;
     applyStyles();  // the text keeps its style numbers; only what they look like changes
+    showColourCodes();  // codes with alpha blend with the new background
 }
 
 void EditorView::setZoom(int points) {
@@ -807,11 +808,12 @@ void EditorView::showColourCodes() {
     const QString text = QString::fromLatin1(buffer.constData(), qsizetype(to - from));
     for (const plumacode::colours::ColourCode& code : plumacode::colours::find(text)) {
         const sptr_t at = from + sptr_t(code.start);
+        const plumacode::Rgb shown = plumacode::colours::over(code, theme_.editor.background);  // with its alpha
         send(SCI_SETINDICATORCURRENT, kColourIndicator);
-        send(SCI_SETINDICATORVALUE, SC_INDICVALUEBIT | bgr(code.colour));
+        send(SCI_SETINDICATORVALUE, SC_INDICVALUEBIT | bgr(shown));
         send(SCI_INDICATORFILLRANGE, at, sptr_t(code.length));
         send(SCI_SETINDICATORCURRENT, kColourTextIndicator);
-        send(SCI_SETINDICATORVALUE, SC_INDICVALUEBIT | bgr(plumacode::colours::textOn(code.colour)));
+        send(SCI_SETINDICATORVALUE, SC_INDICVALUEBIT | bgr(plumacode::colours::textOn(shown)));
         send(SCI_INDICATORFILLRANGE, at, sptr_t(code.length));
     }
 }

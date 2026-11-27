@@ -26,21 +26,41 @@ bool isWordChar(QChar c) {
 QList<ColourCode> find(QStringView text) {
     QList<ColourCode> codes;
     const qsizetype n = text.size();
-    for (qsizetype i = text.indexOf(u'#'); i >= 0 && i + 7 <= n; i = text.indexOf(u'#', i + 1)) {
+    for (qsizetype i = text.indexOf(u'#'); i >= 0 && i + 4 <= n; i = text.indexOf(u'#', i + 1)) {
         if (i > 0 && (isWordChar(text[i - 1]) || text[i - 1] == u'#' || text[i - 1] == u'&')) continue;  // "&#123456;"
-        quint32 rgb = 0;
-        qsizetype k = 1;
-        for (; k <= 6; ++k) {
-            const int v = hexValue(text[i + k]);
-            if (v < 0) break;
-            rgb = (rgb << 4) | quint32(v);
+        qsizetype digits = 0;
+        bool decimal = true;
+        while (i + 1 + digits < n && digits < 9 && hexValue(text[i + 1 + digits]) >= 0) {
+            decimal = decimal && text[i + 1 + digits].isDigit();
+            ++digits;
         }
-        if (k <= 6) continue;
-        if (i + 7 < n && (isWordChar(text[i + 7]) || text[i + 7] == u'#')) continue;
-        codes.append({i, 7, rgb});
-        i += 6;
+        if (digits != 3 && digits != 4 && digits != 6 && digits != 8) continue;
+        const qsizetype end = i + 1 + digits;
+        if (end < n && (isWordChar(text[end]) || text[end] == u'#')) continue;
+        const QStringView hex = text.sliced(i + 1, digits);
+        if (digits <= 4 && decimal && hex.count(hex[0]) != digits) continue;  // "#123": an issue
+        auto value = [&](qsizetype at, bool shortForm) {
+            return shortForm ? hexValue(hex[at]) * 17 : hexValue(hex[2 * at]) * 16 + hexValue(hex[2 * at + 1]);
+        };
+        const bool shortForm = digits <= 4;
+        ColourCode code;
+        code.start = i;
+        code.length = 1 + digits;
+        code.colour = quint32(value(0, shortForm)) << 16 | quint32(value(1, shortForm)) << 8 | quint32(value(2, shortForm));
+        if (digits == 4 || digits == 8) code.alpha = value(3, shortForm);
+        codes.append(code);
+        i = end - 1;
     }
     return codes;
+}
+
+quint32 over(const ColourCode& code, quint32 background) {
+    auto mix = [&](int shift) {
+        const int top = int(code.colour >> shift) & 0xFF;
+        const int bottom = int(background >> shift) & 0xFF;
+        return quint32((top * code.alpha + bottom * (255 - code.alpha) + 127) / 255) << shift;
+    };
+    return mix(16) | mix(8) | mix(0);
 }
 
 quint32 textOn(quint32 background) {
