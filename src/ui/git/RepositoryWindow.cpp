@@ -11,6 +11,7 @@
 #include <QDockWidget>
 #include <QEvent>
 #include <QFile>
+#include <QFrame>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QHash>
@@ -35,6 +36,7 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QUrl>
+#include <QVBoxLayout>
 
 #include "editor/EditorView.h"
 #include "git/GitRepository.h"
@@ -104,6 +106,11 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     });
     refresh->setShortcuts({QKeySequence::Refresh, QKeySequence(Qt::CTRL | Qt::Key_R)});
     refresh->setToolTip(tr("Read the repository again"));
+    // GT-41.
+    undoAction_ = tools->addAction(tr("&Undo"), this, &RepositoryWindow::undo);
+    undoAction_->setObjectName(QStringLiteral("gitUndo"));
+    undoAction_->setShortcut(QKeySequence::Undo);
+    undoAction_->setEnabled(false);
     QAction* switchBranch = tools->addAction(tr("&Switch Branch…"), this, [this] { pickBranch(this, picker_, repository_); });
     switchBranch->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_B));
     switchBranch->setToolTip(tr("Check out another branch"));
@@ -142,9 +149,33 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     // the right.
     middleStack_ = new QStackedWidget(splitter_);
     middle_ = new QSplitter(Qt::Vertical, middleStack_);
-    changes_ = new ChangesView(middle_);
+    // GT-40: over the files, what is half done.
+    auto* workingCopy = new QWidget(middle_);
+    auto* workingLayout = new QVBoxLayout(workingCopy);
+    workingLayout->setContentsMargins(0, 0, 0, 0);
+    workingLayout->setSpacing(0);
+    operationBar_ = new QFrame(workingCopy);
+    operationBar_->setObjectName(QStringLiteral("gitOperationBar"));
+    auto* barLayout = new QHBoxLayout(operationBar_);
+    barLayout->setContentsMargins(8, 6, 6, 6);
+    operationText_ = new QLabel(operationBar_);
+    operationText_->setWordWrap(true);
+    barLayout->addWidget(operationText_, 1);
+    auto* continueButton = new QPushButton(tr("&Continue"), operationBar_);
+    continueButton->setObjectName(QStringLiteral("gitContinue"));
+    auto* abortButton = new QPushButton(tr("A&bort"), operationBar_);
+    abortButton->setObjectName(QStringLiteral("gitAbort"));
+    barLayout->addWidget(continueButton);
+    barLayout->addWidget(abortButton);
+    operationBar_->setAutoFillBackground(true);
+    operationBar_->hide();
+    connect(continueButton, &QPushButton::clicked, this, &RepositoryWindow::continueOperation);
+    connect(abortButton, &QPushButton::clicked, this, &RepositoryWindow::abortOperation);
+    workingLayout->addWidget(operationBar_);
+    changes_ = new ChangesView(workingCopy);
+    workingLayout->addWidget(changes_, 1);
     composer_ = new CommitComposer(middle_);
-    middle_->addWidget(changes_);
+    middle_->addWidget(workingCopy);
     middle_->addWidget(composer_);
     middle_->setStretchFactor(0, 1);
     middle_->setStretchFactor(1, 0);
@@ -195,8 +226,19 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     });
     resize(1200, 760);
 
-    connect(sideBar_, &GitSideBar::checkoutRequested, this, [this](const QString& b) { checkout(this, repository_, b, false); });
-    connect(sideBar_, &GitSideBar::checkoutRemoteRequested, this, [this](const QString& b) { checkout(this, repository_, b, true); });
+    // GT-41: switching back is the undo; the branch it was on is known once it switched.
+    auto switchUndo = [this](const QString& previous) {
+        return [this, previous] {
+            if (!previous.isEmpty())
+                pushUndo(tr("Switch Branch"), [previous](GitRepository* repo, GitRepository::OutcomeDone done) { repo->switchBranch(previous, false, done); });
+        };
+    };
+    connect(sideBar_, &GitSideBar::checkoutRequested, this, [this, switchUndo](const QString& b) {
+        checkout(this, repository_, b, false, switchUndo(repository_ ? repository_->branch() : QString()));
+    });
+    connect(sideBar_, &GitSideBar::checkoutRemoteRequested, this, [this, switchUndo](const QString& b) {
+        checkout(this, repository_, b, true, switchUndo(repository_ ? repository_->branch() : QString()));
+    });
     connect(changes_, &ChangesView::fileChosen, this, &RepositoryWindow::showFile);
     connect(sideBar_, &GitSideBar::workingCopyChosen, this, &RepositoryWindow::showWorkingCopy);
     connect(sideBar_, &GitSideBar::historyChosen, this, &RepositoryWindow::showHistory);
@@ -226,6 +268,7 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     connect(diff_, &DiffView::optionsChanged, this, &RepositoryWindow::reloadDiff);
     connect(changes_, &ChangesView::stageRequested, this, &RepositoryWindow::stage);
     connect(changes_, &ChangesView::discardRequested, this, &RepositoryWindow::discard);
+    connect(changes_, &ChangesView::resolveRequested, this, &RepositoryWindow::resolveFiles);
     connect(diff_, &DiffView::actionRequested, this,
             [this](DiffView::Action action, const gitparse::FileDiff& d, const QList<gitparse::PatchPart>& parts) {
                 diffAction(int(action), d, parts);
@@ -300,6 +343,7 @@ void RepositoryWindow::repositoryChanged() {
     sideBar_->update(*repository_);
     updateRemoteActions();
     if (showingHistory()) history_->refreshIfMoved();
+    updateOperationBar();
     // GT-22: a finish stopped half way says so on its button.
     const QString stopped = repository_->flowStopped();
     flowButton_->setText(stopped.isEmpty() ? tr("Git-&flow") : tr("Git-&flow (stopped)"));
@@ -355,15 +399,16 @@ void RepositoryWindow::reloadDiff() {
     if (const auto file = changes_->currentFile()) showFile(*file);
 }
 
-void RepositoryWindow::checkout(QWidget* parent, GitRepository* repository, const QString& branch, bool remote) {
+void RepositoryWindow::checkout(QWidget* parent, GitRepository* repository, const QString& branch, bool remote, std::function<void()> switched) {
     if (!repository) return;
     if (!remote && branch == repository->branch()) return;
     const QPointer<QWidget> window(parent);
     const QPointer<GitRepository> repo(repository);
     auto run = std::make_shared<std::function<void(bool)>>();
-    *run = [window, repo, branch, remote, run](bool stash) {
+    *run = [window, repo, branch, remote, run, switched](bool stash) {
         if (!repo) return;
-        auto done = [window, repo, branch, remote, run](const GitRepository::Outcome& outcome) {
+        auto done = [window, repo, branch, remote, run, switched](const GitRepository::Outcome& outcome) {
+            if (outcome.ok && switched) switched();
             if (outcome.blockedByChanges) {
                 auto* box = new QMessageBox(QMessageBox::Question, tr("Switch Branch"),
                                             tr("Your changes in the working copy would be overwritten by %1.").arg(branch), QMessageBox::NoButton,
@@ -460,11 +505,22 @@ void RepositoryWindow::stage(const QStringList& chosen, bool stage) {
     for (const gitparse::FileChange& f : repository_->status().files)
         if (chosen.contains(f.path) && !f.originalPath.isEmpty() && !paths.contains(f.originalPath)) paths << f.originalPath;
     const QPointer<RepositoryWindow> self(this);
-    auto done = [self, stage](bool ok, const QString& error) {
-        if (self && !ok) self->failed(stage ? tr("Could not stage the changes.") : tr("Could not unstage the changes."), error);
-    };
-    if (stage) repository_->stage(paths, done);
-    else repository_->unstage(paths, done);
+    // GT-41: the index as it was, to put back.
+    repository_->snapshotIndex([self, paths, stage](const QString& tree) {
+        if (!self || !self->repository_) return;
+        auto done = [self, stage, tree](bool ok, const QString& error) {
+            if (!self) return;
+            if (!ok) {
+                self->failed(stage ? tr("Could not stage the changes.") : tr("Could not unstage the changes."), error);
+                return;
+            }
+            if (!tree.isEmpty())
+                self->pushUndo(stage ? tr("Stage") : tr("Unstage"),
+                               [tree](GitRepository* repo, GitRepository::OutcomeDone d) { repo->restoreIndex(tree, d); });
+        };
+        if (stage) self->repository_->stage(paths, done);
+        else self->repository_->unstage(paths, done);
+    });
 }
 
 void RepositoryWindow::discard(const QList<gitparse::FileChange>& files) {
@@ -472,8 +528,36 @@ void RepositoryWindow::discard(const QList<gitparse::FileChange>& files) {
     const QPointer<RepositoryWindow> self(this);
     auto run = [self, files] {
         if (!self || !self->repository_) return;
-        self->repository_->discard(files, [self](bool ok, const QString& error) {
-            if (self && !ok) self->failed(tr("Could not discard the changes."), error);
+        // GT-41: the files and the index kept first, as git objects.
+        QStringList paths;
+        for (const gitparse::FileChange& f : files) {
+            paths << f.path;
+            if (!f.originalPath.isEmpty()) paths << f.originalPath;
+        }
+        self->repository_->snapshotIndex([self, files, paths](const QString& tree) {
+            if (!self || !self->repository_) return;
+            self->repository_->saveFiles(paths, [self, files, tree](const QList<GitRepository::SavedFile>& saved) {
+                if (!self || !self->repository_) return;
+                self->repository_->discard(files, [self, tree, saved](bool ok, const QString& error) {
+                    if (!self) return;
+                    if (!ok) {
+                        self->failed(tr("Could not discard the changes."), error);
+                        return;
+                    }
+                    self->pushUndo(tr("Discard"), [tree, saved](GitRepository* repo, GitRepository::OutcomeDone d) {
+                        repo->restoreFiles(saved, [repo, tree, d](bool ok2, const QString& e2) {
+                            if (!ok2 || tree.isEmpty()) {
+                                GitRepository::Outcome o;
+                                o.ok = ok2;
+                                o.message = e2;
+                                d(o);
+                                return;
+                            }
+                            repo->restoreIndex(tree, d);
+                        });
+                    });
+                });
+            });
         });
     };
     if (!confirmDiscard) {
@@ -487,8 +571,9 @@ void RepositoryWindow::discard(const QList<gitparse::FileChange>& files) {
                                                   : tr("Discard the changes in %1 files?").arg(files.size()),
                                 QMessageBox::NoButton, this);
     box->setObjectName(QStringLiteral("gitDiscardQuestion"));
-    box->setInformativeText(untracked ? tr("The files go back to how they are in the last commit. New files go to the trash.")
-                                      : tr("The files go back to how they are in the last commit. This cannot be undone."));
+    box->setInformativeText(untracked ? tr("The files go back to how they are in the last commit. New files go to the trash. Undo brings "
+                                           "them back.")
+                                      : tr("The files go back to how they are in the last commit. Undo brings them back."));
     QPushButton* yes = box->addButton(tr("&Discard"), QMessageBox::DestructiveRole);
     box->addButton(QMessageBox::Cancel);
     box->setDefaultButton(QMessageBox::Cancel);
@@ -506,16 +591,46 @@ void RepositoryWindow::diffAction(int action, const gitparse::FileDiff& diff, co
     const QByteArray patch = gitparse::buildPatch(diff, parts, what != DiffView::Action::Stage);
     if (patch.isEmpty()) return;
     const QPointer<RepositoryWindow> self(this);
-    auto apply = [self, what, patch] {
+    const QString path = diff.path();
+    auto apply = [self, what, patch, path] {
         if (!self || !self->repository_) return;
-        self->repository_->applyPatch(patch, what != DiffView::Action::Discard, what != DiffView::Action::Stage,
-                                      [self, what](bool ok, const QString& error) {
-            if (!self || ok) return;
-            self->failed(what == DiffView::Action::Stage     ? tr("Could not stage the changes.")
-                         : what == DiffView::Action::Unstage ? tr("Could not unstage the changes.")
-                                                             : tr("Could not discard the changes."),
-                         error);
-        });
+        auto go = [self, what, patch](GitRepository::UndoRunFactory undoFor) {
+            self->repository_->applyPatch(patch, what != DiffView::Action::Discard, what != DiffView::Action::Stage,
+                                          [self, what, undoFor](bool ok, const QString& error) {
+                if (!self) return;
+                if (!ok) {
+                    self->failed(what == DiffView::Action::Stage     ? tr("Could not stage the changes.")
+                                 : what == DiffView::Action::Unstage ? tr("Could not unstage the changes.")
+                                                                     : tr("Could not discard the changes."),
+                                 error);
+                    return;
+                }
+                if (undoFor) self->pushUndo(what == DiffView::Action::Stage     ? tr("Stage")
+                                            : what == DiffView::Action::Unstage ? tr("Unstage")
+                                                                                : tr("Discard"),
+                                            undoFor);
+            });
+        };
+        // GT-41: the index, or the file, as it was.
+        if (what == DiffView::Action::Discard) {
+            self->repository_->saveFiles({path}, [self, go](const QList<GitRepository::SavedFile>& saved) {
+                if (!self) return;
+                go([saved](GitRepository* repo, GitRepository::OutcomeDone d) {
+                    repo->restoreFiles(saved, [d](bool ok, const QString& e) {
+                        GitRepository::Outcome o;
+                        o.ok = ok;
+                        o.message = e;
+                        d(o);
+                    });
+                });
+            });
+        } else {
+            self->repository_->snapshotIndex([self, go](const QString& tree) {
+                if (!self) return;
+                go(tree.isEmpty() ? GitRepository::UndoRunFactory()
+                                  : GitRepository::UndoRunFactory([tree](GitRepository* repo, GitRepository::OutcomeDone d) { repo->restoreIndex(tree, d); }));
+            });
+        }
     };
     if (what != DiffView::Action::Discard || !confirmDiscard) {
         apply();
@@ -524,7 +639,7 @@ void RepositoryWindow::diffAction(int action, const gitparse::FileDiff& diff, co
     auto* box = new QMessageBox(QMessageBox::Warning, tr("Discard Changes"), tr("Discard these changes in %1?").arg(diff.path()),
                                 QMessageBox::NoButton, this);
     box->setObjectName(QStringLiteral("gitDiscardQuestion"));
-    box->setInformativeText(tr("They are taken out of the file in the working copy. This cannot be undone."));
+    box->setInformativeText(tr("They are taken out of the file in the working copy. Undo brings them back."));
     QPushButton* yes = box->addButton(tr("&Discard"), QMessageBox::DestructiveRole);
     box->addButton(QMessageBox::Cancel);
     box->setDefaultButton(QMessageBox::Cancel);
@@ -541,7 +656,9 @@ void RepositoryWindow::commit() {
     statusBar()->showMessage(tr("Committing…"));
     const QPointer<RepositoryWindow> self(this);
     const bool amend = composer_->amend();
-    repository_->commit(composer_->message(), amend, [self, amend](bool ok, const QString& error) {
+    const QString before = repository_->status().oid;
+    const QString branch = repository_->branch();
+    repository_->commit(composer_->message(), amend, [self, amend, before, branch](bool ok, const QString& error) {
         if (!self) return;
         self->composer_->setBusy(false);
         if (!ok) {
@@ -552,6 +669,13 @@ void RepositoryWindow::commit() {
         }
         self->composer_->clear();
         self->lastMessage_.clear();
+        // GT-41: the branch back where it was, the commit's changes staged again.
+        self->pushUndo(amend ? tr("Amend") : tr("Commit"), [before, branch](GitRepository* repo, GitRepository::OutcomeDone d) {
+            if (before.isEmpty() && !branch.isEmpty())
+                repo->run({QStringLiteral("update-ref"), QStringLiteral("-d"), QStringLiteral("refs/heads/") + branch}, d);
+            else
+                repo->run({QStringLiteral("reset"), QStringLiteral("--soft"), before}, d);
+        });
         self->statusBar()->showMessage(amend ? tr("The last commit was amended.") : tr("Committed."), 5000);
         self->changes_->list()->setFocus();
     });
@@ -940,4 +1064,98 @@ void RepositoryWindow::showHistory(const QString& ref) {
     middleStack_->setCurrentWidget(history_);
     rightStack_->setCurrentWidget(commitView_);
     history_->showRef(ref);
+}
+
+// GT-40 --------------------------------------------------------------------------------------
+
+void RepositoryWindow::updateOperationBar() {
+    if (!repository_) return;
+    int conflicts = 0;
+    for (const gitparse::FileChange& f : repository_->status().files) conflicts += f.conflicted ? 1 : 0;
+    const QString flow = repository_->flowStopped();
+    QString what;
+    switch (repository_->operation()) {
+    case GitRepository::Operation::Merge: what = tr("A merge is half done."); break;
+    case GitRepository::Operation::Rebase: what = tr("A rebase is half done."); break;
+    case GitRepository::Operation::CherryPick: what = tr("A cherry-pick is half done."); break;
+    case GitRepository::Operation::Revert: what = tr("A revert is half done."); break;
+    case GitRepository::Operation::None: break;
+    }
+    if (!flow.isEmpty()) what = tr("%1 stopped half way.").arg(flow) + (what.isEmpty() ? QString() : u' ' + what);
+    if (what.isEmpty()) {
+        operationBar_->hide();
+        return;
+    }
+    QString text = what + u' ';
+    if (conflicts > 0)
+        text += conflicts == 1 ? tr("1 file is in conflict: resolve it (its menu, or the editor's buttons) and stage it, then Continue.")
+                               : tr("%1 files are in conflict: resolve them (their menu, or the editor's buttons) and stage them, then Continue.")
+                                     .arg(conflicts);
+    else
+        text += tr("Continue to finish it, or Abort to go back to how it was.");
+    operationText_->setText(text);
+    QPalette p = operationBar_->palette();
+    p.setColor(QPalette::Window, conflicts > 0 ? QColor(0xf6, 0xd8, 0xa8) : QColor(0xd6, 0xe9, 0xf8));
+    p.setColor(QPalette::WindowText, QColor(0x20, 0x20, 0x20));
+    operationBar_->setPalette(p);
+    operationText_->setPalette(p);
+    operationBar_->show();
+}
+
+void RepositoryWindow::continueOperation() {
+    if (!repository_) return;
+    if (!repository_->flowStopped().isEmpty()) {
+        flowContinue();
+        return;
+    }
+    const QPointer<RepositoryWindow> self(this);
+    repository_->continueOperation([self](const GitRepository::Outcome& o) {
+        if (self) self->report(tr("Continue"), o);
+    });
+}
+
+void RepositoryWindow::abortOperation() {
+    if (!repository_) return;
+    if (!repository_->flowStopped().isEmpty()) {
+        flowAbort();
+        return;
+    }
+    const QPointer<RepositoryWindow> self(this);
+    repository_->abortOperation([self](const GitRepository::Outcome& o) {
+        if (self) self->report(tr("Abort"), o);
+    });
+}
+
+void RepositoryWindow::resolveFiles(const QStringList& paths, int how) {
+    if (!repository_) return;
+    const QPointer<RepositoryWindow> self(this);
+    repository_->resolve(paths, GitRepository::Resolution(how), [self](bool ok, const QString& error) {
+        if (self && !ok) self->failed(tr("Could not resolve the conflict."), error);
+    });
+}
+
+// GT-41 --------------------------------------------------------------------------------------
+
+void RepositoryWindow::pushUndo(const QString& what, UndoRun run) {
+    undo_.append({what, std::move(run)});
+    if (undo_.size() > 20) undo_.removeFirst();
+    updateUndo();
+}
+
+void RepositoryWindow::updateUndo() {
+    undoAction_->setEnabled(!undo_.isEmpty());
+    undoAction_->setText(undo_.isEmpty() ? tr("&Undo") : tr("&Undo %1").arg(undo_.last().what));
+    undoAction_->setToolTip(undo_.isEmpty() ? tr("Nothing to undo") : tr("Undo the last %1").arg(undo_.last().what.toLower()));
+}
+
+void RepositoryWindow::undo() {
+    if (!repository_ || undo_.isEmpty()) return;
+    const UndoStep step = undo_.takeLast();
+    updateUndo();
+    const QPointer<RepositoryWindow> self(this);
+    step.run(repository_, [self, what = step.what](const GitRepository::Outcome& o) {
+        if (!self) return;
+        if (o.ok) self->statusBar()->showMessage(tr("Undone: %1.").arg(what), 5000);
+        else self->failed(tr("Could not undo %1.").arg(what.toLower()), o.message);
+    });
 }

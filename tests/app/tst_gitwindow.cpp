@@ -10,6 +10,7 @@
 #include <QMenu>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QLabel>
 #include <QCheckBox>
 #include <QDockWidget>
 #include <QPlainTextEdit>
@@ -34,12 +35,14 @@
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
 #include "remote/Connection.h"
+#include "ui/ConflictMarkers.h"
 #include "ui/QuickPanel.h"
 #include "ui/RemoteDialogs.h"
 #include "ui/StatusBar.h"
 #include "ui/git/ChangesView.h"
 #include "ui/git/CommitComposer.h"
 #include "ui/git/DiffView.h"
+#include "core/Conflicts.h"
 #include "ui/git/GitFlowDialogs.h"
 #include "ui/git/GitInputDialog.h"
 #include "ui/git/CommitView.h"
@@ -907,6 +910,186 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(window.diff()->rightKinds(), "h +. "_ba, 10000);
         window.diff()->setSideBySide(false);
         QVERIFY(window.diff()->editor()->isVisible());
+    }
+
+    // A repository where merging "other" into main conflicts in c.txt.
+    static void conflicting(GitTestRepo& t) {
+        t.commit(QStringLiteral("c.txt"), "start\n", QStringLiteral("First"));
+        t.git({"switch", "-q", "-c", "other"});
+        t.commit(QStringLiteral("c.txt"), "theirs\n", QStringLiteral("Theirs"));
+        t.git({"switch", "-q", "main"});
+        t.commit(QStringLiteral("c.txt"), "mine\n", QStringLiteral("Mine"));
+    }
+
+    // GT-40: a merge with conflicts: the bar, a file resolved with my side, Continue.
+    void conflictsMerge() {
+        GitTestRepo t;
+        conflicting(t);
+        t.git({"merge", "-q", "other"});  // stops with the conflict
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_VERIFY_WITH_TIMEOUT(window.operationBar()->isVisible(), 10000);
+        QCOMPARE(repo->operation(), GitRepository::Operation::Merge);
+        QVERIFY(window.operationBar()->findChild<QLabel*>()->text().contains(QStringLiteral("1 file is in conflict")));
+        shot(&window, QStringLiteral("git-conflict-bar"));
+        // Continue too soon: it says so.
+        window.continueOperation();
+        QMessageBox* box = waitForBox(QStringLiteral("gitConflicts"));
+        QVERIFY(box);
+        box->close();
+        window.resolveFiles({QStringLiteral("c.txt")}, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(t.read(QStringLiteral("c.txt")), "mine\n"_ba, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(window.operationBar()->findChild<QLabel*>()->text().contains(QStringLiteral("Continue to finish")), 10000);
+        window.continueOperation();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.operationBar()->isVisible(), 10000);
+        QCOMPARE(t.git({"log", "-1", "--format=%P"}).trimmed().split(' ').size(), 2);
+    }
+
+    // GT-40: in a rebase, "mine" is the commit being put on top (git's "theirs").
+    void conflictsRebase() {
+        GitTestRepo t;
+        conflicting(t);
+        t.git({"switch", "-q", "other"});
+        t.git({"rebase", "-q", "main"});  // stops: "theirs" (other's commit) against main's "mine"
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QTRY_VERIFY_WITH_TIMEOUT(window.operationBar()->isVisible(), 10000);
+        QCOMPARE(repo->operation(), GitRepository::Operation::Rebase);
+        window.resolveFiles({QStringLiteral("c.txt")}, 0);
+        // Mine: the branch being rebased, other's.
+        QTRY_COMPARE_WITH_TIMEOUT(t.read(QStringLiteral("c.txt")), "theirs\n"_ba, 10000);
+        repo->refreshNow();
+        QTRY_VERIFY_WITH_TIMEOUT(window.operationBar()->findChild<QLabel*>()->text().contains(QStringLiteral("Continue to finish")), 10000);
+        window.continueOperation();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.operationBar()->isVisible(), 10000);
+        QCOMPARE(repo->operation(), GitRepository::Operation::None);
+        QCOMPARE(t.git({"log", "-2", "--format=%s"}).trimmed(), "Theirs\nMine"_ba);
+    }
+
+    // GT-40: a cherry-pick with conflicts given up.
+    void conflictsAbort() {
+        GitTestRepo t;
+        conflicting(t);
+        t.git({"cherry-pick", "other"});
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QTRY_VERIFY_WITH_TIMEOUT(window.operationBar()->isVisible(), 10000);
+        QCOMPARE(repo->operation(), GitRepository::Operation::CherryPick);
+        window.abortOperation();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.operationBar()->isVisible(), 10000);
+        QCOMPARE(t.read(QStringLiteral("c.txt")), "mine\n"_ba);
+    }
+
+    // GT-40: in the editor, a conflict's lines tinted, and its buttons keep a side.
+    void conflictsInEditor() {
+        GitTestRepo t;
+        conflicting(t);
+        t.git({"merge", "-q", "other"});
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.openFile(t.file(QStringLiteral("c.txt")));
+        QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument() && w.currentDocument()->conflictMarkers(), 10000);
+        ConflictMarkers* markers = w.currentDocument()->conflictMarkers();
+        QTRY_COMPARE_WITH_TIMEOUT(markers->conflicts().size(), 1, 10000);
+        EditorView* e = w.currentDocument()->editor();
+        QVERIFY(e->send(SCI_MARKERGET, 1) & (1 << EditorView::kConflictOurs));
+        QVERIFY(e->send(SCI_MARKERGET, 3) & (1 << EditorView::kConflictTheirs));
+        QTRY_COMPARE_WITH_TIMEOUT(markers->bars().size(), 1, 10000);
+        shot(&w, QStringLiteral("git-conflict-editor"));
+        // Keep Both, through the button.
+        const QList<QToolButton*> buttons = markers->bars().first()->findChildren<QToolButton*>();
+        QCOMPARE(buttons.size(), 3);
+        buttons[2]->click();
+        QCOMPARE(e->content(), "mine\ntheirs\n"_ba);
+        QTRY_VERIFY_WITH_TIMEOUT(markers->conflicts().isEmpty() && markers->bars().isEmpty(), 10000);
+        // One undo puts the conflict back.
+        e->send(SCI_UNDO);
+        markers->scanNow();
+        QCOMPARE(markers->conflicts().size(), 1);
+        QVERIFY(markers->keep(2, conflicts::Keep::Theirs));
+        QCOMPARE(e->content(), "theirs\n"_ba);
+    }
+
+    // GT-41: Undo, one action at a time.
+    void undoActions() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("First"));
+        t.git({"branch", "other"});
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        RepositoryWindow::setConfirmDiscardForTesting(false);
+        auto refresh = [&] {
+            QSignalSpy spy(repo, &GitRepository::changed);
+            repo->refreshNow();
+            QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+        };
+        QVERIFY(!window.undoAction()->isEnabled());
+
+        // Staging, undone.
+        t.write(QStringLiteral("a.txt"), "changed\n");
+        refresh();
+        emit window.changes()->stageRequested({QStringLiteral("a.txt")}, true);
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"diff", "--cached", "--name-only"}), "a.txt\n"_ba, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(window.undoAction()->text(), QStringLiteral("&Undo Stage"), 10000);
+        window.undoAction()->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(t.git({"diff", "--cached", "--name-only"}).isEmpty(), 10000);
+
+        // A commit, undone: its changes staged again.
+        t.git({"add", "a.txt"});
+        refresh();
+        window.composer()->subject()->setText(QStringLiteral("Change a"));
+        QTRY_VERIFY_WITH_TIMEOUT(window.composer()->commitButton()->isEnabled(), 10000);
+        window.composer()->commitButton()->click();
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"log", "-1", "--format=%s"}).trimmed(), "Change a"_ba, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(window.undoAction()->text(), QStringLiteral("&Undo Commit"), 10000);
+        window.undo();
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"log", "-1", "--format=%s"}).trimmed(), "First"_ba, 10000);
+        QCOMPARE(t.git({"diff", "--cached", "--name-only"}), "a.txt\n"_ba);
+
+        // Discarding, undone: the file as it was.
+        t.git({"reset", "-q"});
+        refresh();
+        emit window.changes()->discardRequested({repo->status().files});
+        QTRY_COMPARE_WITH_TIMEOUT(t.read(QStringLiteral("a.txt")), "a\n"_ba, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(window.undoAction()->text(), QStringLiteral("&Undo Discard"), 10000);
+        window.undo();
+        QTRY_COMPARE_WITH_TIMEOUT(t.read(QStringLiteral("a.txt")), "changed\n"_ba, 10000);
+
+        // Switching branch, undone.
+        t.git({"stash", "-q"});
+        refresh();
+        emit window.sideBar()->checkoutRequested(QStringLiteral("other"));
+        QTRY_COMPARE_WITH_TIMEOUT(repo->branch(), QStringLiteral("other"), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(window.undoAction()->text(), QStringLiteral("&Undo Switch Branch"), 10000);
+        window.undo();
+        QTRY_COMPARE_WITH_TIMEOUT(repo->branch(), QStringLiteral("main"), 10000);
+
+        // Deleting a branch, undone.
+        refresh();
+        window.deleteBranch(QStringLiteral("other"));
+        auto* dialog = shownDialog<GitInputDialog>(QStringLiteral("gitDeleteBranch"));
+        QVERIFY(dialog);
+        dialog->accept();
+        QTRY_VERIFY_WITH_TIMEOUT(t.git({"branch", "--list", "other"}).isEmpty(), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(window.undoAction()->text(), QStringLiteral("&Undo Delete Branch"), 10000);
+        window.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!t.git({"branch", "--list", "other"}).isEmpty(), 10000);
+        RepositoryWindow::setConfirmDiscardForTesting(true);
     }
 };
 

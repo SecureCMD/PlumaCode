@@ -54,6 +54,8 @@ signals:
     void stageRequested(const QStringList& paths, bool stage);
     // GT-12: their changes thrown away (the window asks first).
     void discardRequested(const QList<plumacode::gitparse::FileChange>& files);
+    // GT-40: files in conflict resolved with my side (0), theirs (1), or as they are (2).
+    void resolveRequested(const QStringList& paths, int how);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

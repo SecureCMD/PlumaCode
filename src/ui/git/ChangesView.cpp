@@ -179,6 +179,15 @@ ChangesView::ChangesView(QWidget* parent) : QWidget(parent) {
             anyUnstaged = anyUnstaged || f.hasUnstaged();
         }
         QMenu menu(this);
+        QStringList conflicted;
+        for (const gitparse::FileChange& f : files)
+            if (f.conflicted) conflicted << f.path;
+        if (!conflicted.isEmpty()) {
+            menu.addAction(tr("Resolve Using &Mine"), this, [this, conflicted] { emit resolveRequested(conflicted, 0); });
+            menu.addAction(tr("Resolve Using &Theirs"), this, [this, conflicted] { emit resolveRequested(conflicted, 1); });
+            menu.addAction(tr("Mark as &Resolved"), this, [this, conflicted] { emit resolveRequested(conflicted, 2); });
+            menu.addSeparator();
+        }
         if (anyUnstaged) menu.addAction(tr("&Stage"), this, [this, paths] { emit stageRequested(paths, true); });
         if (anyStaged) menu.addAction(tr("&Unstage"), this, [this, paths] { emit stageRequested(paths, false); });
         menu.addAction(files.size() > 1 ? tr("&Discard Changes in %1 Files…").arg(files.size()) : tr("&Discard Changes…"), this,

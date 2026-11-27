@@ -20,6 +20,7 @@
 #include "fs/FileSystem.h"
 
 class ChangeMarkers;
+class ConflictMarkers;
 class EditorView;
 class HexEditor;
 class InfoBar;
@@ -145,6 +146,8 @@ public:
 
     // DG-01: the change marks of the document (also for its views).
     ChangeMarkers* changeMarkers() const { return document()->changes_; }
+    // GT-40: the conflicts in this view's text.
+    ConflictMarkers* conflictMarkers() const { return conflicts_; }
 
     // NF-07: the name screen readers give the text views (the tab's title).
     void setAccessibleTitle(const QString& title);
@@ -284,6 +287,7 @@ private:
     EditorView* editor_ = nullptr;
     QPointer<DocumentTab> primary_;      // G-03: the document this tab is a view of
     ChangeMarkers* changes_ = nullptr;   // DG-01, the document's (not a view's)
+    ConflictMarkers* conflicts_ = nullptr;  // GT-40, this view's
     qint64 announcedLine_ = -1;          // DG-09: the line whose change was last told
     QList<QPointer<DocumentTab>> views_;  // and the views of this one
     QList<QPointer<DocumentTab>> previews_;  // G-10

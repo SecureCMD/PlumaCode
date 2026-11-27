@@ -218,12 +218,19 @@ void RepositoryWindow::deleteBranch(const QString& name) {
     const bool remote = !upstream.isEmpty() && hasRef(repository_, gitparse::Ref::Kind::Remote, upstream);
     auto* dialog = new GitInputDialog(tr("Delete Branch"), tr("Delete the branch %1?").arg(name), tr("&Delete"), QStringLiteral("gitDeleteBranch"), this);
     QCheckBox* alsoRemote = remote ? dialog->addCheck(tr("Also delete %1 on the remote").arg(upstream), false, QStringLiteral("remote")) : nullptr;
-    connect(dialog, &QDialog::accepted, this, [this, name, upstream, alsoRemote] {
+    const QString oid = ref ? ref->oid : QString();
+    connect(dialog, &QDialog::accepted, this, [this, name, upstream, alsoRemote, oid] {
         if (!repository_) return;
         const bool remoteToo = alsoRemote && alsoRemote->isChecked();
         const QPointer<RepositoryWindow> self(this);
-        auto afterLocal = [self, upstream, remoteToo] {
-            if (self && remoteToo) self->deleteRemoteBranchNow(upstream);
+        auto afterLocal = [self, upstream, remoteToo, name, oid] {
+            if (!self) return;
+            // GT-41: made again where it was.
+            if (!oid.isEmpty())
+                self->pushUndo(tr("Delete Branch"), [name, oid](GitRepository* repo, GitRepository::OutcomeDone d) {
+                    repo->run({QStringLiteral("branch"), name, oid}, d);
+                });
+            if (remoteToo) self->deleteRemoteBranchNow(upstream);
         };
         repository_->run({QStringLiteral("branch"), QStringLiteral("-d"), name}, [self, name, afterLocal](const GitRepository::Outcome& o) {
             if (!self) return;
@@ -268,7 +275,18 @@ void RepositoryWindow::deleteRemoteBranchNow(const QString& remoteName) {
 }
 
 void RepositoryWindow::mergeIntoCurrent(const QString& ref) {
-    act(tr("Merge %1").arg(ref), {QStringLiteral("merge"), QStringLiteral("--no-edit"), ref});
+    if (!repository_) return;
+    const QString before = repository_->status().oid;
+    const QPointer<RepositoryWindow> self(this);
+    repository_->run({QStringLiteral("merge"), QStringLiteral("--no-edit"), ref}, [self, ref, before](const GitRepository::Outcome& o) {
+        if (!self) return;
+        self->report(tr("Merge %1").arg(ref), o);
+        // GT-41: the branch back before the merge (changes in the working copy are kept).
+        if (o.ok && !before.isEmpty())
+            self->pushUndo(tr("Merge"), [before](GitRepository* repo, GitRepository::OutcomeDone d) {
+                repo->run({QStringLiteral("reset"), QStringLiteral("--merge"), before}, d);
+            });
+    });
 }
 
 void RepositoryWindow::rebaseCurrentOnto(const QString& ref) {

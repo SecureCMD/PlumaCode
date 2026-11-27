@@ -80,6 +80,12 @@ public:
     // GT-23: the Git-flow button's menu, as it would be shown now (tests), and its commands.
     QMenu* flowMenu() const { return flowMenu_; }
     QToolButton* flowButton() const { return flowButton_; }
+    // GT-40: the bar above the files while a merge, rebase, cherry-pick or revert (or a
+    // git-flow finish) is half done, with Continue and Abort.
+    QWidget* operationBar() const { return operationBar_; }
+    void continueOperation();
+    void abortOperation();
+    void resolveFiles(const QStringList& paths, int how);
     void flowInit();
     void flowStart(plumacode::gitflow::Kind kind);
     void flowFinish();
@@ -110,12 +116,19 @@ public:
     void revertCommit(const QString& oid);
     void resetTo(const QString& oid);
 
+    // GT-41: undoes the last git action of this window that can be undone (Cmd/Ctrl+Z): a
+    // commit, switching branch, deleting a branch, staging, discarding, a merge.
+    void undo();
+    QAction* undoAction() const { return undoAction_; }
+    int undoCount() const { return int(undo_.size()); }
+
     // GT-12: whether to ask before throwing changes away (tests answer for the person).
     static void setConfirmDiscardForTesting(bool confirm);
 
     // GT-04: checks out a branch, asking first, when changes are in the way, whether to put
     // them in a stash and back on the other branch. From the editor's window too (GT-05).
-    static void checkout(QWidget* parent, GitRepository* repository, const QString& branch, bool remote);
+    static void checkout(QWidget* parent, GitRepository* repository, const QString& branch, bool remote,
+                         std::function<void()> switched = {});
     // GT-05: the branches in a list to search, on `panel` (made on `window` when null).
     static void pickBranch(QWidget* window, QPointer<QuickPanel>& panel, GitRepository* repository);
     // GT-08: shows `path` in the system's file manager.
@@ -147,6 +160,14 @@ private:
     void remoteStarted(const QString& what);
     void remoteEnded(const QString& what, const GitRepository::Outcome& outcome, const std::function<void()>& again = {});
     void updateRemoteActions();
+    void updateOperationBar();
+    using UndoRun = std::function<void(GitRepository* repository, GitRepository::OutcomeDone done)>;
+    void pushUndo(const QString& what, UndoRun run);
+    void updateUndo();
+    struct UndoStep {
+        QString what;
+        UndoRun run;
+    };
     void runPull(bool stash);
     void fillFlowMenu();
     void flowEnded(const QString& what, const GitRepository::Outcome& outcome);
@@ -175,6 +196,10 @@ private:
     QAction* push_ = nullptr;
     QWidget* progress_ = nullptr;
     QToolButton* flowButton_ = nullptr;
+    QWidget* operationBar_ = nullptr;
+    QList<UndoStep> undo_;
+    QAction* undoAction_ = nullptr;
+    QLabel* operationText_ = nullptr;
     QMenu* flowMenu_ = nullptr;
     QLabel* progressText_ = nullptr;
     QTimer* autoFetch_ = nullptr;
