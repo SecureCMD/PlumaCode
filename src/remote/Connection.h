@@ -6,6 +6,7 @@
 #include <QByteArray>
 #include <QHash>
 #include <QObject>
+#include <QProcessEnvironment>
 #include <QPointer>
 #include <QProcess>
 #include <QString>
@@ -81,6 +82,8 @@ public:
         // ssh turned down the previous answer and asks again ("Permission denied, please try
         // again").
         bool retry = false;
+        // GT-14: an answer shown as it is typed (git's "Username for …"), not hidden.
+        bool visible = false;
     };
     using Answer = std::function<void(std::optional<QString> reply)>;
     using AskHandler = std::function<void(const Question& question, Answer answer)>;
@@ -187,6 +190,13 @@ private:
     QHash<uint32_t, Pending> pending_;
     QList<uint32_t> queue_;  // ids waiting to be sent, in order
 };
+
+// GT-14: the questions of git (GIT_ASKPASS: user names and passwords for HTTPS remotes) and of
+// the ssh git runs (passphrases, new host keys) go to `handler`; Question::destination is then
+// the repository's folder. Without one, they are cancelled (and git says it could not ask).
+void setGitAskHandler(Connection::AskHandler handler);
+// GT-14: what a git command needs in its environment to ask through this program.
+void addGitAskpass(QProcessEnvironment& env, const QString& repository);
 
 // Runs this program as ssh's SSH_ASKPASS: when the environment says so, asks the application
 // that started ssh (through a local socket), prints the answer and returns the exit code

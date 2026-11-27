@@ -758,12 +758,28 @@
         <translation>PlumaCode: cambios de %1</translation>
     </message>
     <message>
-        <source>The branch changed, but your changes did not apply cleanly on it: they are kept in the stash, and the files with conflicts are marked.</source>
-        <translation>Se cambió de rama, pero tus cambios no se aplicaron limpiamente en ella: siguen guardados en el stash y los archivos con conflictos están marcados.</translation>
-    </message>
-    <message>
         <source>Could not delete %1.</source>
         <translation>No se pudo borrar %1.</translation>
+    </message>
+    <message>
+        <source>It went well, but your changes did not apply cleanly afterwards: they are kept in the stash, and the files with conflicts are marked.</source>
+        <translation>Salió bien, pero después tus cambios no se aplicaron limpiamente: se quedan en el stash, y los archivos con conflictos están marcados.</translation>
+    </message>
+    <message>
+        <source>HEAD is not on a branch: there is nothing to pull into.</source>
+        <translation>HEAD no está en una rama: no hay dónde hacer pull.</translation>
+    </message>
+    <message>
+        <source>%1 follows no remote branch. Push it first to publish it.</source>
+        <translation>%1 no sigue ninguna rama remota. Haz push primero para publicarla.</translation>
+    </message>
+    <message>
+        <source>HEAD is not on a branch: there is nothing to push.</source>
+        <translation>HEAD no está en una rama: no hay nada que enviar.</translation>
+    </message>
+    <message>
+        <source>The repository has no remote to push to.</source>
+        <translation>El repositorio no tiene ningún remoto al que enviar.</translation>
     </message>
 </context>
 <context>
@@ -3960,6 +3976,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>git could not run. Is it installed?</source>
         <translation>No se pudo ejecutar git. ¿Está instalado?</translation>
     </message>
+    <message>
+        <source>git — %1</source>
+        <translation>git — %1</translation>
+    </message>
 </context>
 <context>
     <name>QuickPanel</name>
@@ -4195,6 +4215,110 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>git %1 failed: see the activity</source>
         <translation>git %1 falló: mira la actividad</translation>
+    </message>
+    <message>
+        <source>&amp;Fetch</source>
+        <translation>&amp;Fetch</translation>
+    </message>
+    <message>
+        <source>Get what is new on the remotes, without changing your branches</source>
+        <translation>Traer lo nuevo de los remotos, sin cambiar tus ramas</translation>
+    </message>
+    <message>
+        <source>&amp;Pull</source>
+        <translation>&amp;Pull</translation>
+    </message>
+    <message>
+        <source>P&amp;ush</source>
+        <translation>P&amp;ush</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>&amp;Pull ↓%1</source>
+        <translation>&amp;Pull ↓%1</translation>
+    </message>
+    <message>
+        <source>P&amp;ush ↑%1</source>
+        <translation>P&amp;ush ↑%1</translation>
+    </message>
+    <message>
+        <source>The branch follows no remote branch: push it first</source>
+        <translation>La rama no sigue ninguna rama remota: haz push primero</translation>
+    </message>
+    <message>
+        <source>Bring the commits of %1 into this branch, putting yours on top (rebase)</source>
+        <translation>Traer los commits de %1 a esta rama, con los tuyos encima (rebase)</translation>
+    </message>
+    <message>
+        <source>Bring the commits of %1 into this branch (merge)</source>
+        <translation>Traer los commits de %1 a esta rama (merge)</translation>
+    </message>
+    <message>
+        <source>Publish this branch on the remote, and follow it</source>
+        <translation>Publicar esta rama en el remoto y seguirla</translation>
+    </message>
+    <message>
+        <source>Send this branch&apos;s commits to %1</source>
+        <translation>Enviar los commits de esta rama a %1</translation>
+    </message>
+    <message>
+        <source>%1: cancelled.</source>
+        <translation>%1: cancelado.</translation>
+    </message>
+    <message>
+        <source>%1: done.</source>
+        <translation>%1: hecho.</translation>
+    </message>
+    <message>
+        <source>Your changes in the working copy are in the way.</source>
+        <translation>Tus cambios en la copia de trabajo estorban.</translation>
+    </message>
+    <message>
+        <source>PlumaCode can keep them in a stash, pull, and put them back.</source>
+        <translation>PlumaCode puede guardarlos en un stash, hacer pull y volver a ponerlos.</translation>
+    </message>
+    <message>
+        <source>&amp;Stash and Pull</source>
+        <translation>&amp;Stash y pull</translation>
+    </message>
+    <message>
+        <source>The remote has commits that this branch does not have yet. Pull first, then push again.</source>
+        <translation>El remoto tiene commits que esta rama aún no tiene. Haz pull primero y luego push otra vez.</translation>
+    </message>
+    <message>
+        <source>Some files are in conflict: they are marked C in the list. Resolve them and commit, or abort the merge in a terminal.</source>
+        <translation>Hay archivos en conflicto: están marcados con C en la lista. Resuélvelos y haz commit, o aborta el merge en un terminal.</translation>
+    </message>
+    <message>
+        <source>%1 did not go through.</source>
+        <translation>%1 no salió bien.</translation>
+    </message>
+    <message>
+        <source>Fetch</source>
+        <translation>Fetch</translation>
+    </message>
+    <message>
+        <source>Fetching…</source>
+        <translation>Haciendo fetch…</translation>
+    </message>
+    <message>
+        <source>Pull</source>
+        <translation>Pull</translation>
+    </message>
+    <message>
+        <source>Pulling…</source>
+        <translation>Haciendo pull…</translation>
+    </message>
+    <message>
+        <source>Push</source>
+        <translation>Push</translation>
+    </message>
+    <message>
+        <source>Pushing…</source>
+        <translation>Haciendo push…</translation>
     </message>
 </context>
 <context>

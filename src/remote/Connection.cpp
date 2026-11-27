@@ -45,6 +45,14 @@ Connection::Options& currentOptions() {
     return options;
 }
 
+Connection::AskHandler& gitAskHandler() {
+    static Connection::AskHandler handler;
+    return handler;
+}
+
+// What git's questions carry as their destination, before the repository's folder.
+constexpr char kGitDestination[] = "git:";
+
 Connection::AskHandler& askHandler() {
     static Connection::AskHandler handler;
     return handler;
@@ -152,6 +160,14 @@ private:
         question.prompt = QString::fromUtf8(parts[2]).trimmed();
         // A new host's key: "Are you sure you want to continue connecting (yes/no/[fingerprint])?"
         question.secret = !question.prompt.contains(QLatin1String("(yes/no"));
+        if (question.destination.startsWith(QLatin1String(kGitDestination))) {
+            // GT-14: git's own, or the ssh git runs.
+            question.destination = question.destination.sliced(int(qstrlen(kGitDestination)));
+            question.visible = question.secret && question.prompt.startsWith(QLatin1String("Username"));
+            if (!gitAskHandler()) reply(std::nullopt);
+            else gitAskHandler()(question, reply);
+            return;
+        }
         if (!askHandler()) {
             reply(std::nullopt);
             return;
@@ -181,6 +197,22 @@ const Connection::Options& Connection::options() {
 
 void Connection::setAskHandler(AskHandler handler) {
     askHandler() = std::move(handler);
+}
+
+void setGitAskHandler(Connection::AskHandler handler) { gitAskHandler() = std::move(handler); }
+
+void addGitAskpass(QProcessEnvironment& env, const QString& repository) {
+    // git asks through GIT_ASKPASS; the ssh it runs, through SSH_ASKPASS. Both are this program.
+    env.insert(QStringLiteral("GIT_ASKPASS"), QCoreApplication::applicationFilePath());
+    env.insert(QStringLiteral("SSH_ASKPASS"), QCoreApplication::applicationFilePath());
+    env.insert(QStringLiteral("SSH_ASKPASS_REQUIRE"), QStringLiteral("force"));
+#ifndef Q_OS_WIN
+    if (!env.contains(QStringLiteral("DISPLAY"))) env.insert(QStringLiteral("DISPLAY"), QStringLiteral(":0"));
+#endif
+    AskpassServer& askpass = AskpassServer::instance();
+    env.insert(QString::fromLatin1(kSocketVariable), askpass.name());
+    env.insert(QString::fromLatin1(kTokenVariable), askpass.token());
+    env.insert(QString::fromLatin1(kDestinationVariable), QLatin1String(kGitDestination) + repository);
 }
 
 Connection* Connection::to(const QString& destination) {
