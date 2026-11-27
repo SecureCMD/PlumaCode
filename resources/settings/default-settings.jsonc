@@ -81,6 +81,10 @@
     // "system" (the git of the PATH, or the one "gitPath" names, with its own settings).
     "git": "builtin",
     "gitPath": "",
+    // The repository window: Pull rebases your commits on the remote's instead of merging them,
+    // and the remotes are fetched every so many minutes while the window is open (0: never).
+    "gitPullRebase": false,
+    "gitAutoFetch": 0,
 
     // The open and save dialogs: "system" (the system's) or "dos" (PlumaCode's own: a list of
     // folders and files worked with the arrows, Enter and Backspace, as in MS-DOS programs).

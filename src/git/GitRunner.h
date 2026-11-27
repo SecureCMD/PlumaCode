@@ -26,6 +26,7 @@ public:
     struct Result {
         bool started = false;  // false: git could not run (not installed, `program` wrong)
         int exitCode = -1;
+        bool cancelled = false;  // cancel() stopped it
         QByteArray out;
         QByteArray err;
         bool ok() const { return started && exitCode == 0; }
@@ -33,6 +34,8 @@ public:
         QString message() const;
     };
     using Done = std::function<void(const Result&)>;
+    // GT-14: what a command that talks to a remote is doing ("Receiving objects: 45% (450/1000)").
+    using Progress = std::function<void(const QString& line)>;
 
     // `program`: git's path, or empty for "git" from the PATH. `workTree`: where git runs.
     GitRunner(const QString& workTree, const QString& program, QObject* parent = nullptr);
@@ -47,6 +50,13 @@ public:
     // A command that changes the repository, after the ones before it; `input`: what it reads
     // (a patch for `git apply`).
     void write(const QStringList& arguments, Done done, const QByteArray& input = {});
+    // GT-14: a command that talks to a remote (fetch, pull, push), queued with the writes.
+    // `progress` gets git's progress lines as they come (pass --progress). With `ask`, git may
+    // ask for a user name, a password or a passphrase (through this program: see
+    // remote::addGitAskpass); without it, it fails instead of asking (a fetch in the background).
+    void remote(const QStringList& arguments, Done done, Progress progress, bool ask, const QByteArray& input = {});
+    // Stops the command that changes the repository now running (a slow push), if any.
+    void cancel();
     // `done` once the commands queued before it have run (at once if none are).
     void afterWrites(std::function<void()> done);
     bool writing() const { return writing_ != nullptr || !queue_.isEmpty(); }
@@ -66,8 +76,10 @@ private:
         QStringList arguments;
         Done done;
         QByteArray input;
+        Progress progress;
+        bool ask = false;
     };
-    QProcess* start(const QStringList& arguments, bool write, Done done, const QByteArray& input = {});
+    QProcess* start(const Pending& pending, bool write);
     void next();
 
     QString workTree_;

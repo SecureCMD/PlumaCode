@@ -52,6 +52,8 @@ struct Settings {
     enum class Git { Builtin, System };
     Git git = Git::Builtin;
     QString gitPath;  // the system's git; empty: "git" from the PATH
+    bool gitPullRebase = false;  // GT-14: Pull rebases instead of merging
+    int gitAutoFetch = 0;        // GT-14: minutes between fetches in an open repository window; 0: never
     // K-13: the open and save dialogs: the system's, or PlumaCode's own in the DOS way.
     bool dosFileDialog = false;
 

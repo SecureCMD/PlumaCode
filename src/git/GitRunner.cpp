@@ -6,6 +6,11 @@
 #include <QHash>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QVariant>
+
+#include <memory>
+
+#include "remote/Connection.h"
 
 namespace {
 
@@ -56,19 +61,39 @@ QStringList GitRunner::baseArguments() {
             QStringLiteral("--no-pager")};
 }
 
-QProcess* GitRunner::start(const QStringList& arguments, bool write, Done done, const QByteArray& input) {
+QProcess* GitRunner::start(const Pending& pending, bool write) {
     auto* process = new QProcess(this);
     process->setWorkingDirectory(workTree_);
-    process->setProcessEnvironment(environment(write));
+    QProcessEnvironment env = environment(write);
+    if (pending.ask) plumacode::remote::addGitAskpass(env, workTree_);
+    process->setProcessEnvironment(env);
     process->setProgram(program());
-    process->setArguments(baseArguments() + arguments);
-    auto finish = [this, process, arguments, write, done](bool started) {
+    process->setArguments(baseArguments() + pending.arguments);
+    // A command with progress: its stderr read as it comes, the whole of it kept for the end.
+    auto err = std::make_shared<QByteArray>();
+    if (pending.progress) {
+        connect(process, &QProcess::readyReadStandardError, this, [process, err, progress = pending.progress] {
+            const QByteArray more = process->readAllStandardError();
+            err->append(more);
+            // git rewrites a progress line with '\r': the last piece with words is the news.
+            QByteArray copy = more;
+            const QList<QByteArray> pieces = copy.replace('\r', '\n').split('\n');
+            for (qsizetype i = pieces.size() - 1; i >= 0; --i) {
+                if (const QByteArray piece = pieces[i].trimmed(); !piece.isEmpty()) {
+                    progress(QString::fromUtf8(piece));
+                    break;
+                }
+            }
+        });
+    }
+    auto finish = [this, process, err, arguments = pending.arguments, write, done = pending.done](bool started) {
         Result result;
         result.started = started;
         if (started) {
             result.exitCode = process->exitStatus() == QProcess::NormalExit ? process->exitCode() : -1;
+            result.cancelled = process->property("cancelled").toBool();
             result.out = process->readAllStandardOutput();
-            result.err = process->readAllStandardError();
+            result.err = *err + process->readAllStandardError();
         }
         process->deleteLater();
         emit commandFinished(arguments, result, write);
@@ -79,11 +104,11 @@ QProcess* GitRunner::start(const QStringList& arguments, bool write, Done done, 
     connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) finish(false);
     });
-    if (input.isEmpty()) {
+    if (pending.input.isEmpty()) {
         process->start(QIODevice::ReadOnly);
     } else {
         process->start(QIODevice::ReadWrite);
-        process->write(input);
+        process->write(pending.input);
         process->closeWriteChannel();
     }
     return process;
@@ -98,13 +123,13 @@ void GitRunner::read(const QStringList& arguments, Done done, const QString& key
             old->kill();
         }
     }
-    QProcess* process = start(arguments, false, std::move(done));
+    QProcess* process = start({arguments, std::move(done), {}, {}, false}, false);
     if (!key.isEmpty()) keyed_.insert(key, process);
 }
 
 void GitRunner::write(const QStringList& arguments, Done done, const QByteArray& input) {
     const bool was = writing();
-    queue_.append({arguments, std::move(done), input});
+    queue_.append({arguments, std::move(done), input, {}, false});
     if (!writing_) next();
     if (!was) emit writingChanged(true);
 }
@@ -120,11 +145,25 @@ void GitRunner::next() {
         next();
         return;
     }
-    writing_ = start(pending.arguments, true, [this, done = std::move(pending.done)](const Result& result) {
+    pending.done = [this, done = std::move(pending.done)](const Result& result) {
         writing_ = nullptr;
         if (done) done(result);
         next();
-    }, pending.input);
+    };
+    writing_ = start(pending, true);
+}
+
+void GitRunner::remote(const QStringList& arguments, Done done, Progress progress, bool ask, const QByteArray& input) {
+    const bool was = writing();
+    queue_.append({arguments, std::move(done), input, std::move(progress), ask});
+    if (!writing_) next();
+    if (!was) emit writingChanged(true);
+}
+
+void GitRunner::cancel() {
+    if (!writing_) return;
+    writing_->setProperty("cancelled", true);
+    writing_->kill();
 }
 
 void GitRunner::afterWrites(std::function<void()> done) {
@@ -132,7 +171,7 @@ void GitRunner::afterWrites(std::function<void()> done) {
         done();
         return;
     }
-    queue_.append({{}, [done](const Result&) { done(); }, {}});
+    queue_.append({{}, [done](const Result&) { done(); }, {}, {}, false});
 }
 
 GitRunner::Result GitRunner::runNow(const QString& program, const QString& dir, const QStringList& arguments, int timeoutMs) {
