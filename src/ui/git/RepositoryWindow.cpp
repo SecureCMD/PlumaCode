@@ -602,6 +602,7 @@ void RepositoryWindow::setStateFile(const QString& path) {
     changes_->setTree(o.value(QStringLiteral("tree")).toBool());
     diff_->setOptions(o.value(QStringLiteral("context")).toInt(3), o.value(QStringLiteral("ignoreWhitespace")).toBool());
     activity_->setVisible(o.value(QStringLiteral("activity")).toBool());
+    diff_->setSideBySide(o.value(QStringLiteral("twoColumns")).toBool());
 }
 
 void RepositoryWindow::saveState() const {
@@ -615,6 +616,7 @@ void RepositoryWindow::saveState() const {
     o.insert(QStringLiteral("context"), diff_->context());
     o.insert(QStringLiteral("ignoreWhitespace"), diff_->ignoreWhitespace());
     o.insert(QStringLiteral("activity"), activity_->isVisible());
+    o.insert(QStringLiteral("twoColumns"), diff_->sideBySide());
     QDir().mkpath(QFileInfo(stateFile_).absolutePath());
     QSaveFile f(stateFile_);
     if (!f.open(QIODevice::WriteOnly)) return;

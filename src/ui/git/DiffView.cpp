@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QPixmap>
 #include <QScrollArea>
+#include <QSplitter>
 #include <QStackedWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -56,6 +57,7 @@ public:
         send(SCI_SETCARETLINEVISIBLE, 0);
     }
     int digits = 2;
+    bool single = false;  // GT-35: one column of the two: one number
     std::function<void(const QPoint&)> menu;
 
 protected:
@@ -64,7 +66,7 @@ protected:
     }
     void updateLineNumberMargin() override {
         const QByteArray number(std::max(digits, 2), '9');
-        const QByteArray sample = "_" + number + "  " + number;
+        const QByteArray sample = single ? "_" + number : "_" + number + "  " + number;
         send(SCI_SETMARGINWIDTHN, 0, send(SCI_TEXTWIDTH, STYLE_LINENUMBER, reinterpret_cast<sptr_t>(sample.constData())) + 8);
         send(SCI_SETMARGINWIDTHN, 1, 0);
         send(SCI_SETMARGINWIDTHN, 2, 0);  // no folding
@@ -98,6 +100,9 @@ DiffView::DiffView(QWidget* parent) : QWidget(parent) {
     more_ = button(QStringLiteral("+"), tr("More lines around each change"));
     whitespace_ = new QCheckBox(tr("Ignore &whitespace"), bar);
     barLayout->addWidget(whitespace_);
+    split_ = button(tr("Two &Columns"), tr("The old version at the left, the new at the right"));
+    split_->setObjectName(QStringLiteral("diffSideBySide"));
+    split_->setCheckable(true);
     open_ = button(tr("&Open"), tr("Open the file in the editor"));
     layout->addWidget(bar);
 
@@ -120,9 +125,45 @@ DiffView::DiffView(QWidget* parent) : QWidget(parent) {
     }
     scroll->setWidget(images_);
     scroll->setWidgetResizable(true);
+    // GT-35: the two columns.
+    auto* sides = new QSplitter(Qt::Horizontal, stack_);
+    sides_ = sides;
+    auto* leftEditor = new DiffEditor(sides);
+    auto* rightEditor = new DiffEditor(sides);
+    leftEditor->single = rightEditor->single = true;
+    leftEditor->setObjectName(QStringLiteral("diffLeft"));
+    rightEditor->setObjectName(QStringLiteral("diffRight"));
+    left_ = leftEditor;
+    right_ = rightEditor;
+    sides->addWidget(left_);
+    sides->addWidget(right_);
+    sides->setChildrenCollapsible(false);
     stack_->addWidget(editor_);
     stack_->addWidget(message_);
     stack_->addWidget(scroll);
+    stack_->addWidget(sides_);
+    // Scrolling together, down and across.
+    auto follow = [this](EditorView* from, EditorView* to) {
+        connect(from, &ScintillaEditBase::updateUi, this, [this, from, to] {
+            if (syncing_) return;
+            syncing_ = true;
+            to->send(SCI_SETFIRSTVISIBLELINE, from->send(SCI_GETFIRSTVISIBLELINE));
+            to->send(SCI_SETXOFFSET, from->send(SCI_GETXOFFSET));
+            syncing_ = false;
+        });
+    };
+    follow(left_, right_);
+    follow(right_, left_);
+    connect(split_, &QToolButton::toggled, this, [this](bool on) {
+        if (stack_->currentWidget() == editor_ && on) renderSides();
+        else if (stack_->currentWidget() == sides_ && !on) stack_->setCurrentWidget(editor_);
+        placeButtons();
+    });
+    for (EditorView* side : {left_, right_}) {
+        connect(side, &ScintillaEditBase::doubleClick, this, [this](Scintilla::Position, Scintilla::Position line) {
+            emit openRequested(path_, sideLines_.value(int(line)));
+        });
+    }
     layout->addWidget(stack_, 1);
 
     connect(less_, &QToolButton::clicked, this, [this] {
@@ -163,11 +204,15 @@ void DiffView::setOptions(int context, bool ignoreWhitespace) {
 void DiffView::setAppearance(const Theme& theme, const QString& fontFamily, double fontSize) {
     theme_ = theme;
     editor_->setAppearance(theme, fontFamily, fontSize);
+    left_->setAppearance(theme, fontFamily, fontSize);
+    right_->setAppearance(theme, fontFamily, fontSize);
     const Theme::Editor& e = theme.editor;
-    editor_->send(SCI_MARKERSETBACK, kHeaderMarker, bgr(e.currentLine == e.background ? e.lineNumberBackground : e.currentLine));
-    editor_->send(SCI_INDICSETFORE, kWordRemoved, bgr(e.diffDeleted));
-    editor_->send(SCI_INDICSETFORE, kWordAdded, bgr(e.diffAdded));
-    editor_->send(SCI_INDICSETFORE, kHeaderText, bgr(e.lineNumber));
+    for (EditorView* view : {editor_, left_, right_}) {
+        view->send(SCI_MARKERSETBACK, kHeaderMarker, bgr(e.currentLine == e.background ? e.lineNumberBackground : e.currentLine));
+        view->send(SCI_INDICSETFORE, kWordRemoved, bgr(e.diffDeleted));
+        view->send(SCI_INDICSETFORE, kWordAdded, bgr(e.diffAdded));
+        view->send(SCI_INDICSETFORE, kHeaderText, bgr(e.lineNumber));
+    }
     // The hunks' buttons: on the editor's colours (a light theme on a dark system, too).
     const QString hex = QStringLiteral("#%1");
     auto colour = [&hex](Rgb rgb) { return hex.arg(rgb & 0xFFFFFF, 6, 16, QLatin1Char('0')); };
@@ -184,7 +229,7 @@ void DiffView::setAppearance(const Theme& theme, const QString& fontFamily, doub
 }
 
 void DiffView::updateHeader() {
-    const bool text = stack_->currentWidget() == editor_ || stack_->currentWidget() == message_;
+    const bool text = stack_->currentWidget() == editor_ || stack_->currentWidget() == sides_ || stack_->currentWidget() == message_;
     less_->setEnabled(text && context_ > 0);
     more_->setEnabled(text);
     open_->setEnabled(!path_.isEmpty());
@@ -236,7 +281,7 @@ void DiffView::showChanges(const QString& path, const QList<gitparse::FileDiff>&
                            bool truncated, Actions actions) {
     // The same file read again (the window came to the front, a hunk was staged): where it was
     // scrolled to stays, and so does the selection if nothing changed.
-    const bool same = path == path_ && stack_->currentWidget() == editor_;
+    const bool same = path == path_ && (stack_->currentWidget() == editor_ || stack_->currentWidget() == sides_);
     const QByteArray oldKinds = kinds_;
     const auto firstLine = editor_->send(SCI_GETFIRSTVISIBLELINE);
     path_ = path;
@@ -350,6 +395,7 @@ void DiffView::showChanges(const QString& path, const QList<gitparse::FileDiff>&
 
     auto* e = static_cast<DiffEditor*>(editor_);
     if (same && kinds_ == oldKinds && text == e->content()) {
+        if (split_->isChecked() && stack_->currentWidget() != sides_) renderSides();
         updateHeader();
         placeButtons();
         return;
@@ -383,8 +429,136 @@ void DiffView::showChanges(const QString& path, const QList<gitparse::FileDiff>&
     e->send(SCI_GOTOPOS, 0);
     if (same) e->send(SCI_SETFIRSTVISIBLELINE, firstLine);
     stack_->setCurrentWidget(editor_);
+    truncated_ = truncated;
+    if (split_->isChecked()) renderSides();
     updateHeader();
     placeButtons();
+}
+
+bool DiffView::sideBySide() const { return split_->isChecked(); }
+
+void DiffView::setSideBySide(bool on) { split_->setChecked(on); }
+
+void DiffView::renderSides() {
+    struct Side {
+        QByteArray text;
+        QByteArray kinds;
+        QList<QByteArray> numbers;
+        struct Word {
+            int line;
+            worddiff::Range range;
+        };
+        QList<Word> words;
+        void add(const QByteArray& line, char kind, int number) {
+            QByteArray shown = line;
+            if (shown.endsWith('\r')) shown.chop(1);
+            if (!kinds.isEmpty()) text.append('\n');
+            text.append(shown);
+            kinds.append(kind);
+            numbers.append(number > 0 ? QByteArray::number(number) : QByteArray());
+        }
+    };
+    Side left;
+    Side right;
+    sideLines_.clear();
+    int maxLine = 0;
+    bool hasHunks[2] = {false, false};
+    for (int s = 0; s < 2; ++s)
+        for (const gitparse::FileDiff& f : sections_[s]) hasHunks[s] = hasHunks[s] || !f.hunks.isEmpty();
+    const bool titles = hasHunks[0] && hasHunks[1];
+    auto both = [&](const QByteArray& line, char kind, int oldLine, int newLine, int fileLine) {
+        left.add(line, kind, oldLine);
+        right.add(line, kind, newLine);
+        sideLines_.append(fileLine);
+        maxLine = std::max({maxLine, oldLine, newLine});
+    };
+    for (int s = 0; s < 2; ++s) {
+        if (!hasHunks[s]) continue;
+        if (titles) both((s == 0 ? tr("Staged") : tr("Not staged")).toUtf8(), 'S', 0, 0, 0);
+        for (const gitparse::FileDiff& f : sections_[s]) {
+            for (const gitparse::Hunk& h : f.hunks) {
+                QByteArray header = "@@ -" + QByteArray::number(h.oldStart) + ',' + QByteArray::number(h.oldCount) + " +"
+                                  + QByteArray::number(h.newStart) + ',' + QByteArray::number(h.newCount) + " @@";
+                if (!h.section.isEmpty()) header += ' ' + h.section;
+                both(header, 'h', 0, 0, std::max(1, h.newStart));
+                int nextNew = h.newStart;
+                for (qsizetype i = 0; i < h.lines.size(); ++i) {
+                    const gitparse::DiffLine& l = h.lines[i];
+                    if (l.kind == gitparse::DiffLine::Kind::Context) {
+                        both(l.text, ' ', l.oldLine, l.newLine, l.newLine);
+                        nextNew = l.newLine + 1;
+                        continue;
+                    }
+                    // A run of removed lines and the added ones after it, side by side.
+                    qsizetype r = i;
+                    while (r < h.lines.size() && h.lines[r].kind == gitparse::DiffLine::Kind::Removed) ++r;
+                    qsizetype a = r;
+                    while (a < h.lines.size() && h.lines[a].kind == gitparse::DiffLine::Kind::Added) ++a;
+                    const qsizetype removed = r - i;
+                    const qsizetype added = a - r;
+                    for (qsizetype k = 0; k < std::max(removed, added); ++k) {
+                        const int row = int(left.kinds.size());
+                        if (k < removed) left.add(h.lines[i + k].text, '-', h.lines[i + k].oldLine);
+                        else left.add({}, '.', 0);
+                        if (k < added) {
+                            right.add(h.lines[r + k].text, '+', h.lines[r + k].newLine);
+                            nextNew = h.lines[r + k].newLine + 1;
+                        } else {
+                            right.add({}, '.', 0);
+                        }
+                        sideLines_.append(k < added ? h.lines[r + k].newLine : std::max(1, nextNew));
+                        if (k < removed) maxLine = std::max(maxLine, h.lines[i + k].oldLine);
+                        if (k < added) maxLine = std::max(maxLine, h.lines[r + k].newLine);
+                        if (k < removed && k < added) {
+                            QByteArray before = h.lines[i + k].text;
+                            QByteArray after = h.lines[r + k].text;
+                            if (before.endsWith('\r')) before.chop(1);
+                            if (after.endsWith('\r')) after.chop(1);
+                            const worddiff::Changes c = worddiff::compare(before, after);
+                            for (const worddiff::Range& w : c.removed) left.words.append({row, w});
+                            for (const worddiff::Range& w : c.added) right.words.append({row, w});
+                        }
+                    }
+                    i = a - 1;
+                }
+            }
+        }
+    }
+    if (truncated_) both(tr("… the rest of the changes are too long to show.").toUtf8(), 'h', 0, 0, 0);
+    leftKinds_ = left.kinds;
+    rightKinds_ = right.kinds;
+    const int digits = int(QByteArray::number(maxLine).size());
+    const int width = std::max(digits, 2);
+    auto fill = [&](EditorView* view, const Side& side, int wordIndicator) {
+        auto* e = static_cast<DiffEditor*>(view);
+        e->digits = digits;
+        e->setLanguage(LanguageRegistry::forPath(path_));
+        e->send(SCI_SETREADONLY, 0);
+        e->setContent(side.text);
+        e->send(SCI_SETREADONLY, 1);
+        e->send(SCI_EMPTYUNDOBUFFER);
+        for (int line = 0; line < side.kinds.size(); ++line) {
+            const QByteArray number = side.numbers[line].rightJustified(width, ' ');
+            e->send(SCI_MARGINSETTEXT, line, reinterpret_cast<sptr_t>(number.constData()));
+            e->send(SCI_MARGINSETSTYLE, line, STYLE_LINENUMBER);
+            const char kind = side.kinds[line];
+            if (kind == '-') e->send(SCI_MARKERADD, line, EditorView::kCompareRemoved);
+            else if (kind == '+') e->send(SCI_MARKERADD, line, EditorView::kCompareAdded);
+            else if (kind == 'h' || kind == 'S' || kind == '.') e->send(SCI_MARKERADD, line, kHeaderMarker);
+            if (kind == 'h' || kind == 'S') {
+                const sptr_t start = e->send(SCI_POSITIONFROMLINE, line);
+                e->send(SCI_SETINDICATORCURRENT, kHeaderText);
+                e->send(SCI_INDICATORFILLRANGE, start, e->send(SCI_GETLINEENDPOSITION, line) - start);
+            }
+        }
+        e->send(SCI_SETINDICATORCURRENT, wordIndicator);
+        for (const Side::Word& w : side.words)
+            e->send(SCI_INDICATORFILLRANGE, e->send(SCI_POSITIONFROMLINE, w.line) + w.range.start, w.range.length);
+        e->send(SCI_GOTOPOS, 0);
+    };
+    fill(left_, left, kWordRemoved);
+    fill(right_, right, kWordAdded);
+    stack_->setCurrentWidget(sides_);
 }
 
 QList<gitparse::PatchPart> DiffView::partsAt(int viewLine, bool* lines) const {
