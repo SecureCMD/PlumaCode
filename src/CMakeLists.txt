@@ -23,6 +23,8 @@ qt_add_library(plumacore STATIC
     core/Indentation.cpp
     core/Indentation.h
     core/FuzzyMatcher.cpp
+    core/Conflicts.cpp
+    core/Conflicts.h
     core/GitFlow.cpp
     core/GitLog.cpp
     core/GitLog.h
@@ -255,6 +257,8 @@ qt_add_library(plumaapp STATIC
     ui/SideBar.h
     ui/QuickPanel.h
     ui/ChangeMarkers.cpp
+    ui/ConflictMarkers.cpp
+    ui/ConflictMarkers.h
     ui/ChangeMarkers.h
     ui/Chrome.cpp
     ui/Chrome.h

@@ -134,6 +134,18 @@
         <source>Working Copy: %1 changed, %2 staged</source>
         <translation>Copia de trabajo: %1 cambiados, %2 preparados</translation>
     </message>
+    <message>
+        <source>Resolve Using &amp;Mine</source>
+        <translation>Resolver con lo &amp;mío</translation>
+    </message>
+    <message>
+        <source>Resolve Using &amp;Theirs</source>
+        <translation>Resolver con lo &amp;suyo</translation>
+    </message>
+    <message>
+        <source>Mark as &amp;Resolved</source>
+        <translation>Marcar como &amp;resuelto</translation>
+    </message>
 </context>
 <context>
     <name>CommandLine</name>
@@ -250,6 +262,25 @@
     <message>
         <source>The commit changes no files.</source>
         <translation>El commit no cambia ningún archivo.</translation>
+    </message>
+</context>
+<context>
+    <name>ConflictMarkers</name>
+    <message>
+        <source>Keep Mine</source>
+        <translation>Mantener los míos</translation>
+    </message>
+    <message>
+        <source>Keep Theirs</source>
+        <translation>Quedarse con lo suyo</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Quedarse con los dos</translation>
+    </message>
+    <message>
+        <source>Mine: %1 · Theirs: %2</source>
+        <translation>Mío: %1 · Suyo: %2</translation>
     </message>
 </context>
 <context>
@@ -1008,6 +1039,10 @@
     <message>
         <source>git said something unexpected about %1.</source>
         <translation>git dijo algo inesperado sobre %1.</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>No se pudo escribir %1.</translation>
     </message>
 </context>
 <context>
@@ -4495,24 +4530,12 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>¿Descartar los cambios de %1 archivos?</translation>
     </message>
     <message>
-        <source>The files go back to how they are in the last commit. New files go to the trash.</source>
-        <translation>Los archivos vuelven a como están en el último commit. Los archivos nuevos van a la papelera.</translation>
-    </message>
-    <message>
-        <source>The files go back to how they are in the last commit. This cannot be undone.</source>
-        <translation>Los archivos vuelven a como están en el último commit. No se puede deshacer.</translation>
-    </message>
-    <message>
         <source>&amp;Discard</source>
         <translation>&amp;Descartar</translation>
     </message>
     <message>
         <source>Discard these changes in %1?</source>
         <translation>¿Descartar estos cambios de %1?</translation>
-    </message>
-    <message>
-        <source>They are taken out of the file in the working copy. This cannot be undone.</source>
-        <translation>Se quitan del archivo en la copia de trabajo. No se puede deshacer.</translation>
     </message>
     <message>
         <source>Committing…</source>
@@ -5113,6 +5136,118 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Stash %1</source>
         <translation>Stash %1</translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation>Merge</translation>
+    </message>
+    <message>
+        <source>&amp;Undo</source>
+        <translation>&amp;Deshacer</translation>
+    </message>
+    <message>
+        <source>&amp;Continue</source>
+        <translation>&amp;Continuar</translation>
+    </message>
+    <message>
+        <source>A&amp;bort</source>
+        <translation>A&amp;bortar</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Preparar</translation>
+    </message>
+    <message>
+        <source>Unstage</source>
+        <translation>Quitar de lo preparado</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>The files go back to how they are in the last commit. New files go to the trash. Undo brings them back.</source>
+        <translation>Los archivos vuelven a como están en el último commit. Los archivos nuevos van a la papelera. Deshacer los recupera.</translation>
+    </message>
+    <message>
+        <source>The files go back to how they are in the last commit. Undo brings them back.</source>
+        <translation>Los archivos vuelven a como están en el último commit. Deshacer los recupera.</translation>
+    </message>
+    <message>
+        <source>They are taken out of the file in the working copy. Undo brings them back.</source>
+        <translation>Se quitan del archivo en la copia de trabajo. Deshacer los recupera.</translation>
+    </message>
+    <message>
+        <source>Amend</source>
+        <translation>Modificar commit</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>A merge is half done.</source>
+        <translation>Hay un merge a medias.</translation>
+    </message>
+    <message>
+        <source>A rebase is half done.</source>
+        <translation>Hay un rebase a medias.</translation>
+    </message>
+    <message>
+        <source>A cherry-pick is half done.</source>
+        <translation>Hay un cherry-pick a medias.</translation>
+    </message>
+    <message>
+        <source>A revert is half done.</source>
+        <translation>Hay un revert a medias.</translation>
+    </message>
+    <message>
+        <source>%1 stopped half way.</source>
+        <translation>%1 se paró a medias.</translation>
+    </message>
+    <message>
+        <source>1 file is in conflict: resolve it (its menu, or the editor&apos;s buttons) and stage it, then Continue.</source>
+        <translation>Hay 1 archivo en conflicto: resuélvelo (con su menú o con los botones del editor), prepáralo y pulsa Continuar.</translation>
+    </message>
+    <message>
+        <source>%1 files are in conflict: resolve them (their menu, or the editor&apos;s buttons) and stage them, then Continue.</source>
+        <translation>Hay %1 archivos en conflicto: resuélvelos (con su menú o con los botones del editor), prepáralos y pulsa Continuar.</translation>
+    </message>
+    <message>
+        <source>Continue to finish it, or Abort to go back to how it was.</source>
+        <translation>Continuar para terminarlo, o Abortar para volver a como estaba.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Continuar</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>Abortar</translation>
+    </message>
+    <message>
+        <source>Could not resolve the conflict.</source>
+        <translation>No se pudo resolver el conflicto.</translation>
+    </message>
+    <message>
+        <source>&amp;Undo %1</source>
+        <translation>&amp;Deshacer «%1»</translation>
+    </message>
+    <message>
+        <source>Nothing to undo</source>
+        <translation>Nada que deshacer</translation>
+    </message>
+    <message>
+        <source>Undo the last %1</source>
+        <translation>Deshacer la última acción: %1</translation>
+    </message>
+    <message>
+        <source>Undone: %1.</source>
+        <translation>Deshecho: %1.</translation>
+    </message>
+    <message>
+        <source>Could not undo %1.</source>
+        <translation>No se pudo deshacer «%1».</translation>
     </message>
 </context>
 <context>

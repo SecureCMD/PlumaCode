@@ -136,6 +136,34 @@ public:
     // A cherry-pick or revert stopped half way.
     bool picking() const;
 
+    // GT-41: what undoing needs. The index as a tree object (empty if it cannot be written:
+    // files in conflict), to put back with restoreIndex().
+    void snapshotIndex(std::function<void(const QString& tree)> done);
+    void restoreIndex(const QString& tree, OutcomeDone done);
+    // Files of the working copy kept as git objects before they are thrown away; a file that
+    // is not there is kept as "not there".
+    struct SavedFile {
+        QString path;
+        QString blob;  // empty: there was no file
+    };
+    void saveFiles(const QStringList& paths, std::function<void(const QList<SavedFile>&)> done);
+    void restoreFiles(const QList<SavedFile>& files, std::function<void(bool ok, const QString& error)> done);
+    // How an action is undone, given the repository.
+    using UndoRunFactory = std::function<void(GitRepository* repository, OutcomeDone done)>;
+
+    // GT-40: what is half done in the working copy, if anything.
+    enum class Operation { None, Merge, Rebase, CherryPick, Revert };
+    Operation operation() const;
+    // Goes on with it (its conflicts resolved and staged): the merge's commit, the rebase's next
+    // commit…; or gives it up, back to how it was before.
+    void continueOperation(OutcomeDone done);
+    void abortOperation(OutcomeDone done);
+    // A file in conflict resolved: with my side, with theirs (a side that deleted it deletes it),
+    // or as it is in the working copy now. Then staged. During a rebase "mine" is the commit
+    // being put on top, which git calls "theirs".
+    enum class Resolution { Mine, Theirs, AsIs };
+    void resolve(const QStringList& paths, Resolution resolution, std::function<void(bool ok, const QString& error)> done);
+
     // GT-14: the remotes ("origin"…), read with the rest.
     const QStringList& remotes() const { return remotes_; }
     // Fetches every remote (pruning remote branches deleted there). `ask`: git may ask for a
