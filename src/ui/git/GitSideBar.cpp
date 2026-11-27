@@ -46,7 +46,15 @@ GitSideBar::GitSideBar(QWidget* parent) : QWidget(parent) {
     connect(filter_, &QLineEdit::textChanged, this, &GitSideBar::applyFilter);
     connect(tree_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) { activate(item); });
     connect(tree_, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
-        if (item && Kind(item->data(0, kKindRole).toInt()) == Kind::WorkingCopy) emit workingCopyChosen();
+        if (!item) return;
+        switch (Kind(item->data(0, kKindRole).toInt())) {
+        case Kind::WorkingCopy: emit workingCopyChosen(); break;
+        case Kind::History: emit historyChosen({}); break;
+        case Kind::Local:
+        case Kind::Remote:
+        case Kind::Tag: emit historyChosen(item->data(0, kNameRole).toString()); break;
+        default: break;
+        }
     });
     connect(tree_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         QTreeWidgetItem* item = tree_->itemAt(pos);
@@ -68,6 +76,7 @@ void GitSideBar::activate(QTreeWidgetItem* item) {
     case Kind::Local: emit checkoutRequested(name); break;
     case Kind::Remote: emit checkoutRemoteRequested(name); break;
     case Kind::WorkingCopy: emit workingCopyChosen(); break;
+    case Kind::History: emit historyChosen({}); break;
     default: item->setExpanded(!item->isExpanded()); break;
     }
 }
@@ -140,6 +149,7 @@ void GitSideBar::update(const GitRepository& repository) {
     QTreeWidgetItem* workingCopy = leaf(workspace, Kind::WorkingCopy, tr("Working Copy"), {},
                                         status.files.isEmpty() ? QString() : QString::number(status.files.size()));
     workingCopy->setToolTip(0, tr("The changes not yet in a commit"));
+    leaf(workspace, Kind::History, tr("History"), {})->setToolTip(0, tr("The commits of the current branch"));
     if (!repository.stashes().isEmpty()) {
         QTreeWidgetItem* stashes = leaf(workspace, Kind::Stashes, tr("Stashes"), {}, QString::number(repository.stashes().size()));
         for (const gitparse::Stash& s : repository.stashes()) {

@@ -202,6 +202,57 @@
     </message>
 </context>
 <context>
+    <name>CommitView</name>
+    <message>
+        <source>Files changed in the commit</source>
+        <translation>Archivos cambiados en el commit</translation>
+    </message>
+    <message>
+        <source>Choose a commit to see it.</source>
+        <translation>Elige un commit para verlo.</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Committed by</source>
+        <translation>Commit hecho por</translation>
+    </message>
+    <message>
+        <source>Parents</source>
+        <translation>Padres</translation>
+    </message>
+    <message>
+        <source>Parent</source>
+        <translation>Padre</translation>
+    </message>
+    <message>
+        <source>none (the first commit)</source>
+        <translation>ninguno (el primer commit)</translation>
+    </message>
+    <message>
+        <source>Labels</source>
+        <translation>Etiquetas</translation>
+    </message>
+    <message>
+        <source>A merge: its changes against the first parent.</source>
+        <translation>Un merge: sus cambios respecto al primer padre.</translation>
+    </message>
+    <message>
+        <source>Renamed from %1</source>
+        <translation>Renombrado desde %1</translation>
+    </message>
+    <message>
+        <source>The commit changes no files.</source>
+        <translation>El commit no cambia ningún archivo.</translation>
+    </message>
+</context>
+<context>
     <name>ConnectDialog</name>
     <message>
         <source>Connect to Server</source>
@@ -946,6 +997,10 @@
         <source>Some files are still in conflict. Resolve them and stage them first.</source>
         <translation>Aún hay archivos en conflicto. Resuélvelos y prepáralos primero.</translation>
     </message>
+    <message>
+        <source>git said something unexpected about %1.</source>
+        <translation>git dijo algo inesperado sobre %1.</translation>
+    </message>
 </context>
 <context>
     <name>GitSideBar</name>
@@ -1000,6 +1055,14 @@
     <message>
         <source>Tags</source>
         <translation>Etiquetas</translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>Historial</translation>
+    </message>
+    <message>
+        <source>The commits of the current branch</source>
+        <translation>Los commits de la rama actual</translation>
     </message>
 </context>
 <context>
@@ -2429,6 +2492,68 @@
     <message>
         <source>There are no rules.</source>
         <translation>No hay reglas.</translation>
+    </message>
+</context>
+<context>
+    <name>HistoryModel</name>
+    <message>
+        <source>Subject</source>
+        <translation>Asunto</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Fecha</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+</context>
+<context>
+    <name>HistoryView</name>
+    <message>
+        <source>History</source>
+        <translation>Historial</translation>
+    </message>
+    <message>
+        <source>This branch</source>
+        <translation>Esta rama</translation>
+    </message>
+    <message>
+        <source>All branches</source>
+        <translation>Todas las ramas</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Mensaje</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Archivo</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Commits</source>
+        <translation>Commits</translation>
+    </message>
+    <message>
+        <source>History of %1</source>
+        <translation>Historial de %1</translation>
     </message>
 </context>
 <context>

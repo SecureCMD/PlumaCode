@@ -18,6 +18,9 @@
 #include "core/Theme.h"
 
 class ChangesView;
+class CommitView;
+class HistoryView;
+class QStackedWidget;
 class CommitComposer;
 class QDockWidget;
 class QPlainTextEdit;
@@ -48,6 +51,12 @@ public:
     ChangesView* changes() const { return changes_; }
     DiffView* diff() const { return diff_; }
     CommitComposer* composer() const { return composer_; }
+    HistoryView* history() const { return history_; }
+    CommitView* commitView() const { return commitView_; }
+    // GT-30: what the middle and the right show: the working copy, or a history and a commit.
+    void showWorkingCopy();
+    void showHistory(const QString& ref);
+    bool showingHistory() const;
     QDockWidget* activityPanel() const { return activity_; }
 
     // Where the window keeps its size, its columns and its options between runs (a file in the
@@ -124,6 +133,10 @@ private:
     DiffView* diff_ = nullptr;
     QSplitter* splitter_ = nullptr;
     QSplitter* middle_ = nullptr;
+    QStackedWidget* middleStack_ = nullptr;
+    QStackedWidget* rightStack_ = nullptr;
+    HistoryView* history_ = nullptr;
+    CommitView* commitView_ = nullptr;
     CommitComposer* composer_ = nullptr;
     QDockWidget* activity_ = nullptr;
     QPlainTextEdit* activityText_ = nullptr;
