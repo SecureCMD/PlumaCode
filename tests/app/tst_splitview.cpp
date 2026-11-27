@@ -10,6 +10,9 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QListWidget>
+#include <QMimeData>
+#include <QToolButton>
 #include <QSplitter>
 #include <QTabBar>
 #include <QTabWidget>
@@ -26,6 +29,7 @@
 #include "ui/GroupGrid.h"
 #include "markdown/MarkdownView.h"
 #include "ui/MainWindow.h"
+#include "ui/TabGroup.h"
 
 namespace {
 
@@ -415,6 +419,112 @@ private slots:
         QCOMPARE(names(w.group(1)), QStringList{QStringLiteral("m.md")});
         // Discard the edits without asking.
         doc->editor()->send(SCI_SETSAVEPOINT);
+    }
+
+    // TT-01..03: names are never cut short; the tabs that do not fit are hidden and listed in a
+    // panel that the button at the end of the bar opens, where they can be reordered and dragged
+    // back to the bar.
+    void tabsThatDoNotFit() {
+        MainWindow w;
+        w.resize(900, 500);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QStringList names;
+        for (int i = 0; i < 20; ++i) {
+            names << QStringLiteral("document-%1-with-a-long-name.txt").arg(i, 2, 10, QLatin1Char('0'));
+            QVERIFY(writeFile(files_ + u'/' + names.last()));
+            QVERIFY(w.openFile(files_ + u'/' + names.last()));
+        }
+        auto* group = qobject_cast<TabGroup*>(w.group(0));
+        QVERIFY(group);
+        QApplication::processEvents();
+        QTabBar* bar = group->tabBar();
+        QCOMPARE(bar->elideMode(), Qt::ElideNone);
+        auto visible = [&] {
+            QList<int> shown;
+            for (int i = 0; i < group->count(); ++i)
+                if (bar->isTabVisible(i)) shown << i;
+            return shown;
+        };
+        auto check = [&] {
+            const QList<int> shown = visible();
+            QVERIFY(!shown.isEmpty());
+            QCOMPARE(shown.last() - shown.first() + 1, shown.size());  // one run
+            QVERIFY(shown.contains(group->currentIndex()));
+            QCOMPARE(shown.size() + group->hiddenTabs().size(), group->count());
+            for (int i : shown) QVERIFY2(bar->tabRect(i).right() <= bar->width(), qPrintable(QString::number(i)));
+            QVERIFY(group->overflowButton()->isVisible());
+            QCOMPARE(group->overflowButton()->text(), QString::number(group->hiddenTabs().size()));
+        };
+        check();
+        QVERIFY(visible().contains(19));  // the last opened, current
+        QVERIFY(!visible().contains(0));
+        QCOMPARE(group->overflowButton()->toolTip(), QStringLiteral("Tabs that do not fit: %1").arg(group->hiddenTabs().size()));
+
+        // Going to a hidden tab shows it.
+        group->setCurrentIndex(0);
+        QApplication::processEvents();
+        check();
+        QVERIFY(visible().contains(0));
+
+        // The panel lists the hidden ones; a click shows one.
+        group->showOverflow();
+        QVERIFY(group->overflowShown());
+        QListWidget* list = group->overflowList();
+        const QList<int> hidden = group->hiddenTabs();
+        QCOMPARE(list->count(), hidden.size());
+        for (int row = 0; row < list->count(); ++row)
+            QCOMPARE(list->item(row)->text(), group->tabText(hidden[row]));
+        QWidget* chosen = group->widget(hidden.last());
+        emit list->itemClicked(list->item(list->count() - 1));
+        QApplication::processEvents();
+        QVERIFY(!group->overflowShown());
+        QCOMPARE(group->currentWidget(), chosen);
+        check();
+
+        // Reordered in the panel: the hidden tabs swap places.
+        group->setCurrentIndex(0);
+        QApplication::processEvents();
+        group->showOverflow();
+        const QList<int> before = group->hiddenTabs();
+        QWidget* a = group->widget(before[0]);
+        QWidget* b = group->widget(before[1]);
+        QVERIFY(list->model()->moveRow(QModelIndex(), 0, QModelIndex(), 2));  // the first after the second
+        QApplication::processEvents();
+        QApplication::processEvents();
+        QCOMPARE(group->indexOf(b), before[0]);
+        QCOMPARE(group->indexOf(a), before[1]);
+
+        // Dragged from the panel to the bar: it goes where it is dropped, current.
+        group->showOverflow();
+        const QList<int> shown = visible();
+        QWidget* moving = group->widget(group->hiddenTabs().last());
+        QMimeData mime;
+        mime.setData(TabGroup::kTabMime, QByteArray::number(quintptr(moving)));
+        QCOMPARE(group->draggedTab(&mime), moving);
+        const QRect target = bar->tabRect(shown.first());
+        const QPoint dropAt(target.left() + 2, target.center().y());
+        QDragEnterEvent enter(dropAt, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, {});
+        QCoreApplication::sendEvent(bar, &enter);
+        QVERIFY(enter.isAccepted());  // the bar takes it
+        QDropEvent drop(QPointF(dropAt), Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, {});
+        QCoreApplication::sendEvent(bar, &drop);
+        QApplication::processEvents();
+        QCOMPARE(group->currentWidget(), moving);
+        QCOMPARE(group->indexOf(moving), shown.first());  // before the tab it was dropped on
+        QVERIFY(!group->overflowShown());
+        check();
+        // Another group's tab is not taken.
+        QMimeData other;
+        other.setData(TabGroup::kTabMime, QByteArray::number(quintptr(&w)));
+        QVERIFY(!group->draggedTab(&other));
+
+        // Wide enough again, every tab shows and the button goes.
+        w.resize(6000, 500);
+        QApplication::processEvents();
+        QApplication::processEvents();
+        QVERIFY(group->hiddenTabs().isEmpty());
+        QVERIFY(!group->overflowButton()->isVisible());
     }
 
     void draggingTabs() {

@@ -3862,6 +3862,13 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     </message>
 </context>
 <context>
+    <name>TabGroup</name>
+    <message>
+        <source>Tabs that do not fit: %1</source>
+        <translation>Pestañas que no caben: %1</translation>
+    </message>
+</context>
+<context>
     <name>Theme</name>
     <message>
         <source>a theme must be a JSON object</source>
