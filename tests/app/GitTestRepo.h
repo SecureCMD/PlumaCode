@@ -13,6 +13,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include "git/GitRepository.h"
+
 class GitTestRepo {
 public:
     GitTestRepo() : path_(QDir(dir_.path()).filePath(QStringLiteral("work"))) {
@@ -21,7 +23,11 @@ public:
         git({"config", "user.name", "Test"});
         git({"config", "user.email", "test@example.com"});
         git({"config", "commit.gpgsign", "false"});
+        // Windows' git writes CRLF by default (core.autocrlf): the tests compare bytes.
+        git({"config", "core.autocrlf", "false"});
     }
+    // The repositories found stop watching its folder before it is deleted (Windows warns).
+    ~GitTestRepo() { GitRepository::forgetAllForTesting(); }
 
     static bool available() { return !QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty(); }
 
