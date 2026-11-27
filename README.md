@@ -202,6 +202,9 @@ source and back, keeping the caret, the selection and undo; each file remembers 
 file is saved exactly as written: PlumaCode never reformats it.
 
 - **View → Outline** (Cmd/Ctrl+Shift+O) lists the headings; a click goes to one.
+- The round button at the top right of the preview (a sun or a moon), or **View → Light or Dark
+  Preview**, shows the preview light or dark whatever the theme; the editor keeps its colours.
+  It applies to every document of the window, and the session remembers it.
 - Links open with Cmd/Ctrl+click. Images show inline; pasting or dropping one saves it in an
   `attachments` folder next to the document (`"markdown": {"attachmentsFolder": …}`) and adds
   the link.
@@ -526,7 +529,7 @@ for macOS next to it; commit the results.
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |
-| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |
+| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
 | `tst_urlscheme` | `plumacode://` URLs from the Finder extension are checked (paths, limits, actions); New File numbers taken names and never writes over a file; folders open with the side bar |
 | `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the dialog that turns it on |

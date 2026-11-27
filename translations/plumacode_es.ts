@@ -3476,6 +3476,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>&amp;YARA Rules…</source>
         <translation>Reglas &amp;YARA…</translation>
     </message>
+    <message>
+        <source>Light or Dark Preview</source>
+        <translation>Vista previa clara u oscura</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -4605,6 +4609,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Insert Table</source>
         <translation>Insertar tabla</translation>
+    </message>
+    <message>
+        <source>Light Preview</source>
+        <translation>Vista previa clara</translation>
+    </message>
+    <message>
+        <source>Dark Preview</source>
+        <translation>Vista previa oscura</translation>
     </message>
 </context>
 <context>

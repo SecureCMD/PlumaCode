@@ -31,6 +31,9 @@
 #include <QThreadPool>
 #include <QActionGroup>
 #include <QHelpEvent>
+#include <QIcon>
+#include <QPainter>
+#include <QPixmap>
 #include <QToolButton>
 #include <QToolTip>
 
@@ -74,6 +77,14 @@ MarkdownView::MarkdownView(QWidget* parent) : QTextEdit(parent) {
 
     layout_ = new MdLayout(document());
     document()->setDocumentLayout(layout_);
+    // MD-18: light or dark, at the top right.
+    appearanceButton_ = new QToolButton(viewport());
+    appearanceButton_->setObjectName(QStringLiteral("appearanceButton"));
+    appearanceButton_->setFocusPolicy(Qt::NoFocus);
+    appearanceButton_->setCursor(Qt::ArrowCursor);
+    appearanceButton_->setFixedSize(30, 30);
+    appearanceButton_->setIconSize(QSize(18, 18));
+    connect(appearanceButton_, &QToolButton::clicked, this, &MarkdownView::appearanceToggleRequested);
     applyTheme(plumacode::Theme::builtin(systemIsDark()));
 
     connect(this, &QTextEdit::cursorPositionChanged, this, &MarkdownView::updateActiveRange);
@@ -110,8 +121,64 @@ void MarkdownView::applyTheme(const plumacode::Theme& theme) {
     p.setColor(QPalette::Highlight, QColor::fromRgb(QRgb(c.selection)));
     p.setColor(QPalette::HighlightedText, QColor::fromRgb(QRgb(c.text)));
     setPalette(p);
+    // Under the window's style sheet the viewport keeps a palette of its own: it gets this
+    // one too, or its background stays the first theme's (MD-18).
+    viewport()->setPalette(p);
     layout_->setTheme(theme);
     document()->setDefaultFont(layout_->textFont());
+    updateAppearanceButton(theme);
+}
+
+void MarkdownView::setAppearanceButtonVisible(bool on) {
+    appearanceButton_->setVisible(on);
+    if (on) placeAppearanceButton();
+}
+
+void MarkdownView::placeAppearanceButton() {
+    appearanceButton_->move(viewport()->width() - appearanceButton_->width() - 10, 10);
+    appearanceButton_->raise();
+}
+
+// A sun on dark colours (to go light), a moon on light ones (to go dark), drawn in the colour
+// of the Markdown markers on a round button of the page's colours.
+void MarkdownView::updateAppearanceButton(const plumacode::Theme& theme) {
+    const auto& c = theme.markdown.colors;
+    const QColor background = QColor::fromRgb(QRgb(c.background));
+    dark_ = plumacode::markdownIsDark(theme);
+    const QColor ink = QColor::fromRgb(QRgb(c.text));
+    const qreal dpr = devicePixelRatioF();
+    QPixmap icon(QSize(18, 18) * dpr);
+    icon.setDevicePixelRatio(dpr);
+    icon.fill(Qt::transparent);
+    QPainter p(&icon);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QPointF centre(9, 9);
+    if (dark_) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink);
+        p.drawEllipse(centre, 3.6, 3.6);
+        p.setPen(QPen(ink, 1.6, Qt::SolidLine, Qt::RoundCap));
+        for (int k = 0; k < 8; ++k) {
+            const qreal a = k * M_PI / 4;
+            p.drawLine(centre + QPointF(std::cos(a), std::sin(a)) * 5.8, centre + QPointF(std::cos(a), std::sin(a)) * 8);
+        }
+    } else {
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink);
+        p.drawEllipse(centre, 7, 7);
+        p.setCompositionMode(QPainter::CompositionMode_Clear);
+        p.drawEllipse(centre + QPointF(3.6, -3), 6, 6);
+    }
+    p.end();
+    appearanceButton_->setIcon(QIcon(icon));
+    const QString tip = dark_ ? tr("Light Preview") : tr("Dark Preview");
+    appearanceButton_->setToolTip(tip);
+    appearanceButton_->setAccessibleName(tip);
+    const QColor hover = QColor::fromRgb(QRgb(c.codeBackground));
+    appearanceButton_->setStyleSheet(
+        QStringLiteral("QToolButton { background: %1; border: 1px solid %2; border-radius: 15px; padding: 0; }"
+                       "QToolButton:hover { background: %3; }")
+            .arg(background.name(), QColor::fromRgb(QRgb(c.tableBorder)).name(), hover.name()));
 }
 
 void MarkdownView::waitForBackgroundWork() {
@@ -317,6 +384,7 @@ void MarkdownView::updateActiveRange() {
 void MarkdownView::resizeEvent(QResizeEvent* event) {
     QTextEdit::resizeEvent(event);
     layout_->setViewportWidth(viewport()->width());
+    placeAppearanceButton();
 }
 
 void MarkdownView::changeEvent(QEvent* event) {
