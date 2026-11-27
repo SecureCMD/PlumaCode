@@ -536,8 +536,9 @@ private slots:
         other.setData(TabGroup::kTabMime, QByteArray::number(quintptr(&w)));
         QVERIFY(!group->draggedTab(&other));
 
-        // Wide enough again, every tab shows and the button goes.
-        w.resize(6000, 500);
+        // With tabs closed until the rest fit, every tab shows and the button goes. (Closing,
+        // not widening: a window is never wider than the screen, which CI's is not much.)
+        while (group->count() > 2) QVERIFY(w.closeTab(qobject_cast<DocumentTab*>(group->widget(0))));
         QApplication::processEvents();
         QApplication::processEvents();
         QVERIFY(group->hiddenTabs().isEmpty());
