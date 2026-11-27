@@ -63,6 +63,9 @@ public:
     struct Outcome {
         bool ok = false;
         bool blockedByChanges = false;
+        bool rejected = false;   // GT-14: a push the remote turned down (it has commits we do not)
+        bool conflicts = false;  // GT-14: a pull that stopped with files in conflict
+        bool cancelled = false;
         QString message;  // what went wrong, or a note (changes left in a stash)
     };
     using OutcomeDone = std::function<void(const Outcome&)>;
@@ -96,6 +99,20 @@ public:
 
     // Above this, a diff is shown cut (GT-07).
     static constexpr qsizetype kMaxDiffBytes = 8 * 1024 * 1024;
+
+    // GT-14: the remotes ("origin"…), read with the rest.
+    const QStringList& remotes() const { return remotes_; }
+    // Fetches every remote (pruning remote branches deleted there). `ask`: git may ask for a
+    // password (false for the fetch in the background: then it fails instead).
+    void fetch(bool ask, OutcomeDone done, GitRunner::Progress progress = {});
+    // Brings the remote branch the current one follows into it: merging, or with `rebase`
+    // rebasing on it. Changes in the way: as switchBranch() (`stash`).
+    void pull(bool rebase, bool stash, OutcomeDone done, GitRunner::Progress progress = {});
+    // Sends the current branch to the remote branch it follows; one that follows none is
+    // published on `origin` (or the only remote) and follows it from then on.
+    void push(OutcomeDone done, GitRunner::Progress progress = {});
+    // Stops the fetch, pull or push running.
+    void cancel();
 
     // What the commands that change the repository report: ok, or git's message.
     using Done = std::function<void(bool ok, const QString& error)>;
@@ -135,7 +152,9 @@ signals:
 private:
     GitRepository(const QString& root, const QString& gitDir, const QString& commonDir, const QString& program);
     void watch();
-    void switchWith(const QStringList& args, bool stash, OutcomeDone done);
+    // Runs `args` (through runner_->remote() when `progress` or `remote`); when changes in the
+    // working copy are in the way and `stash`, puts them in a stash around it.
+    void withStash(const QStringList& args, bool stash, bool remote, GitRunner::Progress progress, OutcomeDone done);
 
     QString root_;
     QString gitDir_;
@@ -146,6 +165,7 @@ private:
     plumacode::gitparse::Status status_;
     QList<plumacode::gitparse::Ref> refs_;
     QList<plumacode::gitparse::Stash> stashes_;
+    QStringList remotes_;
     QString lastError_;
     QList<Activity> activity_;
     bool loaded_ = false;

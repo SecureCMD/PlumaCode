@@ -73,3 +73,7 @@ private:
 // called when the dialog closes.
 void askSshQuestion(const plumacode::remote::Connection::Question& question,
                     const plumacode::remote::Connection::Answer& answer);
+// GT-14: git's (and the ssh git runs) the same way, titled with the repository; a user name is
+// typed in the open. Nothing is kept.
+void askGitQuestion(const plumacode::remote::Connection::Question& question,
+                    const plumacode::remote::Connection::Answer& answer);

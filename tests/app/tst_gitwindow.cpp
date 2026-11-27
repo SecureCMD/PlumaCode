@@ -7,6 +7,8 @@
 // bar with its list of branches.
 
 #include <QAction>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QCheckBox>
 #include <QDockWidget>
 #include <QPlainTextEdit>
@@ -24,10 +26,13 @@
 #include "GitTestRepo.h"
 #include "editor/EditorView.h"
 #include "git/GitRepository.h"
+#include "git/GitRunner.h"
 #include "ui/CommandRegistry.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
+#include "remote/Connection.h"
 #include "ui/QuickPanel.h"
+#include "ui/RemoteDialogs.h"
 #include "ui/StatusBar.h"
 #include "ui/git/ChangesView.h"
 #include "ui/git/CommitComposer.h"
@@ -488,7 +493,104 @@ private slots:
         QCOMPARE(again.diff()->context(), 7);
         QVERIFY(again.diff()->ignoreWhitespace());
     }
+
+    // GT-14: Push and Pull from the toolbar, with how many commits each moves; the stash
+    // question when changes are in the way of a pull.
+    void pushAndPull() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("First"));
+        const QString bare = t.addRemote({QStringLiteral("main")});
+        t.commit(QStringLiteral("b.txt"), "b\n", QStringLiteral("Ours"));
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_COMPARE_WITH_TIMEOUT(window.pushAction()->text(), QStringLiteral("P&ush ↑1"), 10000);
+        QVERIFY(window.fetchAction()->isEnabled());
+        window.pushAction()->trigger();
+        QVERIFY(window.remoteBusy());
+        QVERIFY(!window.pushAction()->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(!window.remoteBusy(), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(window.pushAction()->text(), QStringLiteral("P&ush"), 10000);
+        QCOMPARE(t.git({"log", "-1", "--format=%s", "main"}, bare).trimmed(), "Ours"_ba);
+
+        // Someone else's commit, fetched: Pull says so.
+        const QString other = t.clone(bare, QStringLiteral("other"));
+        QFile f(QDir(other).filePath(QStringLiteral("b.txt")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("theirs\n");
+        f.close();
+        t.git({"commit", "-q", "-am", "Theirs"}, other);
+        t.git({"push", "-q"}, other);
+        window.fetchAction()->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.remoteBusy(), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(window.pullAction()->text(), QStringLiteral("&Pull ↓1"), 10000);
+        shot(&window, QStringLiteral("git-pull-push"));
+        // Changes of ours, one to the file they changed: the question, then stash, pull and back.
+        t.write(QStringLiteral("a.txt"), "mine\n");
+        t.write(QStringLiteral("b.txt"), "b, mine\n");
+        window.pullAction()->trigger();
+        QMessageBox* box = waitForBox(QStringLiteral("gitStashQuestion"));
+        QVERIFY(box);
+        shot(box, QStringLiteral("git-pull-stash"));
+        box->buttons().first()->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.remoteBusy(), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(t.git({"log", "-1", "--format=%s"}).trimmed(), "Theirs"_ba, 10000);
+        QCOMPARE(t.read(QStringLiteral("a.txt")), "mine\n"_ba);
+        // Its changes to b.txt clash with theirs: kept in the stash, and said so.
+        QMessageBox* note = waitForBox(QStringLiteral("gitNote"));
+        QVERIFY(note);
+        note->close();
+        QCOMPARE(t.git({"stash", "list"}).isEmpty(), false);
+    }
+
+    // GT-14: git's questions in a dialog: a user name in the open, a password hidden.
+    void credentialsDialog() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("First"));
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        remote::setGitAskHandler(askGitQuestion);
+        GitRunner::Result result;
+        bool done = false;
+        repo->runner()->remote({"-c", "credential.helper=", "credential", "fill"}, [&](const GitRunner::Result& r) {
+            result = r;
+            done = true;
+        }, {}, true, "protocol=https\nhost=example.com\n\n");
+        auto answer = [&](const QString& text, QLineEdit::EchoMode echo) {
+            QDialog* dialog = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT((dialog = [] {
+                for (QWidget* w : QApplication::topLevelWidgets())
+                    if (w->objectName() == u"gitSecret" && w->isVisible() && !w->property("answered").toBool()) return qobject_cast<QDialog*>(w);
+                return static_cast<QDialog*>(nullptr);
+            }()), 20000);
+            QVERIFY(dialog->windowTitle().contains(QStringLiteral("work")));
+            auto* field = dialog->findChild<QLineEdit*>();
+            QCOMPARE(field->echoMode(), echo);
+            field->setText(text);
+            dialog->setProperty("answered", true);
+            dialog->accept();
+        };
+        answer(QStringLiteral("ana"), QLineEdit::Normal);
+        answer(QStringLiteral("s3cret"), QLineEdit::Password);
+        QTRY_VERIFY_WITH_TIMEOUT(done, 20000);
+        remote::setGitAskHandler({});
+        QVERIFY2(result.out.contains("username=ana\n") && result.out.contains("password=s3cret\n"), result.out.constData());
+    }
 };
 
-QTEST_MAIN(TestGitWindow)
+// GT-14: git runs this program to ask for passwords, as it runs PlumaCode.
+int main(int argc, char** argv) {
+    if (const std::optional<int> askpass = plumacode::remote::askpassMain(argc, argv)) return *askpass;
+    QApplication app(argc, argv);
+    TestGitWindow test;
+    QTEST_SET_MAIN_SOURCE_PATH
+    return QTest::qExec(&test, argc, argv);
+}
 #include "tst_gitwindow.moc"

@@ -30,7 +30,23 @@ bool useTrash = true;
 
 bool blockedByChanges(const QByteArray& err) {
     return err.contains("would be overwritten by checkout") || err.contains("would be overwritten by switch")
-        || err.contains("Please commit your changes or stash them");
+        || err.contains("would be overwritten by merge") || err.contains("Please commit your changes or stash them")
+        || err.contains("cannot pull with rebase: You have unstaged changes")
+        || err.contains("cannot pull with rebase: Your index contains uncommitted changes");
+}
+
+// GT-14: git's answer, the parts worth saying in the window.
+GitRepository::Outcome outcomeOf(const GitRunner::Result& result) {
+    GitRepository::Outcome o;
+    o.ok = result.ok();
+    o.cancelled = result.cancelled;
+    if (o.ok || o.cancelled) return o;
+    const QByteArray all = result.out + result.err;
+    o.rejected = all.contains("[rejected]") || all.contains("non-fast-forward") || all.contains("fetch first");
+    o.conflicts = all.contains("CONFLICT") || all.contains("Automatic merge failed") || all.contains("could not apply");
+    o.message = result.message();
+    if (o.message.isEmpty()) o.message = QString::fromUtf8(result.out).trimmed();
+    return o;
 }
 
 }  // namespace
@@ -142,7 +158,7 @@ void GitRepository::refreshNow() {
         again_ = true;
         return;
     }
-    reading_ = 3;
+    reading_ = 4;
     auto finished = [this] {
         if (--reading_ > 0) return;
         loaded_ = true;
@@ -169,6 +185,10 @@ void GitRepository::refreshNow() {
                       if (result.ok()) refs_ = gitparse::parseRefs(result.out);
                       finished();
                   });
+    runner_->read({QStringLiteral("remote")}, [this, finished](const GitRunner::Result& result) {
+        if (result.ok()) remotes_ = QString::fromUtf8(result.out).split(u'\n', Qt::SkipEmptyParts);
+        finished();
+    });
     runner_->read({QStringLiteral("stash"), QStringLiteral("list"), QStringLiteral("-z"),
                    QStringLiteral("--format=") + QLatin1String(gitparse::kStashFormat)},
                   [this, finished](const GitRunner::Result& result) {
@@ -178,42 +198,44 @@ void GitRepository::refreshNow() {
 }
 
 void GitRepository::switchBranch(const QString& name, bool stash, OutcomeDone done) {
-    switchWith({QStringLiteral("switch"), QStringLiteral("--no-guess"), name}, stash, std::move(done));
+    withStash({QStringLiteral("switch"), QStringLiteral("--no-guess"), name}, stash, false, {}, std::move(done));
 }
 
-void GitRepository::switchWith(const QStringList& args, bool stash, OutcomeDone done) {
-    runner_->write(args, [this, args, stash, done](const GitRunner::Result& result) {
-        if (result.ok()) {
-            done({true, false, {}});
-            return;
-        }
-        if (!blockedByChanges(result.err)) {
-            done({false, false, result.message()});
+void GitRepository::withStash(const QStringList& args, bool stash, bool remote, GitRunner::Progress progress, OutcomeDone done) {
+    auto run = [this, args, remote, progress](GitRunner::Done then) {
+        if (remote) runner_->remote(args, std::move(then), progress, true);
+        else runner_->write(args, std::move(then));
+    };
+    run([this, run, stash, done](const GitRunner::Result& result) {
+        if (result.ok() || result.cancelled || !blockedByChanges(result.err)) {
+            done(outcomeOf(result));
             return;
         }
         if (!stash) {
-            done({false, true, result.message()});
+            Outcome o;
+            o.blockedByChanges = true;
+            o.message = result.message();
+            done(o);
             return;
         }
         const QString from = status_.branch.isEmpty() ? status_.oid.left(7) : status_.branch;
         runner_->write({QStringLiteral("stash"), QStringLiteral("push"), QStringLiteral("--include-untracked"), QStringLiteral("-m"),
                         tr("PlumaCode: changes from %1").arg(from)},
-                       [this, args, done](const GitRunner::Result& stashed) {
+                       [this, run, done](const GitRunner::Result& stashed) {
             if (!stashed.ok()) {
-                done({false, false, stashed.message()});
+                done(outcomeOf(stashed));
                 return;
             }
-            runner_->write(args, [this, done](const GitRunner::Result& switched) {
-                const bool ok = switched.ok();
-                const QString switchError = switched.message();
-                // The changes back in the working copy: on the new branch, or on the old one
-                // if that failed.
-                runner_->write({QStringLiteral("stash"), QStringLiteral("pop")}, [ok, switchError, done](const GitRunner::Result& popped) {
-                    if (!ok) done({false, false, switchError});
-                    else if (!popped.ok())
-                        done({true, false, tr("The branch changed, but your changes did not apply cleanly on it: they "
-                                              "are kept in the stash, and the files with conflicts are marked.")});
-                    else done({true, false, {}});
+            run([this, done](const GitRunner::Result& again) {
+                const Outcome outcome = outcomeOf(again);
+                // The changes back in the working copy: after the command, or as they were if
+                // it failed.
+                runner_->write({QStringLiteral("stash"), QStringLiteral("pop")}, [outcome, done](const GitRunner::Result& popped) {
+                    Outcome o = outcome;
+                    if (o.ok && !popped.ok())
+                        o.message = tr("It went well, but your changes did not apply cleanly afterwards: they are kept in "
+                                       "the stash, and the files with conflicts are marked.");
+                    done(o);
                 });
             });
         });
@@ -238,7 +260,7 @@ void GitRepository::checkoutRemote(const QString& remoteName, bool stash, Outcom
         return;
     }
     // git makes the branch only once the files could change: nothing is left half done.
-    switchWith({QStringLiteral("switch"), QStringLiteral("--track"), remoteName}, stash, std::move(done));
+    withStash({QStringLiteral("switch"), QStringLiteral("--track"), remoteName}, stash, false, {}, std::move(done));
 }
 
 void GitRepository::diff(const gitparse::FileChange& file, const DiffOptions& options, DiffDone done) {
@@ -416,3 +438,49 @@ void GitRepository::lastCommitMessage(std::function<void(const QString&)> done) 
         done(r.ok() ? QString::fromUtf8(r.out).trimmed() : QString());
     });
 }
+
+void GitRepository::fetch(bool ask, OutcomeDone done, GitRunner::Progress progress) {
+    runner_->remote({QStringLiteral("fetch"), QStringLiteral("--all"), QStringLiteral("--prune"), QStringLiteral("--progress")},
+                    [done](const GitRunner::Result& r) {
+                        if (done) done(outcomeOf(r));
+                    },
+                    std::move(progress), ask);
+}
+
+void GitRepository::pull(bool rebase, bool stash, OutcomeDone done, GitRunner::Progress progress) {
+    if (status_.branch.isEmpty() || status_.upstream.isEmpty()) {
+        Outcome o;
+        o.message = status_.branch.isEmpty() ? tr("HEAD is not on a branch: there is nothing to pull into.")
+                                             : tr("%1 follows no remote branch. Push it first to publish it.").arg(status_.branch);
+        QTimer::singleShot(0, this, [done, o] { done(o); });
+        return;
+    }
+    QStringList args{QStringLiteral("pull"), QStringLiteral("--progress")};
+    args << (rebase ? QStringLiteral("--rebase") : QStringLiteral("--no-rebase"));
+    withStash(args, stash, true, std::move(progress), std::move(done));
+}
+
+void GitRepository::push(OutcomeDone done, GitRunner::Progress progress) {
+    const QString branch = status_.branch;
+    QStringList args{QStringLiteral("push"), QStringLiteral("--progress")};
+    if (branch.isEmpty()) {
+        Outcome o;
+        o.message = tr("HEAD is not on a branch: there is nothing to push.");
+        QTimer::singleShot(0, this, [done, o] { done(o); });
+        return;
+    }
+    if (status_.upstream.isEmpty()) {
+        // Published, and followed from then on.
+        const QString remote = remotes_.contains(QStringLiteral("origin")) ? QStringLiteral("origin") : remotes_.value(0);
+        if (remote.isEmpty()) {
+            Outcome o;
+            o.message = tr("The repository has no remote to push to.");
+            QTimer::singleShot(0, this, [done, o] { done(o); });
+            return;
+        }
+        args << QStringLiteral("--set-upstream") << remote << branch;
+    }
+    runner_->remote(args, [done](const GitRunner::Result& r) { done(outcomeOf(r)); }, std::move(progress), true);
+}
+
+void GitRepository::cancel() { runner_->cancel(); }

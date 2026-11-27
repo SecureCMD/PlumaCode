@@ -5,12 +5,14 @@
 // branches, tags, stashes), switching branches with and without changes in the way, a remote
 // branch checked out as a local one, and a file's changes.
 
+#include <QApplication>
 #include <QSignalSpy>
 #include <QTest>
 
 #include "GitTestRepo.h"
 #include "git/GitRepository.h"
 #include "git/GitRunner.h"
+#include "remote/Connection.h"
 
 using namespace plumacode;
 using namespace Qt::StringLiterals;
@@ -482,7 +484,144 @@ private slots:
         QVERIFY(!repo->activity().isEmpty());
         QCOMPARE(repo->activity().last().arguments.first(), QStringLiteral("commit"));
     }
+
+    // GT-14: what another person pushed comes with Fetch and Pull; ours goes with Push.
+    void fetchPullPush() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("first"));
+        const QString bare = t.addRemote({QStringLiteral("main")});
+        const QString other = t.clone(bare, QStringLiteral("other"));
+        QFile f(QDir(other).filePath(QStringLiteral("b.txt")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("b\n");
+        f.close();
+        t.git({"add", "b.txt"}, other);
+        t.git({"commit", "-q", "-m", "theirs"}, other);
+        t.git({"push", "-q"}, other);
+
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        QCOMPARE(repo->remotes(), QStringList{QStringLiteral("origin")});
+        QStringList progress;
+        GitRepository::Outcome o = run([&](auto d) { repo->fetch(true, d, [&](const QString& p) { progress << p; }); });
+        QVERIFY2(o.ok, qPrintable(o.message));
+        settle(repo);
+        QCOMPARE(repo->status().behind, 1);
+
+        // A change of ours in the way of the pull: put away and back.
+        t.write(QStringLiteral("b.txt"), "mine\n");
+        o = run([&](auto d) { repo->pull(false, false, d); });
+        QVERIFY(!o.ok);
+        QVERIFY2(o.blockedByChanges, qPrintable(o.message));
+        QFile::remove(t.file(QStringLiteral("b.txt")));
+        t.write(QStringLiteral("a.txt"), "a, changed\n");
+        o = run([&](auto d) { repo->pull(false, true, d); });
+        QVERIFY2(o.ok, qPrintable(o.message));
+        QCOMPARE(t.read(QStringLiteral("b.txt")), "b\n"_ba);
+        QCOMPARE(t.read(QStringLiteral("a.txt")), "a, changed\n"_ba);
+        settle(repo);
+        QCOMPARE(repo->status().behind, 0);
+
+        // Ours, pushed.
+        t.git({"commit", "-q", "-am", "ours"});
+        settle(repo);
+        QCOMPARE(repo->status().ahead, 1);
+        o = run([&](auto d) { repo->push(d); });
+        QVERIFY2(o.ok, qPrintable(o.message));
+        settle(repo);
+        QCOMPARE(repo->status().ahead, 0);
+        QCOMPARE(t.git({"log", "-1", "--format=%s", "main"}, bare).trimmed(), "ours"_ba);
+
+        // Theirs again, and ours not pulled first: the push is turned down.
+        t.git({"pull", "-q"}, other);
+        f.setFileName(QDir(other).filePath(QStringLiteral("c.txt")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("c\n");
+        f.close();
+        t.git({"add", "c.txt"}, other);
+        t.git({"commit", "-q", "-m", "theirs again"}, other);
+        t.git({"push", "-q"}, other);
+        t.commit(QStringLiteral("d.txt"), "d\n", QStringLiteral("ours again"));
+        o = run([&](auto d) { repo->push(d); });
+        QVERIFY(!o.ok);
+        QVERIFY2(o.rejected, qPrintable(o.message));
+        // Pull with rebase: ours on top of theirs, then the push goes.
+        o = run([&](auto d) { repo->pull(true, false, d); });
+        QVERIFY2(o.ok, qPrintable(o.message));
+        QCOMPARE(t.git({"log", "-2", "--format=%s"}).trimmed(), "ours again\ntheirs again"_ba);
+        o = run([&](auto d) { repo->push(d); });
+        QVERIFY2(o.ok, qPrintable(o.message));
+    }
+
+    // GT-14: a new branch is published on its first push, and follows it from then on.
+    void pushPublishesBranch() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("first"));
+        const QString bare = t.addRemote({QStringLiteral("main")});
+        t.git({"switch", "-q", "-c", "feature/x"});
+        t.commit(QStringLiteral("x.txt"), "x\n", QStringLiteral("x"));
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        QVERIFY(repo->status().upstream.isEmpty());
+        GitRepository::Outcome o = run([&](auto d) { repo->pull(false, false, d); });
+        QVERIFY(!o.ok);
+        QVERIFY(o.message.contains(QStringLiteral("feature/x")));
+        o = run([&](auto d) { repo->push(d); });
+        QVERIFY2(o.ok, qPrintable(o.message));
+        settle(repo);
+        QCOMPARE(repo->status().upstream, QStringLiteral("origin/feature/x"));
+        QCOMPARE(t.git({"log", "-1", "--format=%s", "feature/x"}, bare).trimmed(), "x"_ba);
+    }
+
+    // GT-14: git asks for a user name and a password through this program (as GIT_ASKPASS),
+    // and the answers reach it. `git credential fill` asks as a fetch over HTTPS would, without
+    // a server; the system's credential helpers are left out.
+    void asksForCredentials() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("first"));
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        QList<remote::Connection::Question> questions;
+        remote::setGitAskHandler([&](const remote::Connection::Question& q, const remote::Connection::Answer& answer) {
+            questions << q;
+            answer(q.visible ? QStringLiteral("ana") : QStringLiteral("s3cret"));
+        });
+        GitRunner::Result result;
+        bool done = false;
+        repo->runner()->remote({"-c", "credential.helper=", "credential", "fill"}, [&](const GitRunner::Result& r) {
+            result = r;
+            done = true;
+        }, {}, true, "protocol=https\nhost=example.com\n\n");
+        QTRY_VERIFY_WITH_TIMEOUT(done, 20000);
+        remote::setGitAskHandler({});
+        QVERIFY2(result.ok(), qPrintable(result.message()));
+        QVERIFY2(result.out.contains("username=ana\n") && result.out.contains("password=s3cret\n"), result.out.constData());
+        QCOMPARE(questions.size(), 2);
+        QVERIFY(questions[0].prompt.startsWith(QStringLiteral("Username")));
+        QVERIFY(questions[0].visible);
+        QVERIFY(questions[1].secret && !questions[1].visible);
+        QCOMPARE(questions[0].destination, repo->root());
+
+        // Not answered: git is told so, and gives up.
+        remote::setGitAskHandler([](const remote::Connection::Question&, const remote::Connection::Answer& answer) { answer(std::nullopt); });
+        done = false;
+        repo->runner()->remote({"-c", "credential.helper=", "credential", "fill"}, [&](const GitRunner::Result& r) {
+            result = r;
+            done = true;
+        }, {}, true, "protocol=https\nhost=example.com\n\n");
+        QTRY_VERIFY_WITH_TIMEOUT(done, 20000);
+        remote::setGitAskHandler({});
+        QVERIFY(!result.ok());
+    }
 };
 
-QTEST_MAIN(TestGitRepository)
+// GT-14: git runs this program to ask for passwords (asksForCredentials()), as it runs PlumaCode.
+int main(int argc, char** argv) {
+    if (const std::optional<int> askpass = plumacode::remote::askpassMain(argc, argv)) return *askpass;
+    QApplication app(argc, argv);
+    TestGitRepository test;
+    QTEST_SET_MAIN_SOURCE_PATH
+    return QTest::qExec(&test, argc, argv);
+}
+
 #include "tst_gitrepository.moc"

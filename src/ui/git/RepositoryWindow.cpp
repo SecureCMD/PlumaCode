@@ -4,30 +4,33 @@
 #include "ui/git/RepositoryWindow.h"
 
 #include <QAction>
-#include <QCloseEvent>
-#include <QDockWidget>
-#include <QFile>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QPlainTextEdit>
-#include <QSaveFile>
 #include <QApplication>
+#include <QCloseEvent>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDockWidget>
 #include <QEvent>
-#include <QFontDatabase>
+#include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QHash>
+#include <QHBoxLayout>
 #include <QImageReader>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QShortcut>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QUrl>
 
@@ -69,6 +72,15 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     tools->setObjectName(QStringLiteral("gitToolBar"));
     tools->setMovable(false);
     tools->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    // GT-14: what Tower has first.
+    fetch_ = tools->addAction(tr("&Fetch"), this, &RepositoryWindow::fetch);
+    fetch_->setToolTip(tr("Get what is new on the remotes, without changing your branches"));
+    fetch_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F));
+    pull_ = tools->addAction(tr("&Pull"), this, &RepositoryWindow::pull);
+    pull_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
+    push_ = tools->addAction(tr("P&ush"), this, &RepositoryWindow::push);
+    push_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_U));
+    tools->addSeparator();
     QAction* refresh = tools->addAction(tr("&Refresh"), this, [this] {
         if (repository_) repository_->refreshNow();
     });
@@ -128,6 +140,29 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     splitter_->setChildrenCollapsible(false);
     setCentralWidget(splitter_);
     statusBar();
+    // GT-14: while a fetch, pull or push runs: what git says it is doing, and Cancel.
+    progress_ = new QWidget(this);
+    progress_->setObjectName(QStringLiteral("gitProgress"));
+    auto* progressLayout = new QHBoxLayout(progress_);
+    progressLayout->setContentsMargins(0, 0, 0, 0);
+    progressText_ = new QLabel(progress_);
+    progressText_->setMinimumWidth(260);
+    progressLayout->addWidget(progressText_);
+    auto* cancel = new QToolButton(progress_);
+    cancel->setObjectName(QStringLiteral("gitCancel"));
+    cancel->setText(tr("Cancel"));
+    connect(cancel, &QToolButton::clicked, this, [this] {
+        if (repository_) repository_->cancel();
+    });
+    progressLayout->addWidget(cancel);
+    statusBar()->addPermanentWidget(progress_);
+    progress_->hide();
+    autoFetch_ = new QTimer(this);
+    connect(autoFetch_, &QTimer::timeout, this, [this] {
+        // In the background: no questions, no boxes; what failed is in the activity.
+        if (!repository_ || remoteBusy_ || repository_->runner()->writing() || repository_->remotes().isEmpty()) return;
+        repository_->fetch(false, {});
+    });
     resize(1200, 760);
 
     connect(sideBar_, &GitSideBar::checkoutRequested, this, [this](const QString& b) { checkout(this, repository_, b, false); });
@@ -214,6 +249,7 @@ void RepositoryWindow::repositoryChanged() {
     branchLabel_->setToolTip(status.upstream.isEmpty() ? tr("The branch follows no remote branch")
                                                        : tr("Follows %1").arg(status.upstream));
     sideBar_->update(*repository_);
+    updateRemoteActions();
     const auto before = changes_->currentFile();
     changes_->setFiles(status.files);
     int staged = 0;
@@ -534,4 +570,123 @@ void RepositoryWindow::saveState() const {
 void RepositoryWindow::closeEvent(QCloseEvent* event) {
     saveState();
     QMainWindow::closeEvent(event);
+}
+
+void RepositoryWindow::setRemoteOptions(bool pullRebase, int autoFetchMinutes) {
+    pullRebase_ = pullRebase;
+    updateRemoteActions();
+    if (autoFetchMinutes <= 0) {
+        autoFetch_->stop();
+    } else if (autoFetch_->interval() != autoFetchMinutes * 60000 || !autoFetch_->isActive()) {
+        autoFetch_->start(autoFetchMinutes * 60000);
+    }
+}
+
+void RepositoryWindow::updateRemoteActions() {
+    if (!repository_) return;
+    const gitparse::Status& status = repository_->status();
+    const bool remotes = !repository_->remotes().isEmpty();
+    fetch_->setEnabled(remotes && !remoteBusy_);
+    pull_->setEnabled(remotes && !remoteBusy_ && !status.branch.isEmpty());
+    push_->setEnabled(remotes && !remoteBusy_ && !status.branch.isEmpty());
+    // As Tower: how many commits each would bring or send.
+    pull_->setText(status.behind > 0 ? tr("&Pull ↓%1").arg(status.behind) : tr("&Pull"));
+    push_->setText(status.ahead > 0 ? tr("P&ush ↑%1").arg(status.ahead) : tr("P&ush"));
+    const QString follows = status.upstream.isEmpty() ? QString() : status.upstream;
+    pull_->setToolTip(follows.isEmpty() ? tr("The branch follows no remote branch: push it first")
+                      : pullRebase_     ? tr("Bring the commits of %1 into this branch, putting yours on top (rebase)").arg(follows)
+                                        : tr("Bring the commits of %1 into this branch (merge)").arg(follows));
+    push_->setToolTip(follows.isEmpty() ? tr("Publish this branch on the remote, and follow it")
+                                        : tr("Send this branch's commits to %1").arg(follows));
+}
+
+void RepositoryWindow::remoteStarted(const QString& what) {
+    remoteBusy_ = true;
+    progressText_->setText(what);
+    progress_->show();
+    updateRemoteActions();
+}
+
+void RepositoryWindow::remoteEnded(const QString& what, const GitRepository::Outcome& outcome, const std::function<void()>& again) {
+    remoteBusy_ = false;
+    progress_->hide();
+    updateRemoteActions();
+    if (outcome.cancelled) {
+        statusBar()->showMessage(tr("%1: cancelled.").arg(what), 5000);
+        return;
+    }
+    if (outcome.ok) {
+        if (!outcome.message.isEmpty()) {
+            auto* box = new QMessageBox(QMessageBox::Information, what, outcome.message, QMessageBox::Ok, this);
+            box->setObjectName(QStringLiteral("gitNote"));
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            box->open();
+        } else {
+            statusBar()->showMessage(tr("%1: done.").arg(what), 5000);
+        }
+        return;
+    }
+    if (outcome.blockedByChanges && again) {
+        auto* box = new QMessageBox(QMessageBox::Question, what, tr("Your changes in the working copy are in the way."),
+                                    QMessageBox::NoButton, this);
+        box->setObjectName(QStringLiteral("gitStashQuestion"));
+        box->setInformativeText(tr("PlumaCode can keep them in a stash, pull, and put them back."));
+        box->setToolTip(outcome.message);
+        QPushButton* stash = box->addButton(tr("&Stash and Pull"), QMessageBox::AcceptRole);
+        box->addButton(QMessageBox::Cancel);
+        box->setDefaultButton(stash);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        connect(box, &QMessageBox::finished, this, [box, stash, again] {
+            if (box->clickedButton() == stash) again();
+        });
+        box->open();
+        return;
+    }
+    QString message = outcome.message;
+    if (outcome.rejected)
+        message = tr("The remote has commits that this branch does not have yet. Pull first, then push again.") + QStringLiteral("\n\n") + message;
+    else if (outcome.conflicts)
+        message = tr("Some files are in conflict: they are marked C in the list. Resolve them and commit, or abort the merge in "
+                     "a terminal.") + QStringLiteral("\n\n") + message;
+    failed(tr("%1 did not go through.").arg(what), message);
+}
+
+void RepositoryWindow::fetch() {
+    if (!repository_ || remoteBusy_) return;
+    const QString what = tr("Fetch");
+    remoteStarted(tr("Fetching…"));
+    const QPointer<RepositoryWindow> self(this);
+    repository_->fetch(true, [self, what](const GitRepository::Outcome& o) {
+        if (self) self->remoteEnded(what, o);
+    }, [self](const QString& line) {
+        if (self) self->progressText_->setText(line);
+    });
+}
+
+void RepositoryWindow::pull() { runPull(false); }
+
+void RepositoryWindow::runPull(bool stash) {
+    if (!repository_ || remoteBusy_) return;
+    const QString what = tr("Pull");
+    remoteStarted(tr("Pulling…"));
+    const QPointer<RepositoryWindow> self(this);
+    repository_->pull(pullRebase_, stash, [self, what](const GitRepository::Outcome& o) {
+        if (self) self->remoteEnded(what, o, [self] {
+            if (self) self->runPull(true);
+        });
+    }, [self](const QString& line) {
+        if (self) self->progressText_->setText(line);
+    });
+}
+
+void RepositoryWindow::push() {
+    if (!repository_ || remoteBusy_) return;
+    const QString what = tr("Push");
+    remoteStarted(tr("Pushing…"));
+    const QPointer<RepositoryWindow> self(this);
+    repository_->push([self, what](const GitRepository::Outcome& o) {
+        if (self) self->remoteEnded(what, o);
+    }, [self](const QString& line) {
+        if (self) self->progressText_->setText(line);
+    });
 }

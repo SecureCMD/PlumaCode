@@ -67,10 +67,25 @@ public:
     // A bare repository as "origin", with `branches` pushed to it.
     QString addRemote(const QStringList& branches) {
         const QString bare = QDir(dir_.path()).filePath(QStringLiteral("origin.git"));
-        git({"init", "-q", "--bare", bare}, dir_.path());
+        // HEAD on main, as here: a clone of it checks main out (without -b it depends on
+        // init.defaultBranch, which the CI machines do not set).
+        git({"init", "-q", "--bare", "-b", "main", bare}, dir_.path());
         git({"remote", "add", "origin", bare});
         for (const QString& b : branches) git({"push", "-q", "-u", "origin", b});
         return bare;
+    }
+
+    // Another person's clone of `bare`, in a folder of its own named `name`.
+    QString clone(const QString& bare, const QString& name) const {
+        const QString path = QDir(dir_.path()).filePath(name);
+        // Without CRLF from the start: core.autocrlf set after cloning would leave the files
+        // checked out with it (Windows).
+        git({"clone", "-q", "-c", "core.autocrlf=false", bare, path}, dir_.path());
+        git({"config", "user.name", "Other"}, path);
+        git({"config", "user.email", "other@example.com"}, path);
+        git({"config", "commit.gpgsign", "false"}, path);
+        git({"config", "core.autocrlf", "false"}, path);
+        return path;
     }
 
 private:

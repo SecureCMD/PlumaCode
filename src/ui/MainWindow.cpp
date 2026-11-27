@@ -381,6 +381,7 @@ void MainWindow::applySettings() {
             const plumacode::Settings& s = settings_->settings();
             w->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? s.fontFamily : theme_.editor.fontFamily,
                              theme_.editor.fontSize > 0 ? theme_.editor.fontSize : s.fontSize);
+            w->setRemoteOptions(s.gitPullRebase, s.gitAutoFetch);
         }
     }
 }
@@ -2223,6 +2224,7 @@ void MainWindow::openRepository(const QString& from) {
             const plumacode::Settings& s = settings_->settings();
             window->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? s.fontFamily : theme_.editor.fontFamily,
                                   theme_.editor.fontSize > 0 ? theme_.editor.fontSize : s.fontSize);
+            window->setRemoteOptions(s.gitPullRebase, s.gitAutoFetch);
             if (!window->restoredGeometry()) window->move(geometry().center() - window->rect().center());
         }
         if (window->isMinimized()) window->showNormal();
