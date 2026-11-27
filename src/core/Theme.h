@@ -127,4 +127,7 @@ struct Theme {
                                      std::optional<bool> systemDark = std::nullopt);
 };
 
+// MD-18: whether a theme's Markdown preview is dark (its background is).
+bool markdownIsDark(const Theme& theme);
+
 }  // namespace plumacode
