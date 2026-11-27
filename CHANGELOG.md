@@ -19,6 +19,11 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Templates of your own in the hex editor:** describe a format in a `.hexstruct` file (structs, enums, bitfields, arrays sized by earlier fields, conditions, placement) and read files with it in the Structure tab, from your settings' `templates` folder, a folder's `.plumacode/templates`, or any file.
 - **Changed bytes since saving:** the bytes typed or pasted are tinted until the file is saved, not until it is closed.
 
+### Fixes
+
+- **Spaces in table cells:** a space typed at the end of a cell's text stays there and shows, and the next letter goes after it. Before, typing "a b" in a cell gave "ab", and Backspace after a space deleted the letter before it.
+- **Table headers cut short:** a column as wide as its text shows all of it, without an ellipsis.
+
 ## 3.0.0
 
 The third major version: a hex editor, with a data inspector, byte tools, search with wildcards, binary comparison, bookmarks, entropy and strings, the structure of PNG, ZIP, ELF, PE and Mach-O files, and large binary files on servers read as you look at them. Also recent documents with Ctrl+Tab, a clock in the menu bar and scroll bars in the theme editor.
