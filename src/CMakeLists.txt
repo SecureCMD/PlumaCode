@@ -183,6 +183,8 @@ qt_add_library(plumaapp STATIC
     ui/CommandRegistry.cpp
     ui/git/ChangesView.cpp
     ui/git/ChangesView.h
+    ui/git/CommitComposer.cpp
+    ui/git/CommitComposer.h
     ui/git/DiffView.cpp
     ui/git/DiffView.h
     ui/git/GitSideBar.cpp

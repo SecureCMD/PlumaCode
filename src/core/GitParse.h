@@ -121,8 +121,25 @@ struct FileDiff {
 // Reads `git diff` (or `git show`, `diff --no-index`) output, without colours.
 QList<FileDiff> parseDiff(QByteArrayView out);
 
+// GT-11: what to take from a diff into a patch: hunk `hunk` of the file, only its lines
+// `lines` (indexes into Hunk::lines; empty: the whole hunk).
+struct PatchPart {
+    int hunk = 0;
+    QList<int> lines;
+};
+
+// GT-11, GT-12: a patch of `parts` of `file`, for `git apply`. Forward (reverse false): applied
+// to the diff's old side (`git apply --cached` stages what the parts add and remove; the lines
+// not chosen are left out: an added line is dropped, a removed one stays as context). Reverse:
+// for `git apply --reverse` on the diff's new side (unstaging, or discarding from the working
+// copy: a line not chosen stays as it is there). A renamed file's patch is on its new path
+// only (the rename itself stays). Empty if the parts change nothing.
+QByteArray buildPatch(const FileDiff& file, const QList<PatchPart>& parts, bool reverse);
+
 // A path as git prints it: "a b" as is, "\"tab\\there\"" quoted in C style, with octal escapes
 // for bytes that are not printable.
 QString unquotePath(QByteArrayView path);
+// The other way: quoted (with escapes) only if git would.
+QByteArray quotePath(const QString& path);
 
 }  // namespace plumacode::gitparse

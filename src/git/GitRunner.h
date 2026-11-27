@@ -44,8 +44,11 @@ public:
 
     // A read; `key` not empty: the read still running under the same key is dropped.
     void read(const QStringList& arguments, Done done, const QString& key = {});
-    // A command that changes the repository, after the ones before it.
-    void write(const QStringList& arguments, Done done);
+    // A command that changes the repository, after the ones before it; `input`: what it reads
+    // (a patch for `git apply`).
+    void write(const QStringList& arguments, Done done, const QByteArray& input = {});
+    // `done` once the commands queued before it have run (at once if none are).
+    void afterWrites(std::function<void()> done);
     bool writing() const { return writing_ != nullptr || !queue_.isEmpty(); }
 
     // Run to the end (tests, and the few places that need an answer now: finding a repository).
@@ -54,16 +57,17 @@ public:
     static QStringList baseArguments();
 
 signals:
-    // GT-15: every command, for the activity log.
-    void commandFinished(const QStringList& arguments, const GitRunner::Result& result);
+    // GT-15: every command, for the activity log; `write`: one that changes the repository.
+    void commandFinished(const QStringList& arguments, const GitRunner::Result& result, bool write);
     void writingChanged(bool writing);
 
 private:
     struct Pending {
         QStringList arguments;
         Done done;
+        QByteArray input;
     };
-    QProcess* start(const QStringList& arguments, bool write, Done done);
+    QProcess* start(const QStringList& arguments, bool write, Done done, const QByteArray& input = {});
     void next();
 
     QString workTree_;

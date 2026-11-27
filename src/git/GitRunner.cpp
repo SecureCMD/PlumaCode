@@ -56,13 +56,13 @@ QStringList GitRunner::baseArguments() {
             QStringLiteral("--no-pager")};
 }
 
-QProcess* GitRunner::start(const QStringList& arguments, bool write, Done done) {
+QProcess* GitRunner::start(const QStringList& arguments, bool write, Done done, const QByteArray& input) {
     auto* process = new QProcess(this);
     process->setWorkingDirectory(workTree_);
     process->setProcessEnvironment(environment(write));
     process->setProgram(program());
     process->setArguments(baseArguments() + arguments);
-    auto finish = [this, process, arguments, done](bool started) {
+    auto finish = [this, process, arguments, write, done](bool started) {
         Result result;
         result.started = started;
         if (started) {
@@ -71,7 +71,7 @@ QProcess* GitRunner::start(const QStringList& arguments, bool write, Done done) 
             result.err = process->readAllStandardError();
         }
         process->deleteLater();
-        emit commandFinished(arguments, result);
+        emit commandFinished(arguments, result, write);
         if (done) done(result);
     };
     connect(process, &QProcess::finished, this, [finish] { finish(true); });
@@ -79,7 +79,13 @@ QProcess* GitRunner::start(const QStringList& arguments, bool write, Done done) 
     connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) finish(false);
     });
-    process->start(QIODevice::ReadOnly);
+    if (input.isEmpty()) {
+        process->start(QIODevice::ReadOnly);
+    } else {
+        process->start(QIODevice::ReadWrite);
+        process->write(input);
+        process->closeWriteChannel();
+    }
     return process;
 }
 
@@ -96,9 +102,9 @@ void GitRunner::read(const QStringList& arguments, Done done, const QString& key
     if (!key.isEmpty()) keyed_.insert(key, process);
 }
 
-void GitRunner::write(const QStringList& arguments, Done done) {
+void GitRunner::write(const QStringList& arguments, Done done, const QByteArray& input) {
     const bool was = writing();
-    queue_.append({arguments, std::move(done)});
+    queue_.append({arguments, std::move(done), input});
     if (!writing_) next();
     if (!was) emit writingChanged(true);
 }
@@ -109,11 +115,24 @@ void GitRunner::next() {
         return;
     }
     Pending pending = queue_.takeFirst();
+    if (pending.arguments.isEmpty()) {  // afterWrites()
+        if (pending.done) pending.done({});
+        next();
+        return;
+    }
     writing_ = start(pending.arguments, true, [this, done = std::move(pending.done)](const Result& result) {
         writing_ = nullptr;
         if (done) done(result);
         next();
-    });
+    }, pending.input);
+}
+
+void GitRunner::afterWrites(std::function<void()> done) {
+    if (!writing()) {
+        done();
+        return;
+    }
+    queue_.append({{}, [done](const Result&) { done(); }, {}});
 }
 
 GitRunner::Result GitRunner::runNow(const QString& program, const QString& dir, const QStringList& arguments, int timeoutMs) {

@@ -377,12 +377,28 @@ the middle, and the chosen file's changes at the right.
   changed marked, and the file's syntax coloured; images are shown before and after. − and +
   show fewer or more lines around each change; changes in spaces can be ignored. A double
   click (or Open) opens the file in the editor at that line.
+- **Staging:** each file has a check box: checked when all its changes are staged, half
+  checked when some are. Click it, or press Space on the files selected, to stage or unstage
+  them; the box above the list does all of them. A partly staged file's diff shows what is
+  staged and what is not, each under its title. Every hunk has buttons at the right of its
+  header: Stage Hunk (or Unstage Hunk) and Discard Hunk…; select some lines and they become
+  Stage Lines and Discard Lines…, for only those lines. The same is in the diff's context menu.
+- **Discarding:** the list's context menu discards whole files (after asking): they go back
+  to how they are in the last commit, and new files go to the trash.
+- **Committing:** below the list, the subject (its length turns amber past 50 characters and
+  red past 72), a description, Amend last commit (which fills in the last commit's message),
+  and the button with how many files go in; Cmd/Ctrl+Enter commits. The repository's hooks run,
+  and when one stops the commit its output is shown as it wrote it.
+- **Activity:** the Activity button shows every command PlumaCode ran in the repository, with
+  what git answered, to see what went wrong.
 - **The branch in the status bar:** the editor's status bar shows the branch of the window's
   folder, a dot when there are changes, and ↑/↓. A click (or Git → Switch Branch…, Ctrl+K, B)
-  lists the branches to switch to by typing part of the name.
+  lists the branches to switch to by typing part of the name. A file's or folder's context menu
+  in the side bar has Open in Git.
 
 The repository window runs the system's git (or `"gitPath"`), so hooks, credentials and your
-git settings work as in the terminal. Without git it says where to get it.
+git settings work as in the terminal. Without git it says where to get it. The window keeps
+its size, its columns and its options between runs.
 
 ## Folders on servers (SSH)
 
@@ -541,9 +557,9 @@ for macOS next to it; commit the results.
 | `tst_hextools` | The hex editor's tools: binary alignment (insertions, deletions and changes at random cover both files in order; periodic data; 32 MB in a moment; cancelling); the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
 | `tst_hexcodecs` | Decompressing data other programs made (zlib, deflate, gzip, xz, LZMA), cut short and damaged; every codec both ways; output limits against small files that expand hugely; IPS patches (run-length records, truncation, the "EOF" offset) and BPS ones (from a buffer with moved bytes, random changes, the wrong original, damage); XOR keys of one byte and from known text; disassembly in every architecture (all bytes covered, jump and call targets) and the test's own executable from its entry point; Intel HEX and S-record read (Wikipedia's examples, extended addresses, gaps, errors by line) and written; character tables and relative search across blocks |
 | `tst_hexyara` | YARA rules: text, hex (nibble wildcards, jumps, alternatives) and regex strings with their modifiers, overlapping matches, every kind of condition, undefined values, earlier rules, and errors that say the line |
-| `tst_gitparse` | git's output read: the working copy's status (renames, conflicts, submodules, untracked files, paths with spaces and UTF-8), branches with their upstream and ↑↓, tags, stashes, quoted paths, unified diffs (added, deleted, renamed, binary, mode changes, no newline at the end); the words that change between two lines |
-| `tst_gitrepository` | A repository made by the test, read with the system's git: status, branches, remotes, tags, stashes, changes from outside seen; switching branches with and without changes in the way, with a stash that comes back (or stays when it conflicts); a remote branch checked out as a local one; each kind of file's changes |
-| `tst_gitwindow` | The repository window: the side bar and its filter, the changed files, a file's diff (numbers, colours, words, fewer lines around), switching branches with a double click and through the stash question; from the editor: the branch in the status bar, the list of branches, the window opened once, a file opened at its line |
+| `tst_gitparse` | git's output read: the working copy's status (renames, conflicts, submodules, untracked files, paths with spaces and UTF-8), branches with their upstream and ↑↓, tags, stashes, quoted paths, unified diffs (added, deleted, renamed, binary, mode changes, no newline at the end); the words that change between two lines; patches of a hunk or some of its lines, to stage, unstage or discard (counts, positions, new files, quoted paths) |
+| `tst_gitrepository` | A repository made by the test, read with the system's git: status, branches, remotes, tags, stashes, changes from outside seen; switching branches with and without changes in the way, with a stash that comes back (or stays when it conflicts); a remote branch checked out as a local one; each kind of file's changes; files staged and unstaged (also before the first commit), lines of a hunk and of a new file staged and unstaged, lines and files discarded, a commit, an amended one and one a hook stops |
+| `tst_gitwindow` | The repository window: the side bar and its filter, the changed files, a file's diff (numbers, colours, words, fewer lines around), switching branches with a double click and through the stash question; from the editor: the branch in the status bar, the list of branches, the window opened once, a file opened at its line; staging a file by its box, a hunk by its button and lines by a selection, the staged and not staged parts, a commit and an amended one from the composer, a hook's error, discarding a hunk and a file, the activity, the window's state kept |
 | `tst_colourcodes` | Colour codes found in text in their four forms (and what is not one), alpha blended with the background, and black or white text for each colour |
 | `tst_hexpattern` | Templates of one's own: every kind of type and field, conditions, placement, expressions over earlier fields, errors with their line, and random bytes under a template that trusts them (no crash, no hang, fields within the file) |
 | `tst_hextemplates` | The structure templates: PNG, ZIP, ELF, PE and Mach-O (and universal), GIF, JPEG, BMP, WAV, MP4, PDF, SQLite, gzip, tar, Java class, DEX and WebAssembly files made byte by byte read back as their fields, the test's own executable, and the same files cut short and damaged at random (every field within the file, no crash) |
