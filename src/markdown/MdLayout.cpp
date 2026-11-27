@@ -3,6 +3,7 @@
 
 #include "markdown/MdLayout.h"
 
+#include "core/ColourCodes.h"
 #include "core/SyntaxHighlighter.h"
 #include "markdown/MdTable.h"
 #include "markdown/MdText.h"
@@ -38,6 +39,31 @@ constexpr qreal kCellPaddingV = 6;
 constexpr qreal kTableMargin = 8;
 constexpr qreal kCellLineFactor = 1.2;  // line spacing inside table cells
 constexpr qreal kMinColumn = 2 * kCellPaddingH + 16;
+
+// E-09: the colour codes of `text` between `from` and `to` on their colour (blended with
+// `background` when it has alpha), with black or white text, over the `ranges` already there;
+// not those with hidden parts (a link's address).
+void addColourCodes(QList<QTextLayout::FormatRange>& ranges, const QString& text, int from, int to, const QColor& background) {
+    if (to - from < 4 || !QStringView(text).sliced(from, to - from).contains(u'#')) return;
+    const qsizetype before = ranges.size();
+    for (const plumacode::colours::ColourCode& code : plumacode::colours::find(QStringView(text).sliced(from, to - from))) {
+        const int start = from + int(code.start);
+        const int end = start + int(code.length);
+        bool hidden = false;
+        for (qsizetype k = 0; k < before && !hidden; ++k) {
+            const QTextLayout::FormatRange& r = ranges.at(k);
+            hidden = r.start < end && r.start + r.length > start && r.format.foreground().color().alpha() == 0 &&
+                     r.format.foreground().style() != Qt::NoBrush;
+        }
+        if (hidden) continue;
+        QTextCharFormat f;
+        const auto rgb = [](quint32 v) { return QColor::fromRgb(QRgb(0xFF000000u | v)); };
+        const quint32 shown = plumacode::colours::over(code, background.rgb() & 0xFFFFFF);
+        f.setBackground(rgb(shown));
+        f.setForeground(rgb(plumacode::colours::textOn(shown)));
+        ranges.append({start, int(code.length), f});
+    }
+}
 // A pipe of a table drawn as a grid is this wide, so that no cell text fits on a line with it;
 // cell text that does not wrap is laid out on lines narrower than that.
 constexpr qreal kWall = 300000;
@@ -558,7 +584,9 @@ void MdLayout::layoutBlock(int blockNumber) {
     option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     tl->setTextOption(option);
     tl->setFont(source_ ? mono_ : text_);
-    tl->setFormats(formatsFor(info, showMarkers, inTable));
+    QList<QTextLayout::FormatRange> formats = formatsFor(info, showMarkers, inTable);
+    addColourCodes(formats, b.text(), 0, int(b.text().size()), background_);
+    tl->setFormats(formats);
 
     qreal indent = 0;
     qreal topPad = 0;
@@ -1130,6 +1158,7 @@ QList<QTextLayout::FormatRange> MdLayout::tableRowFormats(const LineInfo& info, 
             ranges.append({i, j - i, charFormat(info, role, 0, active, false)});
             i = j;
         }
+        addColourCodes(ranges, text, cell.begin, end, background_);
         pos = end;
     }
     between(pos, int(text.size()));
@@ -1646,7 +1675,8 @@ int MdLayout::verifyConsistency(QString* report) const {
         } else if (blk.exact && !blk.hidden && !blk.foldHeader && !blk.tableRow) {
             // A block marked as laid out must own a laid-out QTextLayout (catches cache entries
             // that ended up attached to a different QTextBlock).
-            const auto formats = formatsFor(blk.info(), lineActive(i, b) || source_, tableRange(i).valid());
+            auto formats = formatsFor(blk.info(), lineActive(i, b) || source_, tableRange(i).valid());
+            addColourCodes(formats, b.text(), 0, int(b.text().size()), background_);
             if (b.layout()->lineCount() == 0 || b.layout()->formats() != formats) problem = "layout formats are stale";
         }
         if (problem && mismatches++ == 0 && report) {

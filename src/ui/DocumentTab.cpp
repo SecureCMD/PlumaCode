@@ -323,6 +323,7 @@ void DocumentTab::ensureMarkdownView() {
     connect(markdown_, &QTextEdit::selectionChanged, this, &DocumentTab::caretMoved);
     connect(markdown_, &plumamd::MarkdownView::linkActivated, this, &DocumentTab::linkActivated);
     connect(markdown_, &plumamd::MarkdownView::remoteImagesAlwaysRequested, this, &DocumentTab::remoteImagesAlwaysRequested);
+    connect(markdown_, &plumamd::MarkdownView::appearanceToggleRequested, this, &DocumentTab::markdownAppearanceToggleRequested);
 }
 
 void DocumentTab::showMarkdown(const QString& text) {
@@ -402,10 +403,27 @@ void DocumentTab::applyMarkdownAppearance() {
     plumacode::Theme theme = theme_;
     theme.markdown.fontSize = std::max(6.0, theme.markdown.fontSize + zoom_);
     theme.markdown.monoFontSize = std::max(6.0, theme.markdown.monoFontSize + zoom_);
+    // MD-18: the other appearance's colours (and those of the code in it); the fonts stay.
+    if (markdownDark_ && *markdownDark_ != plumacode::markdownIsDark(theme)) {
+        const plumacode::Theme& other = plumacode::Theme::builtin(*markdownDark_);
+        theme.markdown.colors = other.markdown.colors;
+        theme.syntax = other.syntax;
+        theme.dark = *markdownDark_;
+    }
     markdown_->setTheme(theme);
     markdown_->setAttachmentsFolder(settings_.markdown.attachmentsFolder);  // MD-10
     // MD-07: remote images load without asking only when the settings say so.
     if (settings_.markdown.remoteImagesAlways) markdown_->mdLayout()->setRemoteImagesAllowed(true);
+}
+
+void DocumentTab::setMarkdownDark(std::optional<bool> dark) {
+    if (markdownDark_ == dark) return;
+    markdownDark_ = dark;
+    applyMarkdownAppearance();
+}
+
+bool DocumentTab::markdownIsDark() const {
+    return markdownDark_.value_or(plumacode::markdownIsDark(theme_));
 }
 
 void DocumentTab::setWordWrap(bool on) {

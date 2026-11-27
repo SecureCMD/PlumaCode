@@ -194,6 +194,7 @@ public:
         int sideBarWidth = 0;
         QJsonObject grid;  // G-09: GroupGrid::save(); empty for one group
         std::optional<bool> wordWrap = std::nullopt;  // turned on or off in the window; none: the setting
+        std::optional<bool> markdownDark = std::nullopt;  // MD-18: the preview light or dark; none: the theme's
         std::optional<bool> hexInspector = std::nullopt;  // HX-11, likewise
         std::optional<plumacode::hextools::Display> hexDisplay = std::nullopt;  // HX-18, likewise
         QStringList expanded;  // WS-04: the folders open in the side bar, relative to `folder`
@@ -319,6 +320,10 @@ public:
     // E-08: View > Word Wrap, for every document of the window. Until the window turns it on or
     // off, the "wordWrap" setting decides; after that the window's choice, kept in the session.
     void setWordWrap(bool on);
+    // MD-18: the Markdown preview's colours light or dark in every document of the window,
+    // whatever the theme says (none: the theme's); kept in the session. And the other one.
+    void setMarkdownDark(std::optional<bool> dark);
+    void toggleMarkdownAppearance();
     // HX-11: the data inspector in the window's hex editors.
     void setHexInspector(bool on);
     bool hexInspector() const;
@@ -497,6 +502,7 @@ private:
     plumacode::Theme theme_;
     int zoom_ = 0;
     std::optional<bool> wordWrap_;
+    std::optional<bool> markdownDark_;
     std::optional<bool> hexInspector_;  // HX-11
     std::optional<plumacode::hextools::Display> hexDisplay_;  // HX-18
     QList<QAction*> hexGroupActions_;

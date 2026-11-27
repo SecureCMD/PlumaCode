@@ -163,6 +163,10 @@ public:
     void setZoom(int zoom);
     void setWordWrap(bool on);
     bool wordWrap() const;
+    // MD-18: the Markdown preview's colours, light or dark whatever the theme says; none: the
+    // theme's. And whether they are dark now.
+    void setMarkdownDark(std::optional<bool> dark);
+    bool markdownIsDark() const;
 
     // Markdown (MD-06). Markdown files of up to markdownSizeLimit() bytes open in the live
     // preview; larger ones in the code editor, with a notice (MD-NF-6).
@@ -211,6 +215,8 @@ signals:
     void linkActivated(const QString& url);
     // MD-07: "Always Load Remote Images" on a remote image's placeholder.
     void remoteImagesAlwaysRequested();
+    // MD-18: the preview's light/dark button was clicked.
+    void markdownAppearanceToggleRequested();
     // The code editor was given another Scintilla document (a file was loaded): views follow.
     void documentReplaced();
 
@@ -316,6 +322,7 @@ private:
     bool viewDirty_ = false;  // the text moved between views with unsaved changes
     plumacode::Settings settings_ = plumacode::Settings::defaults();
     plumacode::Theme theme_;
+    std::optional<bool> markdownDark_;  // MD-18
     int zoom_ = 0;
     bool indentUsingSpaces_ = true;
     int tabSize_ = 4;
