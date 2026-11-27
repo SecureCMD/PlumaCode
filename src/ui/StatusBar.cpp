@@ -63,6 +63,15 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
         QAction* disconnect = connectionMenu_->addAction(tr("Disconnect"), server_.data(), &plumacode::remote::Connection::close);
         disconnect->setEnabled(server_->state() != State::Disconnected);
     });
+    // GT-05: the branch, after the server (as in VS Code).
+    branch_ = new QToolButton(this);
+    branch_->setAutoRaise(true);
+    branch_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    branch_->setFocusPolicy(Qt::NoFocus);
+    branch_->setAccessibleDescription(tr("Git branch"));
+    branch_->hide();
+    addWidget(branch_);
+    connect(branch_, &QToolButton::clicked, this, &StatusBar::branchClicked);
     position_ = new QLabel(this);
     addWidget(position_);
     position_->setAccessibleDescription(tr("Caret position"));
@@ -82,6 +91,14 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
     lineEnding_ = addField(lineEndingMenu_, tr("Line Endings"));
     language_ = addField(languageMenu_, tr("Syntax"));
 }
+
+void StatusBar::setBranch(const QString& text, const QString& toolTip) {
+    branch_->setText(text);
+    branch_->setToolTip(toolTip);
+    branch_->setVisible(!text.isEmpty());
+}
+
+QString StatusBar::branchText() const { return branch_->isVisible() ? branch_->text() : QString(); }
 
 QToolButton* StatusBar::addField(QMenu* menu, const QString& description) {
     auto* button = new QToolButton(this);

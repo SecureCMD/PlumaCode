@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SecureCMD
+//
+// GT-03: the repository window's side bar, as Tower's: the working copy (with how many files
+// changed) and the stashes; the branches, grouped in folders by their prefix ("feature/"), the
+// current one marked, with how far each is ahead of and behind the branch it follows; each
+// remote with its branches; the tags. A field below filters them by name. GT-04: a double
+// click (or Enter) on a branch checks it out.
+
+#pragma once
+
+#include <QSet>
+#include <QWidget>
+
+class GitRepository;
+class QLineEdit;
+class QTreeWidget;
+class QTreeWidgetItem;
+
+class GitSideBar : public QWidget {
+    Q_OBJECT
+
+public:
+    enum class Kind { Section, WorkingCopy, Stashes, Stash, Folder, Local, Remote, RemoteName, Tag };
+    static constexpr int kKindRole = Qt::UserRole;
+    static constexpr int kNameRole = Qt::UserRole + 1;
+
+    explicit GitSideBar(QWidget* parent = nullptr);
+
+    // Builds it again from the repository, keeping what is open and chosen.
+    void update(const GitRepository& repository);
+    QTreeWidget* tree() const { return tree_; }
+    QLineEdit* filterField() const { return filter_; }
+    // The item of a local or remote branch or tag called `name`; nullptr if there is none.
+    QTreeWidgetItem* itemFor(Kind kind, const QString& name) const;
+
+signals:
+    void checkoutRequested(const QString& branch);
+    void checkoutRemoteRequested(const QString& remoteBranch);
+    void workingCopyChosen();
+
+private:
+    void applyFilter();
+    void activate(QTreeWidgetItem* item);
+    QString keyOf(const QTreeWidgetItem* item) const;
+
+    QTreeWidget* tree_ = nullptr;
+    QLineEdit* filter_ = nullptr;
+    bool built_ = false;
+};

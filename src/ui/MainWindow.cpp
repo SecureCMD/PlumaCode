@@ -59,6 +59,8 @@
 #include "core/ThemeImport.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
+#include "git/GitRepository.h"
+#include "ui/git/RepositoryWindow.h"
 #include "fs/FileSystem.h"
 #include "editor/EditorView.h"
 #include "markdown/MarkdownView.h"
@@ -260,6 +262,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             if (group != tabs_ && group->isAncestorOf(now)) setActiveGroup(group);
     });
     connect(statusBar_, &StatusBar::markdownModeToggleRequested, this, &MainWindow::toggleMarkdownMode);
+    connect(statusBar_, &StatusBar::branchClicked, this, &MainWindow::switchBranch);
     connect(statusBar_, &StatusBar::reopenRequested, this, [this](plumacode::Encoding encoding) {
         if (DocumentTab* tab = currentDocument()) reopen(tab, encoding);
     });
@@ -370,6 +373,15 @@ void MainWindow::applySettings() {
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
     applyRemoteSettings();
+    // GT-01: the repository window follows the theme of the window that opened it.
+    if (repository_) {
+        repository_->setProgram(settings_->settings().gitPath);
+        if (RepositoryWindow* w = RepositoryWindow::of(repository_)) {
+            const plumacode::Settings& s = settings_->settings();
+            w->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? s.fontFamily : theme_.editor.fontFamily,
+                             theme_.editor.fontSize > 0 ? theme_.editor.fontSize : s.fontSize);
+        }
+    }
 }
 
 // Phase 7: how connections run ssh. The same for every window (they read the same file).
@@ -481,6 +493,7 @@ bool MainWindow::openFolder(const QString& path) {
     settings_->setWorkspaceFolder(folder_);  // WS-12: its own settings, if it has them
     updateTemplateFolders();
     refreshTreeStatus();  // DG-12
+    findRepository();     // GT-05
     hideStartScreen();
     updateTitle();
     // WS-04: a window that had nothing open yet takes the state kept with the folder.
@@ -1512,6 +1525,11 @@ void MainWindow::createMenus() {
 
     // MAC-06: on macOS, the system lists the windows here and adds its tab commands (Show Tab
     // Bar, Merge All Windows…).
+    // GT-01, GT-05: the repository window (as Tower) and switching branches from here.
+    QMenu* gitMenu = menuBar()->addMenu(tr("&Git"));
+    command(gitMenu, "open_repository", tr("Open &Repository"), [this] { openRepository(); });
+    command(gitMenu, "switch_branch", tr("Switch &Branch…"), [this] { switchBranch(); });
+
     QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
     windowMenu_ = windowMenu;
     command(windowMenu, "minimize", tr("&Minimize"), [this] { showMinimized(); });
@@ -2124,9 +2142,111 @@ void MainWindow::linkComparison(DocumentTab* left, DocumentTab* other) {
     mark();
 }
 
+void MainWindow::findRepository() {
+    // GT-05: off the GUI thread; the window does not wait for it. Not on servers (D2-9).
+    if (folder_.isEmpty() || plumacode::paths::isRemote(folder_)) {
+        repository_ = nullptr;
+        updateBranchStatus();
+        return;
+    }
+    const QString folder = folder_;
+    GitRepository::find(folder, settings_->settings().gitPath, this, [this, folder](GitRepository* repository, const QString&) {
+        if (folder != folder_) return;
+        if (repository_) disconnect(repository_, nullptr, this, nullptr);
+        repository_ = repository;
+        if (repository) connect(repository, &GitRepository::changed, this, &MainWindow::updateBranchStatus);
+        updateBranchStatus();
+    });
+}
+
+void MainWindow::updateBranchStatus() {
+    if (!repository_ || !repository_->loaded()) {
+        statusBar_->setBranch({}, {});
+        return;
+    }
+    const plumacode::gitparse::Status& status = repository_->status();
+    QString text = QStringLiteral("⎇ ") + (status.branch.isEmpty() ? status.oid.left(7) : status.branch);
+    // A dot when there are changes not yet in a commit; how far from the remote branch.
+    if (!status.files.isEmpty()) text += QStringLiteral(" ●");
+    if (status.ahead > 0) text += QStringLiteral(" ↑%1").arg(status.ahead);
+    if (status.behind > 0) text += QStringLiteral(" ↓%1").arg(status.behind);
+    QString tip = status.branch.isEmpty() ? tr("No branch: HEAD is at commit %1").arg(status.oid.left(7))
+                                          : tr("Branch %1").arg(status.branch);
+    if (!status.files.isEmpty()) tip += u'\n' + tr("Files changed: %1").arg(status.files.size());
+    if (!status.upstream.isEmpty()) tip += u'\n' + tr("Follows %1").arg(status.upstream);
+    tip += u'\n' + tr("Click to switch branch");
+    statusBar_->setBranch(text, tip);
+}
+
+void MainWindow::switchBranch() {
+    if (!repository_) {
+        openRepository();  // says why there is none
+        return;
+    }
+    RepositoryWindow::pickBranch(this, branchPanel_, repository_);
+}
+
+void MainWindow::openRepository() {
+    // The window's folder, or the current document's.
+    QString folder = folder_;
+    if (folder.isEmpty() && currentDocument() && !currentDocument()->path().isEmpty())
+        folder = QFileInfo(currentDocument()->path()).absolutePath();
+    if (folder.isEmpty() || plumacode::paths::isRemote(folder)) {
+        showError(tr("Open Repository"), folder.isEmpty() ? tr("Open a folder that is in a git repository first.")
+                                                          : tr("Repositories on servers cannot be opened yet."));
+        return;
+    }
+    GitRepository::find(folder, settings_->settings().gitPath, this, [this](GitRepository* repository, const QString& error) {
+        if (!repository) {
+            showError(tr("Open Repository"), error.contains(QStringLiteral("installed"))
+                                                  ? tr("git is not installed, or the path in the \"gitPath\" setting is wrong. "
+                                                       "You can get it from https://git-scm.com.")
+                                                  : error);
+            return;
+        }
+        RepositoryWindow* window = RepositoryWindow::of(repository);
+        if (!window) {
+            window = new RepositoryWindow(repository);
+            connect(window, &RepositoryWindow::openRequested, this, &MainWindow::openFromRepository);
+            const plumacode::Settings& s = settings_->settings();
+            window->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? s.fontFamily : theme_.editor.fontFamily,
+                                  theme_.editor.fontSize > 0 ? theme_.editor.fontSize : s.fontSize);
+            window->move(geometry().center() - window->rect().center());
+        }
+        if (window->isMinimized()) window->showNormal();
+        window->show();
+        window->raise();
+        window->activateWindow();
+    });
+}
+
+void MainWindow::openFromRepository(const QString& path, int line) {
+    // GT-08: in the window of its folder (this one, if it has it), brought to the front.
+    MainWindow* window = this;
+    if (QFileInfo(path).isDir()) {
+        if (folder_ != QDir::cleanPath(path)) {
+            MainWindow* other = manager_ ? manager_->windowWithFolder(path) : nullptr;
+            if (!other) {
+                openFolderInNewWindow(path);
+                return;
+            }
+            window = other;
+        }
+    } else {
+        if (manager_) window = manager_->windowForFile(path);
+        if (!window) return;
+        if (line > 0) window->openAt(path, line);
+        else window->openFile(path);
+    }
+    if (window->isMinimized()) window->showNormal();
+    window->raise();
+    window->activateWindow();
+}
+
 void MainWindow::refreshTreeStatus() {
     // DG-12: the files git sees changed, marked in the side bar; read off the GUI thread, again
     // when the repository or the folder's files change, and after saving.
+    if (repository_) repository_->refresh();  // GT-05: the dot of changes in the status bar
     if (!sideBar_) return;
     const plumacode::Settings& s = settings_->settings();
     if (folder_.isEmpty() || plumacode::paths::isRemote(folder_) || !s.gutterDiff) {
