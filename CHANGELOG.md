@@ -20,6 +20,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Changed bytes since saving:** the bytes typed or pasted are tinted until the file is saved, not until it is closed.
 - **Colour codes on their colour:** `#RRGGBB`, `#RGB`, `#RRGGBBAA` and `#RGBA` codes are shown on the colour they name (blended with the background when they have alpha), with black or white text, in the code editor and in Markdown.
 - **Light or dark Markdown preview:** a button at the top right of the preview (or View → Light or Dark Preview) shows it light or dark, whatever the theme.
+- **Tabs that do not fit:** tab names are never cut short; the tabs that do not fit go to a list at the end of the bar, where they can be reordered or dragged back to the bar.
 
 ### Fixes
 
