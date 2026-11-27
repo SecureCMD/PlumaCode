@@ -203,6 +203,8 @@ qt_add_library(plumaapp STATIC
     ui/MenuBarExtras.h
     ui/GoToLineBar.cpp
     ui/GroupGrid.cpp
+    ui/TabGroup.cpp
+    ui/TabGroup.h
     ui/GroupGrid.h
     ui/GoToLineBar.h
     ui/MarkdownTarget.cpp

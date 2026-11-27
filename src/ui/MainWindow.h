@@ -410,6 +410,7 @@ private:
     void remoteSaveFinished(DocumentTab* tab, const QString& path, const plumacode::FileResult& result);
     void discardTab(DocumentTab* tab);
     void applySettings();
+    void styleGroup(QTabWidget* group);
     void applyChrome();
     void resolveTheme();
     void showSettingsProblems();

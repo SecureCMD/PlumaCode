@@ -89,6 +89,7 @@
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
 #include "ui/StatusBar.h"
+#include "ui/TabGroup.h"
 #include "ui/ThemeEditor.h"
 
 namespace {
@@ -339,9 +340,20 @@ void MainWindow::resolveTheme() {
 // panes, cyan status bar and grey dialogs); without one, the system's style.
 void MainWindow::applyChrome() {
     const QString sheet = chrome::styleSheet(theme_.ui);
+    if (grid_)
+        for (QTabWidget* group : grid_->groups()) styleGroup(group);
     if (sheet == styleSheet()) return;
     pixelfonts::ensureLoaded(theme_.ui.fontFamily);
     setStyleSheet(sheet);
+}
+
+// TT-02: the button of the tabs that do not fit, drawn as a tab, has a chevron of the tabs'
+// colours (the system's without a "ui" section).
+void MainWindow::styleGroup(QTabWidget* group) {
+    auto* tabs = qobject_cast<TabGroup*>(group);
+    if (!tabs) return;
+    if (theme_.ui.styled) tabs->setTabTextColours(QColor::fromRgb(theme_.ui.text), QColor::fromRgb(theme_.ui.activeTabText));
+    else tabs->setTabTextColours({}, {});
 }
 
 void MainWindow::applySettings() {
@@ -2610,12 +2622,12 @@ void MainWindow::applyKeymap() {
 }
 
 QTabWidget* MainWindow::createGroup() {
-    auto* group = new QTabWidget;
+    // TT-01: names never cut short; the tabs that do not fit, in a panel at the end of the bar.
+    auto* group = new TabGroup;
     group->setDocumentMode(true);
     group->setTabsClosable(true);
     group->setMovable(true);
-    group->setElideMode(Qt::ElideMiddle);
-    group->setUsesScrollButtons(true);
+    styleGroup(group);
     group->tabBar()->installEventFilter(this);  // a click makes it current; a middle click closes a tab
     connect(group, &QTabWidget::tabCloseRequested, this, [this, group](int index) {
         closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
