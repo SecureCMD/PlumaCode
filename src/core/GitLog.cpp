@@ -6,6 +6,7 @@
 namespace plumacode::gitlog {
 
 const char* const kLogFormat = "%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s%x1e";
+const char* const kPatchLogFormat = "%x1e%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s%x00";
 
 QList<Commit> parseLog(QByteArrayView out) {
     QList<Commit> commits;
@@ -27,7 +28,10 @@ QList<Commit> parseLog(QByteArrayView out) {
             from = nul + 1;
         }
         if (f.size() < 6) continue;
-        f.append(record.sliced(from));
+        QByteArrayView subject = record.sliced(from);
+        // kPatchLogFormat: what follows the subject is not part of it.
+        if (const qsizetype nul = subject.indexOf('\0'); nul >= 0) subject = subject.first(nul);
+        f.append(subject);
         Commit c;
         c.oid = QString::fromLatin1(f[0]);
         c.parents = QString::fromLatin1(f[1]).split(u' ', Qt::SkipEmptyParts);

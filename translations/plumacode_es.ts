@@ -2,6 +2,59 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es" sourcelanguage="en">
 <context>
+    <name>BlameView</name>
+    <message>
+        <source>Blame — %1</source>
+        <translation>Blame — %1</translation>
+    </message>
+    <message>
+        <source>Reading who changed each line of %1…</source>
+        <translation>Leyendo quién cambió cada línea de %1…</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Fecha</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Línea</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Lines and who changed them</source>
+        <translation>Líneas y quién las cambió</translation>
+    </message>
+    <message>
+        <source>%1: who changed each line last. Double-click a line to see its commit.</source>
+        <translation>%1: quién cambió cada línea por última vez. Doble clic en una línea para ver su commit.</translation>
+    </message>
+    <message>
+        <source>not committed</source>
+        <translation>sin commit</translation>
+    </message>
+    <message>
+        <source>Not committed yet</source>
+        <translation>Aún sin commit</translation>
+    </message>
+    <message>
+        <source>%1 %2
+%3, %4</source>
+        <translation>%1 %2
+%3, %4</translation>
+    </message>
+</context>
+<context>
     <name>ChangeMarkers</name>
     <message>
         <source>Changes are marked against the saved file: %1</source>
@@ -145,6 +198,14 @@
     <message>
         <source>Mark as &amp;Resolved</source>
         <translation>Marcar como &amp;resuelto</translation>
+    </message>
+    <message>
+        <source>File &amp;History</source>
+        <translation>&amp;Historial del archivo</translation>
+    </message>
+    <message>
+        <source>&amp;Blame</source>
+        <translation>&amp;Blame</translation>
     </message>
 </context>
 <context>
@@ -1106,6 +1167,50 @@
     <message>
         <source>The commits of the current branch</source>
         <translation>Los commits de la rama actual</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>&amp;Abrir</translation>
+    </message>
+    <message>
+        <source>Reflog</source>
+        <translation>Reflog</translation>
+    </message>
+    <message>
+        <source>Where HEAD has been: commits, checkouts, resets… (to find lost work)</source>
+        <translation>Por dónde ha pasado HEAD: commits, cambios de rama, resets… (para encontrar trabajo perdido)</translation>
+    </message>
+    <message>
+        <source>Submodules</source>
+        <translation>Submódulos</translation>
+    </message>
+    <message>
+        <source>moved</source>
+        <translation>movido</translation>
+    </message>
+    <message>
+        <source>not here</source>
+        <translation>no está</translation>
+    </message>
+    <message>
+        <source>conflict</source>
+        <translation>conflicto</translation>
+    </message>
+    <message>
+        <source>%1 at %2 %3
+Double-click to open it</source>
+        <translation>%1 en %2 %3
+Doble clic para abrirlo</translation>
+    </message>
+    <message>
+        <source>Worktrees</source>
+        <translation>Worktrees</translation>
+    </message>
+    <message>
+        <source>%1
+Double-click to open it</source>
+        <translation>%1
+Doble clic para abrirlo</translation>
     </message>
 </context>
 <context>
@@ -2605,6 +2710,18 @@
     <message>
         <source>Copy &amp;Subject</source>
         <translation>Copiar el &amp;asunto</translation>
+    </message>
+    <message>
+        <source>Reflog: where HEAD has been</source>
+        <translation>Reflog: por dónde ha pasado HEAD</translation>
+    </message>
+    <message>
+        <source>History of line %1 of %2</source>
+        <translation>Historial de la línea %1 de %2</translation>
+    </message>
+    <message>
+        <source>History of lines %1–%2 of %3</source>
+        <translation>Historial de las líneas %1–%2 de %3</translation>
     </message>
 </context>
 <context>
@@ -4244,6 +4361,26 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>git is not installed, or the path in the &quot;gitPath&quot; setting is wrong. You can get it from https://git-scm.com.</source>
         <translation>git no está instalado, o la ruta del ajuste &quot;gitPath&quot; no es correcta. Puedes descargarlo de https://git-scm.com.</translation>
     </message>
+    <message>
+        <source>File &amp;History</source>
+        <translation>&amp;Historial del archivo</translation>
+    </message>
+    <message>
+        <source>Bl&amp;ame</source>
+        <translation>Bl&amp;ame</translation>
+    </message>
+    <message>
+        <source>Who Changed This &amp;Line</source>
+        <translation>Quién cambió esta &amp;línea</translation>
+    </message>
+    <message>
+        <source>Recent Re&amp;positories</source>
+        <translation>Repositorios recien&amp;tes</translation>
+    </message>
+    <message>
+        <source>(none yet)</source>
+        <translation>(todavía ninguno)</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -5248,6 +5385,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Could not undo %1.</source>
         <translation>No se pudo deshacer «%1».</translation>
+    </message>
+    <message>
+        <source>History from %1</source>
+        <translation>Historial desde %1</translation>
     </message>
 </context>
 <context>

@@ -24,6 +24,8 @@
 #include "editor/TextTarget.h"
 #include "git/GitRepository.h"
 
+class RepositoryWindow;
+
 class QTimer;
 class QAction;
 class QMenu;
@@ -299,7 +301,15 @@ public:
     void findRepository();
     void updateBranchStatus();
     // GT-01: the repository window of `folder` (empty: this window's folder or document's).
-    void openRepository(const QString& folder = {});
+    void openRepository(const QString& folder = {}, std::function<void(RepositoryWindow*)> then = {});
+    // GT-42: the current document's history, blame, and the history of the caret's line (or
+    // the selected lines), in its repository's window.
+    void gitFileHistory();
+    void gitBlame();
+    void gitLineHistory();
+    // GT-43: the repositories opened lately (kept with the session).
+    QStringList recentRepositories() const;
+    void fillRecentRepositories(QMenu* menu);
     void switchBranch();
     void openFromRepository(const QString& path, int line);
     // G-12: `path` in the group at the right (made if needed), and the two scrolling together.

@@ -43,6 +43,7 @@
 #include "git/GitRunner.h"
 #include "ui/Chrome.h"
 #include "ui/QuickPanel.h"
+#include "ui/git/BlameView.h"
 #include "ui/git/ChangesView.h"
 #include "ui/git/CommitComposer.h"
 #include "ui/git/CommitView.h"
@@ -247,6 +248,13 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
         history_->setTitle(tr("Stash %1").arg(name));
     });
     sideBar_->menuHook = [this](QMenu* menu, GitSideBar::Kind kind, const QString& name) { fillRefMenu(menu, int(kind), name); };
+    connect(sideBar_, &GitSideBar::reflogChosen, this, &RepositoryWindow::showReflog);
+    connect(sideBar_, &GitSideBar::submoduleOpenRequested, this, [this](const QString& path) {
+        if (repository_) emit openRepositoryRequested(QDir(repository_->root()).filePath(path));
+    });
+    connect(sideBar_, &GitSideBar::worktreeOpenRequested, this, &RepositoryWindow::openRepositoryRequested);
+    connect(changes_, &ChangesView::fileHistoryRequested, this, &RepositoryWindow::showFileHistory);
+    connect(changes_, &ChangesView::blameRequested, this, [this](const QString& path) { blame(path, 0); });
     history_->menuHook = [this](QMenu* menu, const QString& oid) { fillCommitMenu(menu, oid); };
     connect(history_, &HistoryView::commitChosen, commitView_, &CommitView::showCommit);
     connect(commitView_, &CommitView::commitLinkActivated, this, [this](const QString& oid) {
@@ -1058,6 +1066,40 @@ bool RepositoryWindow::showingHistory() const { return middleStack_->currentWidg
 void RepositoryWindow::showWorkingCopy() {
     middleStack_->setCurrentWidget(middle_);
     rightStack_->setCurrentWidget(diff_);
+}
+
+void RepositoryWindow::showReflog() {
+    middleStack_->setCurrentWidget(history_);
+    rightStack_->setCurrentWidget(commitView_);
+    history_->showReflog();
+}
+
+void RepositoryWindow::showFileHistory(const QString& path) {
+    middleStack_->setCurrentWidget(history_);
+    rightStack_->setCurrentWidget(commitView_);
+    history_->showFileHistory(path);
+}
+
+void RepositoryWindow::showLineHistory(const QString& path, int first, int last) {
+    middleStack_->setCurrentWidget(history_);
+    rightStack_->setCurrentWidget(commitView_);
+    history_->showLineHistory(path, first, std::max(first, last));
+}
+
+BlameView* RepositoryWindow::blame(const QString& path, int line) {
+    if (!repository_) return nullptr;
+    auto* view = new BlameView(repository_, path, line, this);
+    connect(view, &BlameView::commitRequested, this, [this](const QString& oid) {
+        GitRepository::LogQuery q;
+        q.ref = oid;
+        middleStack_->setCurrentWidget(history_);
+        rightStack_->setCurrentWidget(commitView_);
+        history_->showQuery(q, tr("History from %1").arg(oid.left(7)));
+        raise();
+        activateWindow();
+    });
+    view->show();
+    return view;
 }
 
 void RepositoryWindow::showHistory(const QString& ref) {

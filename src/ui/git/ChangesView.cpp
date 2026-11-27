@@ -194,6 +194,8 @@ ChangesView::ChangesView(QWidget* parent) : QWidget(parent) {
                        [this, files] { emit discardRequested(files); });
         menu.addSeparator();
         menu.addAction(tr("&Open in the Editor"), this, [this, path] { emit openRequested(path); });
+        menu.addAction(tr("File &History"), this, [this, path] { emit fileHistoryRequested(path); });
+        menu.addAction(tr("&Blame"), this, [this, path] { emit blameRequested(path); });
 #ifdef Q_OS_MACOS
         menu.addAction(tr("Show in &Finder"), this, [this, path] { emit revealRequested(path); });
 #else

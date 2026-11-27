@@ -288,6 +288,41 @@ private slots:
         QCOMPARE(quotePath(u"tab\there"_s), "\"tab\\there\""_ba);
         QCOMPARE(unquotePath(quotePath(u"q\"uo\\te"_s)), u"q\"uo\\te"_s);
     }
+
+    // GT-42, GT-43.
+    void blame() {
+        const QByteArray a(40, 'a');
+        const QByteArray b(40, 'b');
+        const QByteArray out = a + " 1 1 2\nauthor Ana\nauthor-mail <a@x>\nauthor-time 1700000000\nsummary First\nfilename f.txt\n\tone\n"
+                             + a + " 2 2\n\ttwo\n"
+                             + b + " 5 3 1\nauthor Bo\nauthor-time 1700000500\nsummary Second\nprevious " + a + " f.txt\nfilename old name.txt\n\tthree\n";
+        const QList<BlameLine> lines = parseBlame(out);
+        QCOMPARE(lines.size(), 3);
+        QCOMPARE(lines[0].author, u"Ana"_s);
+        QCOMPARE(lines[1].summary, u"First"_s);  // the headers from the first time
+        QCOMPARE(lines[1].text, "two"_ba);
+        QCOMPARE(lines[2].line, 3);
+        QCOMPARE(lines[2].originalLine, 5);
+        QCOMPARE(lines[2].originalPath, u"old name.txt"_s);
+        QCOMPARE(lines[2].date, 1700000500);
+        QVERIFY(!lines[0].uncommitted());
+    }
+
+    void submodulesAndWorktrees() {
+        const QByteArray sha(40, 'c');
+        const QList<Submodule> m = parseSubmodules(" " + sha + " lib/one (v1.0)\n+" + sha + " lib/two\n-" + sha + " lib/three\n");
+        QCOMPARE(m.size(), 3);
+        QCOMPARE(m[0].path, u"lib/one"_s);
+        QCOMPARE(m[0].describe, u"(v1.0)"_s);
+        QCOMPARE(m[1].state, '+');
+        QCOMPARE(m[2].state, '-');
+        const QList<Worktree> w = parseWorktrees("worktree /src/app\nHEAD " + sha + "\nbranch refs/heads/main\n\n"
+                                                 "worktree /src/app-fix\nHEAD " + sha + "\ndetached\nlocked\n\n");
+        QCOMPARE(w.size(), 2);
+        QCOMPARE(w[0].branch, u"main"_s);
+        QVERIFY(w[1].branch.isEmpty());
+        QVERIFY(w[1].locked);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestGitParse)

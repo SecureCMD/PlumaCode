@@ -262,7 +262,9 @@ void HistoryView::setRepository(GitRepository* repository) { repository_ = repos
 void HistoryView::setColours(const Theme&) { list_->viewport()->update(); }
 
 void HistoryView::showRef(const QString& ref) {
-    const bool changed = ref != query_.ref || model_->rowCount() == 0;
+    const bool special = query_.reflog || !query_.lines.isEmpty() || (!query_.path.isEmpty() && search_->text().isEmpty());
+    const bool changed = ref != query_.ref || model_->rowCount() == 0 || special;
+    if (special) query_ = {};
     query_.ref = ref;
     title_->setText(ref.isEmpty() ? tr("History") : tr("History of %1").arg(ref));
     {
@@ -321,7 +323,7 @@ void HistoryView::load(bool more) {
     }
     q.skip = model_->rowCount();
     // Searching: no graph (the commits found are not one line of history).
-    model_->setGraph(q.grep.isEmpty() && q.author.isEmpty() && q.path.isEmpty());
+    model_->setGraph(q.grep.isEmpty() && q.author.isEmpty() && q.path.isEmpty() && !q.reflog && q.lines.isEmpty());
     if (searchKind_->currentIndex() == 2 && !search_->text().trimmed().isEmpty()) q.ref = search_->text().trimmed(), q.all = false;
     const int request = ++request_;
     loading_ = true;
@@ -338,6 +340,38 @@ void HistoryView::load(bool more) {
 }
 
 void HistoryView::setTitle(const QString& title) { title_->setText(title); }
+
+void HistoryView::showQuery(const GitRepository::LogQuery& query, const QString& title) {
+    query_ = query;
+    {
+        const QSignalBlocker a(search_);
+        const QSignalBlocker b(scope_);
+        search_->clear();
+        scope_->setCurrentIndex(0);
+        scope_->setEnabled(false);
+    }
+    title_->setText(title);
+    keep_.clear();
+    load(false);
+}
+
+void HistoryView::showReflog() {
+    GitRepository::LogQuery q;
+    q.reflog = true;
+    showQuery(q, tr("Reflog: where HEAD has been"));
+}
+
+void HistoryView::showFileHistory(const QString& path) {
+    GitRepository::LogQuery q;
+    q.path = path;
+    showQuery(q, tr("History of %1").arg(path));
+}
+
+void HistoryView::showLineHistory(const QString& path, int first, int last) {
+    GitRepository::LogQuery q;
+    q.lines = QStringLiteral("%1,%2:%3").arg(first).arg(last).arg(path);
+    showQuery(q, first == last ? tr("History of line %1 of %2").arg(first).arg(path) : tr("History of lines %1–%2 of %3").arg(first).arg(last).arg(path));
+}
 
 QString HistoryView::currentOid() const {
     const QModelIndex i = list_->currentIndex();

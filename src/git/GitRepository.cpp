@@ -165,7 +165,9 @@ void GitRepository::refreshNow() {
         again_ = true;
         return;
     }
-    reading_ = 5;
+    const bool hasSubmodules = QFileInfo::exists(root_ + QStringLiteral("/.gitmodules"));
+    reading_ = hasSubmodules ? 7 : 6;
+    if (!hasSubmodules) submodules_.clear();
     auto finished = [this] {
         if (--reading_ > 0) return;
         loaded_ = true;
@@ -198,6 +200,17 @@ void GitRepository::refreshNow() {
                       flowConfig_ = gitflow::parseConfig(result.ok() ? result.out : QByteArray());
                       finished();
                   });
+    // GT-43.
+    if (hasSubmodules) {
+        runner_->read({QStringLiteral("submodule"), QStringLiteral("status")}, [this, finished](const GitRunner::Result& result) {
+            submodules_ = result.ok() ? gitparse::parseSubmodules(result.out) : QList<gitparse::Submodule>();
+            finished();
+        });
+    }
+    runner_->read({QStringLiteral("worktree"), QStringLiteral("list"), QStringLiteral("--porcelain")}, [this, finished](const GitRunner::Result& result) {
+        worktrees_ = result.ok() ? gitparse::parseWorktrees(result.out) : QList<gitparse::Worktree>();
+        finished();
+    });
     runner_->read({QStringLiteral("remote")}, [this, finished](const GitRunner::Result& result) {
         if (result.ok()) remotes_ = QString::fromUtf8(result.out).split(u'\n', Qt::SkipEmptyParts);
         finished();
@@ -668,8 +681,15 @@ void GitRepository::flowAbort(OutcomeDone done) {
 // GT-30, GT-31 -------------------------------------------------------------------------------
 
 void GitRepository::log(const LogQuery& q, LogDone done) {
-    QStringList args{QStringLiteral("log"), QStringLiteral("--format=") + QLatin1String(gitlog::kLogFormat), QStringLiteral("--decorate=short"),
+    QString format = QString::fromLatin1(q.lines.isEmpty() ? gitlog::kLogFormat : gitlog::kPatchLogFormat);
+    // GT-42: the reflog's own words ("checkout: moving from main to x") as the subject.
+    if (q.reflog) format.replace(QStringLiteral("%s%x1e"), QStringLiteral("%gs%x1e"));
+    QStringList args{QStringLiteral("log"), QStringLiteral("--format=") + format, QStringLiteral("--decorate=short"),
                      QStringLiteral("-n"), QString::number(q.count), QStringLiteral("--skip=") + QString::number(q.skip)};
+    if (q.reflog) args << QStringLiteral("-g");
+    if (!q.lines.isEmpty()) args << QStringLiteral("-L") + q.lines;
+    // A file's history across its renames (git follows one path at a time).
+    if (!q.path.isEmpty() && !q.all && q.lines.isEmpty() && QFileInfo(QDir(root_).filePath(q.path)).isFile()) args << QStringLiteral("--follow");
     if (!q.grep.isEmpty()) args << QStringLiteral("-i") << QStringLiteral("--fixed-strings") << QStringLiteral("--grep=") + q.grep;
     if (!q.author.isEmpty()) args << QStringLiteral("-i") << QStringLiteral("--author=") + QRegularExpression::escape(q.author);
     if (q.all) args << QStringLiteral("--branches") << QStringLiteral("--remotes") << QStringLiteral("--tags") << QStringLiteral("HEAD");
@@ -679,8 +699,10 @@ void GitRepository::log(const LogQuery& q, LogDone done) {
         QTimer::singleShot(0, this, [done] { done({}, {}); });
         return;
     }
-    args << QStringLiteral("--");
-    if (!q.path.isEmpty()) args << q.path;
+    if (q.lines.isEmpty()) {
+        args << QStringLiteral("--");
+        if (!q.path.isEmpty()) args << q.path;
+    }
     runner_->read(args, [done](const GitRunner::Result& r) {
         if (!r.ok()) done({}, r.message());
         else done(gitlog::parseLog(r.out), {});
@@ -886,4 +908,13 @@ void GitRepository::restoreFiles(const QList<SavedFile>& files, std::function<vo
         refresh();
         done(errors->isEmpty(), errors->join(u'\n'));
     });
+}
+
+// GT-42 --------------------------------------------------------------------------------------
+
+void GitRepository::blame(const QString& path, std::function<void(const QList<gitparse::BlameLine>&, const QString&)> done) {
+    runner_->read({QStringLiteral("blame"), QStringLiteral("--porcelain"), QStringLiteral("--"), path}, [done](const GitRunner::Result& r) {
+        if (!r.ok()) done({}, r.message());
+        else done(gitparse::parseBlame(r.out), {});
+    }, QStringLiteral("blame"));
 }
