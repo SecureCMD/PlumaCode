@@ -5,7 +5,8 @@
 // changed) and the stashes; the branches, grouped in folders by their prefix ("feature/"), the
 // current one marked, with how far each is ahead of and behind the branch it follows; each
 // remote with its branches; the tags. A field below filters them by name. GT-04: a double
-// click (or Enter) on a branch checks it out.
+// click (or Enter) on a branch checks it out. GT-30: choosing History, a branch or a tag shows
+// its history.
 
 #pragma once
 
@@ -21,7 +22,7 @@ class GitSideBar : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Kind { Section, WorkingCopy, Stashes, Stash, Folder, Local, Remote, RemoteName, Tag };
+    enum class Kind { Section, WorkingCopy, Stashes, Stash, Folder, Local, Remote, RemoteName, Tag, History };
     static constexpr int kKindRole = Qt::UserRole;
     static constexpr int kNameRole = Qt::UserRole + 1;
 
@@ -38,6 +39,9 @@ signals:
     void checkoutRequested(const QString& branch);
     void checkoutRemoteRequested(const QString& remoteBranch);
     void workingCopyChosen();
+    // GT-30: the history of `ref` (a branch, remote branch or tag chosen; empty: "History",
+    // the current branch's).
+    void historyChosen(const QString& ref);
 
 private:
     void applyFilter();

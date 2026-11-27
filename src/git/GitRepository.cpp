@@ -11,6 +11,7 @@
 #include <QFileSystemWatcher>
 #include <QHash>
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
@@ -111,6 +112,8 @@ GitRepository::GitRepository(const QString& root, const QString& gitDir, const Q
     // be read says why the window is empty).
     connect(runner_, &GitRunner::commandFinished, this, [this](const QStringList& args, const GitRunner::Result& result, bool write) {
         if (!write && result.ok()) return;
+        // `config --get-regexp` finding nothing (no git-flow) ends with 1: not a failure.
+        if (!write && result.exitCode == 1 && args.value(0) == u"config") return;
         Activity a{QDateTime::currentDateTime(), args, result, write};
         if (activity_.size() >= 200) activity_.removeFirst();
         activity_.append(a);
@@ -660,4 +663,73 @@ void GitRepository::flowAbort(OutcomeDone done) {
         return;
     }
     runner_->write(args, [done](const GitRunner::Result& r) { done(outcomeOf(r)); });
+}
+
+// GT-30, GT-31 -------------------------------------------------------------------------------
+
+void GitRepository::log(const LogQuery& q, LogDone done) {
+    QStringList args{QStringLiteral("log"), QStringLiteral("--format=") + QLatin1String(gitlog::kLogFormat), QStringLiteral("--decorate=short"),
+                     QStringLiteral("-n"), QString::number(q.count), QStringLiteral("--skip=") + QString::number(q.skip)};
+    if (!q.grep.isEmpty()) args << QStringLiteral("-i") << QStringLiteral("--fixed-strings") << QStringLiteral("--grep=") + q.grep;
+    if (!q.author.isEmpty()) args << QStringLiteral("-i") << QStringLiteral("--author=") + QRegularExpression::escape(q.author);
+    if (q.all) args << QStringLiteral("--branches") << QStringLiteral("--remotes") << QStringLiteral("--tags") << QStringLiteral("HEAD");
+    else if (!q.ref.isEmpty()) args << q.ref;
+    else if (status_.oid.isEmpty()) {
+        // Nothing committed yet: no history.
+        QTimer::singleShot(0, this, [done] { done({}, {}); });
+        return;
+    }
+    args << QStringLiteral("--");
+    if (!q.path.isEmpty()) args << q.path;
+    runner_->read(args, [done](const GitRunner::Result& r) {
+        if (!r.ok()) done({}, r.message());
+        else done(gitlog::parseLog(r.out), {});
+    }, QStringLiteral("log"));
+}
+
+void GitRepository::commitDetail(const QString& oid, const DiffOptions& options, std::function<void(const CommitDetail&)> done) {
+    auto detail = std::make_shared<CommitDetail>();
+    runner_->read({QStringLiteral("show"), QStringLiteral("-s"), QStringLiteral("--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%cn%x00%ct%x00%B"), oid},
+                  [this, detail, oid, options, done](const GitRunner::Result& r) {
+        if (!r.ok()) {
+            detail->error = r.message();
+            done(*detail);
+            return;
+        }
+        const QList<QByteArray> f = r.out.split('\0');
+        if (f.size() < 9) {
+            detail->error = tr("git said something unexpected about %1.").arg(oid);
+            done(*detail);
+            return;
+        }
+        gitlog::Commit& c = detail->commit;
+        c.oid = QString::fromLatin1(f[0]);
+        c.parents = QString::fromLatin1(f[1]).split(u' ', Qt::SkipEmptyParts);
+        c.author = QString::fromUtf8(f[2]);
+        c.email = QString::fromUtf8(f[3]);
+        c.date = f[4].toLongLong();
+        for (const QString& ref : QString::fromUtf8(f[5]).split(QStringLiteral(", "), Qt::SkipEmptyParts)) c.refs << ref.trimmed();
+        detail->committer = QString::fromUtf8(f[6]);
+        detail->commitDate = f[7].toLongLong();
+        detail->message = QString::fromUtf8(f[8]).trimmed();
+        c.subject = detail->message.section(u'\n', 0, 0);
+        QStringList args{QStringLiteral("diff"), c.parents.isEmpty() ? QString::fromLatin1(kEmptyTree) : c.parents.first(), c.oid,
+                         QStringLiteral("--find-renames"), QStringLiteral("--submodule=short"), QStringLiteral("--no-ext-diff"),
+                         QStringLiteral("--no-color"), QStringLiteral("--src-prefix=a/"), QStringLiteral("--dst-prefix=b/"),
+                         QStringLiteral("-U%1").arg(options.context)};
+        if (options.ignoreWhitespace) args << QStringLiteral("--ignore-all-space");
+        runner_->read(args, [detail, done](const GitRunner::Result& d) {
+            if (!d.ok()) {
+                detail->error = d.message();
+            } else {
+                QByteArrayView out = d.out;
+                if (out.size() > kMaxDiffBytes) {
+                    detail->truncated = true;
+                    out = out.first(out.first(kMaxDiffBytes).lastIndexOf('\n') + 1);
+                }
+                detail->diff = gitparse::parseDiff(out);
+            }
+            done(*detail);
+        }, QStringLiteral("commitDiff"));
+    }, QStringLiteral("commit"));
 }

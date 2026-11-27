@@ -13,7 +13,9 @@
 #include <QCheckBox>
 #include <QDockWidget>
 #include <QPlainTextEdit>
+#include <QTextBrowser>
 #include <QToolButton>
+#include <QTreeView>
 #include <QLineEdit>
 #include <QListView>
 #include <QMessageBox>
@@ -39,7 +41,9 @@
 #include "ui/git/CommitComposer.h"
 #include "ui/git/DiffView.h"
 #include "ui/git/GitFlowDialogs.h"
+#include "ui/git/CommitView.h"
 #include "ui/git/GitSideBar.h"
+#include "ui/git/HistoryView.h"
 #include "ui/git/RepositoryWindow.h"
 
 using namespace plumacode;
@@ -666,6 +670,61 @@ private slots:
         QVERIFY(start);
         QCOMPARE(start->name(), QStringLiteral("1.5.0"));
         start->reject();
+    }
+
+    // GT-30, GT-31: History in the side bar: the commits with their graph and labels, a
+    // commit's detail and files, a search, a branch's own history.
+    void history() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("First"));
+        t.git({"switch", "-q", "-c", "feature/x"});
+        t.commit(QStringLiteral("x.txt"), "x\n", QStringLiteral("Feature work"));
+        t.git({"switch", "-q", "main"});
+        t.commit(QStringLiteral("a.txt"), "a2\n", QStringLiteral("Main work"));
+        t.git({"merge", "-q", "--no-ff", "-m", "Merge feature/x", "feature/x"});
+        t.git({"tag", "v1.0"});
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.setAppearance(Theme::builtin(false), {}, 13);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTreeWidgetItem* historyItem = nullptr;
+        for (QTreeWidgetItemIterator it(window.sideBar()->tree()); *it; ++it)
+            if (GitSideBar::Kind((*it)->data(0, GitSideBar::kKindRole).toInt()) == GitSideBar::Kind::History) historyItem = *it;
+        QVERIFY(historyItem);
+        window.sideBar()->tree()->setCurrentItem(historyItem);
+        QVERIFY(window.showingHistory());
+        HistoryModel* model = window.history()->model();
+        QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 4, 10000);
+        QCOMPARE(model->commit(0).subject, QStringLiteral("Merge feature/x"));
+        QVERIFY(model->graphRow(0).merge);
+        QCOMPARE(model->maxLanes(), 2);
+        QVERIFY(model->commit(0).refs.contains(QStringLiteral("tag: v1.0")));
+        // The first commit chosen: its detail.
+        QTRY_COMPARE_WITH_TIMEOUT(window.commitView()->oid(), model->commit(0).oid, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(window.commitView()->header()->toPlainText().contains(QStringLiteral("Merge feature/x")), 10000);
+        QVERIFY(window.commitView()->header()->toPlainText().contains(QStringLiteral("Parents")));
+        QCOMPARE(window.commitView()->files()->topLevelItemCount(), 1);  // x.txt, against the first parent
+        QCOMPARE(window.commitView()->files()->topLevelItem(0)->text(1), QStringLiteral("x.txt"));
+        QTRY_VERIFY_WITH_TIMEOUT(!window.commitView()->diff()->kinds().isEmpty(), 10000);
+        shot(&window, QStringLiteral("git-history"));
+
+        // A search by message: one found, no graph.
+        window.history()->searchField()->setText(QStringLiteral("feature work"));
+        QTRY_VERIFY_WITH_TIMEOUT(model->rowCount() == 1 && !window.history()->loading(), 10000);
+        QVERIFY(!model->graph());
+        QCOMPARE(model->commit(0).subject, QStringLiteral("Feature work"));
+        window.history()->searchField()->clear();
+        QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 4, 10000);
+
+        // A branch chosen: its own history.
+        window.sideBar()->tree()->setCurrentItem(window.sideBar()->itemFor(GitSideBar::Kind::Local, QStringLiteral("feature/x")));
+        QTRY_VERIFY_WITH_TIMEOUT(model->rowCount() == 2 && model->commit(0).subject == u"Feature work", 10000);
+        // Back to the working copy.
+        window.showWorkingCopy();
+        QVERIFY(!window.showingHistory());
     }
 };
 

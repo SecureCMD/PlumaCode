@@ -17,6 +17,7 @@
 #include <functional>
 
 #include "core/GitFlow.h"
+#include "core/GitLog.h"
 #include "core/GitParse.h"
 #include "git/GitRunner.h"
 
@@ -100,6 +101,32 @@ public:
 
     // Above this, a diff is shown cut (GT-07).
     static constexpr qsizetype kMaxDiffBytes = 8 * 1024 * 1024;
+
+    // GT-30: a page of the history.
+    struct LogQuery {
+        QString ref;          // a branch, tag or commit; empty: HEAD
+        bool all = false;     // every branch, remote branch and tag
+        int skip = 0;
+        int count = 300;
+        QString grep;         // in the message (any case)
+        QString author;       // in the author's name or address
+        QString path;         // commits that changed it
+        bool operator==(const LogQuery&) const = default;
+    };
+    using LogDone = std::function<void(const QList<plumacode::gitlog::Commit>& commits, const QString& error)>;
+    void log(const LogQuery& query, LogDone done);
+    // GT-31: a commit: its whole message, who committed it and when, and its changes against
+    // its first parent (all of it for a first commit).
+    struct CommitDetail {
+        plumacode::gitlog::Commit commit;
+        QString message;
+        QString committer;
+        qint64 commitDate = 0;
+        QList<plumacode::gitparse::FileDiff> diff;
+        bool truncated = false;
+        QString error;
+    };
+    void commitDetail(const QString& oid, const DiffOptions& options, std::function<void(const CommitDetail&)> done);
 
     // GT-14: the remotes ("origin"…), read with the rest.
     const QStringList& remotes() const { return remotes_; }

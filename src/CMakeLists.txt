@@ -24,6 +24,8 @@ qt_add_library(plumacore STATIC
     core/Indentation.h
     core/FuzzyMatcher.cpp
     core/GitFlow.cpp
+    core/GitLog.cpp
+    core/GitLog.h
     core/GitFlow.h
     core/GitParse.cpp
     core/GitParse.h
@@ -187,12 +189,16 @@ qt_add_library(plumaapp STATIC
     ui/git/ChangesView.h
     ui/git/CommitComposer.cpp
     ui/git/CommitComposer.h
+    ui/git/CommitView.cpp
+    ui/git/CommitView.h
     ui/git/DiffView.cpp
     ui/git/GitFlowDialogs.cpp
     ui/git/GitFlowDialogs.h
     ui/git/DiffView.h
     ui/git/GitSideBar.cpp
     ui/git/GitSideBar.h
+    ui/git/HistoryView.cpp
+    ui/git/HistoryView.h
     ui/git/RepositoryWindow.cpp
     ui/git/RepositoryWindow.h
     ui/CommandRegistry.h

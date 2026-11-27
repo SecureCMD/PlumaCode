@@ -28,6 +28,7 @@
 #include <QSaveFile>
 #include <QShortcut>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolBar>
@@ -42,9 +43,11 @@
 #include "ui/QuickPanel.h"
 #include "ui/git/ChangesView.h"
 #include "ui/git/CommitComposer.h"
+#include "ui/git/CommitView.h"
 #include "ui/git/DiffView.h"
 #include "ui/git/GitFlowDialogs.h"
 #include "ui/git/GitSideBar.h"
+#include "ui/git/HistoryView.h"
 
 using namespace plumacode;
 
@@ -133,7 +136,10 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
 
     splitter_ = new QSplitter(Qt::Horizontal, this);
     sideBar_ = new GitSideBar(splitter_);
-    middle_ = new QSplitter(Qt::Vertical, splitter_);
+    // GT-30: the working copy or the history in the middle; a file's changes or a commit at
+    // the right.
+    middleStack_ = new QStackedWidget(splitter_);
+    middle_ = new QSplitter(Qt::Vertical, middleStack_);
     changes_ = new ChangesView(middle_);
     composer_ = new CommitComposer(middle_);
     middle_->addWidget(changes_);
@@ -142,10 +148,19 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     middle_->setStretchFactor(1, 0);
     middle_->setChildrenCollapsible(false);
     middle_->setSizes({520, 170});
-    diff_ = new DiffView(splitter_);
+    history_ = new HistoryView(middleStack_);
+    history_->setRepository(repository);
+    middleStack_->addWidget(middle_);
+    middleStack_->addWidget(history_);
+    rightStack_ = new QStackedWidget(splitter_);
+    diff_ = new DiffView(rightStack_);
+    commitView_ = new CommitView(rightStack_);
+    commitView_->setRepository(repository);
+    rightStack_->addWidget(diff_);
+    rightStack_->addWidget(commitView_);
     splitter_->addWidget(sideBar_);
-    splitter_->addWidget(middle_);
-    splitter_->addWidget(diff_);
+    splitter_->addWidget(middleStack_);
+    splitter_->addWidget(rightStack_);
     splitter_->setStretchFactor(0, 0);
     splitter_->setStretchFactor(1, 1);
     splitter_->setStretchFactor(2, 3);
@@ -181,6 +196,15 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     connect(sideBar_, &GitSideBar::checkoutRequested, this, [this](const QString& b) { checkout(this, repository_, b, false); });
     connect(sideBar_, &GitSideBar::checkoutRemoteRequested, this, [this](const QString& b) { checkout(this, repository_, b, true); });
     connect(changes_, &ChangesView::fileChosen, this, &RepositoryWindow::showFile);
+    connect(sideBar_, &GitSideBar::workingCopyChosen, this, &RepositoryWindow::showWorkingCopy);
+    connect(sideBar_, &GitSideBar::historyChosen, this, &RepositoryWindow::showHistory);
+    connect(history_, &HistoryView::commitChosen, commitView_, &CommitView::showCommit);
+    connect(commitView_, &CommitView::commitLinkActivated, this, [this](const QString& oid) {
+        if (!history_->choose(oid)) commitView_->showCommit(oid);
+    });
+    connect(commitView_, &CommitView::openRequested, this, [this](const QString& path, int line) {
+        if (repository_ && !path.isEmpty()) emit openRequested(QDir(repository_->root()).filePath(path), line);
+    });
     connect(changes_, &ChangesView::nothingChosen, diff_, &DiffView::clear);
     connect(changes_, &ChangesView::openRequested, this, [this](const QString& path) {
         if (repository_) emit openRequested(QDir(repository_->root()).filePath(path), 0);
@@ -234,6 +258,8 @@ void RepositoryWindow::setAppearance(const Theme& theme, const QString& fontFami
     if (sheet != styleSheet()) setStyleSheet(sheet);
     diff_->setAppearance(theme, fontFamily, fontSize);
     changes_->setColours(theme);
+    commitView_->setAppearance(theme, fontFamily, fontSize);
+    history_->setColours(theme);
 }
 
 bool RepositoryWindow::event(QEvent* event) {
@@ -243,7 +269,9 @@ bool RepositoryWindow::event(QEvent* event) {
 }
 
 void RepositoryWindow::cycleFocus(int step) {
-    const QList<QWidget*> zones{sideBar_->tree(), changes_->list(), static_cast<QWidget*>(composer_->subject()), diff_->editor()};
+    const QList<QWidget*> zones = showingHistory()
+        ? QList<QWidget*>{sideBar_->tree(), history_->list(), commitView_->files(), commitView_->diff()->editor()}
+        : QList<QWidget*>{sideBar_->tree(), changes_->list(), static_cast<QWidget*>(composer_->subject()), diff_->editor()};
     qsizetype at = -1;
     for (qsizetype i = 0; i < zones.size(); ++i)
         if (zones[i]->isAncestorOf(QApplication::focusWidget()) || zones[i] == QApplication::focusWidget()) at = i;
@@ -263,6 +291,7 @@ void RepositoryWindow::repositoryChanged() {
                                                        : tr("Follows %1").arg(status.upstream));
     sideBar_->update(*repository_);
     updateRemoteActions();
+    if (showingHistory()) history_->refreshIfMoved();
     // GT-22: a finish stopped half way says so on its button.
     const QString stopped = repository_->flowStopped();
     flowButton_->setText(stopped.isEmpty() ? tr("Git-&flow") : tr("Git-&flow (stopped)"));
@@ -886,4 +915,19 @@ void RepositoryWindow::flowAbort() {
         if (o.ok) self->statusBar()->showMessage(tr("%1: given up.").arg(what), 5000);
         else self->failed(tr("Could not abort."), o.message);
     });
+}
+
+// GT-30 --------------------------------------------------------------------------------------
+
+bool RepositoryWindow::showingHistory() const { return middleStack_->currentWidget() == history_; }
+
+void RepositoryWindow::showWorkingCopy() {
+    middleStack_->setCurrentWidget(middle_);
+    rightStack_->setCurrentWidget(diff_);
+}
+
+void RepositoryWindow::showHistory(const QString& ref) {
+    middleStack_->setCurrentWidget(history_);
+    rightStack_->setCurrentWidget(commitView_);
+    history_->showRef(ref);
 }
