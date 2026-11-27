@@ -22,6 +22,7 @@
 #include "ui/GroupGrid.h"
 #include "ui/QuickPanel.h"
 #include "editor/TextTarget.h"
+#include "git/GitRepository.h"
 
 class QTimer;
 class QAction;
@@ -238,6 +239,8 @@ public:
 
     // Settings (C-01, U-03, U-04).
     SettingsStore* settings() const { return settings_; }
+    // GT-05: the git repository of the window's folder, once found; nullptr if none.
+    GitRepository* repository() const { return repository_; }
     // Opens the user's settings file in a tab, creating it first if needed.
     bool openSettings();
     // Opens the user's keybindings.jsonc (C-02), creating it first if needed.
@@ -291,6 +294,13 @@ public:
     void openThemeSample();
     // DG-12: reads the folder's git status again and marks it in the side bar.
     void refreshTreeStatus();
+    // GT-01, GT-05: the git repository of the window's folder (or of the current document):
+    // its branch in the status bar, its window, a list to switch branches.
+    void findRepository();
+    void updateBranchStatus();
+    void openRepository();
+    void switchBranch();
+    void openFromRepository(const QString& path, int line);
     // G-12: `path` in the group at the right (made if needed), and the two scrolling together.
     bool compareWith(const QString& path);
     // DG-13: the document beside its base (git's or the saved), compared.
@@ -432,6 +442,8 @@ private:
     QList<QPointer<DocumentTab>> recentTabs_;    // by last use, most recent first
     QList<QPointer<DocumentTab>> recentShown_;   // what recentPanel_ lists, by its ids
     QuickPanel* windowsPanel_ = nullptr;
+    QPointer<GitRepository> repository_;
+    QPointer<QuickPanel> branchPanel_;
     QuickPanel* keysPanel_ = nullptr;
     QWidget* startScreen_ = nullptr;
     static QString recentText(const QString& path);
