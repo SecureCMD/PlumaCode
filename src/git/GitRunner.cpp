@@ -142,13 +142,14 @@ void GitRunner::next() {
     Pending pending = queue_.takeFirst();
     if (pending.arguments.isEmpty()) {  // afterWrites()
         if (pending.done) pending.done({});
-        next();
+        if (!writing_) next();
         return;
     }
     pending.done = [this, done = std::move(pending.done)](const Result& result) {
         writing_ = nullptr;
         if (done) done(result);
-        next();
+        // `done` may have queued a command, which then started at once: it goes on from there.
+        if (!writing_) next();
     };
     writing_ = start(pending, true);
 }
