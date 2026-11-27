@@ -18,6 +18,7 @@
 #include <set>
 #include <vector>
 
+#include "core/ColourCodes.h"
 #include "core/Indentation.h"
 #include "editor/EditorAccessible.h"
 #include "editor/PixelFonts.h"
@@ -86,6 +87,8 @@ private:
 
 constexpr int kFindIndicator = INDICATOR_CONTAINER;
 constexpr int kBraceIndicator = INDICATOR_CONTAINER + 1;
+constexpr int kColourIndicator = INDICATOR_CONTAINER + 2;      // E-09: a code's colour behind it
+constexpr int kColourTextIndicator = INDICATOR_CONTAINER + 3;  // and black or white text on it
 constexpr int kFoldMargin = 2;
 
 // Scintilla colours are 0xBBGGRR.
@@ -126,6 +129,7 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
     // E-06: the bracket next to the caret and its pair.
     connect(this, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update updated) {
         if (int(updated) & (SC_UPDATE_SELECTION | SC_UPDATE_CONTENT)) highlightBraces();
+        if (int(updated) & (SC_UPDATE_CONTENT | SC_UPDATE_V_SCROLL)) showColourCodes();
     });
 }
 
@@ -245,6 +249,14 @@ void EditorView::applyDefaults() {
     send(SCI_SETAUTOMATICFOLD, SC_AUTOMATICFOLD_SHOW | SC_AUTOMATICFOLD_CLICK | SC_AUTOMATICFOLD_CHANGE);
     send(SCI_SETFOLDFLAGS, SC_FOLDFLAG_LINEAFTER_CONTRACTED);
     send(SCI_BRACEHIGHLIGHTINDICATOR, 1, kBraceIndicator);
+    // E-09: each range's own colour, given with its value.
+    send(SCI_INDICSETSTYLE, kColourIndicator, INDIC_FULLBOX);
+    send(SCI_INDICSETALPHA, kColourIndicator, 255);
+    send(SCI_INDICSETOUTLINEALPHA, kColourIndicator, 255);
+    send(SCI_INDICSETUNDER, kColourIndicator, 1);
+    send(SCI_INDICSETFLAGS, kColourIndicator, SC_INDICFLAG_VALUEFORE);
+    send(SCI_INDICSETSTYLE, kColourTextIndicator, INDIC_TEXTFORE);
+    send(SCI_INDICSETFLAGS, kColourTextIndicator, SC_INDICFLAG_VALUEFORE);
 }
 
 void EditorView::applyStyles() {
@@ -771,6 +783,37 @@ void EditorView::setFindHighlights(plumacode::TextRange visible, const QList<plu
     for (const plumacode::TextRange& m : matches)
         if (m.end > m.start && m.end > visible.start && m.start < visible.end)
             send(SCI_INDICATORFILLRANGE, m.start, m.end - m.start);
+}
+
+void EditorView::showColourCodes() {
+    // The lines on screen (and a few more), at most 256 KB of them: what is not on screen gets
+    // its colours when it is.
+    const sptr_t length = send(SCI_GETLENGTH);
+    const sptr_t firstShown = send(SCI_GETFIRSTVISIBLELINE);
+    const sptr_t firstLine = std::max<sptr_t>(0, send(SCI_DOCLINEFROMVISIBLE, firstShown) - 2);
+    const sptr_t lastLine = send(SCI_DOCLINEFROMVISIBLE, firstShown + send(SCI_LINESONSCREEN)) + 2;
+    const sptr_t from = send(SCI_POSITIONFROMLINE, firstLine);
+    sptr_t to = send(SCI_GETLINEENDPOSITION, std::min<sptr_t>(lastLine, send(SCI_GETLINECOUNT) - 1));
+    to = std::clamp<sptr_t>(to, from, std::min(length, from + (sptr_t(256) << 10)));
+    for (const int indicator : {kColourIndicator, kColourTextIndicator}) {
+        send(SCI_SETINDICATORCURRENT, indicator);
+        send(SCI_INDICATORCLEARRANGE, from, to - from);
+    }
+    if (to <= from) return;
+    QByteArray buffer(qsizetype(to - from) + 1, '\0');
+    Sci_TextRangeFull range{{from, to}, buffer.data()};
+    send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
+    // Codes are ASCII: as Latin-1, the characters are the bytes, and their indexes positions.
+    const QString text = QString::fromLatin1(buffer.constData(), qsizetype(to - from));
+    for (const plumacode::colours::ColourCode& code : plumacode::colours::find(text)) {
+        const sptr_t at = from + sptr_t(code.start);
+        send(SCI_SETINDICATORCURRENT, kColourIndicator);
+        send(SCI_SETINDICATORVALUE, SC_INDICVALUEBIT | bgr(code.colour));
+        send(SCI_INDICATORFILLRANGE, at, sptr_t(code.length));
+        send(SCI_SETINDICATORCURRENT, kColourTextIndicator);
+        send(SCI_SETINDICATORVALUE, SC_INDICVALUEBIT | bgr(plumacode::colours::textOn(code.colour)));
+        send(SCI_INDICATORFILLRANGE, at, sptr_t(code.length));
+    }
 }
 
 void EditorView::clearFindHighlights() {

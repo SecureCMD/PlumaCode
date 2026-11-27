@@ -509,6 +509,38 @@ private slots:
         QVERIFY(marks().isEmpty());
     }
 
+    // E-09: #RRGGBB codes on their colour, with black or white text; updated as they are typed.
+    void colourCodes() {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        EditorView* e = w.currentDocument()->editor();
+        setText(e, "a { color: #FF0000; border: #00ff00 #12345; background: #000080; }|");
+        QApplication::processEvents();
+        const int back = INDICATOR_CONTAINER + 2;
+        const int fore = INDICATOR_CONTAINER + 3;
+        const QByteArray t = text(e);
+        const sptr_t red = t.indexOf("#FF0000");
+        const sptr_t green = t.indexOf("#00ff00");
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, back, red), SC_INDICVALUEBIT | 0x0000FF);  // Scintilla's BGR
+        QCOMPARE(e->send(SCI_INDICATORSTART, back, red + 3), red);
+        QCOMPARE(e->send(SCI_INDICATOREND, back, red), red + 7);
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, fore, red), SC_INDICVALUEBIT | 0x000000);  // black on red
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, fore, t.indexOf("#000080")), SC_INDICVALUEBIT | 0xFFFFFF);  // white on navy
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, back, green), SC_INDICVALUEBIT | 0x00FF00);
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, fore, green), SC_INDICVALUEBIT | 0x000000);  // black on green
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, back, t.indexOf("#12345")), 0);
+        // Typing changes them: one more digit makes a code of the short one; a letter in the red one, none.
+        e->send(SCI_GOTOPOS, t.indexOf("#12345") + 6);
+        type(e, "6");
+        QApplication::processEvents();
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, back, t.indexOf("#12345")), SC_INDICVALUEBIT | 0x563412);
+        e->send(SCI_GOTOPOS, red + 3);
+        type(e, "x");
+        QApplication::processEvents();
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, back, red), 0);
+    }
+
     void replace() {
         MainWindow w;
         w.show();

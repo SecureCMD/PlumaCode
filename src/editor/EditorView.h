@@ -160,6 +160,8 @@ protected:
     // E-06: true if the key was an auto-closed bracket or quote, already handled.
     bool typeBracket(QKeyEvent* event);
     void highlightBraces();
+    // E-09: the #RRGGBB codes of the lines on screen, each on its colour.
+    void showColourCodes();
 
 private:
     bool changeMargin_ = false;

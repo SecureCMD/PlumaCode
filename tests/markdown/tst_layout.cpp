@@ -44,6 +44,7 @@ private slots:
     void appendingToAnOpenBlockAtTheEnd();
     void editInsideASurrogatePair();
     void themesChangeColoursSpacingAndWidth();
+    void colourCodesOnTheirColour();
 
 private:
     // Applies random edits; returns the first operation after which the cache is inconsistent.
@@ -403,6 +404,40 @@ void TestLayout::themesChangeColoursSpacingAndWidth() {
     QCOMPARE(view_->text(), original_);  // a theme never touches the text
     QString why;
     QVERIFY2(layout->verifyConsistency(&why) == 0, qPrintable(why));
+}
+
+// E-09: #RRGGBB codes on their colour, in text, in code and in table cells; not in what is
+// hidden (a link's address while the caret is elsewhere).
+void TestLayout::colourCodesOnTheirColour() {
+    view_->setPlainText(QStringLiteral("Orange #FF8800 and `#336699`.\n\n"
+                                       "[a link](https://example.com/#123456)\n\n"
+                                       "| Colour |\n| --- |\n| #000080 |\n\nEnd"));
+    QTextCursor c(doc_);
+    c.movePosition(QTextCursor::End);
+    view_->setTextCursor(c);
+    paintNow(*view_);
+    auto colourAt = [&](int blockNumber, const QString& code) -> QColor {
+        const QTextBlock b = doc_->findBlockByNumber(blockNumber);
+        const int at = int(b.text().indexOf(code));
+        if (at < 0) return {};
+        QColor last;  // the last range wins where they overlap
+        for (const QTextLayout::FormatRange& r : b.layout()->formats())
+            if (r.start == at && r.length == 7 && r.format.background().style() != Qt::NoBrush) last = r.format.background().color();
+        return last;
+    };
+    QCOMPARE(colourAt(0, QStringLiteral("#FF8800")), QColor(0xFF, 0x88, 0x00));
+    QCOMPARE(colourAt(0, QStringLiteral("#336699")), QColor(0x33, 0x66, 0x99));
+    QVERIFY(!colourAt(2, QStringLiteral("#123456")).isValid());
+    QCOMPARE(colourAt(6, QStringLiteral("#000080")), QColor(0x00, 0x00, 0x80));
+    // The text on it reads: white on navy.
+    const QTextBlock row = doc_->findBlockByNumber(6);
+    bool white = false;
+    for (const QTextLayout::FormatRange& r : row.layout()->formats())
+        if (r.start == row.text().indexOf(u'#') && r.format.background().style() != Qt::NoBrush)
+            white = r.format.foreground().color() == QColor(Qt::white);
+    QVERIFY(white);
+    QString why;
+    QVERIFY2(view_->mdLayout()->verifyConsistency(&why) == 0, qPrintable(why));
 }
 
 QTEST_MAIN(TestLayout)
