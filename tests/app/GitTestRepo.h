@@ -78,7 +78,9 @@ public:
     // Another person's clone of `bare`, in a folder of its own named `name`.
     QString clone(const QString& bare, const QString& name) const {
         const QString path = QDir(dir_.path()).filePath(name);
-        git({"clone", "-q", bare, path}, dir_.path());
+        // Without CRLF from the start: core.autocrlf set after cloning would leave the files
+        // checked out with it (Windows).
+        git({"clone", "-q", "-c", "core.autocrlf=false", bare, path}, dir_.path());
         git({"config", "user.name", "Other"}, path);
         git({"config", "user.email", "other@example.com"}, path);
         git({"config", "commit.gpgsign", "false"}, path);
