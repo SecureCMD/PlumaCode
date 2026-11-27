@@ -16,6 +16,7 @@
 
 #include <functional>
 
+#include "core/GitFlow.h"
 #include "core/GitParse.h"
 #include "git/GitRunner.h"
 
@@ -114,6 +115,26 @@ public:
     // Stops the fetch, pull or push running.
     void cancel();
 
+    // GT-20..GT-23: git-flow. Its configuration, read with the rest.
+    const plumacode::gitflow::Config& flowConfig() const { return flowConfig_; }
+    // Writes the configuration; makes the development branch from production if it is missing,
+    // and checks it out.
+    void flowInit(const plumacode::gitflow::Config& config, OutcomeDone done);
+    // A new feature, release or hotfix branch from its base, checked out.
+    void flowStart(plumacode::gitflow::Kind kind, const QString& name, OutcomeDone done);
+    // GT-22: finishes it (gitflow::finishSteps()). When a merge stops with conflicts (or a step
+    // fails half way), what is left is kept: flowStopped() says so, and flowContinue() goes on
+    // once the conflicts are resolved, or flowAbort() gives up.
+    void flowFinish(plumacode::gitflow::Kind kind, const QString& name, const plumacode::gitflow::FinishOptions& options,
+                    OutcomeDone done, GitRunner::Progress progress = {});
+    // What stopped (e.g. "Finish feature tabs"), or empty.
+    QString flowStopped() const;
+    void flowContinue(OutcomeDone done, GitRunner::Progress progress = {});
+    void flowAbort(OutcomeDone done);
+    // A merge or rebase in progress (from git-flow or not).
+    bool merging() const;
+    bool rebasing() const;
+
     // What the commands that change the repository report: ok, or git's message.
     using Done = std::function<void(bool ok, const QString& error)>;
 
@@ -154,6 +175,9 @@ private:
     void watch();
     // Runs `args` (through runner_->remote() when `progress` or `remote`); when changes in the
     // working copy are in the way and `stash`, puts them in a stash around it.
+    // GT-22: runs `steps` from the first, keeping what is left in flowStateFile() when one fails.
+    void runSteps(const QString& title, QList<plumacode::gitflow::Step> steps, OutcomeDone done, GitRunner::Progress progress);
+    QString flowStateFile() const;
     void withStash(const QStringList& args, bool stash, bool remote, GitRunner::Progress progress, OutcomeDone done);
 
     QString root_;
@@ -166,6 +190,7 @@ private:
     QList<plumacode::gitparse::Ref> refs_;
     QList<plumacode::gitparse::Stash> stashes_;
     QStringList remotes_;
+    plumacode::gitflow::Config flowConfig_;
     QString lastError_;
     QList<Activity> activity_;
     bool loaded_ = false;

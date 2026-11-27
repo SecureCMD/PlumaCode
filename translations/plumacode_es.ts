@@ -745,6 +745,151 @@
     </message>
 </context>
 <context>
+    <name>FlowFinishDialog</name>
+    <message>
+        <source>Finish %1 %2</source>
+        <translation>Terminar %1 %2</translation>
+    </message>
+    <message>
+        <source>%1 is merged into %2.</source>
+        <translation>%1 se fusiona en %2.</translation>
+    </message>
+    <message>
+        <source>%1 is merged into %2, tagged %3, and merged into %4.</source>
+        <translation>%1 se fusiona en %2, se etiqueta %3 y se fusiona en %4.</translation>
+    </message>
+    <message>
+        <source>Merge commit (--no-ff)</source>
+        <translation>Commit de merge (--no-ff)</translation>
+    </message>
+    <message>
+        <source>Rebase, then merge commit</source>
+        <translation>Rebase y luego commit de merge</translation>
+    </message>
+    <message>
+        <source>Squash into one commit</source>
+        <translation>Juntar en un solo commit (squash)</translation>
+    </message>
+    <message>
+        <source>&amp;How:</source>
+        <translation>&amp;Cómo:</translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation>Versión %1</translation>
+    </message>
+    <message>
+        <source>&amp;Tag message:</source>
+        <translation>&amp;Mensaje de la etiqueta:</translation>
+    </message>
+    <message>
+        <source>&amp;Keep the branch</source>
+        <translation>&amp;Conservar la rama</translation>
+    </message>
+    <message>
+        <source>&amp;Push when done (the repository has no remote)</source>
+        <translation>&amp;Push al terminar (el repositorio no tiene remoto)</translation>
+    </message>
+    <message>
+        <source>&amp;Push to %1 when done</source>
+        <translation>&amp;Push a %1 al terminar</translation>
+    </message>
+    <message>
+        <source>&amp;Finish</source>
+        <translation>&amp;Terminar</translation>
+    </message>
+</context>
+<context>
+    <name>FlowInitDialog</name>
+    <message>
+        <source>Initialize Git-flow</source>
+        <translation>Iniciar git-flow</translation>
+    </message>
+    <message>
+        <source>Git-flow works with two long-lived branches: production, with what is released, and development, where features meet. Features, releases and hotfixes are branches with these prefixes. The same settings as the git flow command.</source>
+        <translation>Git-flow trabaja con dos ramas permanentes: producción, con lo publicado, y desarrollo, donde se juntan las features. Las features, releases y hotfixes son ramas con estos prefijos. Son los mismos ajustes que usa la orden git flow.</translation>
+    </message>
+    <message>
+        <source>&amp;Production branch:</source>
+        <translation>Rama de &amp;producción:</translation>
+    </message>
+    <message>
+        <source>&amp;Development branch:</source>
+        <translation>Rama de &amp;desarrollo:</translation>
+    </message>
+    <message>
+        <source>&amp;Feature prefix:</source>
+        <translation>Prefijo de &amp;feature:</translation>
+    </message>
+    <message>
+        <source>&amp;Release prefix:</source>
+        <translation>Prefijo de &amp;release:</translation>
+    </message>
+    <message>
+        <source>&amp;Hotfix prefix:</source>
+        <translation>Prefijo de &amp;hotfix:</translation>
+    </message>
+    <message>
+        <source>&amp;Support prefix:</source>
+        <translation>Prefijo de &amp;support:</translation>
+    </message>
+    <message>
+        <source>&amp;Version tag prefix:</source>
+        <translation>Prefijo de las etiquetas de &amp;versión:</translation>
+    </message>
+    <message>
+        <source>&amp;Initialize</source>
+        <translation>&amp;Iniciar</translation>
+    </message>
+    <message>
+        <source>There is no branch %1 to use for production.</source>
+        <translation>No hay ninguna rama %1 para usar como producción.</translation>
+    </message>
+    <message>
+        <source>The development branch needs a name of its own.</source>
+        <translation>La rama de desarrollo necesita un nombre propio.</translation>
+    </message>
+    <message>
+        <source>%1 will be made from %2.</source>
+        <translation>%1 se creará a partir de %2.</translation>
+    </message>
+</context>
+<context>
+    <name>FlowStartDialog</name>
+    <message>
+        <source>Start %1</source>
+        <translation>Empezar %1</translation>
+    </message>
+    <message>
+        <source>A hotfix branch starts from %1.</source>
+        <translation>Una rama de hotfix sale de %1.</translation>
+    </message>
+    <message>
+        <source>A %1 branch starts from %2.</source>
+        <translation>Una rama de %1 sale de %2.</translation>
+    </message>
+    <message>
+        <source>name</source>
+        <translation>nombre</translation>
+    </message>
+    <message>
+        <source>version</source>
+        <translation>versión</translation>
+    </message>
+    <message>
+        <source>&amp;Start</source>
+        <translation>&amp;Empezar</translation>
+    </message>
+    <message>
+        <source>git does not take that name for a branch.</source>
+        <translation>git no admite ese nombre para una rama.</translation>
+    </message>
+    <message>
+        <source>That branch exists already.</source>
+        <translation>Esa rama ya existe.</translation>
+    </message>
+</context>
+<context>
     <name>FunctionKeyBar</name>
     <message>
         <source>Function keys</source>
@@ -780,6 +925,26 @@
     <message>
         <source>The repository has no remote to push to.</source>
         <translation>El repositorio no tiene ningún remoto al que enviar.</translation>
+    </message>
+    <message>
+        <source>Initialize git-flow</source>
+        <translation>Iniciar git-flow</translation>
+    </message>
+    <message>
+        <source>Finish feature %1</source>
+        <translation>Terminar la feature %1</translation>
+    </message>
+    <message>
+        <source>Finish release %1</source>
+        <translation>Terminar la release %1</translation>
+    </message>
+    <message>
+        <source>Finish hotfix %1</source>
+        <translation>Terminar el hotfix %1</translation>
+    </message>
+    <message>
+        <source>Some files are still in conflict. Resolve them and stage them first.</source>
+        <translation>Aún hay archivos en conflicto. Resuélvelos y prepáralos primero.</translation>
     </message>
 </context>
 <context>
@@ -3980,6 +4145,18 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>git — %1</source>
         <translation>git — %1</translation>
     </message>
+    <message>
+        <source>Feature</source>
+        <translation>Feature</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>Release</translation>
+    </message>
+    <message>
+        <source>Hotfix</source>
+        <translation>Hotfix</translation>
+    </message>
 </context>
 <context>
     <name>QuickPanel</name>
@@ -4319,6 +4496,106 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Pushing…</source>
         <translation>Haciendo push…</translation>
+    </message>
+    <message>
+        <source>Git-&amp;flow</source>
+        <translation>Git-&amp;flow</translation>
+    </message>
+    <message>
+        <source>Start and finish features, releases and hotfixes</source>
+        <translation>Empezar y terminar features, releases y hotfixes</translation>
+    </message>
+    <message>
+        <source>Git-&amp;flow (stopped)</source>
+        <translation>Git-&amp;flow (parado)</translation>
+    </message>
+    <message>
+        <source>%1 stopped: continue it or abort it here</source>
+        <translation>%1 se paró: continúalo o abórtalo aquí</translation>
+    </message>
+    <message>
+        <source>Feature</source>
+        <translation>Feature</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>Release</translation>
+    </message>
+    <message>
+        <source>Hotfix</source>
+        <translation>Hotfix</translation>
+    </message>
+    <message>
+        <source>&amp;Initialize Git-flow…</source>
+        <translation>&amp;Iniciar git-flow…</translation>
+    </message>
+    <message>
+        <source>&amp;Continue: %1</source>
+        <translation>&amp;Continuar: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Abort: %1</source>
+        <translation>&amp;Abortar: %1</translation>
+    </message>
+    <message>
+        <source>Start &amp;Feature…</source>
+        <translation>Empezar &amp;feature…</translation>
+    </message>
+    <message>
+        <source>Start &amp;Release…</source>
+        <translation>Empezar &amp;release…</translation>
+    </message>
+    <message>
+        <source>Start &amp;Hotfix…</source>
+        <translation>Empezar &amp;hotfix…</translation>
+    </message>
+    <message>
+        <source>Fi&amp;nish %1 %2…</source>
+        <translation>&amp;Terminar %1 %2…</translation>
+    </message>
+    <message>
+        <source>&amp;Publish Feature %1</source>
+        <translation>&amp;Publicar la feature %1</translation>
+    </message>
+    <message>
+        <source>&amp;Get Feature from Remote</source>
+        <translation>&amp;Obtener una feature del remoto</translation>
+    </message>
+    <message>
+        <source>%1 stopped: some files are in conflict.</source>
+        <translation>%1 se paró: hay archivos en conflicto.</translation>
+    </message>
+    <message>
+        <source>They are marked C in the list. Resolve them, stage them, and choose Git-flow → Continue. Or Git-flow → Abort to leave it as it was before the merge.</source>
+        <translation>Están marcados con C en la lista. Resuélvelos, prepáralos y elige Git-flow → Continuar. O Git-flow → Abortar para dejarlo como estaba antes del merge.</translation>
+    </message>
+    <message>
+        <source>What is left can be done with Git-flow → Continue once this is put right.</source>
+        <translation>Lo que falta se puede hacer con Git-flow → Continuar cuando esto esté arreglado.</translation>
+    </message>
+    <message>
+        <source>Initialize Git-flow</source>
+        <translation>Iniciar git-flow</translation>
+    </message>
+    <message>
+        <source>Start %1 %2</source>
+        <translation>Empezar %1 %2</translation>
+    </message>
+    <message>
+        <source>Finish %1 %2</source>
+        <translation>Terminar %1 %2</translation>
+    </message>
+    <message>
+        <source>%1…</source>
+        <translation>%1…</translation>
+    </message>
+    <message>
+        <source>%1: given up.</source>
+        <translation>%1: abandonado.</translation>
+    </message>
+    <message>
+        <source>Could not abort.</source>
+        <translation>No se pudo abortar.</translation>
     </message>
 </context>
 <context>

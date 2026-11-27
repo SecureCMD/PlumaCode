@@ -25,6 +25,8 @@ class DiffView;
 class GitRepository;
 class GitSideBar;
 class QLabel;
+class QMenu;
+class QToolButton;
 class QSplitter;
 class QTimer;
 class QuickPanel;
@@ -66,6 +68,15 @@ public:
     // A fetch, pull or push running: what it is doing, and its Cancel button.
     bool remoteBusy() const { return remoteBusy_; }
 
+    // GT-23: the Git-flow button's menu, as it would be shown now (tests), and its commands.
+    QMenu* flowMenu() const { return flowMenu_; }
+    QToolButton* flowButton() const { return flowButton_; }
+    void flowInit();
+    void flowStart(plumacode::gitflow::Kind kind);
+    void flowFinish();
+    void flowContinue();
+    void flowAbort();
+
     // GT-12: whether to ask before throwing changes away (tests answer for the person).
     static void setConfirmDiscardForTesting(bool confirm);
 
@@ -104,6 +115,8 @@ private:
     void remoteEnded(const QString& what, const GitRepository::Outcome& outcome, const std::function<void()>& again = {});
     void updateRemoteActions();
     void runPull(bool stash);
+    void fillFlowMenu();
+    void flowEnded(const QString& what, const GitRepository::Outcome& outcome);
 
     QPointer<GitRepository> repository_;
     GitSideBar* sideBar_ = nullptr;
@@ -119,6 +132,8 @@ private:
     QAction* pull_ = nullptr;
     QAction* push_ = nullptr;
     QWidget* progress_ = nullptr;
+    QToolButton* flowButton_ = nullptr;
+    QMenu* flowMenu_ = nullptr;
     QLabel* progressText_ = nullptr;
     QTimer* autoFetch_ = nullptr;
     bool pullRebase_ = false;
