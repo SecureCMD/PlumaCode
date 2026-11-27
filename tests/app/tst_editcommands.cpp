@@ -515,7 +515,7 @@ private slots:
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         EditorView* e = w.currentDocument()->editor();
-        setText(e, "a { color: #FF0000; border: #00ff00 #12345; background: #000080; }|");
+        setText(e, "a { color: #FF0000; border: #00ff00 #12345; background: #000080; fill: #fff; stroke: #0000FF00; } /* #123 */|");
         QApplication::processEvents();
         const int back = INDICATOR_CONTAINER + 2;
         const int fore = INDICATOR_CONTAINER + 3;
@@ -530,6 +530,12 @@ private slots:
         QCOMPARE(e->send(SCI_INDICATORVALUEAT, back, green), SC_INDICVALUEBIT | 0x00FF00);
         QCOMPARE(e->send(SCI_INDICATORVALUEAT, fore, green), SC_INDICVALUEBIT | 0x000000);  // black on green
         QCOMPARE(e->send(SCI_INDICATORVALUEAT, back, t.indexOf("#12345")), 0);
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, back, t.indexOf("#fff")), SC_INDICVALUEBIT | 0xFFFFFF);
+        QCOMPARE(e->send(SCI_INDICATOREND, back, t.indexOf("#fff")), t.indexOf("#fff") + 4);
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, back, t.indexOf("#123")), 0);  // an issue, not a colour
+        // Fully transparent: the editor's background shows.
+        const sptr_t bgBgr = e->send(SCI_STYLEGETBACK, STYLE_DEFAULT);
+        QCOMPARE(e->send(SCI_INDICATORVALUEAT, back, t.indexOf("#0000FF00")), SC_INDICVALUEBIT | bgBgr);
         // Typing changes them: one more digit makes a code of the short one; a letter in the red one, none.
         e->send(SCI_GOTOPOS, t.indexOf("#12345") + 6);
         type(e, "6");
