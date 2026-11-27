@@ -20,6 +20,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
@@ -42,6 +43,7 @@
 #include "ui/git/ChangesView.h"
 #include "ui/git/CommitComposer.h"
 #include "ui/git/DiffView.h"
+#include "ui/git/GitFlowDialogs.h"
 #include "ui/git/GitSideBar.h"
 
 using namespace plumacode;
@@ -80,6 +82,17 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     pull_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
     push_ = tools->addAction(tr("P&ush"), this, &RepositoryWindow::push);
     push_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_U));
+    tools->addSeparator();
+    // GT-23: one button, its menu as the branch checked out asks (finish the feature it is on…).
+    flowButton_ = new QToolButton(tools);
+    flowButton_->setObjectName(QStringLiteral("gitFlowButton"));
+    flowButton_->setText(tr("Git-&flow"));
+    flowButton_->setToolTip(tr("Start and finish features, releases and hotfixes"));
+    flowButton_->setPopupMode(QToolButton::InstantPopup);
+    flowMenu_ = new QMenu(flowButton_);
+    flowButton_->setMenu(flowMenu_);
+    connect(flowMenu_, &QMenu::aboutToShow, this, &RepositoryWindow::fillFlowMenu);
+    tools->addWidget(flowButton_);
     tools->addSeparator();
     QAction* refresh = tools->addAction(tr("&Refresh"), this, [this] {
         if (repository_) repository_->refreshNow();
@@ -250,6 +263,11 @@ void RepositoryWindow::repositoryChanged() {
                                                        : tr("Follows %1").arg(status.upstream));
     sideBar_->update(*repository_);
     updateRemoteActions();
+    // GT-22: a finish stopped half way says so on its button.
+    const QString stopped = repository_->flowStopped();
+    flowButton_->setText(stopped.isEmpty() ? tr("Git-&flow") : tr("Git-&flow (stopped)"));
+    flowButton_->setToolTip(stopped.isEmpty() ? tr("Start and finish features, releases and hotfixes")
+                                              : tr("%1 stopped: continue it or abort it here").arg(stopped));
     const auto before = changes_->currentFile();
     changes_->setFiles(status.files);
     int staged = 0;
@@ -688,5 +706,184 @@ void RepositoryWindow::push() {
         if (self) self->remoteEnded(what, o);
     }, [self](const QString& line) {
         if (self) self->progressText_->setText(line);
+    });
+}
+
+// GT-20..GT-23 ------------------------------------------------------------------------------
+
+namespace {
+
+QString kindWord(gitflow::Kind kind) {
+    switch (kind) {
+    case gitflow::Kind::Feature: return RepositoryWindow::tr("Feature");
+    case gitflow::Kind::Release: return RepositoryWindow::tr("Release");
+    case gitflow::Kind::Hotfix: return RepositoryWindow::tr("Hotfix");
+    }
+    return {};
+}
+
+QStringList localBranches(const GitRepository* repo) {
+    QStringList names;
+    for (const gitparse::Ref& r : repo->refs())
+        if (r.kind == gitparse::Ref::Kind::Local) names << r.name;
+    return names;
+}
+
+}  // namespace
+
+void RepositoryWindow::fillFlowMenu() {
+    flowMenu_->clear();
+    if (!repository_) return;
+    const gitflow::Config& config = repository_->flowConfig();
+    if (!config.initialized) {
+        flowMenu_->addAction(tr("&Initialize Git-flow…"), this, &RepositoryWindow::flowInit);
+        return;
+    }
+    const QString stopped = repository_->flowStopped();
+    if (!stopped.isEmpty()) {
+        flowMenu_->addAction(tr("&Continue: %1").arg(stopped), this, &RepositoryWindow::flowContinue);
+        flowMenu_->addAction(tr("&Abort: %1").arg(stopped), this, &RepositoryWindow::flowAbort);
+        return;
+    }
+    flowMenu_->addAction(tr("Start &Feature…"), this, [this] { flowStart(gitflow::Kind::Feature); });
+    flowMenu_->addAction(tr("Start &Release…"), this, [this] { flowStart(gitflow::Kind::Release); });
+    flowMenu_->addAction(tr("Start &Hotfix…"), this, [this] { flowStart(gitflow::Kind::Hotfix); });
+    const gitparse::Status& status = repository_->status();
+    if (const auto current = gitflow::classify(config, status.branch)) {
+        flowMenu_->addSeparator();
+        flowMenu_->addAction(tr("Fi&nish %1 %2…").arg(kindWord(current->kind), current->name), this, &RepositoryWindow::flowFinish);
+        if (current->kind == gitflow::Kind::Feature && status.upstream.isEmpty() && !repository_->remotes().isEmpty())
+            flowMenu_->addAction(tr("&Publish Feature %1").arg(current->name), this, &RepositoryWindow::push);
+    }
+    // Someone else's features: their remote branches with no local one, to check out.
+    QMenu* others = nullptr;
+    for (const gitparse::Ref& r : repository_->refs()) {
+        if (r.kind != gitparse::Ref::Kind::Remote) continue;
+        const QString name = r.name.section(u'/', 1);
+        if (!name.startsWith(config.feature) || !repository_->localFor(r.name).isEmpty()) continue;
+        if (!others) {
+            flowMenu_->addSeparator();
+            others = flowMenu_->addMenu(tr("&Get Feature from Remote"));
+        }
+        const QString remoteName = r.name;
+        others->addAction(name.sliced(config.feature.size()) + QStringLiteral("  (") + r.remote + u')', this,
+                          [this, remoteName] { checkout(this, repository_, remoteName, true); });
+    }
+}
+
+void RepositoryWindow::flowEnded(const QString& what, const GitRepository::Outcome& outcome) {
+    remoteBusy_ = false;
+    progress_->hide();
+    updateRemoteActions();
+    if (outcome.ok) {
+        statusBar()->showMessage(tr("%1: done.").arg(what), 5000);
+        return;
+    }
+    if (outcome.conflicts) {
+        auto* box = new QMessageBox(QMessageBox::Warning, what, tr("%1 stopped: some files are in conflict.").arg(what), QMessageBox::Ok, this);
+        box->setObjectName(QStringLiteral("gitFlowStopped"));
+        box->setInformativeText(tr("They are marked C in the list. Resolve them, stage them, and choose Git-flow → Continue. Or "
+                                   "Git-flow → Abort to leave it as it was before the merge."));
+        box->setToolTip(outcome.message);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+        return;
+    }
+    QString message = outcome.message;
+    if (!repository_->flowStopped().isEmpty())
+        message += QStringLiteral("\n\n") + tr("What is left can be done with Git-flow → Continue once this is put right.");
+    failed(tr("%1 did not go through.").arg(what), message);
+}
+
+void RepositoryWindow::flowInit() {
+    if (!repository_) return;
+    const QStringList branches = localBranches(repository_);
+    gitflow::Config proposal = repository_->flowConfig();
+    // Production: the one there is of main and master, as Tower proposes.
+    if (!branches.contains(proposal.production))
+        proposal.production = branches.contains(QStringLiteral("master")) ? QStringLiteral("master") : repository_->branch();
+    auto* dialog = new FlowInitDialog(proposal, branches, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog] {
+        if (!repository_) return;
+        const QPointer<RepositoryWindow> self(this);
+        const QString what = tr("Initialize Git-flow");
+        repository_->flowInit(dialog->config(), [self, what](const GitRepository::Outcome& o) {
+            if (self) self->flowEnded(what, o);
+        });
+    });
+    dialog->open();
+}
+
+void RepositoryWindow::flowStart(gitflow::Kind kind) {
+    if (!repository_) return;
+    const gitflow::Config& config = repository_->flowConfig();
+    QString proposal;
+    if (kind != gitflow::Kind::Feature) {
+        QStringList tags;
+        for (const gitparse::Ref& r : repository_->refs())
+            if (r.kind == gitparse::Ref::Kind::Tag) tags << r.name;
+        proposal = gitflow::nextVersion(tags, config.versionTag, kind);
+    }
+    auto* dialog = new FlowStartDialog(config, kind, proposal, localBranches(repository_), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog, kind] {
+        if (!repository_) return;
+        const QPointer<RepositoryWindow> self(this);
+        const QString what = tr("Start %1 %2").arg(kindWord(kind).toLower(), dialog->name());
+        // Changes in the working copy go with it, as with git switch -c.
+        repository_->flowStart(kind, dialog->name(), [self, what](const GitRepository::Outcome& o) {
+            if (self) self->flowEnded(what, o);
+        });
+    });
+    dialog->open();
+}
+
+void RepositoryWindow::flowFinish() {
+    if (!repository_) return;
+    const gitflow::Config& config = repository_->flowConfig();
+    const auto current = gitflow::classify(config, repository_->branch());
+    if (!current) return;
+    const QString remote = repository_->remotes().contains(QStringLiteral("origin")) ? QStringLiteral("origin") : repository_->remotes().value(0);
+    bool remoteBranch = false;
+    for (const gitparse::Ref& r : repository_->refs())
+        if (r.kind == gitparse::Ref::Kind::Remote && r.name == remote + u'/' + repository_->branch()) remoteBranch = true;
+    auto* dialog = new FlowFinishDialog(config, current->kind, current->name, remote, remoteBranch, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    const gitflow::FlowBranch branch = *current;
+    connect(dialog, &QDialog::accepted, this, [this, dialog, branch] {
+        if (!repository_) return;
+        const QPointer<RepositoryWindow> self(this);
+        const QString what = tr("Finish %1 %2").arg(kindWord(branch.kind).toLower(), branch.name);
+        remoteStarted(tr("%1…").arg(what));
+        repository_->flowFinish(branch.kind, branch.name, dialog->options(), [self, what](const GitRepository::Outcome& o) {
+            if (self) self->flowEnded(what, o);
+        }, [self](const QString& line) {
+            if (self) self->progressText_->setText(line);
+        });
+    });
+    dialog->open();
+}
+
+void RepositoryWindow::flowContinue() {
+    if (!repository_) return;
+    const QString what = repository_->flowStopped();
+    const QPointer<RepositoryWindow> self(this);
+    remoteStarted(tr("%1…").arg(what));
+    repository_->flowContinue([self, what](const GitRepository::Outcome& o) {
+        if (self) self->flowEnded(what, o);
+    }, [self](const QString& line) {
+        if (self) self->progressText_->setText(line);
+    });
+}
+
+void RepositoryWindow::flowAbort() {
+    if (!repository_) return;
+    const QString what = repository_->flowStopped();
+    const QPointer<RepositoryWindow> self(this);
+    repository_->flowAbort([self, what](const GitRepository::Outcome& o) {
+        if (!self) return;
+        if (o.ok) self->statusBar()->showMessage(tr("%1: given up.").arg(what), 5000);
+        else self->failed(tr("Could not abort."), o.message);
     });
 }
