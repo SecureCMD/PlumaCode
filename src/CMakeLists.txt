@@ -18,6 +18,8 @@ qt_add_library(plumacore STATIC
     core/HexYara.h
     core/HexPattern.cpp
     core/HexPattern.h
+    core/ColourCodes.cpp
+    core/ColourCodes.h
     core/Indentation.cpp
     core/Indentation.h
     core/FuzzyMatcher.cpp
