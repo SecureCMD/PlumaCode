@@ -12,6 +12,7 @@
 #include "remote/Connection.h"
 #include "ui/DocumentTab.h"
 #include "ui/HexEditor.h"
+#include "ui/ImagePreview.h"
 #include "ui/HexView.h"
 
 using plumacode::Encoding;
@@ -163,9 +164,10 @@ void StatusBar::updateFormat() {
         return;
     }
     const bool hex = tab_->isHexView();  // HX-09: bytes, without encoding or line endings
-    indentation_->setVisible(!tab_->isMarkdownView() && !hex);  // the Markdown view indents lists itself
-    encoding_->setVisible(!hex);
-    lineEnding_->setVisible(!hex);
+    const bool image = tab_->isImagePreview();  // IM-01: neither, nor indentation
+    indentation_->setVisible(!tab_->isMarkdownView() && !hex && !image);  // the Markdown view indents lists itself
+    encoding_->setVisible(!hex && !image);
+    lineEnding_->setVisible(!hex && !image);
     indentation_->setText(indentationText());
     encoding_->setText(encodingText());
     lineEnding_->setText(lineEndingText());
@@ -174,17 +176,24 @@ void StatusBar::updateFormat() {
                                       QLatin1StringView(plumacode::lineEndingName(tab_->format().lineEnding)))
                                 : QString());
     language_->setText(languageText());
-    markdownMode_->setVisible(tab_->isMarkdown() && !hex);
+    markdownMode_->setVisible((tab_->isMarkdown() && !hex) || tab_->isImage());
     markdownMode_->setText(markdownModeText());
+    markdownMode_->setToolTip(tab_->isImage() ? tr("Switch between the image and its code")
+                                              : tr("Switch between the live preview and the source"));
 }
 
 QString StatusBar::markdownModeText() const {
+    if (tab_ && tab_->isImage()) {
+        if (tab_->isImagePreview()) return tr("Preview");
+        return tab_->isHexView() ? tr("Hexadecimal") : tr("Source");
+    }
     if (!tab_ || !tab_->isMarkdown()) return {};
     return tab_->isMarkdownView() && !tab_->markdownSourceMode() ? tr("Preview") : tr("Source");
 }
 
 QString StatusBar::positionText() const {
     if (!tab_) return {};
+    if (const ImagePreview* image = tab_->imagePreview()) return image->summary();  // IM-01
     if (HexEditor* hex = tab_->hexEditor()) {
         // HX-04: the offset, in hex and decimal, and the byte there.
         const HexView* view = hex->view();
@@ -227,6 +236,8 @@ QString StatusBar::lineEndingText() const {
 
 QString StatusBar::languageText() const {
     if (!tab_) return {};
+    if (const ImagePreview* image = tab_->imagePreview())
+        return image->formatName().isEmpty() ? tr("Image") : tr("%1 Image").arg(image->formatName());
     if (tab_->isHexView()) return tr("Hexadecimal");
     if (tab_->isMarkdownView()) return tab_->markdownSourceMode() ? tr("Markdown — Source") : tr("Markdown — Preview");
     return tab_->language().name;

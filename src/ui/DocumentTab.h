@@ -23,6 +23,7 @@ class ChangeMarkers;
 class ConflictMarkers;
 class EditorView;
 class HexEditor;
+class ImagePreview;
 class InfoBar;
 class MarkdownTarget;
 class TextTarget;
@@ -202,6 +203,15 @@ public:
     void setHexInspectorVisible(bool visible);
     // HX-18.
     void setHexDisplay(const plumacode::hextools::Display& display);
+    // IM-01: an image file (SVG, PNG, JPEG…) in the preview, over the code editor (SVG) or the
+    // hex editor (the rest), which keep the document. Image files open in it (setting
+    // "imagePreview"); toggleImagePreview() goes to the code and back. The preview follows the
+    // text as it changes.
+    bool isImage() const;
+    bool isImagePreview() const { return imageActive_; }
+    ImagePreview* imagePreview() const { return imageActive_ ? image_ : nullptr; }
+    bool toggleImagePreview();
+
     // Widget that receives drops and the first paint.
     QWidget* viewport() const;
 
@@ -281,6 +291,15 @@ private:
     void showHex(plumacode::ByteBuffer buffer);
     void leaveHex();
     void applyHexAppearance();
+    // IM-01. The widget the preview covers: the code editor, the Markdown view or the hex editor.
+    QWidget* codeWidget() const;
+    void showImage();
+    void leaveImage();
+    void refreshImage();
+    void applyImageAppearance();
+    // After a file is loaded: the preview if it was shown (the same file) or if it is wanted.
+    bool wantsImage(const QString& path, bool samePath) const;
+    void endImageLoad(bool image);
     // The text as the file has it (the saved bytes); nullopt if the encoding cannot hold it.
     std::optional<QByteArray> encodedText(QString* error) const;
 
@@ -318,6 +337,9 @@ private:
     HexEditor* hex_ = nullptr;  // created for the first hex document
     bool hexActive_ = false;
     bool hexInspector_ = true;
+    ImagePreview* image_ = nullptr;  // IM-01, created for the first image
+    bool imageActive_ = false;
+    QTimer* imageTimer_ = nullptr;
     // HX-21: reading the rest of a file on a server, and what waits for it.
     bool readingRest_ = false;
     QList<std::function<void()>> afterRest_;

@@ -244,6 +244,8 @@ qt_add_library(plumaapp STATIC
     ui/GoToLineBar.h
     ui/MarkdownTarget.cpp
     ui/MarkdownTarget.h
+    ui/ImagePreview.cpp
+    ui/ImagePreview.h
     ui/InfoBar.cpp
     ui/InfoBar.h
     ui/MainWindow.cpp
@@ -303,7 +305,7 @@ else()
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
 endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumacodecs plumamd)
+target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumacodecs plumamd PRIVATE Qt6::Svg)
 # DG-14: reading a file's version in its git repository, built in.
 include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
 target_link_libraries(plumaapp PRIVATE plumacode_libgit2)

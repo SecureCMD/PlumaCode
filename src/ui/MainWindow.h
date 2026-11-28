@@ -356,6 +356,8 @@ public:
 
     // Markdown (MD-06): Cmd/Ctrl+E, remembered for each file while PlumaCode runs.
     bool toggleMarkdownMode();
+    // IM-01: an image file between the preview and its code.
+    bool toggleImagePreview();
     // MD-08: a link of `tab` (Cmd/Ctrl+click): web addresses go to the browser, local files
     // open in a tab (or in their application, if they are not text), "#heading" scrolls there.
     void openLink(DocumentTab* tab, const QString& url);
