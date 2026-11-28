@@ -2,6 +2,59 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es" sourcelanguage="en">
 <context>
+    <name>BlameView</name>
+    <message>
+        <source>Blame — %1</source>
+        <translation>Blame — %1</translation>
+    </message>
+    <message>
+        <source>Reading who changed each line of %1…</source>
+        <translation>Leyendo quién cambió cada línea de %1…</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Fecha</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Línea</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Lines and who changed them</source>
+        <translation>Líneas y quién las cambió</translation>
+    </message>
+    <message>
+        <source>%1: who changed each line last. Double-click a line to see its commit.</source>
+        <translation>%1: quién cambió cada línea por última vez. Doble clic en una línea para ver su commit.</translation>
+    </message>
+    <message>
+        <source>not committed</source>
+        <translation>sin commit</translation>
+    </message>
+    <message>
+        <source>Not committed yet</source>
+        <translation>Aún sin commit</translation>
+    </message>
+    <message>
+        <source>%1 %2
+%3, %4</source>
+        <translation>%1 %2
+%3, %4</translation>
+    </message>
+</context>
+<context>
     <name>ChangeMarkers</name>
     <message>
         <source>Changes are marked against the saved file: %1</source>
@@ -41,6 +94,121 @@
     </message>
 </context>
 <context>
+    <name>ChangesView</name>
+    <message>
+        <source>Working Copy</source>
+        <translation>Copia de trabajo</translation>
+    </message>
+    <message>
+        <source>&amp;Tree</source>
+        <translation>Á&amp;rbol</translation>
+    </message>
+    <message>
+        <source>Show the files in their folders</source>
+        <translation>Mostrar los archivos en sus carpetas</translation>
+    </message>
+    <message>
+        <source>Changed files</source>
+        <translation>Archivos cambiados</translation>
+    </message>
+    <message>
+        <source>&amp;Open in the Editor</source>
+        <translation>&amp;Abrir en el editor</translation>
+    </message>
+    <message>
+        <source>Show in &amp;Finder</source>
+        <translation>Mostrar en el &amp;Finder</translation>
+    </message>
+    <message>
+        <source>Show in &amp;Folder</source>
+        <translation>Mostrar en la &amp;carpeta</translation>
+    </message>
+    <message>
+        <source>Copy &amp;Path</source>
+        <translation>Copiar la r&amp;uta</translation>
+    </message>
+    <message>
+        <source>Working Copy: no changes</source>
+        <translation>Copia de trabajo: sin cambios</translation>
+    </message>
+    <message>
+        <source>Working Copy: %1 changed</source>
+        <translation>Copia de trabajo: %1 cambiados</translation>
+    </message>
+    <message>
+        <source>In conflict</source>
+        <translation>En conflicto</translation>
+    </message>
+    <message>
+        <source>New, not followed by git yet</source>
+        <translation>Nuevo, git aún no lo sigue</translation>
+    </message>
+    <message>
+        <source>Renamed from %1</source>
+        <translation>Renombrado desde %1</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Añadido</translation>
+    </message>
+    <message>
+        <source>Deleted</source>
+        <translation>Borrado</translation>
+    </message>
+    <message>
+        <source>Modified</source>
+        <translation>Modificado</translation>
+    </message>
+    <message>
+        <source>Stage or unstage all the files</source>
+        <translation>Preparar o quitar todos los archivos</translation>
+    </message>
+    <message>
+        <source>Stage all</source>
+        <translation>Preparar todo</translation>
+    </message>
+    <message>
+        <source>&amp;Stage</source>
+        <translation>&amp;Preparar</translation>
+    </message>
+    <message>
+        <source>&amp;Unstage</source>
+        <translation>&amp;Quitar de lo preparado</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Changes in %1 Files…</source>
+        <translation>&amp;Descartar los cambios de %1 archivos…</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Changes…</source>
+        <translation>&amp;Descartar los cambios…</translation>
+    </message>
+    <message>
+        <source>Working Copy: %1 changed, %2 staged</source>
+        <translation>Copia de trabajo: %1 cambiados, %2 preparados</translation>
+    </message>
+    <message>
+        <source>Resolve Using &amp;Mine</source>
+        <translation>Resolver con lo &amp;mío</translation>
+    </message>
+    <message>
+        <source>Resolve Using &amp;Theirs</source>
+        <translation>Resolver con lo &amp;suyo</translation>
+    </message>
+    <message>
+        <source>Mark as &amp;Resolved</source>
+        <translation>Marcar como &amp;resuelto</translation>
+    </message>
+    <message>
+        <source>File &amp;History</source>
+        <translation>&amp;Historial del archivo</translation>
+    </message>
+    <message>
+        <source>&amp;Blame</source>
+        <translation>&amp;Blame</translation>
+    </message>
+</context>
+<context>
     <name>CommandLine</name>
     <message>
         <source>Cannot replace %1.</source>
@@ -60,6 +228,123 @@
     </message>
 </context>
 <context>
+    <name>CommitComposer</name>
+    <message>
+        <source>Commit subject</source>
+        <translation>Asunto del commit</translation>
+    </message>
+    <message>
+        <source>Description (optional)</source>
+        <translation>Descripción (opcional)</translation>
+    </message>
+    <message>
+        <source>Commit description</source>
+        <translation>Descripción del commit</translation>
+    </message>
+    <message>
+        <source>A&amp;mend last commit</source>
+        <translation>Modificar el ú&amp;ltimo commit</translation>
+    </message>
+    <message>
+        <source>Replace the last commit with this one: its changes and the ones staged, with this message</source>
+        <translation>Sustituir el último commit por este: sus cambios y los preparados, con este mensaje</translation>
+    </message>
+    <message>
+        <source>Commit (⌘↩)</source>
+        <translation>Hacer commit (⌘↩)</translation>
+    </message>
+    <message>
+        <source>Commit (Ctrl+Enter)</source>
+        <translation>Hacer commit (Ctrl+Intro)</translation>
+    </message>
+    <message>
+        <source>A subject is easier to read in logs with %1 characters or fewer</source>
+        <translation>Un asunto de %1 caracteres o menos se lee mejor en el historial</translation>
+    </message>
+    <message>
+        <source>&amp;Amend Commit</source>
+        <translation>&amp;Modificar commit</translation>
+    </message>
+    <message>
+        <source>&amp;Commit 1 File</source>
+        <translation>&amp;Commit de 1 archivo</translation>
+    </message>
+    <message>
+        <source>&amp;Commit %1 Files</source>
+        <translation>&amp;Commit de %1 archivos</translation>
+    </message>
+</context>
+<context>
+    <name>CommitView</name>
+    <message>
+        <source>Files changed in the commit</source>
+        <translation>Archivos cambiados en el commit</translation>
+    </message>
+    <message>
+        <source>Choose a commit to see it.</source>
+        <translation>Elige un commit para verlo.</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Committed by</source>
+        <translation>Commit hecho por</translation>
+    </message>
+    <message>
+        <source>Parents</source>
+        <translation>Padres</translation>
+    </message>
+    <message>
+        <source>Parent</source>
+        <translation>Padre</translation>
+    </message>
+    <message>
+        <source>none (the first commit)</source>
+        <translation>ninguno (el primer commit)</translation>
+    </message>
+    <message>
+        <source>Labels</source>
+        <translation>Etiquetas</translation>
+    </message>
+    <message>
+        <source>A merge: its changes against the first parent.</source>
+        <translation>Un merge: sus cambios respecto al primer padre.</translation>
+    </message>
+    <message>
+        <source>Renamed from %1</source>
+        <translation>Renombrado desde %1</translation>
+    </message>
+    <message>
+        <source>The commit changes no files.</source>
+        <translation>El commit no cambia ningún archivo.</translation>
+    </message>
+</context>
+<context>
+    <name>ConflictMarkers</name>
+    <message>
+        <source>Keep Mine</source>
+        <translation>Mantener los míos</translation>
+    </message>
+    <message>
+        <source>Keep Theirs</source>
+        <translation>Quedarse con lo suyo</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Quedarse con los dos</translation>
+    </message>
+    <message>
+        <source>Mine: %1 · Theirs: %2</source>
+        <translation>Mío: %1 · Suyo: %2</translation>
+    </message>
+</context>
+<context>
     <name>ConnectDialog</name>
     <message>
         <source>Connect to Server</source>
@@ -76,6 +361,161 @@
     <message>
         <source>“%1” is not a server name.</source>
         <translation>“%1” no es un nombre de servidor.</translation>
+    </message>
+</context>
+<context>
+    <name>DiffView</name>
+    <message>
+        <source>Fewer lines around each change</source>
+        <translation>Menos líneas alrededor de cada cambio</translation>
+    </message>
+    <message>
+        <source>More lines around each change</source>
+        <translation>Más líneas alrededor de cada cambio</translation>
+    </message>
+    <message>
+        <source>Ignore &amp;whitespace</source>
+        <translation>Ignorar &amp;espacios</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>&amp;Abrir</translation>
+    </message>
+    <message>
+        <source>Open the file in the editor</source>
+        <translation>Abrir el archivo en el editor</translation>
+    </message>
+    <message>
+        <source>Fewer lines around each change (now %1)</source>
+        <translation>Menos líneas alrededor de cada cambio (ahora %1)</translation>
+    </message>
+    <message>
+        <source>More lines around each change (now %1)</source>
+        <translation>Más líneas alrededor de cada cambio (ahora %1)</translation>
+    </message>
+    <message>
+        <source>Choose a file to see its changes.</source>
+        <translation>Elige un archivo para ver sus cambios.</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
+        <source>(new)</source>
+        <translation>(nuevo)</translation>
+    </message>
+    <message>
+        <source>(deleted)</source>
+        <translation>(borrado)</translation>
+    </message>
+    <message>
+        <source>%1 (from %2)</source>
+        <translation>%1 (antes %2)</translation>
+    </message>
+    <message>
+        <source>No changes in the text.</source>
+        <translation>Sin cambios en el texto.</translation>
+    </message>
+    <message>
+        <source>A binary file: its changes cannot be shown as text.</source>
+        <translation>Un archivo binario: sus cambios no se pueden mostrar como texto.</translation>
+    </message>
+    <message>
+        <source>Renamed from %1, with no other changes.</source>
+        <translation>Renombrado desde %1, sin más cambios.</translation>
+    </message>
+    <message>
+        <source>Its mode changed from %1 to %2.</source>
+        <translation>Su modo cambió de %1 a %2.</translation>
+    </message>
+    <message>
+        <source>… the rest of the changes are too long to show.</source>
+        <translation>… el resto de los cambios es demasiado largo para mostrarlo.</translation>
+    </message>
+    <message>
+        <source>Staged</source>
+        <translation>Preparado</translation>
+    </message>
+    <message>
+        <source>Not staged</source>
+        <translation>Sin preparar</translation>
+    </message>
+    <message>
+        <source>Unstage Lines</source>
+        <translation>Quitar líneas</translation>
+    </message>
+    <message>
+        <source>Unstage Hunk</source>
+        <translation>Quitar bloque</translation>
+    </message>
+    <message>
+        <source>Take these changes out of the next commit</source>
+        <translation>Sacar estos cambios del próximo commit</translation>
+    </message>
+    <message>
+        <source>Stage Lines</source>
+        <translation>Preparar líneas</translation>
+    </message>
+    <message>
+        <source>Stage Hunk</source>
+        <translation>Preparar bloque</translation>
+    </message>
+    <message>
+        <source>Put these changes in the next commit</source>
+        <translation>Meter estos cambios en el próximo commit</translation>
+    </message>
+    <message>
+        <source>Discard Lines…</source>
+        <translation>Descartar líneas…</translation>
+    </message>
+    <message>
+        <source>Discard Hunk…</source>
+        <translation>Descartar bloque…</translation>
+    </message>
+    <message>
+        <source>Throw these changes away from the working copy</source>
+        <translation>Tirar estos cambios de la copia de trabajo</translation>
+    </message>
+    <message>
+        <source>&amp;Unstage Lines</source>
+        <translation>&amp;Quitar líneas</translation>
+    </message>
+    <message>
+        <source>&amp;Unstage Hunk</source>
+        <translation>&amp;Quitar bloque</translation>
+    </message>
+    <message>
+        <source>&amp;Stage Lines</source>
+        <translation>&amp;Preparar líneas</translation>
+    </message>
+    <message>
+        <source>&amp;Stage Hunk</source>
+        <translation>&amp;Preparar bloque</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Lines…</source>
+        <translation>&amp;Descartar líneas…</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Hunk…</source>
+        <translation>&amp;Descartar bloque…</translation>
+    </message>
+    <message>
+        <source>&amp;Copy</source>
+        <translation>&amp;Copiar</translation>
+    </message>
+    <message>
+        <source>Open in the &amp;Editor</source>
+        <translation>Abrir en el &amp;editor</translation>
+    </message>
+    <message>
+        <source>Two &amp;Columns</source>
+        <translation>Dos &amp;columnas</translation>
+    </message>
+    <message>
+        <source>The old version at the left, the new at the right</source>
+        <translation>La versión antigua a la izquierda y la nueva a la derecha</translation>
     </message>
 </context>
 <context>
@@ -456,10 +896,321 @@
     </message>
 </context>
 <context>
+    <name>FlowFinishDialog</name>
+    <message>
+        <source>Finish %1 %2</source>
+        <translation>Terminar %1 %2</translation>
+    </message>
+    <message>
+        <source>%1 is merged into %2.</source>
+        <translation>%1 se fusiona en %2.</translation>
+    </message>
+    <message>
+        <source>%1 is merged into %2, tagged %3, and merged into %4.</source>
+        <translation>%1 se fusiona en %2, se etiqueta %3 y se fusiona en %4.</translation>
+    </message>
+    <message>
+        <source>Merge commit (--no-ff)</source>
+        <translation>Commit de merge (--no-ff)</translation>
+    </message>
+    <message>
+        <source>Rebase, then merge commit</source>
+        <translation>Rebase y luego commit de merge</translation>
+    </message>
+    <message>
+        <source>Squash into one commit</source>
+        <translation>Juntar en un solo commit (squash)</translation>
+    </message>
+    <message>
+        <source>&amp;How:</source>
+        <translation>&amp;Cómo:</translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation>Versión %1</translation>
+    </message>
+    <message>
+        <source>&amp;Tag message:</source>
+        <translation>&amp;Mensaje de la etiqueta:</translation>
+    </message>
+    <message>
+        <source>&amp;Keep the branch</source>
+        <translation>&amp;Conservar la rama</translation>
+    </message>
+    <message>
+        <source>&amp;Push when done (the repository has no remote)</source>
+        <translation>&amp;Push al terminar (el repositorio no tiene remoto)</translation>
+    </message>
+    <message>
+        <source>&amp;Push to %1 when done</source>
+        <translation>&amp;Push a %1 al terminar</translation>
+    </message>
+    <message>
+        <source>&amp;Finish</source>
+        <translation>&amp;Terminar</translation>
+    </message>
+</context>
+<context>
+    <name>FlowInitDialog</name>
+    <message>
+        <source>Initialize Git-flow</source>
+        <translation>Iniciar git-flow</translation>
+    </message>
+    <message>
+        <source>Git-flow works with two long-lived branches: production, with what is released, and development, where features meet. Features, releases and hotfixes are branches with these prefixes. The same settings as the git flow command.</source>
+        <translation>Git-flow trabaja con dos ramas permanentes: producción, con lo publicado, y desarrollo, donde se juntan las features. Las features, releases y hotfixes son ramas con estos prefijos. Son los mismos ajustes que usa la orden git flow.</translation>
+    </message>
+    <message>
+        <source>&amp;Production branch:</source>
+        <translation>Rama de &amp;producción:</translation>
+    </message>
+    <message>
+        <source>&amp;Development branch:</source>
+        <translation>Rama de &amp;desarrollo:</translation>
+    </message>
+    <message>
+        <source>&amp;Feature prefix:</source>
+        <translation>Prefijo de &amp;feature:</translation>
+    </message>
+    <message>
+        <source>&amp;Release prefix:</source>
+        <translation>Prefijo de &amp;release:</translation>
+    </message>
+    <message>
+        <source>&amp;Hotfix prefix:</source>
+        <translation>Prefijo de &amp;hotfix:</translation>
+    </message>
+    <message>
+        <source>&amp;Support prefix:</source>
+        <translation>Prefijo de &amp;support:</translation>
+    </message>
+    <message>
+        <source>&amp;Version tag prefix:</source>
+        <translation>Prefijo de las etiquetas de &amp;versión:</translation>
+    </message>
+    <message>
+        <source>&amp;Initialize</source>
+        <translation>&amp;Iniciar</translation>
+    </message>
+    <message>
+        <source>There is no branch %1 to use for production.</source>
+        <translation>No hay ninguna rama %1 para usar como producción.</translation>
+    </message>
+    <message>
+        <source>The development branch needs a name of its own.</source>
+        <translation>La rama de desarrollo necesita un nombre propio.</translation>
+    </message>
+    <message>
+        <source>%1 will be made from %2.</source>
+        <translation>%1 se creará a partir de %2.</translation>
+    </message>
+</context>
+<context>
+    <name>FlowStartDialog</name>
+    <message>
+        <source>Start %1</source>
+        <translation>Empezar %1</translation>
+    </message>
+    <message>
+        <source>A hotfix branch starts from %1.</source>
+        <translation>Una rama de hotfix sale de %1.</translation>
+    </message>
+    <message>
+        <source>A %1 branch starts from %2.</source>
+        <translation>Una rama de %1 sale de %2.</translation>
+    </message>
+    <message>
+        <source>name</source>
+        <translation>nombre</translation>
+    </message>
+    <message>
+        <source>version</source>
+        <translation>versión</translation>
+    </message>
+    <message>
+        <source>&amp;Start</source>
+        <translation>&amp;Empezar</translation>
+    </message>
+    <message>
+        <source>git does not take that name for a branch.</source>
+        <translation>git no admite ese nombre para una rama.</translation>
+    </message>
+    <message>
+        <source>That branch exists already.</source>
+        <translation>Esa rama ya existe.</translation>
+    </message>
+</context>
+<context>
     <name>FunctionKeyBar</name>
     <message>
         <source>Function keys</source>
         <translation>Teclas de función</translation>
+    </message>
+</context>
+<context>
+    <name>GitRepository</name>
+    <message>
+        <source>PlumaCode: changes from %1</source>
+        <translation>PlumaCode: cambios de %1</translation>
+    </message>
+    <message>
+        <source>Could not delete %1.</source>
+        <translation>No se pudo borrar %1.</translation>
+    </message>
+    <message>
+        <source>It went well, but your changes did not apply cleanly afterwards: they are kept in the stash, and the files with conflicts are marked.</source>
+        <translation>Salió bien, pero después tus cambios no se aplicaron limpiamente: se quedan en el stash, y los archivos con conflictos están marcados.</translation>
+    </message>
+    <message>
+        <source>HEAD is not on a branch: there is nothing to pull into.</source>
+        <translation>HEAD no está en una rama: no hay dónde hacer pull.</translation>
+    </message>
+    <message>
+        <source>%1 follows no remote branch. Push it first to publish it.</source>
+        <translation>%1 no sigue ninguna rama remota. Haz push primero para publicarla.</translation>
+    </message>
+    <message>
+        <source>HEAD is not on a branch: there is nothing to push.</source>
+        <translation>HEAD no está en una rama: no hay nada que enviar.</translation>
+    </message>
+    <message>
+        <source>The repository has no remote to push to.</source>
+        <translation>El repositorio no tiene ningún remoto al que enviar.</translation>
+    </message>
+    <message>
+        <source>Initialize git-flow</source>
+        <translation>Iniciar git-flow</translation>
+    </message>
+    <message>
+        <source>Finish feature %1</source>
+        <translation>Terminar la feature %1</translation>
+    </message>
+    <message>
+        <source>Finish release %1</source>
+        <translation>Terminar la release %1</translation>
+    </message>
+    <message>
+        <source>Finish hotfix %1</source>
+        <translation>Terminar el hotfix %1</translation>
+    </message>
+    <message>
+        <source>Some files are still in conflict. Resolve them and stage them first.</source>
+        <translation>Aún hay archivos en conflicto. Resuélvelos y prepáralos primero.</translation>
+    </message>
+    <message>
+        <source>git said something unexpected about %1.</source>
+        <translation>git dijo algo inesperado sobre %1.</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>No se pudo escribir %1.</translation>
+    </message>
+</context>
+<context>
+    <name>GitSideBar</name>
+    <message>
+        <source>Branches</source>
+        <translation>Ramas</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filtrar</translation>
+    </message>
+    <message>
+        <source>Filter the branches</source>
+        <translation>Filtrar las ramas</translation>
+    </message>
+    <message>
+        <source>&amp;Check Out</source>
+        <translation>&amp;Cambiar a esta rama</translation>
+    </message>
+    <message>
+        <source>Copy &amp;Name</source>
+        <translation>Copiar el &amp;nombre</translation>
+    </message>
+    <message>
+        <source>Workspace</source>
+        <translation>Espacio de trabajo</translation>
+    </message>
+    <message>
+        <source>Working Copy</source>
+        <translation>Copia de trabajo</translation>
+    </message>
+    <message>
+        <source>The changes not yet in a commit</source>
+        <translation>Los cambios que aún no están en un commit</translation>
+    </message>
+    <message>
+        <source>Stashes</source>
+        <translation>Stashes</translation>
+    </message>
+    <message>
+        <source>Followed %1, which is gone</source>
+        <translation>Seguía a %1, que ya no existe</translation>
+    </message>
+    <message>
+        <source>Follows %1</source>
+        <translation>Sigue a %1</translation>
+    </message>
+    <message>
+        <source>Remotes</source>
+        <translation>Remotos</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Etiquetas</translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>Historial</translation>
+    </message>
+    <message>
+        <source>The commits of the current branch</source>
+        <translation>Los commits de la rama actual</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>&amp;Abrir</translation>
+    </message>
+    <message>
+        <source>Reflog</source>
+        <translation>Reflog</translation>
+    </message>
+    <message>
+        <source>Where HEAD has been: commits, checkouts, resets… (to find lost work)</source>
+        <translation>Por dónde ha pasado HEAD: commits, cambios de rama, resets… (para encontrar trabajo perdido)</translation>
+    </message>
+    <message>
+        <source>Submodules</source>
+        <translation>Submódulos</translation>
+    </message>
+    <message>
+        <source>moved</source>
+        <translation>movido</translation>
+    </message>
+    <message>
+        <source>not here</source>
+        <translation>no está</translation>
+    </message>
+    <message>
+        <source>conflict</source>
+        <translation>conflicto</translation>
+    </message>
+    <message>
+        <source>%1 at %2 %3
+Double-click to open it</source>
+        <translation>%1 en %2 %3
+Doble clic para abrirlo</translation>
+    </message>
+    <message>
+        <source>Worktrees</source>
+        <translation>Worktrees</translation>
+    </message>
+    <message>
+        <source>%1
+Double-click to open it</source>
+        <translation>%1
+Doble clic para abrirlo</translation>
     </message>
 </context>
 <context>
@@ -471,6 +1222,164 @@
     <message>
         <source>1 – %1, or line:column</source>
         <translation>1 – %1, o línea:columna</translation>
+    </message>
+</context>
+<context>
+    <name>HexCodecs</name>
+    <message>
+        <source>The result would be larger than 512 MB.</source>
+        <translation>El resultado pasaría de 512 MB.</translation>
+    </message>
+    <message>
+        <source>Could not start zlib.</source>
+        <translation>No se pudo iniciar zlib.</translation>
+    </message>
+    <message>
+        <source>The compressed data ends too soon.</source>
+        <translation>Los datos comprimidos se acaban antes de tiempo.</translation>
+    </message>
+    <message>
+        <source>Not valid compressed data (%1).</source>
+        <translation>No son datos comprimidos válidos (%1).</translation>
+    </message>
+    <message>
+        <source>Could not compress the bytes.</source>
+        <translation>No se pudieron comprimir los bytes.</translation>
+    </message>
+    <message>
+        <source>Not gzip data: it starts with 1F 8B.</source>
+        <translation>No son datos gzip: empiezan por 1F 8B.</translation>
+    </message>
+    <message>
+        <source>There is something after the gzip data.</source>
+        <translation>Hay algo después de los datos gzip.</translation>
+    </message>
+    <message>
+        <source>Not deflate inside the gzip data.</source>
+        <translation>Los datos gzip no llevan deflate dentro.</translation>
+    </message>
+    <message>
+        <source>The CRC-32 of the gzip data does not match.</source>
+        <translation>El CRC-32 de los datos gzip no cuadra.</translation>
+    </message>
+    <message>
+        <source>The size in the gzip data does not match.</source>
+        <translation>El tamaño de los datos gzip no cuadra.</translation>
+    </message>
+    <message>
+        <source>Not %1 data.</source>
+        <translation>No son datos %1.</translation>
+    </message>
+    <message>
+        <source>The %1 data is damaged.</source>
+        <translation>Los datos %1 están dañados.</translation>
+    </message>
+    <message>
+        <source>Not enough memory.</source>
+        <translation>No hay memoria suficiente.</translation>
+    </message>
+    <message>
+        <source>The %1 data uses options this version does not know.</source>
+        <translation>Los datos %1 usan opciones que esta versión no conoce.</translation>
+    </message>
+    <message>
+        <source>Not valid %1 data.</source>
+        <translation>No son datos %1 válidos.</translation>
+    </message>
+    <message>
+        <source>Deflate (raw)</source>
+        <translation>Deflate (en bruto)</translation>
+    </message>
+    <message>
+        <source>Hex digits</source>
+        <translation>Dígitos hex</translation>
+    </message>
+    <message>
+        <source>Could not start liblzma.</source>
+        <translation>No se pudo iniciar liblzma.</translation>
+    </message>
+    <message>
+        <source>Not Base64 text.</source>
+        <translation>No es texto Base64.</translation>
+    </message>
+    <message>
+        <source>Not hex digits: “%1”.</source>
+        <translation>No son dígitos hex: «%1».</translation>
+    </message>
+    <message>
+        <source>An odd number of hex digits.</source>
+        <translation>Un número impar de dígitos hex.</translation>
+    </message>
+</context>
+<context>
+    <name>HexDisassembly</name>
+    <message>
+        <source>Architecture</source>
+        <translation>Arquitectura</translation>
+    </message>
+    <message>
+        <source>The executable&apos;s</source>
+        <translation>La del ejecutable</translation>
+    </message>
+    <message>
+        <source>AT&amp;&amp;T</source>
+        <translation>AT&amp;&amp;T</translation>
+    </message>
+    <message>
+        <source>x86 in AT&amp;&amp;T syntax instead of Intel&apos;s.</source>
+        <translation>x86 con la sintaxis de AT&amp;&amp;T en lugar de la de Intel.</translation>
+    </message>
+    <message>
+        <source>From the Caret</source>
+        <translation>Desde el cursor</translation>
+    </message>
+    <message>
+        <source>Entry Point</source>
+        <translation>Punto de entrada</translation>
+    </message>
+    <message>
+        <source>Go to Target</source>
+        <translation>Ir al destino</translation>
+    </message>
+    <message>
+        <source>Disassembly</source>
+        <translation>Desensamblado</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Dirección</translation>
+    </message>
+    <message>
+        <source>Bytes</source>
+        <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Instruction</source>
+        <translation>Instrucción</translation>
+    </message>
+    <message>
+        <source>These bytes are not an ELF, PE or Mach-O executable with an entry point.</source>
+        <translation>Estos bytes no son un ejecutable ELF, PE o Mach-O con punto de entrada.</translation>
+    </message>
+    <message>
+        <source>0x%1 is not in this file.</source>
+        <translation>0x%1 no está en este archivo.</translation>
+    </message>
+    <message>
+        <source>Choose the architecture: these bytes do not say it.</source>
+        <translation>Elige la arquitectura: estos bytes no la dicen.</translation>
+    </message>
+    <message>
+        <source>Not read from the server yet.</source>
+        <translation>Aún no se ha leído del servidor.</translation>
+    </message>
+    <message>
+        <source>%1: %2 instructions from 0x%3.</source>
+        <translation>%1: %2 instrucciones desde 0x%3.</translation>
+    </message>
+    <message>
+        <source>Addresses as the %1 file loads them.</source>
+        <translation>Direcciones tal como las carga el archivo %1.</translation>
     </message>
 </context>
 <context>
@@ -872,10 +1781,6 @@
         <translation>Aquí hay algo mal, o se acaba el archivo</translation>
     </message>
     <message>
-        <source>Not a format PlumaCode knows: PNG, ZIP, ELF, PE or Mach-O.</source>
-        <translation>No es un formato que PlumaCode conozca: PNG, ZIP, ELF, PE o Mach-O.</translation>
-    </message>
-    <message>
         <source>The bytes are not %1.</source>
         <translation>Los bytes no son %1.</translation>
     </message>
@@ -890,6 +1795,289 @@
     <message>
         <source>Reading the whole file from the server first; try again when it is here.</source>
         <translation>Primero se lee el archivo entero del servidor; vuelve a intentarlo cuando esté.</translation>
+    </message>
+    <message>
+        <source>Address:</source>
+        <translation>Dirección:</translation>
+    </message>
+    <message>
+        <source>0x%1 – 0x%2: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here</source>
+        <translation>0x%1 – 0x%2: 0x1F o 1Fh en hex, 31 en decimal, +16 o -16 desde aquí</translation>
+    </message>
+    <message>
+        <source>Base address:</source>
+        <translation>Dirección base:</translation>
+    </message>
+    <message>
+        <source>Base address</source>
+        <translation>Dirección base</translation>
+    </message>
+    <message>
+        <source>Where the file&apos;s first byte is in memory, as 0x08000000; 0 for none</source>
+        <translation>Dónde está en memoria el primer byte del archivo, como 0x08000000; 0 para ninguna</translation>
+    </message>
+    <message>
+        <source>Not an address.</source>
+        <translation>No es una dirección.</translation>
+    </message>
+    <message>
+        <source>Not an address in this file.</source>
+        <translation>No es una dirección de este archivo.</translation>
+    </message>
+    <message numerus="yes">
+        <source>There are not %n bytes at the caret.</source>
+        <translation>
+            <numerusform>No hay %n byte en el cursor.</numerusform>
+            <numerusform>No hay %n bytes desde el cursor.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>0x%1 is not in this file.</source>
+        <translation>0x%1 no está en este archivo.</translation>
+    </message>
+    <message>
+        <source>Up to 512 MB at a time.</source>
+        <translation>Hasta 512 MB de una vez.</translation>
+    </message>
+    <message>
+        <source>The first bytes are not zlib, gzip, xz or LZMA.</source>
+        <translation>Los primeros bytes no son zlib, gzip, xz ni LZMA.</translation>
+    </message>
+    <message>
+        <source>%1: %2 bytes became %3.</source>
+        <translation>%1: %2 bytes pasaron a ser %3.</translation>
+    </message>
+    <message>
+        <source>No key gives that text.</source>
+        <translation>Ninguna clave da ese texto.</translation>
+    </message>
+    <message>
+        <source>Find XOR Key</source>
+        <translation>Buscar la clave XOR</translation>
+    </message>
+    <message>
+        <source>In the selected bytes.</source>
+        <translation>En los bytes seleccionados.</translation>
+    </message>
+    <message>
+        <source>In the whole document.</source>
+        <translation>En todo el documento.</translation>
+    </message>
+    <message>
+        <source>&amp;One byte: the keys that make the most text</source>
+        <translation>De &amp;un byte: las claves que dan más texto</translation>
+    </message>
+    <message>
+        <source>&amp;Known text, with a key of up to</source>
+        <translation>Con un te&amp;xto conocido, con una clave de hasta</translation>
+    </message>
+    <message>
+        <source> bytes</source>
+        <translation> bytes</translation>
+    </message>
+    <message>
+        <source>Text you expect in the decrypted bytes, such as a word or a header</source>
+        <translation>Un texto que esperas en los bytes descifrados, como una palabra o una cabecera</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Clave</translation>
+    </message>
+    <message>
+        <source>Found at</source>
+        <translation>Encontrado en</translation>
+    </message>
+    <message>
+        <source>Decrypted</source>
+        <translation>Descifrado</translation>
+    </message>
+    <message>
+        <source>&amp;XOR with the Key</source>
+        <translation>Hacer &amp;XOR con la clave</translation>
+    </message>
+    <message>
+        <source>Type at least 2 characters of the text.</source>
+        <translation>Escribe al menos 2 caracteres del texto.</translation>
+    </message>
+    <message>
+        <source>The keys line up with the start of the file. “Decrypted” shows the first bytes with each key.</source>
+        <translation>Las claves se alinean con el principio del archivo. «Descifrado» muestra los primeros bytes con cada clave.</translation>
+    </message>
+    <message>
+        <source>Done: Undo puts the bytes back.</source>
+        <translation>Hecho: Deshacer devuelve los bytes.</translation>
+    </message>
+    <message>
+        <source>Could not read %1: %2</source>
+        <translation>No se pudo leer %1: %2</translation>
+    </message>
+    <message>
+        <source>The file is empty.</source>
+        <translation>El archivo está vacío.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 bytes.</source>
+        <translation>Insertados %1 bytes.</translation>
+    </message>
+    <message>
+        <source>Could not write %1: %2</source>
+        <translation>No se pudo escribir %1: %2</translation>
+    </message>
+    <message>
+        <source>Wrote %1 bytes to %2.</source>
+        <translation>Escritos %1 bytes en %2.</translation>
+    </message>
+    <message>
+        <source>Nothing has changed since the file was opened.</source>
+        <translation>No ha cambiado nada desde que se abrió el archivo.</translation>
+    </message>
+    <message>
+        <source>Patched: %1 bytes, from %2.</source>
+        <translation>Parcheado: %1 bytes, antes %2.</translation>
+    </message>
+    <message>
+        <source>Character table with %1 entries.</source>
+        <translation>Tabla de caracteres con %1 entradas.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Buscando…</translation>
+    </message>
+    <message>
+        <source>Relative Search</source>
+        <translation>Buscar por diferencias</translation>
+    </message>
+    <message>
+        <source>Finds text in an encoding you do not know, when its letters are in alphabetical order: the bytes must differ from each other as the letters do. Type a word you expect, such as a name in a game.</source>
+        <translation>Encuentra texto en una codificación que no conoces, cuando sus letras van en orden alfabético: los bytes tienen que diferir entre sí como las letras. Escribe una palabra que esperes, como un nombre en un juego.</translation>
+    </message>
+    <message>
+        <source>A word of 3 letters or more, as LINK or Hello</source>
+        <translation>Una palabra de 3 letras o más, como LINK o Hola</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <translation>Letras</translation>
+    </message>
+    <message>
+        <source>Text with that table</source>
+        <translation>Texto con esa tabla</translation>
+    </message>
+    <message>
+        <source>&amp;Use as Character Table</source>
+        <translation>&amp;Usar como tabla de caracteres</translation>
+    </message>
+    <message>
+        <source>Type at least 3 letters.</source>
+        <translation>Escribe al menos 3 letras.</translation>
+    </message>
+    <message>
+        <source>Not found.</source>
+        <translation>No se encuentra.</translation>
+    </message>
+    <message>
+        <source>Matches: %1. Enter or a double-click goes to one.</source>
+        <translation>Coincidencias: %1. Intro o un doble clic va a una.</translation>
+    </message>
+    <message>
+        <source>The text column uses that table now (Edit → Bytes → Show → No Character Table goes back).</source>
+        <translation>La columna de texto usa ahora esa tabla (Editar → Bytes → Presentación → Sin tabla de caracteres vuelve atrás).</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>Imagen</translation>
+    </message>
+    <message>
+        <source>Disassembly</source>
+        <translation>Desensamblado</translation>
+    </message>
+    <message>
+        <source>Line %1: %2</source>
+        <translation>Línea %1: %2</translation>
+    </message>
+    <message>
+        <source>Up to 64 MB at a time: select part of the file.</source>
+        <translation>Hasta 64 MB de una vez: selecciona una parte del archivo.</translation>
+    </message>
+    <message>
+        <source>Scanning…</source>
+        <translation>Analizando…</translation>
+    </message>
+    <message>
+        <source>Rules that match: %1 of %2.</source>
+        <translation>Reglas que coinciden: %1 de %2.</translation>
+    </message>
+    <message>
+        <source>YARA Rules</source>
+        <translation>Reglas YARA</translation>
+    </message>
+    <message>
+        <source>Rules</source>
+        <translation>Reglas</translation>
+    </message>
+    <message>
+        <source>Rule or string</source>
+        <translation>Regla o cadena</translation>
+    </message>
+    <message>
+        <source>&amp;Open Rules…</source>
+        <translation>&amp;Abrir reglas…</translation>
+    </message>
+    <message>
+        <source>&amp;Scan</source>
+        <translation>Ana&amp;lizar</translation>
+    </message>
+    <message>
+        <source>&amp;Bookmark Matches</source>
+        <translation>&amp;Marcar las coincidencias</translation>
+    </message>
+    <message>
+        <source>Open Rules</source>
+        <translation>Abrir reglas</translation>
+    </message>
+    <message>
+        <source>YARA rules (*.yar *.yara);;All files (*)</source>
+        <translation>Reglas YARA (*.yar *.yara);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>matches</source>
+        <translation>coincide</translation>
+    </message>
+    <message>
+        <source>does not match</source>
+        <translation>no coincide</translation>
+    </message>
+    <message>
+        <source>Bookmarks added: %1.</source>
+        <translation>Marcadores añadidos: %1.</translation>
+    </message>
+    <message>
+        <source>Template…</source>
+        <translation>Plantilla…</translation>
+    </message>
+    <message>
+        <source>Read the bytes with a template of your own (a .hexstruct file). Those in the templates folder of your settings and in the open folder&apos;s .plumacode/templates are listed under Format.</source>
+        <translation>Lee los bytes con una plantilla tuya (un archivo .hexstruct). Las de la carpeta templates de tu configuración y las de .plumacode/templates de la carpeta abierta salen en Formato.</translation>
+    </message>
+    <message>
+        <source>Template</source>
+        <translation>Plantilla</translation>
+    </message>
+    <message>
+        <source>Templates (*.hexstruct);;All files (*)</source>
+        <translation>Plantillas (*.hexstruct);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>%1, line %2: %3</source>
+        <translation>%1, línea %2: %3</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Not a format PlumaCode knows (Format lists them), nor one of your templates (Template…).</source>
+        <translation>No es un formato que PlumaCode conozca (Formato los lista) ni una de tus plantillas (Plantilla…).</translation>
     </message>
 </context>
 <context>
@@ -943,6 +2131,298 @@
     </message>
 </context>
 <context>
+    <name>HexPatches</name>
+    <message>
+        <source>IPS patches are for files up to 16 MB; use BPS.</source>
+        <translation>Los parches IPS son para archivos de hasta 16 MB; usa BPS.</translation>
+    </message>
+    <message>
+        <source>The IPS patch is damaged.</source>
+        <translation>El parche IPS está dañado.</translation>
+    </message>
+    <message>
+        <source>The BPS patch is damaged.</source>
+        <translation>El parche BPS está dañado.</translation>
+    </message>
+    <message>
+        <source>This patch is for other bytes: the original&apos;s size or CRC-32 differs.</source>
+        <translation>Este parche es para otros bytes: el tamaño o el CRC-32 del original no coinciden.</translation>
+    </message>
+    <message>
+        <source>Read all the file first.</source>
+        <translation>Lee primero todo el archivo.</translation>
+    </message>
+    <message>
+        <source>Not an IPS or BPS patch.</source>
+        <translation>No es un parche IPS ni BPS.</translation>
+    </message>
+</context>
+<context>
+    <name>HexPattern</name>
+    <message>
+        <source>A comment is not closed.</source>
+        <translation>Un comentario no está cerrado.</translation>
+    </message>
+    <message>
+        <source>A name expected.</source>
+        <translation>Se esperaba un nombre.</translation>
+    </message>
+    <message>
+        <source>“%1” expected.</source>
+        <translation>Se esperaba «%1».</translation>
+    </message>
+    <message>
+        <source>Only #pragma is known.</source>
+        <translation>Solo se conoce #pragma.</translation>
+    </message>
+    <message>
+        <source>#pragma endian is big or little.</source>
+        <translation>#pragma endian es big o little.</translation>
+    </message>
+    <message>
+        <source>#pragma magic is hex bytes, and @ an offset.</source>
+        <translation>#pragma magic son bytes en hex, y @ un desplazamiento.</translation>
+    </message>
+    <message>
+        <source>Unknown #pragma “%1”.</source>
+        <translation>#pragma desconocido: «%1».</translation>
+    </message>
+    <message>
+        <source>Unknown type “%1” (types are declared before they are used).</source>
+        <translation>Tipo desconocido: «%1» (los tipos se declaran antes de usarlos).</translation>
+    </message>
+    <message>
+        <source>Type “%1” is declared twice.</source>
+        <translation>El tipo «%1» está declarado dos veces.</translation>
+    </message>
+    <message>
+        <source>“}” expected.</source>
+        <translation>Se esperaba «}».</translation>
+    </message>
+    <message>
+        <source>An enum is of an integer type.</source>
+        <translation>Un enum es de un tipo entero.</translation>
+    </message>
+    <message>
+        <source>A bit field has 1 to 64 bits.</source>
+        <translation>Un campo de bits tiene de 1 a 64 bits.</translation>
+    </message>
+    <message>
+        <source>A bitfield has 1 to 64 bits in all.</source>
+        <translation>Un bitfield tiene de 1 a 64 bits en total.</translation>
+    </message>
+    <message>
+        <source>A number expected.</source>
+        <translation>Se esperaba un número.</translation>
+    </message>
+    <message>
+        <source>Only char arrays may end at a zero byte ([]).</source>
+        <translation>Solo los arrays de char pueden acabar en un byte cero ([]).</translation>
+    </message>
+    <message>
+        <source>A character is one between quotes: &apos;A&apos;.</source>
+        <translation>Un carácter es uno entre comillas: &apos;A&apos;.</translation>
+    </message>
+    <message>
+        <source>Not a number: “%1”.</source>
+        <translation>No es un número: «%1».</translation>
+    </message>
+    <message>
+        <source>“%1” is not an enum.</source>
+        <translation>«%1» no es un enum.</translation>
+    </message>
+    <message>
+        <source>“%1” has no “%2”.</source>
+        <translation>«%1» no tiene «%2».</translation>
+    </message>
+    <message>
+        <source>“%1” has not been read (yet).</source>
+        <translation>«%1» no se ha leído (todavía).</translation>
+    </message>
+    <message>
+        <source>There is no “%1” in it.</source>
+        <translation>No hay ningún «%1» en él.</translation>
+    </message>
+    <message>
+        <source>Index %1 is outside the array.</source>
+        <translation>El índice %1 está fuera del array.</translation>
+    </message>
+    <message>
+        <source>“%1” needs integers.</source>
+        <translation>«%1» necesita enteros.</translation>
+    </message>
+    <message>
+        <source>Division by zero.</source>
+        <translation>División por cero.</translation>
+    </message>
+    <message>
+        <source>Unknown operator “%1”.</source>
+        <translation>Operador desconocido: «%1».</translation>
+    </message>
+    <message>
+        <source>More than %1 fields: stopped.</source>
+        <translation>Más de %1 campos: parado.</translation>
+    </message>
+    <message>
+        <source>“%1” is beyond the end of the file.</source>
+        <translation>«%1» está más allá del final del archivo.</translation>
+    </message>
+    <message>
+        <source>Structs nested more than %1 deep.</source>
+        <translation>Structs anidados más de %1 niveles.</translation>
+    </message>
+    <message>
+        <source>The padding goes beyond the end of the file.</source>
+        <translation>El relleno va más allá del final del archivo.</translation>
+    </message>
+    <message>
+        <source>“%1” is placed outside the file.</source>
+        <translation>«%1» está colocado fuera del archivo.</translation>
+    </message>
+    <message>
+        <source>No zero byte ends “%1”.</source>
+        <translation>Ningún byte cero termina «%1».</translation>
+    </message>
+    <message>
+        <source>“%1” has %2 elements.</source>
+        <translation>«%1» tiene %2 elementos.</translation>
+    </message>
+    <message>
+        <source>“%1” has %2 elements; at most %3.</source>
+        <translation>«%1» tiene %2 elementos; como mucho %3.</translation>
+    </message>
+    <message>
+        <source>The template places nothing: add a field, as “Header header @ 0;”.</source>
+        <translation>La plantilla no coloca nada: añade un campo, como «Header header @ 0;».</translation>
+    </message>
+</context>
+<context>
+    <name>HexPicture</name>
+    <message>
+        <source>Pixels</source>
+        <translation>Píxeles</translation>
+    </message>
+    <message>
+        <source>Grey, 1 byte</source>
+        <translation>Gris, 1 byte</translation>
+    </message>
+    <message>
+        <source>RGB, 3 bytes</source>
+        <translation>RGB, 3 bytes</translation>
+    </message>
+    <message>
+        <source>RGBA, 4 bytes</source>
+        <translation>RGBA, 4 bytes</translation>
+    </message>
+    <message>
+        <source>1 bit</source>
+        <translation>1 bit</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Ancho</translation>
+    </message>
+    <message>
+        <source> px</source>
+        <translation> px</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>From the Caret</source>
+        <translation>Desde el cursor</translation>
+    </message>
+    <message>
+        <source>Start the image at the caret (or the selection).</source>
+        <translation>Empieza la imagen en el cursor (o en la selección).</translation>
+    </message>
+    <message>
+        <source>No bytes from 0x%1.</source>
+        <translation>No hay bytes desde 0x%1.</translation>
+    </message>
+    <message>
+        <source>From 0x%1, %2 bytes, %3×%4 pixels.</source>
+        <translation>Desde 0x%1, %2 bytes, %3×%4 píxeles.</translation>
+    </message>
+    <message>
+        <source>The rest does not fit; From the Caret starts further on.</source>
+        <translation>El resto no cabe; «Desde el cursor» empieza más adelante.</translation>
+    </message>
+</context>
+<context>
+    <name>HexRecords</name>
+    <message>
+        <source>Not Intel HEX or S-record: the first line starts with neither “:” nor “S”.</source>
+        <translation>No es Intel HEX ni S-record: la primera línea no empieza por «:» ni por «S».</translation>
+    </message>
+    <message>
+        <source>There are records after the end record.</source>
+        <translation>Hay registros después del registro de fin.</translation>
+    </message>
+    <message>
+        <source>An Intel HEX line starts with “:”.</source>
+        <translation>Una línea Intel HEX empieza por «:».</translation>
+    </message>
+    <message>
+        <source>Not hex digits, or too short.</source>
+        <translation>No son dígitos hex, o es demasiado corta.</translation>
+    </message>
+    <message>
+        <source>The byte count does not match the line.</source>
+        <translation>El número de bytes no cuadra con la línea.</translation>
+    </message>
+    <message>
+        <source>Wrong checksum.</source>
+        <translation>La suma de control no es correcta.</translation>
+    </message>
+    <message>
+        <source>Records overlap at address 0x%1.</source>
+        <translation>Hay registros que se solapan en la dirección 0x%1.</translation>
+    </message>
+    <message>
+        <source>A segment address record has 2 bytes.</source>
+        <translation>Un registro de dirección de segmento tiene 2 bytes.</translation>
+    </message>
+    <message>
+        <source>A start address record has 4 bytes.</source>
+        <translation>Un registro de dirección de inicio tiene 4 bytes.</translation>
+    </message>
+    <message>
+        <source>A linear address record has 2 bytes.</source>
+        <translation>Un registro de dirección lineal tiene 2 bytes.</translation>
+    </message>
+    <message>
+        <source>Unknown record type %1.</source>
+        <translation>Tipo de registro desconocido: %1.</translation>
+    </message>
+    <message>
+        <source>An S-record line starts with “S” and its type.</source>
+        <translation>Una línea S-record empieza por «S» y su tipo.</translation>
+    </message>
+    <message>
+        <source>Unknown record type S%1.</source>
+        <translation>Tipo de registro desconocido: S%1.</translation>
+    </message>
+    <message>
+        <source>There are no data records.</source>
+        <translation>No hay registros de datos.</translation>
+    </message>
+    <message>
+        <source>The addresses span %1 MB, more than %2 MB.</source>
+        <translation>Las direcciones abarcan %1 MB, más de %2 MB.</translation>
+    </message>
+    <message>
+        <source>Intel HEX has addresses of 32 bits: up to 0xFFFFFFFF.</source>
+        <translation>Intel HEX tiene direcciones de 32 bits: hasta 0xFFFFFFFF.</translation>
+    </message>
+    <message>
+        <source>S-record has addresses of 32 bits: up to 0xFFFFFFFF.</source>
+        <translation>S-record tiene direcciones de 32 bits: hasta 0xFFFFFFFF.</translation>
+    </message>
+</context>
+<context>
     <name>HexTemplates</name>
     <message>
         <source>(the file ends here)</source>
@@ -980,6 +2460,25 @@
         <source>A load command that does not fit</source>
         <translation>Un comando de carga que no cabe</translation>
     </message>
+    <message>
+        <source>overflow, freelist or unused</source>
+        <translation>desbordamiento, libre o sin usar</translation>
+    </message>
+</context>
+<context>
+    <name>HexTools</name>
+    <message>
+        <source>Line %1 is not “hex digits=text”.</source>
+        <translation>La línea %1 no es «dígitos hex=texto».</translation>
+    </message>
+    <message>
+        <source>Line %1: “%2” are not hex digits.</source>
+        <translation>Línea %1: «%2» no son dígitos hex.</translation>
+    </message>
+    <message>
+        <source>There are no characters in the table.</source>
+        <translation>La tabla no tiene caracteres.</translation>
+    </message>
 </context>
 <context>
     <name>HexView</name>
@@ -1010,6 +2509,290 @@
     <message>
         <source>Offset %1: not read from the server yet</source>
         <translation>Desplazamiento %1: aún no leído del servidor</translation>
+    </message>
+</context>
+<context>
+    <name>HexYara</name>
+    <message>
+        <source>Modules and includes (“%1”) are not supported.</source>
+        <translation>Los módulos y los includes («%1») no están admitidos.</translation>
+    </message>
+    <message>
+        <source>“rule” expected.</source>
+        <translation>Se esperaba «rule».</translation>
+    </message>
+    <message>
+        <source>A comment is not closed.</source>
+        <translation>Un comentario no está cerrado.</translation>
+    </message>
+    <message>
+        <source>A name expected.</source>
+        <translation>Se esperaba un nombre.</translation>
+    </message>
+    <message>
+        <source>“%1” expected.</source>
+        <translation>Se esperaba «%1».</translation>
+    </message>
+    <message>
+        <source>Rule “%1” is defined twice.</source>
+        <translation>La regla «%1» está definida dos veces.</translation>
+    </message>
+    <message>
+        <source>Unknown section “%1”.</source>
+        <translation>Sección desconocida: «%1».</translation>
+    </message>
+    <message>
+        <source>Rule “%1” has no condition.</source>
+        <translation>La regla «%1» no tiene condición.</translation>
+    </message>
+    <message>
+        <source>A text is not closed.</source>
+        <translation>Un texto no está cerrado.</translation>
+    </message>
+    <message>
+        <source>“\x” needs two hex digits.</source>
+        <translation>«\x» necesita dos dígitos hex.</translation>
+    </message>
+    <message>
+        <source>Unknown escape “\%1”.</source>
+        <translation>Escape desconocido: «\%1».</translation>
+    </message>
+    <message>
+        <source>A hex string is not closed.</source>
+        <translation>Una cadena hex no está cerrada.</translation>
+    </message>
+    <message>
+        <source>A jump is not closed.</source>
+        <translation>Un salto no está cerrado.</translation>
+    </message>
+    <message>
+        <source>A jump is [n], [n-m] or [n-].</source>
+        <translation>Un salto es [n], [n-m] o [n-].</translation>
+    </message>
+    <message>
+        <source>Not a hex byte: “%1%2”.</source>
+        <translation>No es un byte hex: «%1%2».</translation>
+    </message>
+    <message>
+        <source>An empty hex string.</source>
+        <translation>Una cadena hex vacía.</translation>
+    </message>
+    <message>
+        <source>String %1 is defined twice.</source>
+        <translation>La cadena %1 está definida dos veces.</translation>
+    </message>
+    <message>
+        <source>An empty text string.</source>
+        <translation>Una cadena de texto vacía.</translation>
+    </message>
+    <message>
+        <source>A regular expression is not closed.</source>
+        <translation>Una expresión regular no está cerrada.</translation>
+    </message>
+    <message>
+        <source>A string is “text”, { hex } or /regex/.</source>
+        <translation>Una cadena es «texto», { hex } o /regex/.</translation>
+    </message>
+    <message>
+        <source>The modifier “%1” is not supported.</source>
+        <translation>El modificador «%1» no está admitido.</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>There is no string %1.</source>
+        <translation>No hay ninguna cadena %1.</translation>
+    </message>
+    <message>
+        <source>Not a number: “%1”.</source>
+        <translation>No es un número: «%1».</translation>
+    </message>
+    <message>
+        <source>“them” in a rule without strings.</source>
+        <translation>«them» en una regla sin cadenas.</translation>
+    </message>
+    <message>
+        <source>A string ($name) expected.</source>
+        <translation>Se esperaba una cadena ($nombre).</translation>
+    </message>
+    <message>
+        <source>No string starts with %1.</source>
+        <translation>Ninguna cadena empieza por %1.</translation>
+    </message>
+    <message>
+        <source>“of” expected.</source>
+        <translation>Se esperaba «of».</translation>
+    </message>
+    <message>
+        <source>“..” expected.</source>
+        <translation>Se esperaba «..».</translation>
+    </message>
+    <message>
+        <source>“%1” is not supported.</source>
+        <translation>«%1» no está admitido.</translation>
+    </message>
+    <message>
+        <source>Unknown name “%1”.</source>
+        <translation>Nombre desconocido: «%1».</translation>
+    </message>
+    <message>
+        <source>There are no rules.</source>
+        <translation>No hay reglas.</translation>
+    </message>
+</context>
+<context>
+    <name>HistoryModel</name>
+    <message>
+        <source>Subject</source>
+        <translation>Asunto</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Fecha</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+</context>
+<context>
+    <name>HistoryView</name>
+    <message>
+        <source>History</source>
+        <translation>Historial</translation>
+    </message>
+    <message>
+        <source>This branch</source>
+        <translation>Esta rama</translation>
+    </message>
+    <message>
+        <source>All branches</source>
+        <translation>Todas las ramas</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Mensaje</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Archivo</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Commits</source>
+        <translation>Commits</translation>
+    </message>
+    <message>
+        <source>History of %1</source>
+        <translation>Historial de %1</translation>
+    </message>
+    <message>
+        <source>Copy Commit &amp;Hash</source>
+        <translation>Copiar el &amp;hash del commit</translation>
+    </message>
+    <message>
+        <source>Copy &amp;Subject</source>
+        <translation>Copiar el &amp;asunto</translation>
+    </message>
+    <message>
+        <source>Reflog: where HEAD has been</source>
+        <translation>Reflog: por dónde ha pasado HEAD</translation>
+    </message>
+    <message>
+        <source>History of line %1 of %2</source>
+        <translation>Historial de la línea %1 de %2</translation>
+    </message>
+    <message>
+        <source>History of lines %1–%2 of %3</source>
+        <translation>Historial de las líneas %1–%2 de %3</translation>
+    </message>
+</context>
+<context>
+    <name>ImagePreview</name>
+    <message>
+        <source>Reading the image…</source>
+        <translation>Leyendo la imagen…</translation>
+    </message>
+    <message>
+        <source>Zoom Out</source>
+        <translation>Reducir</translation>
+    </message>
+    <message>
+        <source>Zoom In</source>
+        <translation>Ampliar</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>Ajustar</translation>
+    </message>
+    <message>
+        <source>Fit in Window</source>
+        <translation>Ajustar a la ventana</translation>
+    </message>
+    <message>
+        <source>Actual Size</source>
+        <translation>Tamaño real</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Fondo</translation>
+    </message>
+    <message>
+        <source>The SVG file is empty.</source>
+        <translation>El archivo SVG está vacío.</translation>
+    </message>
+    <message>
+        <source>This SVG cannot be drawn: it has errors. Show the code (View → Toggle Image Preview) to fix them.</source>
+        <translation>Este SVG no se puede dibujar: tiene errores. Muestra el código (Ver → Alternar vista previa de imagen) para corregirlos.</translation>
+    </message>
+    <message>
+        <source>The file is empty.</source>
+        <translation>El archivo está vacío.</translation>
+    </message>
+    <message>
+        <source>The image cannot be read: %1.</source>
+        <translation>La imagen no se puede leer: %1.</translation>
+    </message>
+    <message>
+        <source>Image not shown</source>
+        <translation>Imagen no mostrada</translation>
+    </message>
+    <message>
+        <source>%1 × %2 pixels — %3</source>
+        <translation>%1 × %2 píxeles — %3</translation>
+    </message>
+    <message>
+        <source>Checkerboard</source>
+        <translation>Cuadros</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Claro</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Oscuro</translation>
+    </message>
+    <message>
+        <source>%1 — %2 × %3 — %4</source>
+        <translation>%1 — %2 × %3 — %4</translation>
     </message>
 </context>
 <context>
@@ -2354,6 +4137,325 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Str&amp;ucture</source>
         <translation>Estr&amp;uctura</translation>
     </message>
+    <message>
+        <source>Addre&amp;sses</source>
+        <translation>Dir&amp;ecciones</translation>
+    </message>
+    <message>
+        <source>Set &amp;Base Address…</source>
+        <translation>Fijar la dirección &amp;base…</translation>
+    </message>
+    <message>
+        <source>Follow &amp;16-bit Pointer</source>
+        <translation>Seguir puntero de &amp;16 bits</translation>
+    </message>
+    <message>
+        <source>Follow &amp;32-bit Pointer</source>
+        <translation>Seguir puntero de &amp;32 bits</translation>
+    </message>
+    <message>
+        <source>Follow &amp;64-bit Pointer</source>
+        <translation>Seguir puntero de &amp;64 bits</translation>
+    </message>
+    <message>
+        <source>Go Bac&amp;k</source>
+        <translation>&amp;Atrás</translation>
+    </message>
+    <message>
+        <source>Nowhere to go back to.</source>
+        <translation>No hay adónde volver.</translation>
+    </message>
+    <message>
+        <source>Go &amp;Forward</source>
+        <translation>A&amp;delante</translation>
+    </message>
+    <message>
+        <source>Nowhere to go forward to.</source>
+        <translation>No hay adónde avanzar.</translation>
+    </message>
+    <message>
+        <source>&amp;Bits</source>
+        <translation>&amp;Bits</translation>
+    </message>
+    <message>
+        <source>Colour by Byte &amp;Kind</source>
+        <translation>Color por &amp;clase de byte</translation>
+    </message>
+    <message>
+        <source>Sho&amp;w</source>
+        <translation>&amp;Presentación</translation>
+    </message>
+    <message>
+        <source>Find XOR &amp;Key…</source>
+        <translation>Buscar la c&amp;lave XOR…</translation>
+    </message>
+    <message>
+        <source>Con&amp;vert</source>
+        <translation>Conver&amp;tir</translation>
+    </message>
+    <message>
+        <source>&amp;Decode or Decompress</source>
+        <translation>&amp;Decodificar o descomprimir</translation>
+    </message>
+    <message>
+        <source>&amp;Encode or Compress</source>
+        <translation>&amp;Codificar o comprimir</translation>
+    </message>
+    <message>
+        <source>%1, %2 decoded</source>
+        <translation>%1, %2 decodificado</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>&amp;Automatic, from the First Bytes</source>
+        <translation>&amp;Automático, por los primeros bytes</translation>
+    </message>
+    <message>
+        <source>&amp;zlib</source>
+        <translation>&amp;zlib</translation>
+    </message>
+    <message>
+        <source>&amp;Deflate (Raw)</source>
+        <translation>&amp;Deflate (en bruto)</translation>
+    </message>
+    <message>
+        <source>&amp;gzip</source>
+        <translation>&amp;gzip</translation>
+    </message>
+    <message>
+        <source>&amp;xz</source>
+        <translation>&amp;xz</translation>
+    </message>
+    <message>
+        <source>&amp;LZMA (.lzma)</source>
+        <translation>&amp;LZMA (.lzma)</translation>
+    </message>
+    <message>
+        <source>Fil&amp;es and Patches</source>
+        <translation>&amp;Archivos y parches</translation>
+    </message>
+    <message>
+        <source>&amp;Insert File…</source>
+        <translation>&amp;Insertar archivo…</translation>
+    </message>
+    <message>
+        <source>Insert File</source>
+        <translation>Insertar archivo</translation>
+    </message>
+    <message>
+        <source>&amp;Save Selection As…</source>
+        <translation>&amp;Guardar la selección como…</translation>
+    </message>
+    <message>
+        <source>Select the bytes first.</source>
+        <translation>Selecciona antes los bytes.</translation>
+    </message>
+    <message>
+        <source>Save Selection As</source>
+        <translation>Guardar la selección como</translation>
+    </message>
+    <message>
+        <source>Create IPS Patch</source>
+        <translation>Crear parche IPS</translation>
+    </message>
+    <message>
+        <source>Create BPS Patch</source>
+        <translation>Crear parche BPS</translation>
+    </message>
+    <message>
+        <source>IPS patches (*.ips)</source>
+        <translation>Parches IPS (*.ips)</translation>
+    </message>
+    <message>
+        <source>BPS patches (*.bps)</source>
+        <translation>Parches BPS (*.bps)</translation>
+    </message>
+    <message>
+        <source>Create I&amp;PS Patch…</source>
+        <translation>Crear parche I&amp;PS…</translation>
+    </message>
+    <message>
+        <source>Create &amp;BPS Patch…</source>
+        <translation>Crear parche &amp;BPS…</translation>
+    </message>
+    <message>
+        <source>&amp;Apply Patch…</source>
+        <translation>&amp;Aplicar parche…</translation>
+    </message>
+    <message>
+        <source>Apply Patch</source>
+        <translation>Aplicar parche</translation>
+    </message>
+    <message>
+        <source>Patches (*.ips *.bps);;All files (*)</source>
+        <translation>Parches (*.ips *.bps);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>Relative Searc&amp;h…</source>
+        <translation>Buscar por di&amp;ferencias…</translation>
+    </message>
+    <message>
+        <source>&amp;Open Intel HEX or S-Record…</source>
+        <translation>Abrir Intel HEX o S-&amp;record…</translation>
+    </message>
+    <message>
+        <source>Open Intel HEX or S-Record</source>
+        <translation>Abrir Intel HEX o S-record</translation>
+    </message>
+    <message>
+        <source>Firmware (*.hex *.ihex *.ihx *.srec *.s19 *.s28 *.s37 *.mot);;All files (*)</source>
+        <translation>Firmware (*.hex *.ihex *.ihx *.srec *.s19 *.s28 *.s37 *.mot);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>Export as Intel HEX</source>
+        <translation>Exportar como Intel HEX</translation>
+    </message>
+    <message>
+        <source>Export as S-Record</source>
+        <translation>Exportar como S-record</translation>
+    </message>
+    <message>
+        <source>Export as Intel &amp;HEX…</source>
+        <translation>Exportar como Intel &amp;HEX…</translation>
+    </message>
+    <message>
+        <source>Export as S-Re&amp;cord…</source>
+        <translation>Exportar como &amp;S-record…</translation>
+    </message>
+    <message>
+        <source>Character &amp;Table…</source>
+        <translation>Tabla de caracte&amp;res…</translation>
+    </message>
+    <message>
+        <source>Character Table</source>
+        <translation>Tabla de caracteres</translation>
+    </message>
+    <message>
+        <source>Character tables (*.tbl);;All files (*)</source>
+        <translation>Tablas de caracteres (*.tbl);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>&amp;No Character Table</source>
+        <translation>&amp;Sin tabla de caracteres</translation>
+    </message>
+    <message>
+        <source>Could not read %1: %2</source>
+        <translation>No se pudo leer %1: %2</translation>
+    </message>
+    <message>
+        <source>%1, line %2: %3</source>
+        <translation>%1, línea %2: %3</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: from 0x%2 to 0x%3, in %n range(s); gaps filled with FF.</source>
+        <translation>
+            <numerusform>%1: de 0x%2 a 0x%3, en %n tramo; los huecos, rellenos con FF.</numerusform>
+            <numerusform>%1: de 0x%2 a 0x%3, en %n tramos; los huecos, rellenos con FF.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Bytes as &amp;Image</source>
+        <translation>Bytes como &amp;imagen</translation>
+    </message>
+    <message>
+        <source>Aligning the two files…</source>
+        <translation>Alineando los dos archivos…</translation>
+    </message>
+    <message>
+        <source>Changed: %1 bytes; only at the left: %2; only at the right: %3. Find → Next Change goes from one to the next.</source>
+        <translation>Cambiados: %1 bytes; solo a la izquierda: %2; solo a la derecha: %3. Buscar → Cambio siguiente va de uno a otro.</translation>
+    </message>
+    <message>
+        <source>&amp;Disassemble</source>
+        <translation>&amp;Desensamblar</translation>
+    </message>
+    <message>
+        <source>&amp;YARA Rules…</source>
+        <translation>Reglas &amp;YARA…</translation>
+    </message>
+    <message>
+        <source>Light or Dark Preview</source>
+        <translation>Vista previa clara u oscura</translation>
+    </message>
+    <message>
+        <source>&amp;Git</source>
+        <translation>&amp;Git</translation>
+    </message>
+    <message>
+        <source>Open &amp;Repository</source>
+        <translation>Abrir re&amp;positorio</translation>
+    </message>
+    <message>
+        <source>Switch &amp;Branch…</source>
+        <translation>Cambiar de &amp;rama…</translation>
+    </message>
+    <message>
+        <source>No branch: HEAD is at commit %1</source>
+        <translation>Sin rama: HEAD está en el commit %1</translation>
+    </message>
+    <message>
+        <source>Branch %1</source>
+        <translation>Rama %1</translation>
+    </message>
+    <message>
+        <source>Files changed: %1</source>
+        <translation>Archivos cambiados: %1</translation>
+    </message>
+    <message>
+        <source>Follows %1</source>
+        <translation>Sigue a %1</translation>
+    </message>
+    <message>
+        <source>Click to switch branch</source>
+        <translation>Clic para cambiar de rama</translation>
+    </message>
+    <message>
+        <source>Open Repository</source>
+        <translation>Abrir repositorio</translation>
+    </message>
+    <message>
+        <source>Open a folder that is in a git repository first.</source>
+        <translation>Abre antes una carpeta que esté en un repositorio git.</translation>
+    </message>
+    <message>
+        <source>Repositories on servers cannot be opened yet.</source>
+        <translation>Los repositorios en servidores aún no se pueden abrir.</translation>
+    </message>
+    <message>
+        <source>git is not installed, or the path in the &quot;gitPath&quot; setting is wrong. You can get it from https://git-scm.com.</source>
+        <translation>git no está instalado, o la ruta del ajuste &quot;gitPath&quot; no es correcta. Puedes descargarlo de https://git-scm.com.</translation>
+    </message>
+    <message>
+        <source>File &amp;History</source>
+        <translation>&amp;Historial del archivo</translation>
+    </message>
+    <message>
+        <source>Bl&amp;ame</source>
+        <translation>Bl&amp;ame</translation>
+    </message>
+    <message>
+        <source>Who Changed This &amp;Line</source>
+        <translation>Quién cambió esta &amp;línea</translation>
+    </message>
+    <message>
+        <source>Recent Re&amp;positories</source>
+        <translation>Repositorios recien&amp;tes</translation>
+    </message>
+    <message>
+        <source>(none yet)</source>
+        <translation>(todavía ninguno)</translation>
+    </message>
+    <message>
+        <source>Toggle Image Preview</source>
+        <translation>Alternar vista previa de imagen</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -2415,6 +4517,34 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Show</source>
         <translation>Mostrar</translation>
     </message>
+    <message>
+        <source>The folder does not exist.</source>
+        <translation>La carpeta no existe.</translation>
+    </message>
+    <message>
+        <source>The folder is not in a git repository.</source>
+        <translation>La carpeta no está en un repositorio git.</translation>
+    </message>
+    <message>
+        <source>git could not run. Is it installed?</source>
+        <translation>No se pudo ejecutar git. ¿Está instalado?</translation>
+    </message>
+    <message>
+        <source>git — %1</source>
+        <translation>git — %1</translation>
+    </message>
+    <message>
+        <source>Feature</source>
+        <translation>Feature</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>Release</translation>
+    </message>
+    <message>
+        <source>Hotfix</source>
+        <translation>Hotfix</translation>
+    </message>
 </context>
 <context>
     <name>QuickPanel</name>
@@ -2475,6 +4605,865 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Folders</source>
         <translation>Carpetas</translation>
+    </message>
+</context>
+<context>
+    <name>RepositoryWindow</name>
+    <message>
+        <source>Repository</source>
+        <translation>Repositorio</translation>
+    </message>
+    <message>
+        <source>&amp;Refresh</source>
+        <translation>&amp;Actualizar</translation>
+    </message>
+    <message>
+        <source>Read the repository again</source>
+        <translation>Leer el repositorio otra vez</translation>
+    </message>
+    <message>
+        <source>&amp;Switch Branch…</source>
+        <translation>Cambiar de &amp;rama…</translation>
+    </message>
+    <message>
+        <source>Check out another branch</source>
+        <translation>Cambiar a otra rama</translation>
+    </message>
+    <message>
+        <source>Open in &amp;Editor</source>
+        <translation>Abrir en el &amp;editor</translation>
+    </message>
+    <message>
+        <source>Open the repository&apos;s folder in an editor window</source>
+        <translation>Abrir la carpeta del repositorio en una ventana del editor</translation>
+    </message>
+    <message>
+        <source>Working…</source>
+        <translation>Trabajando…</translation>
+    </message>
+    <message>
+        <source>detached at %1</source>
+        <translation>sin rama, en %1</translation>
+    </message>
+    <message>
+        <source>%1 — %2</source>
+        <translation>%1 — %2</translation>
+    </message>
+    <message>
+        <source>The branch follows no remote branch</source>
+        <translation>La rama no sigue a ninguna rama remota</translation>
+    </message>
+    <message>
+        <source>Follows %1</source>
+        <translation>Sigue a %1</translation>
+    </message>
+    <message>
+        <source>A submodule: its own commits changed.</source>
+        <translation>Un submódulo: cambiaron sus propios commits.</translation>
+    </message>
+    <message>
+        <source>Switch Branch</source>
+        <translation>Cambiar de rama</translation>
+    </message>
+    <message>
+        <source>Your changes in the working copy would be overwritten by %1.</source>
+        <translation>Tus cambios en la copia de trabajo quedarían sobrescritos por %1.</translation>
+    </message>
+    <message>
+        <source>PlumaCode can keep them in a stash, switch, and put them back on %1.</source>
+        <translation>PlumaCode puede guardarlos en un stash, cambiar de rama y volver a aplicarlos en %1.</translation>
+    </message>
+    <message>
+        <source>&amp;Stash and Switch</source>
+        <translation>Guardar en un &amp;stash y cambiar</translation>
+    </message>
+    <message>
+        <source>Could not switch to %1.</source>
+        <translation>No se pudo cambiar a %1.</translation>
+    </message>
+    <message>
+        <source>Switched to %1</source>
+        <translation>Ahora en %1</translation>
+    </message>
+    <message>
+        <source>current</source>
+        <translation>actual</translation>
+    </message>
+    <message>
+        <source>remote</source>
+        <translation>remota</translation>
+    </message>
+    <message>
+        <source>Branch</source>
+        <translation>Rama</translation>
+    </message>
+    <message>
+        <source>Activity</source>
+        <translation>Actividad</translation>
+    </message>
+    <message>
+        <source>git activity</source>
+        <translation>Actividad de git</translation>
+    </message>
+    <message>
+        <source>&amp;Activity</source>
+        <translation>Ac&amp;tividad</translation>
+    </message>
+    <message>
+        <source>What git was asked to do, and what it answered</source>
+        <translation>Qué se le pidió a git y qué contestó</translation>
+    </message>
+    <message>
+        <source>git did not say why. See the activity.</source>
+        <translation>git no dijo por qué. Mira la actividad.</translation>
+    </message>
+    <message>
+        <source>Could not stage the changes.</source>
+        <translation>No se pudieron preparar los cambios.</translation>
+    </message>
+    <message>
+        <source>Could not unstage the changes.</source>
+        <translation>No se pudieron quitar los cambios de lo preparado.</translation>
+    </message>
+    <message>
+        <source>Could not discard the changes.</source>
+        <translation>No se pudieron descartar los cambios.</translation>
+    </message>
+    <message>
+        <source>Discard Changes</source>
+        <translation>Descartar cambios</translation>
+    </message>
+    <message>
+        <source>Discard the changes in %1?</source>
+        <translation>¿Descartar los cambios de %1?</translation>
+    </message>
+    <message>
+        <source>Discard the changes in %1 files?</source>
+        <translation>¿Descartar los cambios de %1 archivos?</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>&amp;Descartar</translation>
+    </message>
+    <message>
+        <source>Discard these changes in %1?</source>
+        <translation>¿Descartar estos cambios de %1?</translation>
+    </message>
+    <message>
+        <source>Committing…</source>
+        <translation>Haciendo commit…</translation>
+    </message>
+    <message>
+        <source>The commit was not made.</source>
+        <translation>No se hizo el commit.</translation>
+    </message>
+    <message>
+        <source>The last commit was amended.</source>
+        <translation>Se modificó el último commit.</translation>
+    </message>
+    <message>
+        <source>Committed.</source>
+        <translation>Commit hecho.</translation>
+    </message>
+    <message>
+        <source>git %1 failed: see the activity</source>
+        <translation>git %1 falló: mira la actividad</translation>
+    </message>
+    <message>
+        <source>&amp;Fetch</source>
+        <translation>&amp;Fetch</translation>
+    </message>
+    <message>
+        <source>Get what is new on the remotes, without changing your branches</source>
+        <translation>Traer lo nuevo de los remotos, sin cambiar tus ramas</translation>
+    </message>
+    <message>
+        <source>&amp;Pull</source>
+        <translation>&amp;Pull</translation>
+    </message>
+    <message>
+        <source>P&amp;ush</source>
+        <translation>P&amp;ush</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>&amp;Pull ↓%1</source>
+        <translation>&amp;Pull ↓%1</translation>
+    </message>
+    <message>
+        <source>P&amp;ush ↑%1</source>
+        <translation>P&amp;ush ↑%1</translation>
+    </message>
+    <message>
+        <source>The branch follows no remote branch: push it first</source>
+        <translation>La rama no sigue ninguna rama remota: haz push primero</translation>
+    </message>
+    <message>
+        <source>Bring the commits of %1 into this branch, putting yours on top (rebase)</source>
+        <translation>Traer los commits de %1 a esta rama, con los tuyos encima (rebase)</translation>
+    </message>
+    <message>
+        <source>Bring the commits of %1 into this branch (merge)</source>
+        <translation>Traer los commits de %1 a esta rama (merge)</translation>
+    </message>
+    <message>
+        <source>Publish this branch on the remote, and follow it</source>
+        <translation>Publicar esta rama en el remoto y seguirla</translation>
+    </message>
+    <message>
+        <source>Send this branch&apos;s commits to %1</source>
+        <translation>Enviar los commits de esta rama a %1</translation>
+    </message>
+    <message>
+        <source>%1: cancelled.</source>
+        <translation>%1: cancelado.</translation>
+    </message>
+    <message>
+        <source>%1: done.</source>
+        <translation>%1: hecho.</translation>
+    </message>
+    <message>
+        <source>Your changes in the working copy are in the way.</source>
+        <translation>Tus cambios en la copia de trabajo estorban.</translation>
+    </message>
+    <message>
+        <source>PlumaCode can keep them in a stash, pull, and put them back.</source>
+        <translation>PlumaCode puede guardarlos en un stash, hacer pull y volver a ponerlos.</translation>
+    </message>
+    <message>
+        <source>&amp;Stash and Pull</source>
+        <translation>&amp;Stash y pull</translation>
+    </message>
+    <message>
+        <source>The remote has commits that this branch does not have yet. Pull first, then push again.</source>
+        <translation>El remoto tiene commits que esta rama aún no tiene. Haz pull primero y luego push otra vez.</translation>
+    </message>
+    <message>
+        <source>Some files are in conflict: they are marked C in the list. Resolve them and commit, or abort the merge in a terminal.</source>
+        <translation>Hay archivos en conflicto: están marcados con C en la lista. Resuélvelos y haz commit, o aborta el merge en un terminal.</translation>
+    </message>
+    <message>
+        <source>%1 did not go through.</source>
+        <translation>%1 no salió bien.</translation>
+    </message>
+    <message>
+        <source>Fetch</source>
+        <translation>Fetch</translation>
+    </message>
+    <message>
+        <source>Fetching…</source>
+        <translation>Haciendo fetch…</translation>
+    </message>
+    <message>
+        <source>Pull</source>
+        <translation>Pull</translation>
+    </message>
+    <message>
+        <source>Pulling…</source>
+        <translation>Haciendo pull…</translation>
+    </message>
+    <message>
+        <source>Push</source>
+        <translation>Push</translation>
+    </message>
+    <message>
+        <source>Pushing…</source>
+        <translation>Haciendo push…</translation>
+    </message>
+    <message>
+        <source>Git-&amp;flow</source>
+        <translation>Git-&amp;flow</translation>
+    </message>
+    <message>
+        <source>Start and finish features, releases and hotfixes</source>
+        <translation>Empezar y terminar features, releases y hotfixes</translation>
+    </message>
+    <message>
+        <source>Git-&amp;flow (stopped)</source>
+        <translation>Git-&amp;flow (parado)</translation>
+    </message>
+    <message>
+        <source>%1 stopped: continue it or abort it here</source>
+        <translation>%1 se paró: continúalo o abórtalo aquí</translation>
+    </message>
+    <message>
+        <source>Feature</source>
+        <translation>Feature</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>Release</translation>
+    </message>
+    <message>
+        <source>Hotfix</source>
+        <translation>Hotfix</translation>
+    </message>
+    <message>
+        <source>&amp;Initialize Git-flow…</source>
+        <translation>&amp;Iniciar git-flow…</translation>
+    </message>
+    <message>
+        <source>&amp;Continue: %1</source>
+        <translation>&amp;Continuar: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Abort: %1</source>
+        <translation>&amp;Abortar: %1</translation>
+    </message>
+    <message>
+        <source>Start &amp;Feature…</source>
+        <translation>Empezar &amp;feature…</translation>
+    </message>
+    <message>
+        <source>Start &amp;Release…</source>
+        <translation>Empezar &amp;release…</translation>
+    </message>
+    <message>
+        <source>Start &amp;Hotfix…</source>
+        <translation>Empezar &amp;hotfix…</translation>
+    </message>
+    <message>
+        <source>Fi&amp;nish %1 %2…</source>
+        <translation>&amp;Terminar %1 %2…</translation>
+    </message>
+    <message>
+        <source>&amp;Publish Feature %1</source>
+        <translation>&amp;Publicar la feature %1</translation>
+    </message>
+    <message>
+        <source>&amp;Get Feature from Remote</source>
+        <translation>&amp;Obtener una feature del remoto</translation>
+    </message>
+    <message>
+        <source>%1 stopped: some files are in conflict.</source>
+        <translation>%1 se paró: hay archivos en conflicto.</translation>
+    </message>
+    <message>
+        <source>They are marked C in the list. Resolve them, stage them, and choose Git-flow → Continue. Or Git-flow → Abort to leave it as it was before the merge.</source>
+        <translation>Están marcados con C en la lista. Resuélvelos, prepáralos y elige Git-flow → Continuar. O Git-flow → Abortar para dejarlo como estaba antes del merge.</translation>
+    </message>
+    <message>
+        <source>What is left can be done with Git-flow → Continue once this is put right.</source>
+        <translation>Lo que falta se puede hacer con Git-flow → Continuar cuando esto esté arreglado.</translation>
+    </message>
+    <message>
+        <source>Initialize Git-flow</source>
+        <translation>Iniciar git-flow</translation>
+    </message>
+    <message>
+        <source>Start %1 %2</source>
+        <translation>Empezar %1 %2</translation>
+    </message>
+    <message>
+        <source>Finish %1 %2</source>
+        <translation>Terminar %1 %2</translation>
+    </message>
+    <message>
+        <source>%1…</source>
+        <translation>%1…</translation>
+    </message>
+    <message>
+        <source>%1: given up.</source>
+        <translation>%1: abandonado.</translation>
+    </message>
+    <message>
+        <source>Could not abort.</source>
+        <translation>No se pudo abortar.</translation>
+    </message>
+    <message>
+        <source>They are marked C in the working copy. Resolve them and stage them, then continue or abort from the bar above the files.</source>
+        <translation>Están marcados con C en la copia de trabajo. Resuélvelos y prepáralos; luego continúa o aborta desde la barra de encima de los archivos.</translation>
+    </message>
+    <message>
+        <source>&amp;Stash Changes…</source>
+        <translation>&amp;Guardar los cambios en un stash…</translation>
+    </message>
+    <message>
+        <source>&amp;Apply</source>
+        <translation>&amp;Aplicar</translation>
+    </message>
+    <message>
+        <source>Apply and &amp;Drop (Pop)</source>
+        <translation>Aplicar y &amp;quitar (pop)</translation>
+    </message>
+    <message>
+        <source>De&amp;lete…</source>
+        <translation>Bo&amp;rrar…</translation>
+    </message>
+    <message>
+        <source>&amp;Merge into %1</source>
+        <translation>&amp;Fusionar en %1</translation>
+    </message>
+    <message>
+        <source>&amp;Rebase %1 onto %2</source>
+        <translation>&amp;Rebase de %1 sobre %2</translation>
+    </message>
+    <message>
+        <source>Com&amp;pare with %1</source>
+        <translation>Com&amp;parar con %1</translation>
+    </message>
+    <message>
+        <source>New &amp;Branch from %1…</source>
+        <translation>&amp;Nueva rama desde %1…</translation>
+    </message>
+    <message>
+        <source>Create &amp;Tag Here…</source>
+        <translation>Crear &amp;etiqueta aquí…</translation>
+    </message>
+    <message>
+        <source>Re&amp;name…</source>
+        <translation>Reno&amp;mbrar…</translation>
+    </message>
+    <message>
+        <source>&amp;Delete…</source>
+        <translation>&amp;Borrar…</translation>
+    </message>
+    <message>
+        <source>Stop &amp;Following %1</source>
+        <translation>&amp;Dejar de seguir %1</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <translation>Dejar de seguir</translation>
+    </message>
+    <message>
+        <source>&amp;Publish on %1</source>
+        <translation>P&amp;ublicar en %1</translation>
+    </message>
+    <message>
+        <source>&amp;Follow</source>
+        <translation>&amp;Seguir</translation>
+    </message>
+    <message>
+        <source>&amp;Delete from %1…</source>
+        <translation>&amp;Borrar de %1…</translation>
+    </message>
+    <message>
+        <source>&amp;Push to %1</source>
+        <translation>&amp;Push a %1</translation>
+    </message>
+    <message>
+        <source>New &amp;Branch Here…</source>
+        <translation>Nueva &amp;rama aquí…</translation>
+    </message>
+    <message>
+        <source>&amp;Cherry-pick into %1</source>
+        <translation>&amp;Cherry-pick en %1</translation>
+    </message>
+    <message>
+        <source>&amp;Revert…</source>
+        <translation>Re&amp;vertir…</translation>
+    </message>
+    <message>
+        <source>Re&amp;set %1 to Here…</source>
+        <translation>&amp;Mover %1 aquí (reset)…</translation>
+    </message>
+    <message>
+        <source>New Branch</source>
+        <translation>Nueva rama</translation>
+    </message>
+    <message>
+        <source>A new branch at %1.</source>
+        <translation>Una rama nueva en %1.</translation>
+    </message>
+    <message>
+        <source>&amp;Create</source>
+        <translation>&amp;Crear</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Nombre:</translation>
+    </message>
+    <message>
+        <source>&amp;Check it out</source>
+        <translation>&amp;Cambiar a ella</translation>
+    </message>
+    <message>
+        <source>git does not take that name for a branch.</source>
+        <translation>git no admite ese nombre para una rama.</translation>
+    </message>
+    <message>
+        <source>That branch exists already.</source>
+        <translation>Esa rama ya existe.</translation>
+    </message>
+    <message>
+        <source>New branch %1</source>
+        <translation>Nueva rama %1</translation>
+    </message>
+    <message>
+        <source>Rename Branch</source>
+        <translation>Renombrar rama</translation>
+    </message>
+    <message>
+        <source>&amp;Rename</source>
+        <translation>&amp;Renombrar</translation>
+    </message>
+    <message>
+        <source>The name is the same.</source>
+        <translation>El nombre es el mismo.</translation>
+    </message>
+    <message>
+        <source>Rename %1</source>
+        <translation>Renombrar %1</translation>
+    </message>
+    <message>
+        <source>Delete Branch</source>
+        <translation>Borrar rama</translation>
+    </message>
+    <message>
+        <source>Delete the branch %1?</source>
+        <translation>¿Borrar la rama %1?</translation>
+    </message>
+    <message>
+        <source>&amp;Delete</source>
+        <translation>&amp;Borrar</translation>
+    </message>
+    <message>
+        <source>Also delete %1 on the remote</source>
+        <translation>Borrar también %1 en el remoto</translation>
+    </message>
+    <message>
+        <source>Delete %1</source>
+        <translation>Borrar %1</translation>
+    </message>
+    <message>
+        <source>%1 has commits that are in no other branch.</source>
+        <translation>%1 tiene commits que no están en ninguna otra rama.</translation>
+    </message>
+    <message>
+        <source>Deleting it leaves them out of every branch (the reflog keeps them for a while).</source>
+        <translation>Si la borras quedan fuera de todas las ramas (el reflog los guarda un tiempo).</translation>
+    </message>
+    <message>
+        <source>Delete &amp;Anyway</source>
+        <translation>Borrar &amp;igualmente</translation>
+    </message>
+    <message>
+        <source>Delete Remote Branch</source>
+        <translation>Borrar rama remota</translation>
+    </message>
+    <message>
+        <source>Delete %1 on the remote?</source>
+        <translation>¿Borrar %1 en el remoto?</translation>
+    </message>
+    <message>
+        <source>Everyone who uses the remote loses it.</source>
+        <translation>Todos los que usan el remoto la pierden.</translation>
+    </message>
+    <message>
+        <source>Merge %1</source>
+        <translation>Merge de %1</translation>
+    </message>
+    <message>
+        <source>Rebase</source>
+        <translation>Rebase</translation>
+    </message>
+    <message>
+        <source>Rebase %1 onto %2?</source>
+        <translation>¿Rebase de %1 sobre %2?</translation>
+    </message>
+    <message>
+        <source>Its commits are made again on top of %1. If %2 was pushed, others who have it will need to bring it in again.</source>
+        <translation>Sus commits se rehacen encima de %1. Si %2 ya se envió, quienes la tengan tendrán que volver a traerla.</translation>
+    </message>
+    <message>
+        <source>&amp;Rebase</source>
+        <translation>&amp;Rebase</translation>
+    </message>
+    <message>
+        <source>Rebase onto %1</source>
+        <translation>Rebase sobre %1</translation>
+    </message>
+    <message>
+        <source>Follow %1</source>
+        <translation>Seguir %1</translation>
+    </message>
+    <message>
+        <source>Publish %1</source>
+        <translation>Publicar %1</translation>
+    </message>
+    <message>
+        <source>%1 compared with %2</source>
+        <translation>%1 comparada con %2</translation>
+    </message>
+    <message>
+        <source>Create Tag</source>
+        <translation>Crear etiqueta</translation>
+    </message>
+    <message>
+        <source>A tag at %1. With a message it is an annotated tag.</source>
+        <translation>Una etiqueta en %1. Con mensaje es una etiqueta anotada.</translation>
+    </message>
+    <message>
+        <source>&amp;Message:</source>
+        <translation>&amp;Mensaje:</translation>
+    </message>
+    <message>
+        <source>git does not take that name for a tag.</source>
+        <translation>git no admite ese nombre para una etiqueta.</translation>
+    </message>
+    <message>
+        <source>That tag exists already.</source>
+        <translation>Esa etiqueta ya existe.</translation>
+    </message>
+    <message>
+        <source>Tag %1</source>
+        <translation>Etiqueta %1</translation>
+    </message>
+    <message>
+        <source>Delete Tag</source>
+        <translation>Borrar etiqueta</translation>
+    </message>
+    <message>
+        <source>Delete the tag %1?</source>
+        <translation>¿Borrar la etiqueta %1?</translation>
+    </message>
+    <message>
+        <source>Also delete it on %1</source>
+        <translation>Borrarla también en %1</translation>
+    </message>
+    <message>
+        <source>Delete tag %1</source>
+        <translation>Borrar la etiqueta %1</translation>
+    </message>
+    <message>
+        <source>Push tag %1</source>
+        <translation>Push de la etiqueta %1</translation>
+    </message>
+    <message>
+        <source>Stash Changes</source>
+        <translation>Guardar cambios en un stash</translation>
+    </message>
+    <message>
+        <source>The changes in the working copy are put away, and the files go back to the last commit.</source>
+        <translation>Los cambios de la copia de trabajo se guardan aparte y los archivos vuelven al último commit.</translation>
+    </message>
+    <message>
+        <source>&amp;Stash</source>
+        <translation>&amp;Stash</translation>
+    </message>
+    <message>
+        <source>&amp;Include new files</source>
+        <translation>&amp;Incluir los archivos nuevos</translation>
+    </message>
+    <message>
+        <source>Stash</source>
+        <translation>Stash</translation>
+    </message>
+    <message>
+        <source>Pop %1</source>
+        <translation>Pop de %1</translation>
+    </message>
+    <message>
+        <source>Apply %1</source>
+        <translation>Aplicar %1</translation>
+    </message>
+    <message>
+        <source>Delete Stash</source>
+        <translation>Borrar stash</translation>
+    </message>
+    <message>
+        <source>Delete %1?</source>
+        <translation>¿Borrar %1?</translation>
+    </message>
+    <message>
+        <source>Its changes are lost (the commit stays in git for a while, but no branch leads to it).</source>
+        <translation>Sus cambios se pierden (el commit sigue un tiempo en git, pero ninguna rama lleva a él).</translation>
+    </message>
+    <message>
+        <source>Cherry-pick %1</source>
+        <translation>Cherry-pick de %1</translation>
+    </message>
+    <message>
+        <source>Revert</source>
+        <translation>Revertir</translation>
+    </message>
+    <message>
+        <source>Revert %1?</source>
+        <translation>¿Revertir %1?</translation>
+    </message>
+    <message>
+        <source>A new commit undoes its changes; the commit itself stays in the history.</source>
+        <translation>Un commit nuevo deshace sus cambios; el commit sigue en el historial.</translation>
+    </message>
+    <message>
+        <source>&amp;Revert</source>
+        <translation>&amp;Revertir</translation>
+    </message>
+    <message>
+        <source>Revert %1</source>
+        <translation>Revertir %1</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Reset</translation>
+    </message>
+    <message>
+        <source>Move %1 to %2?</source>
+        <translation>¿Mover %1 a %2?</translation>
+    </message>
+    <message>
+        <source>Soft: the commits after it are undone, their changes stay staged.
+Mixed: the same, with their changes not staged.
+Hard: their changes and those in the working copy are thrown away.</source>
+        <translation>Soft: se deshacen los commits posteriores y sus cambios quedan preparados.
+Mixed: lo mismo, con sus cambios sin preparar.
+Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
+    </message>
+    <message>
+        <source>&amp;Soft</source>
+        <translation>&amp;Soft</translation>
+    </message>
+    <message>
+        <source>&amp;Mixed</source>
+        <translation>&amp;Mixed</translation>
+    </message>
+    <message>
+        <source>&amp;Hard…</source>
+        <translation>&amp;Hard…</translation>
+    </message>
+    <message>
+        <source>Throw away every change after %1?</source>
+        <translation>¿Tirar todos los cambios posteriores a %1?</translation>
+    </message>
+    <message>
+        <source>The changes in the working copy are lost and cannot be got back.</source>
+        <translation>Los cambios de la copia de trabajo se pierden y no se pueden recuperar.</translation>
+    </message>
+    <message>
+        <source>&amp;Reset Hard</source>
+        <translation>&amp;Reset hard</translation>
+    </message>
+    <message>
+        <source>S&amp;tash…</source>
+        <translation>S&amp;tash…</translation>
+    </message>
+    <message>
+        <source>Put the changes in the working copy away in a stash</source>
+        <translation>Guardar los cambios de la copia de trabajo en un stash</translation>
+    </message>
+    <message>
+        <source>Stash %1</source>
+        <translation>Stash %1</translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation>Merge</translation>
+    </message>
+    <message>
+        <source>&amp;Undo</source>
+        <translation>&amp;Deshacer</translation>
+    </message>
+    <message>
+        <source>&amp;Continue</source>
+        <translation>&amp;Continuar</translation>
+    </message>
+    <message>
+        <source>A&amp;bort</source>
+        <translation>A&amp;bortar</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Preparar</translation>
+    </message>
+    <message>
+        <source>Unstage</source>
+        <translation>Quitar de lo preparado</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>The files go back to how they are in the last commit. New files go to the trash. Undo brings them back.</source>
+        <translation>Los archivos vuelven a como están en el último commit. Los archivos nuevos van a la papelera. Deshacer los recupera.</translation>
+    </message>
+    <message>
+        <source>The files go back to how they are in the last commit. Undo brings them back.</source>
+        <translation>Los archivos vuelven a como están en el último commit. Deshacer los recupera.</translation>
+    </message>
+    <message>
+        <source>They are taken out of the file in the working copy. Undo brings them back.</source>
+        <translation>Se quitan del archivo en la copia de trabajo. Deshacer los recupera.</translation>
+    </message>
+    <message>
+        <source>Amend</source>
+        <translation>Modificar commit</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>A merge is half done.</source>
+        <translation>Hay un merge a medias.</translation>
+    </message>
+    <message>
+        <source>A rebase is half done.</source>
+        <translation>Hay un rebase a medias.</translation>
+    </message>
+    <message>
+        <source>A cherry-pick is half done.</source>
+        <translation>Hay un cherry-pick a medias.</translation>
+    </message>
+    <message>
+        <source>A revert is half done.</source>
+        <translation>Hay un revert a medias.</translation>
+    </message>
+    <message>
+        <source>%1 stopped half way.</source>
+        <translation>%1 se paró a medias.</translation>
+    </message>
+    <message>
+        <source>1 file is in conflict: resolve it (its menu, or the editor&apos;s buttons) and stage it, then Continue.</source>
+        <translation>Hay 1 archivo en conflicto: resuélvelo (con su menú o con los botones del editor), prepáralo y pulsa Continuar.</translation>
+    </message>
+    <message>
+        <source>%1 files are in conflict: resolve them (their menu, or the editor&apos;s buttons) and stage them, then Continue.</source>
+        <translation>Hay %1 archivos en conflicto: resuélvelos (con su menú o con los botones del editor), prepáralos y pulsa Continuar.</translation>
+    </message>
+    <message>
+        <source>Continue to finish it, or Abort to go back to how it was.</source>
+        <translation>Continuar para terminarlo, o Abortar para volver a como estaba.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Continuar</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>Abortar</translation>
+    </message>
+    <message>
+        <source>Could not resolve the conflict.</source>
+        <translation>No se pudo resolver el conflicto.</translation>
+    </message>
+    <message>
+        <source>&amp;Undo %1</source>
+        <translation>&amp;Deshacer «%1»</translation>
+    </message>
+    <message>
+        <source>Nothing to undo</source>
+        <translation>Nada que deshacer</translation>
+    </message>
+    <message>
+        <source>Undo the last %1</source>
+        <translation>Deshacer la última acción: %1</translation>
+    </message>
+    <message>
+        <source>Undone: %1.</source>
+        <translation>Deshecho: %1.</translation>
+    </message>
+    <message>
+        <source>Could not undo %1.</source>
+        <translation>No se pudo deshacer «%1».</translation>
+    </message>
+    <message>
+        <source>History from %1</source>
+        <translation>Historial desde %1</translation>
     </message>
 </context>
 <context>
@@ -2576,6 +5565,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Open in &amp;New Window</source>
         <translation>Abrir en ventana &amp;nueva</translation>
+    </message>
+    <message>
+        <source>Open in &amp;Git</source>
+        <translation>Abrir en &amp;git</translation>
     </message>
 </context>
 <context>
@@ -2733,6 +5726,33 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Hexadecimal</source>
         <translation>Hexadecimal</translation>
+    </message>
+    <message>
+        <source>Address 0x%1 — </source>
+        <translation>Dirección 0x%1 — </translation>
+    </message>
+    <message>
+        <source>Git branch</source>
+        <translation>Rama de git</translation>
+    </message>
+    <message>
+        <source>Switch between the image and its code</source>
+        <translation>Cambiar entre la imagen y su código</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>Imagen</translation>
+    </message>
+    <message>
+        <source>%1 Image</source>
+        <translation>Imagen %1</translation>
+    </message>
+</context>
+<context>
+    <name>TabGroup</name>
+    <message>
+        <source>Tabs that do not fit: %1</source>
+        <translation>Pestañas que no caben: %1</translation>
     </message>
 </context>
 <context>
@@ -3479,6 +6499,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Insert Table</source>
         <translation>Insertar tabla</translation>
+    </message>
+    <message>
+        <source>Light Preview</source>
+        <translation>Vista previa clara</translation>
+    </message>
+    <message>
+        <source>Dark Preview</source>
+        <translation>Vista previa oscura</translation>
     </message>
 </context>
 <context>

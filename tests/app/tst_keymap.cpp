@@ -73,11 +73,12 @@ private slots:
         // Folder; and the layouts and splits VS Code has no keys for either); on Windows Quit
         // (Alt+F4 is the system's), and Focus Side Bar outside macOS (Ctrl+0 resets the zoom).
         const QStringList keyless{QStringLiteral("edit_keybindings"), QStringLiteral("prompt_open_folder"),
+                                  QStringLiteral("git_file_history"), QStringLiteral("git_blame"), QStringLiteral("git_line_history"),
                                   QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar"),
                                   QStringLiteral("finder_integration"), QStringLiteral("install_command"),
                                   QStringLiteral("zoom_window"), QStringLiteral("bring_all_to_front"),
                                   QStringLiteral("connect_to_server"), QStringLiteral("reconnect"),
-                                  QStringLiteral("disconnect"), QStringLiteral("load_remote_images"),
+                                  QStringLiteral("disconnect"), QStringLiteral("load_remote_images"), QStringLiteral("toggle_markdown_appearance"), QStringLiteral("toggle_image_preview"),
                                   QStringLiteral("always_load_remote_images"),
                                   // G-02, G-08: neither Sublime nor VS Code has keys for these.
                                   QStringLiteral("split_left"), QStringLiteral("split_up"),
@@ -99,6 +100,23 @@ private slots:
                                   QStringLiteral("hex_group_8"), QStringLiteral("hex_decimal_offsets"),
                                   QStringLiteral("hex_encoding_ascii"), QStringLiteral("hex_encoding_latin1"),
                                   QStringLiteral("hex_encoding_utf8"), QStringLiteral("hex_encoding_ebcdic"),
+                                  // HX-26, HX-35, HX-37.
+                                  QStringLiteral("hex_base_address"), QStringLiteral("hex_follow_16"),
+                                  QStringLiteral("hex_follow_32"), QStringLiteral("hex_follow_64"), QStringLiteral("hex_back"),
+                                  QStringLiteral("hex_forward"), QStringLiteral("hex_binary"), QStringLiteral("hex_byte_colours"),
+                                  // HX-32, HX-34.
+                                  QStringLiteral("hex_relative_search"), QStringLiteral("hex_char_table"), QStringLiteral("hex_no_char_table"),
+                                  QStringLiteral("hex_open_records"), QStringLiteral("hex_export_ihex"), QStringLiteral("hex_export_srec"),
+                                  QStringLiteral("hex_picture"), QStringLiteral("hex_disassemble"),  // HX-31, HX-24
+                                  QStringLiteral("hex_yara"),  // HX-27
+                                  // HX-28, HX-29, HX-33.
+                                  QStringLiteral("hex_xor_key"), QStringLiteral("hex_decode_auto"), QStringLiteral("hex_decode_zlib"),
+                                  QStringLiteral("hex_encode_zlib"), QStringLiteral("hex_decode_deflate"), QStringLiteral("hex_encode_deflate"),
+                                  QStringLiteral("hex_decode_gzip"), QStringLiteral("hex_encode_gzip"), QStringLiteral("hex_decode_xz"),
+                                  QStringLiteral("hex_encode_xz"), QStringLiteral("hex_decode_lzma"), QStringLiteral("hex_encode_lzma"),
+                                  QStringLiteral("hex_decode_base64"), QStringLiteral("hex_encode_base64"), QStringLiteral("hex_decode_hex"),
+                                  QStringLiteral("hex_encode_hex"), QStringLiteral("hex_insert_file"), QStringLiteral("hex_save_selection"),
+                                  QStringLiteral("hex_create_ips"), QStringLiteral("hex_create_bps"), QStringLiteral("hex_apply_patch"),
                                   // HX-17.
                                   QStringLiteral("hex_add_bookmark"), QStringLiteral("hex_next_bookmark"),
                                   QStringLiteral("hex_prev_bookmark"), QStringLiteral("hex_clear_bookmarks"),

@@ -20,6 +20,25 @@
 
 namespace {
 
+// A byte's digits in the hex column: two hex digits, or eight bits (HX-37).
+QString byteDigits(uchar byte, bool binary) {
+    static const char digits[] = "0123456789ABCDEF";
+    if (!binary) return QString(QLatin1Char(digits[byte >> 4])) + QLatin1Char(digits[byte & 15]);
+    QString bits(8, QLatin1Char('0'));
+    for (int i = 0; i < 8; ++i)
+        if (byte & (0x80 >> i)) bits[i] = QLatin1Char('1');
+    return bits;
+}
+
+// HX-35: 0 zero, 1 printable ASCII, 2 white space and control, 3 above 0x7F.
+int byteClass(uchar byte) {
+    if (byte == 0) return 0;
+    if (byte >= 0x20 && byte < 0x7F) return 1;
+    if (byte < 0x20 || byte == 0x7F) return 2;
+    return 3;
+}
+
+
 // The bytes themselves, on the clipboard next to their text: pasting them back gives them
 // exactly, whatever the text column made of them.
 const QString kBytesMime = QStringLiteral("application/x-plumacode-bytes");
@@ -48,6 +67,10 @@ HexView::HexView(QWidget* parent) : QAbstractScrollArea(parent) {
     setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     verticalScrollBar()->setSingleStep(1);
     font_ = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    // HX-25: an edit realigns the two compared, after a pause.
+    realign_.setSingleShot(true);
+    realign_.setInterval(600);
+    connect(&realign_, &QTimer::timeout, this, &HexView::realign);
     relayout();
     // HX-22: the caret's place, said once it stops (not for each key held down).
     announce_.setSingleShot(true);
@@ -62,7 +85,8 @@ HexView::HexView(QWidget* parent) : QAbstractScrollArea(parent) {
 
 QString HexView::describeCaret() const {
     auto offset = [this](qint64 at) {
-        return display_.decimalOffsets ? QString::number(at) : QStringLiteral("0x") + QString::number(at, 16).toUpper();
+        const quint64 address = base_ + quint64(at);
+        return display_.decimalOffsets ? QString::number(address) : QStringLiteral("0x") + QString::number(address, 16).toUpper();
     };
     if (hasSelection()) {
         const auto [start, end] = selection();
@@ -85,6 +109,8 @@ void HexView::setBuffer(plumacode::ByteBuffer buffer) {
     caret_ = 0;
     anchor_ = -1;
     nibble_ = 0;
+    backStack_.clear();
+    forwardStack_.clear();
     wasModified_ = buffer_.isModified();
     relayout();
     verticalScrollBar()->setValue(0);
@@ -126,7 +152,9 @@ void HexView::setDisplay(const Display& display) {
     if (d.group != 1 && d.group != 2 && d.group != 4 && d.group != 8) d.group = 1;
     if (d == display_) return;
     display_ = d;
+    nibble_ = 0;
     relayout();
+    emit offsetsChanged();
 }
 
 void HexView::setReadOnly(bool readOnly) {
@@ -261,18 +289,129 @@ void HexView::setPartner(HexView* other) {
     for (const QMetaObject::Connection& c : std::as_const(partnerConnections_)) disconnect(c);
     partnerConnections_.clear();
     partner_ = other;
+    alignment_.reset();
+    lastRun_ = -1;
+    realign_.stop();
     if (old && old->partner_ == this) old->setPartner(nullptr);
     if (other) {
         // Each repaints when the other changes, and follows its scrolling.
         partnerConnections_ << connect(other, &HexView::contentChanged, viewport(), qOverload<>(&QWidget::update))
                             << connect(other, &QObject::destroyed, viewport(), qOverload<>(&QWidget::update))
-                            << connect(other->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-                                   if (verticalScrollBar()->value() != value) verticalScrollBar()->setValue(value);
+                            << connect(other->verticalScrollBar(), &QScrollBar::valueChanged, this, &HexView::followPartnerScroll)
+                            // HX-25: an edit on either side aligns them again, after a pause.
+                            << connect(other, &HexView::contentChanged, this, [this] {
+                                   if (alignment_ && first_) realign_.start();
                                });
         if (other->partner_ != this) other->setPartner(this);
         verticalScrollBar()->setValue(other->verticalScrollBar()->value());
     }
     viewport()->update();
+}
+
+namespace {
+qint64 alignLimitBytes = qint64(64) << 20;
+constexpr qint64 kAutoRealign = qint64(8) << 20;
+}  // namespace
+
+qint64 HexView::alignLimit() {
+    return alignLimitBytes;
+}
+
+void HexView::setAlignLimit(qint64 bytes) {
+    alignLimitBytes = bytes;
+}
+
+bool HexView::alignWithPartner(const std::function<bool(qint64)>& progress) {
+    if (!partner_) return false;
+    const plumacode::ByteBuffer& a = buffer_;
+    const plumacode::ByteBuffer& b = partner_->buffer_;
+    if (!a.isComplete() || !b.isComplete() || std::max(a.size(), b.size()) > alignLimitBytes) {
+        setAlignment(nullptr, true);
+        return false;
+    }
+    const QByteArray x = a.bytes();
+    const QByteArray y = b.bytes();
+    std::optional<Alignment> runs = plumacode::hextools::alignBytes(x, y, progress);
+    if (!runs) {
+        setAlignment(nullptr, true);
+        return false;
+    }
+    setAlignment(std::make_shared<const Alignment>(std::move(*runs)), true);
+    return true;
+}
+
+void HexView::setAlignment(std::shared_ptr<const Alignment> alignment, bool first) {
+    alignment_ = alignment;
+    first_ = first;
+    lastRun_ = -1;
+    viewport()->update();
+    if (partner_ && (partner_->alignment_ != alignment || partner_->first_ == first)) partner_->setAlignment(alignment, !first);
+    if (first) {
+        // Edits here align again too (the partner's come through setPartner's connection).
+        disconnect(alignConnection_);
+        if (alignment) alignConnection_ = connect(this, &HexView::contentChanged, &realign_, qOverload<>(&QTimer::start));
+        if (partner_) followPartnerScroll(partner_->verticalScrollBar()->value());
+    }
+}
+
+void HexView::realign() {
+    // Small enough to do it again at once; else back to offset by offset.
+    if (partner_ && std::max(buffer_.size(), partner_->buffer_.size()) <= kAutoRealign) alignWithPartner();
+    else setAlignment(nullptr, true);
+}
+
+size_t HexView::runAt(qint64 offset) const {
+    if (!alignment_) return 0;
+    const Alignment& runs = *alignment_;
+    // The first run that ends after `offset` here (zero-length runs end where they start).
+    auto it = std::partition_point(runs.begin(), runs.end(), [&](const plumacode::hextools::DiffRun& r) {
+        return runStart(r) + std::max<qint64>(runLength(r), 1) <= offset;
+    });
+    return size_t(it - runs.begin());
+}
+
+qint64 HexView::mapToPartner(qint64 offset) const {
+    if (!alignment_ || alignment_->empty()) return offset;
+    const size_t i = runAt(offset);
+    if (i >= alignment_->size()) return partner_ ? partner_->buffer_.size() : offset;
+    const auto& r = (*alignment_)[i];
+    const qint64 mine = runStart(r);
+    const qint64 theirs = first_ ? r.bStart : r.aStart;
+    const qint64 theirLength = first_ ? r.bLength : r.aLength;
+    return theirs + std::clamp<qint64>(offset - mine, 0, theirLength);
+}
+
+void HexView::followPartnerScroll(int value) {
+    if (!partner_ || syncing_) return;
+    int row = value;
+    if (alignment_) {
+        // The partner's first row, mapped here.
+        const qint64 theirs = qint64(value) * partner_->perRow_;
+        row = int(std::min<qint64>(partner_->mapToPartner(theirs) / perRow_, std::numeric_limits<int>::max()));
+    }
+    if (verticalScrollBar()->value() == row) return;
+    syncing_ = true;
+    partner_->syncing_ = true;
+    verticalScrollBar()->setValue(row);
+    partner_->syncing_ = false;
+    syncing_ = false;
+}
+
+HexView::DiffSummary HexView::diffSummary() const {
+    DiffSummary s;
+    if (!alignment_) {
+        s.changed = differenceCount();
+        return s;
+    }
+    for (const auto& r : *alignment_) {
+        switch (r.kind) {
+        case plumacode::hextools::DiffRun::Changed: s.changed += r.aLength; break;
+        case plumacode::hextools::DiffRun::Deleted: (first_ ? s.deleted : s.inserted) += r.aLength; break;
+        case plumacode::hextools::DiffRun::Inserted: (first_ ? s.inserted : s.deleted) += r.bLength; break;
+        default: break;
+        }
+    }
+    return s;
 }
 
 std::optional<qint64> HexView::scan(qint64 from, bool forward, bool different) const {
@@ -316,6 +455,31 @@ std::optional<qint64> HexView::difference(qint64 from, bool forward) const {
 
 bool HexView::goToDifference(bool forward) {
     if (!partner_) return false;
+    if (alignment_) {
+        // HX-25: from run to run; the one gone to is remembered while the caret stays there.
+        const Alignment& runs = *alignment_;
+        const auto [selStart, selEnd] = selection();
+        int i = 0;
+        if (lastRun_ >= 0 && caret_ == lastRunCaret_) i = lastRun_ + (forward ? 1 : -1);
+        else if (forward) i = int(runAt(hasSelection() ? selEnd : caret_));
+        else i = int(runAt(hasSelection() ? selStart : caret_)) - 1;
+        while (i >= 0 && i < int(runs.size()) && runs[size_t(i)].kind == plumacode::hextools::DiffRun::Equal) i += forward ? 1 : -1;
+        if (i < 0 || i >= int(runs.size())) return false;
+        const auto& r = runs[size_t(i)];
+        auto show = [&r](HexView* v) {
+            const qint64 start = v->runStart(r);
+            const qint64 length = v->runLength(r);
+            if (length > 0) v->select(start, start + length);
+            else v->setCaret(std::min(start, v->buffer_.size()));
+        };
+        show(partner_);
+        show(this);
+        lastRun_ = i;
+        lastRunCaret_ = caret_;
+        partner_->lastRun_ = i;
+        partner_->lastRunCaret_ = partner_->caret_;
+        return true;
+    }
     const qint64 total = std::max(buffer_.size(), partner_->buffer_.size());
     const auto [selStart, selEnd] = selection();
     if (forward) {
@@ -348,6 +512,12 @@ bool HexView::goToDifference(bool forward) {
 
 qint64 HexView::differenceCount() const {
     if (!partner_) return 0;
+    if (alignment_) {
+        qint64 count = 0;
+        for (const auto& r : *alignment_)
+            if (r.kind != plumacode::hextools::DiffRun::Equal) count += std::max(r.aLength, r.bLength);
+        return count;
+    }
     const plumacode::ByteBuffer& a = buffer_;
     const plumacode::ByteBuffer& b = partner_->buffer_;
     const qint64 common = std::min(a.size(), b.size());
@@ -372,9 +542,10 @@ void HexView::relayout() {
     l.ascent = metrics.ascent();
     // Offsets with as many digits as the size needs, eight at least.
     l.digits = 8;
-    if (display_.decimalOffsets) l.digits = std::max(8, int(QString::number(buffer_.size()).size()));
+    const quint64 lastAddress = base_ + quint64(buffer_.size());
+    if (display_.decimalOffsets) l.digits = std::max(8, int(QString::number(lastAddress).size()));
     else
-        while (l.digits < 16 && (buffer_.size() >> (4 * l.digits)) > 0) l.digits += 2;
+        while (l.digits < 16 && (lastAddress >> (4 * l.digits)) > 0) l.digits += 2;
     auto widthFor = [&](int n) { return (l.digits + 2 + hexWidthChars(n) + 2 + n + 2) * l.charWidth; };
     if (requestedPerRow_ > 0) {
         perRow_ = requestedPerRow_;
@@ -408,18 +579,73 @@ int HexView::visibleRows() const {
 }
 
 QString HexView::offsetText(qint64 offset) const {
-    return QStringLiteral("%1").arg(offset, layout_.digits, display_.decimalOffsets ? 10 : 16, QLatin1Char('0')).toUpper();
+    return QStringLiteral("%1").arg(base_ + quint64(offset), layout_.digits, display_.decimalOffsets ? 10 : 16, QLatin1Char('0')).toUpper();
+}
+
+void HexView::setCharTable(std::shared_ptr<const plumacode::hextools::CharTable> table, const QString& path) {
+    table_ = std::move(table);
+    tablePath_ = table_ ? path : QString();
+    viewport()->update();
+    emit caretMoved();
+}
+
+std::optional<QByteArray> HexView::encodeText(const QString& text) const {
+    return table_ ? plumacode::hextools::tableEncode(*table_, text) : plumacode::hextools::encodeText(display_.encoding, text);
+}
+
+QString HexView::decodeText(QByteArrayView bytes) const {
+    return table_ ? plumacode::hextools::tableDecode(*table_, bytes) : plumacode::hextools::decodeText(display_.encoding, bytes);
+}
+
+void HexView::setBaseAddress(quint64 base) {
+    if (base == base_) return;
+    base_ = base;
+    relayout();
+    emit offsetsChanged();
+    emit caretMoved();
+}
+
+std::optional<quint64> HexView::pointerAt(qint64 offset, int width, bool bigEndian) const {
+    if (width < 1 || width > 8 || offset < 0 || offset + width > buffer_.size()) return std::nullopt;
+    const QByteArray bytes = buffer_.read(offset, width);
+    quint64 value = 0;
+    for (int i = 0; i < width; ++i) {
+        const uchar b = uchar(bytes[bigEndian ? i : width - 1 - i]);
+        value = (value << 8) | b;
+    }
+    return value;
+}
+
+void HexView::jumpTo(qint64 offset) {
+    if (backStack_.isEmpty() || backStack_.last() != caret_) backStack_.append(caret_);
+    if (backStack_.size() > 100) backStack_.removeFirst();
+    forwardStack_.clear();
+    setCaret(offset);
+}
+
+bool HexView::back() {
+    if (backStack_.isEmpty()) return false;
+    forwardStack_.append(caret_);
+    setCaret(std::min(backStack_.takeLast(), buffer_.size()));
+    return true;
+}
+
+bool HexView::forward() {
+    if (forwardStack_.isEmpty()) return false;
+    backStack_.append(caret_);
+    setCaret(std::min(forwardStack_.takeLast(), buffer_.size()));
+    return true;
 }
 
 int HexView::hexColumnChars(int column) const {
-    // Two digits a byte, a space between groups, and another every eight bytes (when the groups
-    // are smaller).
+    // Two digits a byte (8 in binary, HX-37), a space between groups, and another every eight
+    // bytes (when the groups are smaller).
     const int g = display_.group;
-    return column * 2 + column / g + (g < 8 ? column / 8 : 0);
+    return column * digitsPerByte() + column / g + (g < 8 ? column / 8 : 0);
 }
 
 int HexView::hexWidthChars(int bytes) const {
-    return bytes <= 0 ? 0 : hexColumnChars(bytes - 1) + 2;
+    return bytes <= 0 ? 0 : hexColumnChars(bytes - 1) + digitsPerByte();
 }
 
 int HexView::hexColumnX(int column) const {
@@ -429,7 +655,8 @@ int HexView::hexColumnX(int column) const {
 plumacode::hextools::TextCell HexView::textCell(qint64 offset) const {
     const qint64 from = std::max<qint64>(0, offset - 3);
     const QByteArray bytes = buffer_.read(from, offset - from + 4);
-    const auto cells = plumacode::hextools::textCells(display_.encoding, bytes, offset - from, 1);
+    const auto cells = table_ ? plumacode::hextools::tableCells(*table_, bytes, offset - from, 1)
+                              : plumacode::hextools::textCells(display_.encoding, bytes, offset - from, 1);
     return cells.empty() ? plumacode::hextools::TextCell{} : cells.front();
 }
 
@@ -449,7 +676,7 @@ QRect HexView::byteRect(qint64 offset, Pane pane) const {
     const int column = int(offset % perRow_);
     const int y = int(row) * layout_.lineHeight;
     const int dx = -horizontalScrollBar()->value();
-    if (pane == Pane::Hex) return QRect(hexColumnX(column) + dx, y, 2 * layout_.charWidth, layout_.lineHeight);
+    if (pane == Pane::Hex) return QRect(hexColumnX(column) + dx, y, digitsPerByte() * layout_.charWidth, layout_.lineHeight);
     return QRect(layout_.textX + column * layout_.charWidth + dx, y, layout_.charWidth, layout_.lineHeight);
 }
 
@@ -517,7 +744,8 @@ void HexView::paintEvent(QPaintEvent*) {
     const qint64 before = std::min<qint64>(3, first * perRow_);
     const QByteArray around = buffer_.read(first * perRow_ - before, qint64(count) * perRow_ + before + 3);
     const std::vector<plumacode::hextools::TextCell> cells =
-        plumacode::hextools::textCells(display_.encoding, around, before, qsizetype(count) * perRow_);
+        table_ ? plumacode::hextools::tableCells(*table_, around, before, qsizetype(count) * perRow_)
+               : plumacode::hextools::textCells(display_.encoding, around, before, qsizetype(count) * perRow_);
     // HX-16: the regions on screen (a file can have thousands).
     QList<const Region*> shownRegions;
     {
@@ -535,10 +763,35 @@ void HexView::paintEvent(QPaintEvent*) {
     differs.setAlpha(80);
     QColor onlyHere = color(e.diffAdded);
     onlyHere.setAlpha(80);
+    QColor deleted = color(e.diffDeleted);
+    deleted.setAlpha(80);
+    // HX-25: the run the first byte shown is in; and where the other has bytes this one has
+    // not, a bar before the byte they would come before.
+    size_t run = alignment_ ? runAt(first * perRow_) : 0;
+    std::vector<qint64> gaps;
+    if (alignment_) {
+        const qint64 from = first * perRow_;
+        const qint64 to = from + qint64(count) * perRow_;
+        for (size_t i = run; i < alignment_->size(); ++i) {
+            const auto& g = (*alignment_)[i];
+            if (runStart(g) > to) break;
+            if (runLength(g) == 0 && g.kind != plumacode::hextools::DiffRun::Equal && runStart(g) >= from) gaps.push_back(runStart(g));
+        }
+    }
     const bool focused = hasFocus();
     const QColor caretColor = color(e.caret);
     QColor dim = color(e.foreground);
     dim.setAlphaF(0.45f);
+    QColor editedTint = color(e.diffModified);
+    editedTint.setAlpha(40);
+    // HX-35: zero, printable ASCII, white space and control, above 0x7F.
+    auto syntax = [&](plumacode::Token token, QColor fallback) {
+        const auto& style = theme_.syntax[size_t(token)];
+        return style.hasColor ? color(style.color) : fallback;
+    };
+    const std::array<QColor, 4> classColour{dim, syntax(plumacode::Token::String, color(e.foreground)),
+                                            syntax(plumacode::Token::Keyword, color(e.diffModified)),
+                                            syntax(plumacode::Token::Number, color(e.diffDeleted))};
 
     for (int r = 0; r < count; ++r) {
         const qint64 row = first + r;
@@ -581,7 +834,18 @@ void HexView::paintEvent(QPaintEvent*) {
                     p.fillRect(text, tint);
                 }
             }
-            if (partner_) {
+            if (alignment_) {
+                // HX-25: by the run the byte is in.
+                while (run < alignment_->size() && runStart((*alignment_)[run]) + runLength((*alignment_)[run]) <= offset) ++run;
+                if (run < alignment_->size()) {
+                    const auto kind = (*alignment_)[run].kind;
+                    if (kind != plumacode::hextools::DiffRun::Equal) {
+                        const QColor tint = kind == plumacode::hextools::DiffRun::Changed ? differs : first_ ? deleted : onlyHere;
+                        p.fillRect(hex, tint);
+                        p.fillRect(text, tint);
+                    }
+                }
+            } else if (partner_) {
                 const qsizetype i = qsizetype(r * perRow_ + c);
                 const bool beyond = offset >= theirSize;
                 if (beyond || theirs[i] != bytes[i]) {
@@ -596,23 +860,38 @@ void HexView::paintEvent(QPaintEvent*) {
                 p.fillRect(band, color(e.selection));
                 p.fillRect(text, color(e.selection));
             }
-            // HX-04: what was typed or pasted, in the colour of changed lines.
+            // HX-04, HX-36: what was typed or pasted since opening or saving, in the colour of
+            // changed lines, on a light band of it.
             const bool edited = buffer_.isEdited(offset);
-            p.setPen(edited ? color(e.diffModified) : color(e.foreground));
-            static const char digits[] = "0123456789ABCDEF";
+            if (edited && !(offset >= selStart && offset < selEnd)) {
+                p.fillRect(hex, editedTint);
+                p.fillRect(text, editedTint);
+            }
+            QColor pen = color(e.foreground);
+            if (edited) pen = color(e.diffModified);
+            else if (display_.byteClasses) pen = classColour[byteClass(byte)];
+            p.setPen(pen);
             if (!buffer_.isComplete() && !buffer_.isAvailable(offset)) {
                 // HX-21: still on its way from the server.
                 p.setPen(dim);
-                p.drawText(hex.left(), y + layout_.ascent, QStringLiteral("··"));
+                p.drawText(hex.left(), y + layout_.ascent, display_.binary ? QStringLiteral("········") : QStringLiteral("··"));
                 continue;
             }
-            p.drawText(hex.left(), y + layout_.ascent, QString(QLatin1Char(digits[byte >> 4])) + QLatin1Char(digits[byte & 15]));
+            p.drawText(hex.left(), y + layout_.ascent, byteDigits(byte, display_.binary));
             const size_t cell = size_t(r) * size_t(perRow_) + size_t(c);
             const plumacode::hextools::TextCell none{QStringLiteral("."), false};
             const plumacode::hextools::TextCell& t = cell < cells.size() ? cells[cell] : none;
-            if (!t.printable && !edited) p.setPen(dim);
+            if (!t.printable && !edited && !display_.byteClasses) p.setPen(dim);
             if (!t.text.isEmpty()) p.drawText(text.left(), y + layout_.ascent, t.text);
         }
+    }
+
+    for (const qint64 at : gaps) {
+        const QRect h = byteRect(at, Pane::Hex);
+        const QRect t = byteRect(at, Pane::Text);
+        const QColor bar = color(first_ ? e.diffAdded : e.diffDeleted);
+        p.fillRect(QRect(h.left() - 2, h.top(), 2, h.height()), bar);
+        p.fillRect(QRect(t.left() - 1, t.top(), 2, t.height()), bar);
     }
 
     // The caret: a block on the digit or character in its column, a frame in the other one.
@@ -630,8 +909,7 @@ void HexView::paintEvent(QPaintEvent*) {
         p.fillRect(active, caretColor);
         const uchar byte = caret_ < buffer_.size() ? buffer_.at(caret_) : 0;
         if (caret_ < buffer_.size()) {
-            static const char digits[] = "0123456789ABCDEF";
-            const QString ch = pane_ == Pane::Hex ? QString(QLatin1Char(digits[nibble_ ? byte & 15 : byte >> 4])) : textCell(caret_).text;
+            const QString ch = pane_ == Pane::Hex ? byteDigits(byte, display_.binary).mid(nibble_, 1) : textCell(caret_).text;
             p.setPen(color(e.background));
             p.drawText(active.left(), active.top() + layout_.ascent, ch);
         }
@@ -705,18 +983,23 @@ void HexView::typeHexDigit(int digit) {
         nibble_ = 0;
     }
     const qint64 at = caret_;
-    if (overwrite_ || nibble_ == 1) {
+    // A hex digit is half a byte; in binary (HX-37) a digit is one bit, the highest first.
+    const int last = digitsPerByte() - 1;
+    const int shift = display_.binary ? 7 - nibble_ : (nibble_ == 0 ? 4 : 0);
+    const uchar mask = uchar((display_.binary ? 1 : 15) << shift);
+    if (overwrite_ || nibble_ > 0) {
         const uchar old = at < buffer_.size() ? buffer_.at(at) : 0;
-        const uchar byte = nibble_ == 0 ? uchar((digit << 4) | (old & 0x0F)) : uchar((old & 0xF0) | digit);
+        const uchar byte = uchar((old & ~mask) | (digit << shift));
         buffer_.overwrite(at, QByteArrayView(reinterpret_cast<const char*>(&byte), 1), kMergeHex);
     } else {
-        const char byte = char(digit << 4);
+        const char byte = char(digit << shift);
         buffer_.insert(at, QByteArrayView(&byte, 1), kMergeHex);
     }
-    const bool second = nibble_ == 1;
-    nibble_ = second ? 0 : 1;
-    edited(second ? at + 1 : at);
-    nibble_ = second ? 0 : 1;
+    const bool done = nibble_ == last;
+    const int next = done ? 0 : nibble_ + 1;
+    nibble_ = next;
+    edited(done ? at + 1 : at);
+    nibble_ = next;
 }
 
 void HexView::typeBytes(const QByteArray& bytes) {
@@ -728,7 +1011,7 @@ void HexView::typeBytes(const QByteArray& bytes) {
         buffer_.replace(start, end - start, bytes, kMergeText);
         at = start;
     } else if (overwrite_) {
-        if (nibble_ == 1) buffer_.closeStep();
+        if (nibble_ > 0) buffer_.closeStep();
         buffer_.overwrite(at, bytes, kMergeText);
     } else {
         buffer_.insert(at, bytes, kMergeText);
@@ -812,7 +1095,7 @@ void HexView::copy() {
     const QByteArray bytes = buffer_.read(start, end - start);
     auto* mime = new QMimeData;
     // As text, in the text column's encoding (ASCII: UTF-8 when it is, else a character a byte).
-    mime->setText(pane_ == Pane::Hex ? hexText(bytes) : plumacode::hextools::decodeText(display_.encoding, bytes));
+    mime->setText(pane_ == Pane::Hex ? hexText(bytes) : decodeText(bytes));
     mime->setData(kBytesMime, bytes);
     QApplication::clipboard()->setMimeData(mime);
 }
@@ -834,7 +1117,7 @@ void HexView::paste() {
         const QString text = mime->text();
         const std::optional<QByteArray> hex = pane_ == Pane::Hex ? parseHex(text) : std::nullopt;
         if (hex) bytes = *hex;
-        else if (const auto encoded = plumacode::hextools::encodeText(display_.encoding, text)) bytes = *encoded;
+        else if (const auto encoded = encodeText(text)) bytes = *encoded;
         else bytes = text.toUtf8();
     }
     if (bytes.isEmpty()) return;
@@ -962,7 +1245,7 @@ void HexView::keyPressEvent(QKeyEvent* event) {
     }
     if (pane_ == Pane::Hex) {
         const int d = hexDigit(text.at(0));
-        if (d >= 0 && text.size() == 1) typeHexDigit(d);
+        if (d >= 0 && text.size() == 1 && (!display_.binary || d < 2)) typeHexDigit(d);
         return;  // other characters do nothing in the hex column
     }
     typeText(text);
@@ -970,7 +1253,7 @@ void HexView::keyPressEvent(QKeyEvent* event) {
 
 void HexView::typeText(const QString& text) {
     // HX-18: in the text column's encoding; a character it has no byte for does nothing.
-    const std::optional<QByteArray> bytes = plumacode::hextools::encodeText(display_.encoding, text);
+    const std::optional<QByteArray> bytes = encodeText(text);
     if (bytes) typeBytes(*bytes);
     else QApplication::beep();
 }

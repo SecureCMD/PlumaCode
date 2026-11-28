@@ -37,7 +37,8 @@ struct Settings {
     int hexBytesPerRow = 16;  // HX-01: 0 fits as many as the width allows, in eights
     bool hexInspector = true;  // HX-11: the data inspector beside the hex view
     bool hexMinimap = true;    // HX-20: the entropy map beside it
-    hextools::Display hexDisplay;  // HX-18: "hexGroupSize", "hexOffsets", "hexTextEncoding"
+    bool imagePreview = true;  // IM-01: image files (SVG, PNG…) open in the preview
+    hextools::Display hexDisplay;  // HX-18: "hexGroupSize", "hexOffsets", "hexTextEncoding", "hexBits", "hexByteColours"
     bool hotExit = true;
     // K-06: the line of function keys at the bottom. None ("auto"): shown with the DOS theme.
     std::optional<bool> functionKeyBar;
@@ -52,6 +53,8 @@ struct Settings {
     enum class Git { Builtin, System };
     Git git = Git::Builtin;
     QString gitPath;  // the system's git; empty: "git" from the PATH
+    bool gitPullRebase = false;  // GT-14: Pull rebases instead of merging
+    int gitAutoFetch = 0;        // GT-14: minutes between fetches in an open repository window; 0: never
     // K-13: the open and save dialogs: the system's, or PlumaCode's own in the DOS way.
     bool dosFileDialog = false;
 

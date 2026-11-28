@@ -12,6 +12,7 @@
 #include "remote/Connection.h"
 #include "ui/DocumentTab.h"
 #include "ui/HexEditor.h"
+#include "ui/ImagePreview.h"
 #include "ui/HexView.h"
 
 using plumacode::Encoding;
@@ -63,6 +64,15 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
         QAction* disconnect = connectionMenu_->addAction(tr("Disconnect"), server_.data(), &plumacode::remote::Connection::close);
         disconnect->setEnabled(server_->state() != State::Disconnected);
     });
+    // GT-05: the branch, after the server (as in VS Code).
+    branch_ = new QToolButton(this);
+    branch_->setAutoRaise(true);
+    branch_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    branch_->setFocusPolicy(Qt::NoFocus);
+    branch_->setAccessibleDescription(tr("Git branch"));
+    branch_->hide();
+    addWidget(branch_);
+    connect(branch_, &QToolButton::clicked, this, &StatusBar::branchClicked);
     position_ = new QLabel(this);
     addWidget(position_);
     position_->setAccessibleDescription(tr("Caret position"));
@@ -82,6 +92,14 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
     lineEnding_ = addField(lineEndingMenu_, tr("Line Endings"));
     language_ = addField(languageMenu_, tr("Syntax"));
 }
+
+void StatusBar::setBranch(const QString& text, const QString& toolTip) {
+    branch_->setText(text);
+    branch_->setToolTip(toolTip);
+    branch_->setVisible(!text.isEmpty());
+}
+
+QString StatusBar::branchText() const { return branch_->isVisible() ? branch_->text() : QString(); }
 
 QToolButton* StatusBar::addField(QMenu* menu, const QString& description) {
     auto* button = new QToolButton(this);
@@ -146,9 +164,10 @@ void StatusBar::updateFormat() {
         return;
     }
     const bool hex = tab_->isHexView();  // HX-09: bytes, without encoding or line endings
-    indentation_->setVisible(!tab_->isMarkdownView() && !hex);  // the Markdown view indents lists itself
-    encoding_->setVisible(!hex);
-    lineEnding_->setVisible(!hex);
+    const bool image = tab_->isImagePreview();  // IM-01: neither, nor indentation
+    indentation_->setVisible(!tab_->isMarkdownView() && !hex && !image);  // the Markdown view indents lists itself
+    encoding_->setVisible(!hex && !image);
+    lineEnding_->setVisible(!hex && !image);
     indentation_->setText(indentationText());
     encoding_->setText(encodingText());
     lineEnding_->setText(lineEndingText());
@@ -157,22 +176,32 @@ void StatusBar::updateFormat() {
                                       QLatin1StringView(plumacode::lineEndingName(tab_->format().lineEnding)))
                                 : QString());
     language_->setText(languageText());
-    markdownMode_->setVisible(tab_->isMarkdown() && !hex);
+    markdownMode_->setVisible((tab_->isMarkdown() && !hex) || tab_->isImage());
     markdownMode_->setText(markdownModeText());
+    markdownMode_->setToolTip(tab_->isImage() ? tr("Switch between the image and its code")
+                                              : tr("Switch between the live preview and the source"));
 }
 
 QString StatusBar::markdownModeText() const {
+    if (tab_ && tab_->isImage()) {
+        if (tab_->isImagePreview()) return tr("Preview");
+        return tab_->isHexView() ? tr("Hexadecimal") : tr("Source");
+    }
     if (!tab_ || !tab_->isMarkdown()) return {};
     return tab_->isMarkdownView() && !tab_->markdownSourceMode() ? tr("Preview") : tr("Source");
 }
 
 QString StatusBar::positionText() const {
     if (!tab_) return {};
+    if (const ImagePreview* image = tab_->imagePreview()) return image->summary();  // IM-01
     if (HexEditor* hex = tab_->hexEditor()) {
         // HX-04: the offset, in hex and decimal, and the byte there.
         const HexView* view = hex->view();
         const qint64 at = view->caret();
         QString text = tr("Offset 0x%1 (%2)").arg(QString::number(at, 16).toUpper()).arg(at);
+        // HX-26: the address first, with a base address.
+        if (const quint64 base = view->baseAddress())
+            text = tr("Address 0x%1 — ").arg(QString::number(base + quint64(at), 16).toUpper()) + text;
         if (at < view->buffer().size()) {
             const uchar byte = view->buffer().at(at);
             text += tr(" — Byte %1 (%2)").arg(QStringLiteral("%1").arg(byte, 2, 16, QLatin1Char('0')).toUpper()).arg(byte);
@@ -207,6 +236,8 @@ QString StatusBar::lineEndingText() const {
 
 QString StatusBar::languageText() const {
     if (!tab_) return {};
+    if (const ImagePreview* image = tab_->imagePreview())
+        return image->formatName().isEmpty() ? tr("Image") : tr("%1 Image").arg(image->formatName());
     if (tab_->isHexView()) return tr("Hexadecimal");
     if (tab_->isMarkdownView()) return tab_->markdownSourceMode() ? tr("Markdown — Source") : tr("Markdown — Preview");
     return tab_->language().name;

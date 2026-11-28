@@ -4,6 +4,10 @@
 #include "ui/HexEditor.h"
 
 #include <QApplication>
+#include <QSignalBlocker>
+#include <QFileInfo>
+#include <QFileDialog>
+#include <QDir>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -27,8 +31,11 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include "core/HexPattern.h"
 #include "ui/HexInspector.h"
+#include "ui/HexDisassembly.h"
 #include "ui/HexMinimap.h"
+#include "ui/HexPicture.h"
 #include "ui/HexView.h"
 
 namespace hextools = plumacode::hextools;
@@ -152,7 +159,16 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     structureColours_ = new QCheckBox(tr("Colours"), structureTab_);
     structureColours_->setToolTip(tr("Tint each part of the file on its bytes"));
     structureColours_->setChecked(true);
+    // HX-23: a template of one's own, from anywhere.
+    auto* templateButton = new QPushButton(tr("Template…"), structureTab_);
+    templateButton->setToolTip(tr("Read the bytes with a template of your own (a .hexstruct file). Those in the templates folder of "
+                                  "your settings and in the open folder's .plumacode/templates are listed under Format."));
+    connect(templateButton, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Template"), {}, tr("Templates (*.hexstruct);;All files (*)"));
+        if (!path.isEmpty()) useTemplate(path);
+    });
     structureBar->addWidget(structureFormat_, 1);
+    structureBar->addWidget(templateButton);
     structureBar->addWidget(structureColours_);
     structure->addLayout(structureBar);
     structureTree_ = new QTreeWidget(structureTab_);
@@ -167,6 +183,15 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     structureMessage_->setWordWrap(true);
     structure->addWidget(structureMessage_);
     side_->addTab(structureTab_, tr("Structure"));
+    // HX-31.
+    picture_ = new HexPicture(view_, side_);
+    side_->addTab(picture_, tr("Image"));
+    // HX-24.
+    disassembly_ = new HexDisassembly(view_, side_);
+    side_->addTab(disassembly_, tr("Disassembly"));
+    connect(side_, &QTabWidget::currentChanged, this, [this] {
+        if (side_->currentWidget() == picture_) picture_->refresh();
+    });
     structureTimer_ = new QTimer(this);
     structureTimer_->setSingleShot(true);
     structureTimer_->setInterval(800);
@@ -208,6 +233,8 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     top->addWidget(minimap_);
     top->addWidget(side_);
     connect(view_, &HexView::bookmarksChanged, this, &HexEditor::listBookmarks);
+    // HX-18, HX-26: the lists write offsets as the view does.
+    connect(view_, &HexView::offsetsChanged, this, &HexEditor::relabelOffsets);
     connect(bookmarkList_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item, int column) {
         if (column == 2) return;  // the note is edited
         const qint64 start = item->data(0, Qt::UserRole).toLongLong();
@@ -302,7 +329,8 @@ HexEditor::HexEditor(QWidget* parent) : QWidget(parent) {
     go->setContentsMargins(6, 4, 6, 4);
     goToField_ = new QLineEdit(goToBar_);
     goToField_->setAccessibleName(tr("Go to offset"));
-    go->addWidget(new QLabel(tr("Offset:"), goToBar_));
+    goToLabel_ = new QLabel(tr("Offset:"), goToBar_);
+    go->addWidget(goToLabel_);
     go->addWidget(goToField_, 1);
     layout->addWidget(goToBar_);
     goToBar_->hide();
@@ -437,7 +465,7 @@ void HexEditor::openFind() {
         const QByteArray bytes = view_->buffer().read(start, end - start);
         const bool hex = view_->pane() == HexView::Pane::Hex;
         setFindMode(int(hex ? FindMode::Hex : FindMode::Text));
-        findField_->setText(hex ? HexView::hexText(bytes) : hextools::decodeText(view_->display().encoding, bytes));
+        findField_->setText(hex ? HexView::hexText(bytes) : view_->decodeText(bytes));
     } else if (findField_->text().isEmpty()) {
         setFindMode(int(view_->pane() == HexView::Pane::Hex ? FindMode::Hex : FindMode::Text));
     }
@@ -481,7 +509,7 @@ std::optional<hextools::BytePattern> HexEditor::pattern() const {
     const int mode = findMode();
     if (mode == int(FindMode::Hex)) return hextools::parseHexPattern(text);
     std::optional<QByteArray> bytes;
-    if (mode == int(FindMode::Text)) bytes = hextools::encodeText(view_->display().encoding, text);
+    if (mode == int(FindMode::Text)) bytes = view_->encodeText(text);
     else bytes = hextools::parseValue(hextools::Value(mode), text, bigEndian_->isChecked());
     if (!bytes || bytes->isEmpty()) return std::nullopt;
     return hextools::BytePattern{*bytes, QByteArray(bytes->size(), char(0xFF))};
@@ -490,7 +518,7 @@ std::optional<hextools::BytePattern> HexEditor::pattern() const {
 std::optional<QByteArray> HexEditor::replacement() const {
     const QString text = replaceField_->text();
     const int mode = findMode();
-    if (mode == int(FindMode::Text)) return text.isEmpty() ? QByteArray() : hextools::encodeText(view_->display().encoding, text);
+    if (mode == int(FindMode::Text)) return text.isEmpty() ? QByteArray() : view_->encodeText(text);
     if (mode == int(FindMode::Hex)) return text.trimmed().isEmpty() ? std::optional<QByteArray>(QByteArray()) : HexView::parseHex(text);
     return hextools::parseValue(hextools::Value(mode), text, bigEndian_->isChecked());
 }
@@ -602,7 +630,7 @@ int HexEditor::findAll() {
         if (p->bytes.size() > 16) hex += QStringLiteral(" …");
         // As the offsets' column writes them (HX-18).
         const QString offset = view_->offsetText(at[size_t(i)]);
-        auto* item = new QTreeWidgetItem({view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset, hex});
+        auto* item = new QTreeWidgetItem({offsetLabel(offset), hex});
         item->setData(0, Qt::UserRole, at[size_t(i)]);
         item->setData(1, Qt::UserRole, qint64(p->bytes.size()));
         item->setFont(0, mono);
@@ -621,14 +649,31 @@ void HexEditor::openGoTo() {
     bytesBar_->hide();
     bookmarkBar_->hide();
     message_->hide();
+    settingBase_ = false;
+    goToLabel_->setText(view_->baseAddress() ? tr("Address:") : tr("Offset:"));
+    goToField_->setAccessibleName(tr("Go to offset"));
+    const qint64 last = std::max<qint64>(0, view_->buffer().size() - 1);
     goToField_->setPlaceholderText(
-        tr("0 – 0x%1: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here").arg(QString::number(std::max<qint64>(0, view_->buffer().size() - 1), 16).toUpper()));
+        view_->baseAddress()
+            ? tr("0x%1 – 0x%2: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here")
+                  .arg(QString::number(view_->baseAddress(), 16).toUpper(), QString::number(view_->baseAddress() + quint64(last), 16).toUpper())
+            : tr("0 – 0x%1: 0x1F or 1Fh in hex, 31 in decimal, +16 or -16 from here").arg(QString::number(last, 16).toUpper()));
     goToBar_->show();
     goToField_->setFocus();
     goToField_->selectAll();
 }
 
-std::optional<qint64> HexEditor::parseOffset(const QString& text, qint64 caret) {
+void HexEditor::openBaseAddress() {
+    openGoTo();
+    settingBase_ = true;
+    goToLabel_->setText(tr("Base address:"));
+    goToField_->setAccessibleName(tr("Base address"));
+    goToField_->setPlaceholderText(tr("Where the file's first byte is in memory, as 0x08000000; 0 for none"));
+    goToField_->setText(view_->baseAddress() ? QStringLiteral("0x") + QString::number(view_->baseAddress(), 16).toUpper() : QString());
+    goToField_->selectAll();
+}
+
+std::optional<qint64> HexEditor::parseOffset(const QString& text, qint64 caret, quint64 base) {
     QString t = text.trimmed();
     if (t.isEmpty()) return std::nullopt;
     int sign = 0;
@@ -637,29 +682,58 @@ std::optional<qint64> HexEditor::parseOffset(const QString& text, qint64 caret) 
         t = t.mid(1).trimmed();
     }
     bool ok = false;
-    qint64 value = 0;
+    quint64 value = 0;
     if (t.startsWith(QLatin1String("0x"), Qt::CaseInsensitive)) {
-        value = t.mid(2).toLongLong(&ok, 16);
+        value = t.mid(2).toULongLong(&ok, 16);
     } else if (t.endsWith(u'h', Qt::CaseInsensitive)) {
-        value = t.chopped(1).trimmed().toLongLong(&ok, 16);
+        value = t.chopped(1).trimmed().toULongLong(&ok, 16);
     } else if (t.startsWith(u'$')) {
-        value = t.mid(1).toLongLong(&ok, 16);
+        value = t.mid(1).toULongLong(&ok, 16);
     } else {
-        value = t.toLongLong(&ok, 10);
+        value = t.toULongLong(&ok, 10);
     }
-    if (!ok || value < 0) return std::nullopt;
-    return sign == 0 ? value : caret + sign * value;
+    if (!ok) return std::nullopt;
+    if (sign != 0) return value > quint64(std::numeric_limits<qint64>::max()) ? std::nullopt : std::optional<qint64>(caret + sign * qint64(value));
+    // HX-26: with a base address, a number is an address.
+    if (value < base || value - base > quint64(std::numeric_limits<qint64>::max())) return std::nullopt;
+    return qint64(value - base);
 }
 
 void HexEditor::goTo() {
-    const std::optional<qint64> offset = parseOffset(goToField_->text(), view_->caret());
+    if (settingBase_) {
+        const std::optional<qint64> base = parseOffset(goToField_->text().isEmpty() ? QStringLiteral("0") : goToField_->text(), 0);
+        if (!base || goToField_->text().trimmed().startsWith(u'+') || goToField_->text().trimmed().startsWith(u'-')) {
+            message_->setText(tr("Not an address."));
+            message_->show();
+            return;
+        }
+        closeBar();
+        view_->setBaseAddress(quint64(*base));
+        return;
+    }
+    const std::optional<qint64> offset = parseOffset(goToField_->text(), view_->caret(), view_->baseAddress());
     if (!offset || *offset < 0 || *offset > view_->buffer().size()) {
-        message_->setText(tr("Not an offset of this file."));
+        message_->setText(view_->baseAddress() ? tr("Not an address in this file.") : tr("Not an offset of this file."));
         message_->show();
         return;
     }
     closeBar();
-    view_->setCaret(*offset);
+    view_->jumpTo(*offset);
+}
+
+bool HexEditor::followPointer(int width) {
+    const std::optional<quint64> value = view_->pointerAt(view_->caret(), width, inspector_->bigEndian());
+    if (!value) {
+        say(tr("There are not %n bytes at the caret.", nullptr, width));
+        return false;
+    }
+    const quint64 base = view_->baseAddress();
+    if (*value < base || *value - base > quint64(view_->buffer().size())) {
+        say(tr("0x%1 is not in this file.").arg(QString::number(*value, 16).toUpper()));
+        return false;
+    }
+    view_->jumpTo(qint64(*value - base));
+    return true;
 }
 
 bool HexEditor::eventFilter(QObject* watched, QEvent* event) {
@@ -730,6 +804,25 @@ bool HexEditor::isInspectorVisible() const {
 }
 
 // --- HX-14 ---------------------------------------------------------------------------------
+
+QString HexEditor::offsetLabel(const QString& offset) const {
+    return view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset;
+}
+
+void HexEditor::relabelOffsets() {
+    listBookmarks();
+    for (QTreeWidget* list : {results_, stringList_})
+        for (int i = 0; i < list->topLevelItemCount(); ++i) {
+            QTreeWidgetItem* item = list->topLevelItem(i);
+            item->setText(0, offsetLabel(view_->offsetText(item->data(0, Qt::UserRole).toLongLong())));
+        }
+    std::function<void(QTreeWidgetItem*)> walk = [&](QTreeWidgetItem* item) {
+        if (const auto* field = reinterpret_cast<const plumacode::templates::Field*>(item->data(0, Qt::UserRole).value<quintptr>()))
+            item->setText(2, offsetLabel(view_->offsetText(field->offset)));
+        for (int i = 0; i < item->childCount(); ++i) walk(item->child(i));
+    };
+    for (int i = 0; i < structureTree_->topLevelItemCount(); ++i) walk(structureTree_->topLevelItem(i));
+}
 
 void HexEditor::say(const QString& text) {
     message_->setText(text);
@@ -976,7 +1069,7 @@ void HexEditor::listBookmarks() {
     const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     for (const plumacode::hextools::Bookmark& b : view_->bookmarks()) {
         const QString offset = view_->offsetText(b.start);
-        auto* item = new QTreeWidgetItem(bookmarkList_, {view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset,
+        auto* item = new QTreeWidgetItem(bookmarkList_, {offsetLabel(offset),
                                                          QLocale().toString(b.length), b.note});
         QPixmap swatch(10, 10);
         swatch.fill(QColor::fromRgb(QRgb(plumacode::hextools::bookmarkColour(b.colour))));
@@ -1062,6 +1155,22 @@ void HexEditor::showStatistics() {
     dialog->show();
 }
 
+void HexEditor::showDisassembly() {
+    setInspectorVisible(true);
+    side_->setCurrentWidget(disassembly_);
+    const auto [s, e] = view_->selection();
+    // At the start of an executable, from its entry point.
+    if (e <= s && view_->caret() == 0 && disassembly_->fromEntryPoint()) return;
+    disassembly_->disassembleFrom(e > s ? s : view_->caret());
+}
+
+void HexEditor::showPicture() {
+    setInspectorVisible(true);
+    side_->setCurrentWidget(picture_);
+    const auto [s, e] = view_->selection();
+    picture_->setStart(e > s ? s : 0);
+}
+
 void HexEditor::showStrings() {
     setInspectorVisible(true);
     side_->setCurrentWidget(stringsTab_);
@@ -1105,7 +1214,7 @@ int HexEditor::extractStrings() {
         const QString offset = view_->offsetText(f.offset);
         QString text = f.text;
         if (f.length / (f.utf16 ? 2 : 1) > text.size()) text += QStringLiteral("…");
-        auto* item = new QTreeWidgetItem({view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset, text});
+        auto* item = new QTreeWidgetItem({offsetLabel(offset), text});
         item->setData(0, Qt::UserRole, f.offset);
         item->setData(1, Qt::UserRole, f.length);
         item->setFont(0, mono);
@@ -1128,7 +1237,7 @@ const quint32 kPartColours[] = {0x61AFEF, 0x98C379, 0xE5C07B, 0xC678DD, 0x56B6C2
 
 QTreeWidgetItem* HexEditor::structureItem(const plumacode::templates::Field& field) const {
     const QString offset = view_->offsetText(field.offset);
-    auto* item = new QTreeWidgetItem({field.name, field.value, view_->display().decimalOffsets ? offset : QStringLiteral("0x") + offset,
+    auto* item = new QTreeWidgetItem({field.name, field.value, offsetLabel(offset),
                                       QLocale().toString(field.length)});
     item->setData(0, Qt::UserRole, quintptr(&field));
     item->setToolTip(1, field.value);
@@ -1140,16 +1249,91 @@ QTreeWidgetItem* HexEditor::structureItem(const plumacode::templates::Field& fie
     return item;
 }
 
+QStringList HexEditor::templateFolders() const {
+    return window() ? window()->property(kTemplateFoldersProperty).toStringList() : QStringList();
+}
+
+void HexEditor::refreshTemplates() {
+    // The .hexstruct files of the folders, and those chosen by hand; by name.
+    QStringList paths = extraTemplates_;
+    for (const QString& folder : templateFolders()) {
+        const QFileInfoList files = QDir(folder).entryInfoList({QStringLiteral("*.hexstruct")}, QDir::Files, QDir::Name);
+        for (const QFileInfo& f : files)
+            if (!paths.contains(f.absoluteFilePath())) paths << f.absoluteFilePath();
+    }
+    const QString chosen = structureFormat_->currentData().toInt() >= kUserTemplate ? templatePaths_.value(structureFormat_->currentData().toInt() - kUserTemplate)
+                                                                                   : QString();
+    const int chosenBuiltin = structureFormat_->currentData().toInt();
+    const QSignalBlocker block(structureFormat_);
+    while (structureFormat_->count() > 1 + int(plumacode::templates::allFormats().size())) structureFormat_->removeItem(structureFormat_->count() - 1);
+    templatePaths_ = paths;
+    if (!paths.isEmpty()) structureFormat_->insertSeparator(structureFormat_->count());
+    for (int i = 0; i < paths.size(); ++i) {
+        QFile file(paths[i]);
+        QString name = QFileInfo(paths[i]).completeBaseName();
+        if (file.open(QIODevice::ReadOnly))
+            if (const auto t = plumacode::hexpat::Template::compile(QString::fromUtf8(file.read(1 << 20))); t && !t->name().isEmpty()) name = t->name();
+        structureFormat_->addItem(name, kUserTemplate + i);
+        structureFormat_->setItemData(structureFormat_->count() - 1, paths[i], Qt::ToolTipRole);
+    }
+    const int index = structureFormat_->findData(chosen.isEmpty() ? chosenBuiltin : kUserTemplate + int(paths.indexOf(chosen)));
+    structureFormat_->setCurrentIndex(std::max(0, index));
+}
+
+bool HexEditor::useTemplate(const QString& path) {
+    const QString absolute = QFileInfo(path).absoluteFilePath();
+    if (!extraTemplates_.contains(absolute)) extraTemplates_ << absolute;
+    refreshTemplates();
+    {
+        const QSignalBlocker block(structureFormat_);
+        structureFormat_->setCurrentIndex(structureFormat_->findData(kUserTemplate + int(templatePaths_.indexOf(absolute))));
+    }
+    setInspectorVisible(true);
+    side_->setCurrentWidget(structureTab_);
+    readStructure();
+    return structureMessage_->text().isEmpty();
+}
+
 int HexEditor::readStructure() {
     structureTimer_->stop();
     const int chosen = structureFormat_->currentData().toInt();
     std::optional<plumacode::templates::Format> format;
-    if (chosen >= 0) format = plumacode::templates::Format(chosen);
+    QString templatePath;
+    if (chosen >= kUserTemplate) templatePath = templatePaths_.value(chosen - kUserTemplate);
+    else if (chosen >= 0) format = plumacode::templates::Format(chosen);
     else format = plumacode::templates::detect(view_->buffer());
     structureTree_->clear();
     structure_.clear();
     structureRead_ = true;
-    if (format) structure_ = plumacode::templates::parse(view_->buffer(), *format);
+    QString message;
+    auto compileTemplate = [&](const QString& path, plumacode::hexpat::Error* error) -> std::optional<plumacode::hexpat::Template> {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            if (error) *error = {0, file.errorString()};
+            return std::nullopt;
+        }
+        return plumacode::hexpat::Template::compile(QString::fromUtf8(file.read(1 << 20)), error);
+    };
+    // HX-23: no built-in format: a template of one's own whose #pragma magic matches.
+    if (chosen < 0 && !format)
+        for (const QString& path : std::as_const(templatePaths_))
+            if (const auto t = compileTemplate(path, nullptr); t && t->matches(view_->buffer())) {
+                templatePath = path;
+                break;
+            }
+    if (!templatePath.isEmpty()) {
+        plumacode::hexpat::Error error;
+        if (const auto t = compileTemplate(templatePath, &error)) {
+            structure_ = t->run(view_->buffer(), &error);
+            if (!error.message.isEmpty())
+                message = tr("%1, line %2: %3").arg(QFileInfo(templatePath).fileName()).arg(error.line).arg(error.message);
+        } else {
+            message = error.line > 0 ? tr("%1, line %2: %3").arg(QFileInfo(templatePath).fileName()).arg(error.line).arg(error.message)
+                                     : tr("%1: %2").arg(QFileInfo(templatePath).fileName(), error.message);
+        }
+    } else if (format) {
+        structure_ = plumacode::templates::parse(view_->buffer(), *format);
+    }
     QList<QTreeWidgetItem*> items;
     for (size_t i = 0; i < structure_.size(); ++i) {
         QTreeWidgetItem* item = structureItem(structure_[i]);
@@ -1159,8 +1343,10 @@ int HexEditor::readStructure() {
         items.append(item);
     }
     structureTree_->addTopLevelItems(items);
-    if (!format) structureMessage_->setText(tr("Not a format PlumaCode knows: PNG, ZIP, ELF, PE or Mach-O."));
-    else if (structure_.empty()) structureMessage_->setText(tr("The bytes are not %1.").arg(plumacode::templates::formatName(*format)));
+    if (!message.isEmpty()) structureMessage_->setText(message);
+    else if (!format && templatePath.isEmpty())
+        structureMessage_->setText(tr("Not a format PlumaCode knows (Format lists them), nor one of your templates (Template…)."));
+    else if (structure_.empty() && format) structureMessage_->setText(tr("The bytes are not %1.").arg(plumacode::templates::formatName(*format)));
     else structureMessage_->setText(QString());
     colourStructure();
     return int(structure_.size());
@@ -1177,6 +1363,7 @@ void HexEditor::colourStructure() {
 void HexEditor::showStructure() {
     setInspectorVisible(true);
     side_->setCurrentWidget(structureTab_);
+    refreshTemplates();
     if (needsAll([this] { showStructure(); })) return;
     if (!structureRead_) readStructure();
     structureTree_->setFocus();

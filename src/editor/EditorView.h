@@ -50,6 +50,11 @@ public:
     // G-13: the lines a comparison found only in one side, with a tinted background.
     static constexpr int kCompareRemoved = 18;
     static constexpr int kCompareAdded = 19;
+    // GT-40: the two sides of a conflict, and its marker lines, on tinted backgrounds.
+    static constexpr int kConflictOurs = 14;
+    static constexpr int kConflictTheirs = 15;
+    static constexpr int kConflictMarker = 16;
+    static constexpr int kConflictMask = (1 << kConflictOurs) | (1 << kConflictTheirs) | (1 << kConflictMarker);
     // DG-05: the style of the original lines shown under a change.
     static constexpr int kPeekStyle = 254;
     void setChangeMarginVisible(bool visible);
@@ -160,6 +165,11 @@ protected:
     // E-06: true if the key was an auto-closed bracket or quote, already handled.
     bool typeBracket(QKeyEvent* event);
     void highlightBraces();
+    // E-09: the colour codes (#RGB, #RRGGBB, with alpha too) of the lines on screen, each on its colour.
+    void showColourCodes();
+    // The widths of the margins, when the font or the number of lines changes. GT-07: the
+    // diff view puts its own line numbers there.
+    virtual void updateLineNumberMargin();
 
 private:
     bool changeMargin_ = false;
@@ -167,7 +177,6 @@ private:
     void applyDefaults();
     void applyDocumentSettings();
     void applyStyles();
-    void updateLineNumberMargin();
     void autoIndentNewLines();
     void outdentClosingBracket();
     QByteArray indentUnit() const;

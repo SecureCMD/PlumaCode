@@ -242,6 +242,8 @@ private:
     QList<QTextLayout::FormatRange> tableRowFormats(const LineInfo& info, const QString& text, int position,
                                                     bool header) const;
     QList<qreal> measureCells(const LineInfo& info, const QString& text, int position, bool header) const;
+    // Where a cell's text ends as shown: after the spaces just typed when the caret is past them.
+    int shownCellEnd(const LineInfo::Cell& cell, const QString& text, int position) const;
     std::shared_ptr<const TableGeometry> tableGeometry(const TableRange& table);
     qreal layoutTableRow(int blockNumber, const QTextBlock& block, const TableRange& table);
     void drawTableRow(QPainter* painter, const Block& blk, const QTextBlock& block, qreal top,

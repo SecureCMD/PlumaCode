@@ -91,6 +91,7 @@ int main(int argc, char* argv[]) {
 
     // R-03: ssh's questions (passwords, new host keys) in PlumaCode's dialogs.
     plumacode::remote::Connection::setAskHandler(askSshQuestion);
+    plumacode::remote::setGitAskHandler(askGitQuestion);  // GT-14
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("PlumaCode code editor"));

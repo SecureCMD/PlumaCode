@@ -52,6 +52,7 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
         const bool folder = model_->isDir(index);
         QMenu menu(tree_);
         menu.addAction(tr("Open in &New Window"), this, [this, path, folder] { emit openInNewWindowRequested(path, folder); });
+        if (inRepository_) menu.addAction(tr("Open in &Git"), this, [this, path] { emit openRepositoryRequested(path); });
         menu.exec(tree_->viewport()->mapToGlobal(pos));
     });
     connect(model_, &FileTreeModel::rootLoaded, this, &SideBar::rootLoaded);

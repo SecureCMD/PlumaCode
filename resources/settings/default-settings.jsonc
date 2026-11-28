@@ -54,12 +54,21 @@
     // byte repeats, green for text and code, red for compressed or encrypted data.
     "hexMinimap": true,
 
+    // Images (SVG, PNG, JPEG, GIF, WebP…) open in a preview; View → Toggle Image Preview
+    // (Cmd/Ctrl+E) switches to the code (SVG) or the hex editor and back. false: they open as
+    // they did before, the preview only when asked for.
+    "imagePreview": true,
+
     // How the hex editor shows the bytes (Edit → Bytes changes it in the window): together in
     // the hex column by 1, 2, 4 or 8; the offsets in "hex" or "decimal"; and the text column in
     // "ascii", "latin1", "utf8" or "ebcdic" (code page 037), also for what you type there.
     "hexGroupSize": 1,
     "hexOffsets": "hex",
     "hexTextEncoding": "ascii",
+    // The hex column in binary, 8 bits a byte (typing 0 and 1 changes one bit); and the bytes
+    // coloured by kind: zero, printable ASCII, white space and control, and above 0x7F.
+    "hexBits": false,
+    "hexByteColours": false,
 
     // What the window shows at the right of its menu bar, in order. "clock": the date and the
     // time, which stay there in full screen too. [] shows nothing.
@@ -77,6 +86,10 @@
     // "system" (the git of the PATH, or the one "gitPath" names, with its own settings).
     "git": "builtin",
     "gitPath": "",
+    // The repository window: Pull rebases your commits on the remote's instead of merging them,
+    // and the remotes are fetched every so many minutes while the window is open (0: never).
+    "gitPullRebase": false,
+    "gitAutoFetch": 0,
 
     // The open and save dialogs: "system" (the system's) or "dos" (PlumaCode's own: a list of
     // folders and files worked with the arrows, Enter and Backspace, as in MS-DOS programs).

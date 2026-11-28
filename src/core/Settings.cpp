@@ -161,6 +161,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.integer("hexBytesPerRow", s.hexBytesPerRow, 0, 64);
     r.boolean("hexInspector", s.hexInspector);
     r.boolean("hexMinimap", s.hexMinimap);
+    r.boolean("imagePreview", s.imagePreview);
     if (const QJsonValue group = r.take("hexGroupSize"); !group.isUndefined()) {
         const int n = group.toInt(-1);
         if (n == 1 || n == 2 || n == 4 || n == 8) s.hexDisplay.group = n;
@@ -171,6 +172,8 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     if (const int encoding = r.choice("hexTextEncoding", {QStringLiteral("ascii"), QStringLiteral("latin1"), QStringLiteral("utf8"), QStringLiteral("ebcdic")});
         encoding >= 0)
         s.hexDisplay.encoding = hextools::allTextEncodings()[size_t(encoding)];
+    r.boolean("hexBits", s.hexDisplay.binary);
+    r.boolean("hexByteColours", s.hexDisplay.byteClasses);
     r.boolean("indentUsingSpaces", s.indentUsingSpaces);
     r.boolean("detectIndentation", s.detectIndentation);
     r.boolean("autoCloseBrackets", s.autoCloseBrackets);
@@ -181,6 +184,8 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     else if (git.toString() == QLatin1String("system")) s.git = plumacode::Settings::Git::System;
     else if (!git.isUndefined()) r.problem("git", QCoreApplication::translate("Settings", "must be \"builtin\" or \"system\""));
     r.string("gitPath", s.gitPath);
+    r.boolean("gitPullRebase", s.gitPullRebase);
+    r.integer("gitAutoFetch", s.gitAutoFetch, 0, 1440);
     if (const QJsonValue dialog = r.take("fileDialog"); dialog.toString() == QLatin1String("dos")) s.dosFileDialog = true;
     else if (dialog.toString() == QLatin1String("system")) s.dosFileDialog = false;
     else if (!dialog.isUndefined()) r.problem("fileDialog", QCoreApplication::translate("Settings", "must be \"system\" or \"dos\""));

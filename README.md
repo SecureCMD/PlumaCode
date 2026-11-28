@@ -164,6 +164,17 @@ instead of letting them go on to the right; the file does not change. It applies
 document of the window, and the session remembers it. `"wordWrap": true` in the settings
 turns it on by default.
 
+**Colour codes** written as in CSS (`#RRGGBB`, `#RGB`, and with alpha `#RRGGBBAA`, `#RGBA`), in
+code, settings or Markdown, are shown on their colour (blended with the background when they
+have alpha), with black or white text, whichever reads better. A short code of digits only,
+such as `#123`, is more often an issue number: it is a colour only with all its digits the
+same (`#000`, `#333`). Codes inside a longer word or number are left as they are.
+
+**Tabs that do not fit** are never cut short: the names stay whole, and the tabs that do not
+fit go to a list that opens from one more tab at the end of the bar (it shows how many there are). The
+current tab is always shown. In the list a click goes to a tab; drag one to reorder the list,
+or drag it to the bar to put it there.
+
 **View → Layout** splits the window into groups of tabs, in columns and rows as in VS Code.
 **Split Right** (Cmd/Ctrl+\\) and **Split Down** (Cmd/Ctrl+K, Cmd/Ctrl+\\) show the current
 document in a new group beside it: both groups show the same text and undo history, each with
@@ -196,9 +207,16 @@ source and back, keeping the caret, the selection and undo; each file remembers 
 file is saved exactly as written: PlumaCode never reformats it.
 
 - **View → Outline** (Cmd/Ctrl+Shift+O) lists the headings; a click goes to one.
+- The round button at the top right of the preview (a sun or a moon), or **View → Light or Dark
+  Preview**, shows the preview light or dark whatever the theme; the editor keeps its colours.
+  It applies to every document of the window, and the session remembers it.
 - Links open with Cmd/Ctrl+click. Images show inline; pasting or dropping one saves it in an
   `attachments` folder next to the document (`"markdown": {"attachmentsFolder": …}`) and adds
   the link.
+- SVG images are drawn as browsers draw them, also where Qt alone would not: colours from CSS
+  custom properties (`var(--ink)`), light and dark styles (`prefers-color-scheme`, following
+  the preview's appearance), colours with alpha, drop shadows and class rules. An image
+  changed on disk, or saved after it was linked, shows again as it is now.
 - Images from the internet are not loaded until you ask: click the placeholder to load them in
   that document, or always (`"markdown": {"remoteImages": "always"}`).
 - **Tables** stay a grid while you edit them: type in the cells, Tab and Shift+Tab go from cell
@@ -213,6 +231,19 @@ file is saved exactly as written: PlumaCode never reformats it.
 - Files over 5 MB open as source; the bar above them offers the preview anyway.
 - `"markdown"` in the settings also sets the default mode, the column width and the font.
 
+## Images
+
+Image files open in a preview: SVG (also `.svgz`), PNG, JPEG, GIF, WebP, BMP, ICO and the other
+formats Qt reads. **View → Toggle Image Preview**, Cmd/Ctrl+E or the **Preview** field of the
+status bar switch to the code underneath (the code editor for an SVG, the hex editor for the
+rest) and back; the preview shows unsaved edits, so an SVG can be edited and checked without
+saving. The bar above the image zooms (− and +, Cmd/Ctrl + wheel or a pinch), fits the image in
+the window or shows it at its actual size (keys `+`, `-`, `0` and `1`, or a double click), and
+changes the backdrop behind transparent parts: checkerboard, light or dark. Drag to move around
+an enlarged image; pixels stay square when enlarged. The status bar shows the size in pixels and
+the zoom. SVG styles for dark mode are used on the dark backdrop. `"imagePreview": false` opens
+images as before, as code or bytes.
+
 ## Hex editor
 
 Binary files open in the hex editor: each row shows its offset, its bytes in hexadecimal and the
@@ -221,7 +252,8 @@ text, with its unsaved changes; the bytes are those the file would have if saved
 
 - Type hex digits in the hex column, or characters in the text one; Tab goes from one to the
   other. **Insert** (or View → Overwrite) switches between writing over the bytes and inserting
-  them; Delete and Backspace remove bytes. What you typed or pasted shows in another colour.
+  them; Delete and Backspace remove bytes. What you typed or pasted since opening or saving
+  shows in another colour, on a light band of it.
 - The arrows, Page Up/Down, Home/End and Ctrl+Home/End move; Shift selects. Copy gives hex
   digits from the hex column (`4D 5A 90`) and text from the text one; pasting hex digits into
   the hex column gives those bytes.
@@ -243,14 +275,41 @@ text, with its unsaved changes; the bytes are those the file would have if saved
   values, copy them as hex digits, a C array, Python bytes, Base64 or an escaped string, and
   their **checksums** (CRC-32, MD5, SHA-1, SHA-256, SHA-512; of the whole file when nothing is
   selected).
-- **Edit → Bytes** also sets how the window's hex editors show the bytes: grouped by 1, 2, 4 or
-  8 in the hex column, offsets in decimal, and the text column in ASCII, Latin-1, UTF-8 or EBCDIC
-  (what you type there, copy or find as text uses it too). `"hexGroupSize"`, `"hexOffsets"` and
-  `"hexTextEncoding"` set them from the start.
+- **Edit → Bytes → Show** sets how the window's hex editors show the bytes: grouped by 1, 2, 4
+  or 8 in the hex column, offsets in decimal, the text column in ASCII, Latin-1, UTF-8 or EBCDIC
+  (what you type there, copy or find as text uses it too), the bytes as **bits** (8 digits a
+  byte; typing 0 or 1 changes one bit), and **colour by byte kind** (zero, printable ASCII,
+  white space and control, above 0x7F). `"hexGroupSize"`, `"hexOffsets"`, `"hexTextEncoding"`,
+  `"hexBits"` and `"hexByteColours"` set them from the start.
+- **Addresses:** Edit → Bytes → Addresses → **Set Base Address…** says where the file's first byte
+  is in memory (a firmware's load address, as `0x08000000`): the offsets, the lists and the status
+  bar show addresses, and Go to takes them. **Follow 16/32/64-bit Pointer** goes to where the value
+  at the caret points (in the inspector's byte order), and **Go Back** and **Go Forward** return,
+  as in a browser. The session keeps the base address.
+- **Convert:** Edit → Bytes → Convert decompresses or decodes the selection (or the whole file)
+  as zlib, raw deflate, gzip, xz, LZMA, Base64 or hex digits (Automatic picks it from the first
+  bytes), or compresses or encodes it, into a new document.
+- **XOR keys:** Edit → Bytes → Find XOR Key… finds the single-byte keys that turn the bytes into
+  the most text, or the repeating keys (up to 64 bytes) under which a text you know appears;
+  each shows what the first bytes become, and XOR with the Key applies one.
+- **Files and patches:** Edit → Bytes → Files and Patches inserts a file at the caret, saves the
+  selection as a file, creates an **IPS** or **BPS** patch with the changes since the file was
+  opened (BPS copies moved bytes from the original, so inserting does not make the rest a
+  change), and applies a patch (BPS checks it is for these bytes).
+- **Firmware:** Edit → Bytes → Files and Patches → **Open Intel HEX or S-Record…** opens such a
+  file as the bytes it describes, at its base address (gaps filled with FF), and **Export as
+  Intel HEX / S-Record…** writes the bytes back at the base address, keeping the start address.
+- **Character tables:** Edit → Bytes → Show → **Character Table…** reads a `.tbl` file (`41=A`,
+  `8283=the`, `*FE` for a new line) and the text column, typing, copying and finding text use it;
+  the session keeps it. **Relative Search…** finds a word in an unknown encoding whose letters
+  are in order (the bytes differ as the letters do), and makes a table from what it finds.
 - **Compare binary files:** View → Compare With… on a document in hex (or with a binary file)
-  opens the other beside it in hex too. They scroll together, the bytes that differ are tinted
-  (those only one has, in another colour), the status bar says how many differ, and Find → Next
-  Change and Previous Change go from one run of differences to the next.
+  opens the other beside it in hex too. The two are **aligned**, so bytes inserted or deleted in
+  one do not make the rest differ: changed bytes are tinted, those only at the left or only at
+  the right in their own colours, with a bar where the other has bytes this one lacks. They
+  scroll together through the alignment, the status bar says how many bytes changed, were
+  deleted and inserted, and Find → Next Change and Previous Change go from one run to the next
+  in both. Edits align them again. Files over 64 MB are compared offset by offset.
 - **Bookmarks:** Edit → Bytes → Add Bookmark… marks the selection (or the byte at the caret) with
   a colour and a note, shown when the mouse is over it. They are listed in the Bookmarks tab
   beside the inspector (Enter goes to one, double-click its note to change it, Delete removes
@@ -260,14 +319,156 @@ text, with its unsaved changes; the bytes are those the file would have if saved
   `"hexMinimap": false` hides it). Edit → Bytes → **Byte Statistics…** shows the entropy and a
   histogram of the selection or the file, and **Extract Strings** lists the ASCII (or UTF-16)
   strings in the Strings tab, as `strings` does.
-- **Structure:** a PNG, ZIP, ELF, PE (Windows) or Mach-O file is read as its parts (chunks and
-  the image header; the central directory and each file; ELF, program and section headers;
-  DOS, COFF and optional headers and sections; load commands, segments and the architectures
-  of a universal binary), in the Structure tab (Edit → Bytes → Structure). Each part is tinted
+- **Structure:** a PNG, ZIP, ELF, PE (Windows), Mach-O, GIF, JPEG, BMP, RIFF (WAV, AVI, WebP),
+  MP4/MOV/HEIF, PDF, SQLite, gzip, tar, Java class, DEX (Android) or WebAssembly file is read as
+  its parts (chunks and the image header; the central directory and each file; ELF, program and
+  section headers; DOS, COFF and optional headers and sections; load commands, segments and the
+  architectures of a universal binary; markers and the scan data; boxes; objects from the
+  cross-reference table; database pages; archive entries with their checksums; the constant
+  pool, fields and methods; sections and exports), in the Structure tab (Edit → Bytes → Structure). Each part is tinted
   on its bytes; choosing one in the tree selects it; what does not fit (a bad CRC, an offset
   outside the file) shows in red.
+- **YARA rules:** Edit → Bytes → YARA Rules… runs rules written (or opened from a `.yar` file)
+  over the selection or the file: text strings with `nocase`, `wide`, `ascii` and `fullword`, hex
+  strings with wildcards, jumps and alternatives, regular expressions, and conditions with
+  counts, offsets, `at`, `in`, `of`, `filesize` and `uint16(0)`-style reads (not modules such as
+  `pe`, nor loops). The results list each rule and its matches; Bookmark Matches marks them.
+- **Disassembly:** Edit → Bytes → Show → Disassemble shows the bytes from the caret (or the
+  selection) as instructions of x86 (16, 32, 64 bits, Intel or AT&T syntax), ARM, Thumb,
+  AArch64, MIPS, RISC-V or PowerPC, in the side panel's Disassembly tab. For an ELF, PE or
+  Mach-O executable the architecture and the addresses are the file's, and Entry Point starts
+  there. Choosing an instruction selects its bytes; Go to Target (or Enter) follows a jump or
+  a call, and Go Back returns.
+- **Templates of your own:** describe a format in a `.hexstruct` file and the Structure tab
+  reads the bytes with it, as it does the built-in formats. Put them in the `templates` folder
+  next to your settings, or in a folder's `.plumacode/templates`, to have them listed under
+  Format (and chosen by themselves when their `#pragma magic` matches); **Template…** reads
+  with any file. A short example:
+
+  ```
+  #pragma name "Sprite sheet"
+  #pragma magic 53 50 52 31 @ 0
+  enum Mode : u8 { Indexed = 1, Rgb, Rgba }
+  bitfield Flags { flipped : 1; animated : 1; frames : 6; }
+  struct Sprite { u16 x; u16 y; u8 width; u8 height; char name[]; }
+  struct Header {
+      char magic[4];
+      be u16 version;            // big endian, this field only
+      Mode mode;
+      Flags flags;
+      u16 count;
+      Sprite sprites[count];
+      if (version >= 2) { u32 checksum; }
+      u8 pixels[filesize - $];   // $: where reading is
+  }
+  Header header @ 0;
+  ```
+
+  Types: `u8`–`u64`, `s8`–`s64`, `float`, `double`, `char`, `bool`, and the `struct`, `enum`
+  and `bitfield` types you declare (a struct may hold its own kind). Arrays take any count
+  (`char name[]` ends at a zero byte), `if`/`else` chooses, `padding[n];` skips, `@` places a
+  field. Expressions use the fields read before (`header.count`, `sprites[2].x`), `$`,
+  `filesize` and the usual operators. A bad file gives a shorter tree; an error in the
+  template says its line.
+- **Bytes as an image:** Edit → Bytes → Show → Bytes as Image draws the bytes in the side panel's
+  Image tab, a byte a grey pixel (or RGB, RGBA, a bit each), in rows of the width you choose, so
+  tables, bitmaps and code stand out; a click goes to the byte.
 - With a screen reader, moving the caret says the offset, the byte and its character, or the
   selection.
+
+## Git
+
+**Git → Open Repository** (Ctrl+K, G) opens the repository of the window's folder in a window
+of its own, laid out as Tower: the branches at the left, the working copy's changed files in
+the middle, and the chosen file's changes at the right.
+
+- **Branches:** the local branches (in folders by prefix, as `feature/`), the current one
+  marked, with how many commits each is ahead of (↑) and behind (↓) the branch it follows; each
+  remote with its branches; the tags; the stashes. A field below filters them. A double click
+  (or Enter) checks a branch out; on a remote branch, it checks out the local branch that
+  follows it, or makes one. When changes in the working copy are in the way, PlumaCode offers
+  to put them in a stash, switch, and put them back.
+- **Changes:** each changed file with a letter for its state (M modified, A added, D deleted,
+  R renamed, U untracked, C in conflict), as a list or a tree. Its changes show as a diff with
+  the old and new line numbers, removed and added lines on their colours, the words that
+  changed marked, and the file's syntax coloured; images are shown before and after. − and +
+  show fewer or more lines around each change; changes in spaces can be ignored; Two Columns
+  shows the old version at the left and the new at the right, lines aligned. A double
+  click (or Open) opens the file in the editor at that line.
+- **Staging:** each file has a check box: checked when all its changes are staged, half
+  checked when some are. Click it, or press Space on the files selected, to stage or unstage
+  them; the box above the list does all of them. A partly staged file's diff shows what is
+  staged and what is not, each under its title. Every hunk has buttons at the right of its
+  header: Stage Hunk (or Unstage Hunk) and Discard Hunk…; select some lines and they become
+  Stage Lines and Discard Lines…, for only those lines. The same is in the diff's context menu.
+- **Discarding:** the list's context menu discards whole files (after asking): they go back
+  to how they are in the last commit, and new files go to the trash.
+- **Committing:** below the list, the subject (its length turns amber past 50 characters and
+  red past 72), a description, Amend last commit (which fills in the last commit's message),
+  and the button with how many files go in; Cmd/Ctrl+Enter commits. The repository's hooks run,
+  and when one stops the commit its output is shown as it wrote it.
+- **Fetch, Pull and Push** in the toolbar (Ctrl+Shift+F, Ctrl+Shift+P, Ctrl+Shift+U): Pull and
+  Push say how many commits they would bring or send. While they run, the status bar shows
+  git's progress and a Cancel button. Pull merges, or rebases with `"gitPullRebase": true`; when
+  changes in the working copy are in the way it offers to stash them and put them back. A
+  branch's first Push publishes it and makes it follow the remote branch. A push the remote
+  turns down says to pull first. Credentials come from git itself (the SSH agent, the system's
+  credential manager); when git needs a user name, a password or a passphrase, PlumaCode asks
+  in a dialog and keeps nothing. `"gitAutoFetch"` fetches every so many minutes while the
+  window is open.
+- **History:** History in the side bar lists the commits with the graph of branches, their
+  branch and tag labels, subject, author, date and hash, loading more as you scroll (for
+  repositories with hundreds of thousands of commits). Choose This branch or All branches, or
+  search by message, author, commit or file. Choosing a branch or tag in the side bar shows its
+  own history. A commit shows at the right with its whole message, author, date and parents
+  (click one to go to it), the files it changed, and each file's diff.
+- **Branches, tags, stashes and commits:** the side bar's context menu merges a branch into the
+  current one, rebases the current one onto it, compares it with the current one (the commits
+  each has that the other has not), makes a new branch or a tag there, renames, deletes (asking
+  again when its commits are in no other branch, and optionally on the remote too), publishes,
+  and follows or stops following a remote branch. Remote branches can be deleted on the
+  remote; tags pushed and deleted. Stash… (toolbar, or the working copy's menu) puts the
+  changes away with a message, new files included; a stash's menu applies, pops or deletes it,
+  and choosing it shows its changes. A commit's context menu in the history makes a branch or a
+  tag there, cherry-picks it into the current branch, reverts it, or resets the current branch
+  to it (soft, mixed, or hard after asking twice).
+- **Conflicts:** while a merge, rebase, cherry-pick or revert is half done, a bar above the
+  files says so, with how many files are in conflict, and Continue and Abort (also for a
+  git-flow finish that stopped). A file in conflict is resolved from its menu with mine, with
+  theirs, or marked as resolved as it is; or opened in the editor, where each conflict's sides
+  are tinted and buttons over it keep mine, theirs or both (one step of Undo). In a rebase,
+  "mine" is your commit being put on top.
+- **Undo** (Cmd/Ctrl+Z, or the toolbar's Undo): the last commit (its changes staged again),
+  amend, switching branch, deleting a branch, staging and unstaging (files, hunks, lines),
+  discarding (what was thrown away is kept in git first) and a merge, one at a time.
+- **Reflog, file history and blame:** Reflog in the side bar lists where HEAD has been
+  (commits, checkouts, resets), to find lost work. A changed file's menu has File History
+  (across renames) and Blame: a window with each line, the commit that changed it last, its
+  author and date; double-click a line to see its commit. From the editor: Git → File History,
+  Blame, and Who Changed This Line (the commits that changed the caret's line, or the lines
+  selected).
+- **Submodules and worktrees** are listed in the side bar; double-click one to open it in its
+  own window. Git → Recent Repositories opens the ones used lately.
+- **Git-flow:** the Git-flow button in the toolbar sets it up (the production and development
+  branches, which it makes if missing, and the prefixes), then starts features, releases and
+  hotfixes (a release or hotfix proposes the next version from the tags) and finishes them:
+  a feature is merged into development (with a merge commit, rebased first, or squashed); a
+  release or hotfix into production, tagged, and into development; the branch is deleted
+  unless kept, and everything can be pushed. The menu follows the branch you are on (on a
+  feature, Finish and Publish), and lists other people's features to check out. When a finish
+  stops with conflicts, resolve and stage them, then Git-flow → Continue (or Abort). It uses
+  the same settings as the `git flow` command (`gitflow.branch.*`, `gitflow.prefix.*`), so a
+  repository set up in a terminal works here and the other way round; nothing to install.
+- **Activity:** the Activity button shows every command PlumaCode ran in the repository, with
+  what git answered, to see what went wrong.
+- **The branch in the status bar:** the editor's status bar shows the branch of the window's
+  folder, a dot when there are changes, and ↑/↓. A click (or Git → Switch Branch…, Ctrl+K, B)
+  lists the branches to switch to by typing part of the name. A file's or folder's context menu
+  in the side bar has Open in Git.
+
+The repository window runs the system's git (or `"gitPath"`), so hooks, credentials and your
+git settings work as in the terminal. Without git it says where to get it. The window keeps
+its size, its columns and its options between runs.
 
 ## Folders on servers (SSH)
 
@@ -407,11 +608,11 @@ for macOS next to it; commit the results.
 | `tst_textfile` | Encodings, BOMs and line endings round-trip byte-exactly |
 | `tst_fidelity` | A file opened in the Markdown view and saved is byte-identical, whatever happened in between |
 | `tst_tables` | Tables edited in their cells: caret and clicks in every cell, keys, wrapping, widths, resizing with the mouse, the table menu, and undo |
-| `tst_layout` | Click <-> cursor, keyboard navigation, checkboxes, IME, and the incremental layout cache through random edits |
+| `tst_layout` | Click <-> cursor, keyboard navigation, checkboxes, IME, the incremental layout cache through random edits, and `#RRGGBB` codes on their colour |
 | `tst_documenttab` | The code editor opens and saves files byte-exactly in every encoding and line ending; binaries need confirmation |
 | `tst_mainwindow` | Tabs, opening and saving, unsaved-changes prompts, the status bar and its menus, dropped files, files changed or deleted on disk |
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
-| `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, and highlighting of every supported language |
+| `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, highlighting of every supported language, and `#RRGGBB` codes on their colour |
 | `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |
 | `tst_accessibility` | Screen readers get the editor's text in UTF-16 offsets (lines, words, characters), its caret and selections, can edit it, and hear changes; documents are named by their tab, and every button, field and list has a name in words |
 | `tst_language` | The language follows the system or the `language` setting; in Spanish no menu item is left in English, and Qt's own texts are translated too |
@@ -421,10 +622,22 @@ for macOS next to it; commit the results.
 | `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
-| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session; the entropy map, statistics and strings; what a screen reader hears; a PNG's structure in the tree and on the bytes |
+| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session; the entropy map, statistics and strings; what a screen reader hears; a PNG's structure in the tree and on the bytes; a base address, following pointers back and forth; bits typed one at a time, byte colours, the bytes changed since saving; converting into a new document, XOR keys and their window, inserting files, saving the selection, patches made and applied; Intel HEX opened at its address and exported as S-records; character tables in the text column, find and the session, relative search and its window; the bytes as an image in each mode, clicks and edits; two files aligned (runs one by one from either side, scrolling through the alignment, aligning again after an edit, offset by offset over the limit); the disassembly tab (an executable from its entry point, an architecture chosen, Go to Target with and without a base address); YARA rules over the file and the selection, their window and the bookmarks of their matches; templates of one's own from the window's folders (by their magic), by hand, and with errors |
 | `tst_remotewindow` (HX-21) | A large binary file on a server read as it is shown: blocks asked for and arriving, editing reading the rest, saving, reloading, finding after reading it all |
-| `tst_hextools` | The hex editor's tools: the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
-| `tst_hextemplates` | The structure templates: PNG, ZIP, ELF, PE and Mach-O (and universal) files made byte by byte read back as their fields, the test's own executable, and the same files cut short and damaged at random (every field within the file, no crash) |
+| `tst_hextools` | The hex editor's tools: binary alignment (insertions, deletions and changes at random cover both files in order; periodic data; 32 MB in a moment; cancelling); the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
+| `tst_hexcodecs` | Decompressing data other programs made (zlib, deflate, gzip, xz, LZMA), cut short and damaged; every codec both ways; output limits against small files that expand hugely; IPS patches (run-length records, truncation, the "EOF" offset) and BPS ones (from a buffer with moved bytes, random changes, the wrong original, damage); XOR keys of one byte and from known text; disassembly in every architecture (all bytes covered, jump and call targets) and the test's own executable from its entry point; Intel HEX and S-record read (Wikipedia's examples, extended addresses, gaps, errors by line) and written; character tables and relative search across blocks |
+| `tst_svgcss` | SVG rewritten so that Qt draws it as a browser does: CSS custom properties with fallbacks and nesting, light and dark `prefers-color-scheme` styles, colours with alpha as an opacity, `feDropShadow` expanded, stray `<clipPath>`s into `<defs>`, simple class rules into each element's style; plain SVG untouched |
+| `tst_hexyara` | YARA rules: text, hex (nibble wildcards, jumps, alternatives) and regex strings with their modifiers, overlapping matches, every kind of condition, undefined values, earlier rules, and errors that say the line |
+| `tst_gitparse` | git's output read: the working copy's status (renames, conflicts, submodules, untracked files, paths with spaces and UTF-8), branches with their upstream and ↑↓, tags, stashes, blame, submodules, worktrees, quoted paths, unified diffs (added, deleted, renamed, binary, mode changes, no newline at the end); the words that change between two lines; patches of a hunk or some of its lines, to stage, unstage or discard (counts, positions, new files, quoted paths) |
+| `tst_gitrepository` | A repository made by the test, read with the system's git: status, branches, remotes, tags, stashes, changes from outside seen; switching branches with and without changes in the way, with a stash that comes back (or stays when it conflicts); a remote branch checked out as a local one; each kind of file's changes; files staged and unstaged (also before the first commit), lines of a hunk and of a new file staged and unstaged, lines and files discarded, a commit, an amended one and one a hook stops; fetch, pull (merge and rebase, with changes in the way stashed), push, a push turned down, a new branch published; git's user name and password questions answered through PlumaCode (as GIT_ASKPASS) or cancelled; the history in pages, of a branch, of all of them, searched by message and file, and a commit's detail (also the first one) |
+| `tst_conflicts` | Conflict markers found (with and without diff3, CRLF, half markers left out) and resolved keeping one side or both |
+| `tst_gitlog` | `git log` read (parents, decorations, UTF-8), and the graph of branches laid out in lanes: a straight history, a branch and its merge, two tips, and pages laid out as if all at once |
+| `tst_gitflowplan` | git-flow without git: its settings read and written with the `git flow` command's keys, branches recognised, the next version from the tags, branch names checked, and the commands that start and finish features (merge, rebase, squash), releases and hotfixes (tags, pushing) |
+| `tst_gitflow` | git-flow on a repository made by the test: set up, a feature, a release and a hotfix started and finished, a finish pushed (deleting the remote branch), a finish that stops with conflicts and goes on or is given up |
+| `tst_gitwindow` | The repository window: the side bar and its filter, the changed files, a file's diff (numbers, colours, words, fewer lines around), switching branches with a double click and through the stash question; from the editor: the branch in the status bar, the list of branches, the window opened once, a file opened at its line; staging a file by its box, a hunk by its button and lines by a selection, the staged and not staged parts, a commit and an amended one from the composer, a hook's error, discarding a hunk and a file, the activity, the window's state kept; Push and Pull from the toolbar with their counts, the stash question on pull, the credentials dialog; the Git-flow menu as the branch changes, setting up, starting and finishing through the dialogs, the next version proposed; the history with its graph and labels, a merge's detail and files, a search, a branch's own history; a branch made, renamed and deleted (unmerged: asked again), a merge, a tag with a message made and deleted, a stash made with new files and popped, a cherry-pick, a revert, a hard reset, a comparison; the diff in two columns, aligned, read again in them; a merge with a conflict resolved with mine and continued, a rebase where mine is the commit on top, a cherry-pick aborted, the editor's conflict buttons, and Undo of staging, a commit, discarding, switching and deleting a branch; the reflog, a file's history past a rename, a line's history, blame (also from the editor's Git menu), a submodule and a worktree in the side bar |
+| `tst_colourcodes` | Colour codes found in text in their four forms (and what is not one), alpha blended with the background, and black or white text for each colour |
+| `tst_hexpattern` | Templates of one's own: every kind of type and field, conditions, placement, expressions over earlier fields, errors with their line, and random bytes under a template that trusts them (no crash, no hang, fields within the file) |
+| `tst_hextemplates` | The structure templates: PNG, ZIP, ELF, PE and Mach-O (and universal), GIF, JPEG, BMP, WAV, MP4, PDF, SQLite, gzip, tar, Java class, DEX and WebAssembly files made byte by byte read back as their fields, the test's own executable, and the same files cut short and damaged at random (every field within the file, no crash) |
 | `tst_bytebuffer` | The hex editor's bytes: edits anywhere against a plain array, undo and redo, the saved state, large files read by blocks, search across edits, with wildcards, and replacing all as one step |
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
@@ -435,12 +648,13 @@ for macOS next to it; commit the results.
 | `tst_themeeditor` | The theme editor: changes in every window at once, undo, redo, discard, saving a built-in theme as a new file with only the changes (and choosing it), changing a theme of your own in place with its comments, What Is This?, closing without saving |
 | `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents, Ctrl+Tab the documents by last use (hold, Tab, let go), the clock in the menu bar (format, the exact minute, on and off live) |
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
-| `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, and the session (including 1.0's) |
+| `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, the session (including 1.0's), and tabs that do not fit (the list at the end of the bar, reordering, dragging back to the bar) |
 | `tst_windows` | Several windows: new windows, open in a new window, each path from the system to its window, shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |
-| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; no network without permission |
+| `tst_imagepreview` | SVG and other image files open in the preview, over the code or the hex editor; Cmd/Ctrl+E goes back and forth; the preview shows unsaved edits and follows the text; zoom, fit and actual size; broken files say so; a reload keeps the mode; `"imagePreview": false` |
+| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
 | `tst_urlscheme` | `plumacode://` URLs from the Finder extension are checked (paths, limits, actions); New File numbers taken names and never writes over a file; folders open with the side bar |
 | `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the dialog that turns it on |

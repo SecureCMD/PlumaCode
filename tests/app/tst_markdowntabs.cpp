@@ -447,6 +447,53 @@ private slots:
         QCOMPARE(layout->theme().markdown.fontSize, 16.0);
     }
 
+    // MD-18: the preview light or dark whatever the theme, from its button or the View menu,
+    // in every Markdown document of the window; the theme's own appearance is no override.
+    void lightOrDarkPreview() {
+        QVERIFY(writeFile(settings_, R"({"theme": "dark"})"));
+        Window w;
+        w.resize(900, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(file(QStringLiteral("p1.md"), "# One\n\n```cpp\nint x;\n```\n")));
+        plumamd::MarkdownView* one = w.currentDocument()->markdownView();
+        QVERIFY(one->isDark());
+        QToolButton* button = one->appearanceButton();
+        QVERIFY(button && button->isVisible());
+        QCOMPARE(button->toolTip(), QStringLiteral("Light Preview"));
+        // Near the top right of the page.
+        QVERIFY(button->geometry().right() > one->viewport()->width() - 50);
+        QVERIFY(button->geometry().top() < 30);
+
+        button->click();
+        QVERIFY(!one->isDark());
+        const plumacode::Theme& light = plumacode::Theme::builtin(false);
+        QCOMPARE(one->palette().color(QPalette::Base), QColor::fromRgb(QRgb(light.markdown.colors.background)));
+        // What is painted, not only the palette: the page's background at the bottom left.
+        QCOMPARE(one->viewport()->grab().toImage().pixelColor(5, one->viewport()->height() - 5),
+                 QColor::fromRgb(QRgb(light.markdown.colors.background)));
+        QCOMPARE(one->mdLayout()->theme().syntax[0].color, light.syntax[0].color);  // code too
+        QCOMPARE(button->toolTip(), QStringLiteral("Dark Preview"));
+        QCOMPARE(w.workspace().markdownDark, std::optional<bool>(false));
+        // Another document of the window follows; the code editor does not change.
+        QVERIFY(w.openFile(file(QStringLiteral("p2.md"), "# Two\n")));
+        QVERIFY(!w.currentDocument()->markdownView()->isDark());
+
+        // The View menu turns it back, which is the theme's again: no override.
+        menuAction(&w, QStringLiteral("Light or Dark Preview"))->trigger();
+        QVERIFY(one->isDark());
+        QVERIFY(w.currentDocument()->markdownView()->isDark());
+        QVERIFY(!w.workspace().markdownDark);
+
+        // The session keeps it.
+        button->click();
+        MainWindow::Workspace saved = w.workspace();
+        Window w2;
+        w2.restoreWorkspace(saved);
+        QVERIFY(w2.openFile(file(QStringLiteral("p3.md"), "# Three\n")));
+        QVERIFY(!w2.currentDocument()->markdownView()->isDark());
+    }
+
     void changesOnDiskReloadThePreview() {
         Window w;
         const QString path = file(QStringLiteral("d.md"), "# One\n");

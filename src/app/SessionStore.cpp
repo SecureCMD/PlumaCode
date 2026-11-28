@@ -61,6 +61,8 @@ QJsonObject describe(const MainWindow::SessionTab& tab) {
         {QStringLiteral("selected"), tab.selected},
         {QStringLiteral("view"), tab.isView},
         {QStringLiteral("bookmarks"), bookmarksJson(tab.bookmarks)},
+        {QStringLiteral("baseAddress"), QString::number(tab.baseAddress)},
+        {QStringLiteral("charTable"), tab.charTable},
     };
 }
 
@@ -85,6 +87,8 @@ MainWindow::SessionTab read(const QJsonObject& o) {
     tab.group = std::clamp(o.value(QStringLiteral("group")).toInt(), 0, 31);
     tab.selected = o.value(QStringLiteral("selected")).toBool();
     tab.isView = o.value(QStringLiteral("view")).toBool();
+    tab.baseAddress = o.value(QStringLiteral("baseAddress")).toString().toULongLong();
+    tab.charTable = o.value(QStringLiteral("charTable")).toString();
     for (const QJsonValue v : o.value(QStringLiteral("bookmarks")).toArray()) {
         const QJsonObject b = v.toObject();
         const qint64 start = b.value(QStringLiteral("start")).toInteger(-1);
@@ -132,6 +136,7 @@ SessionStore::Session readWindow(const QJsonObject& o, const QDir& dir) {
     else if (const int layout = workspace.value(QStringLiteral("layout")).toInt(); layout == 1 || layout == 2)
         session.workspace.grid = layout == 1 ? GroupGrid::columns(2) : GroupGrid::rows(2);
     if (const QJsonValue wrap = workspace.value(QStringLiteral("wordWrap")); wrap.isBool()) session.workspace.wordWrap = wrap.toBool();
+    if (const QJsonValue dark = workspace.value(QStringLiteral("markdownDark")); dark.isBool()) session.workspace.markdownDark = dark.toBool();
     if (const QJsonValue inspector = workspace.value(QStringLiteral("hexInspector")); inspector.isBool())
         session.workspace.hexInspector = inspector.toBool();
     if (const QJsonValue display = workspace.value(QStringLiteral("hexDisplay")); display.isObject()) {
@@ -139,6 +144,8 @@ SessionStore::Session readWindow(const QJsonObject& o, const QDir& dir) {
         plumacode::hextools::Display d;
         d.group = o.value(QStringLiteral("group")).toInt(1);
         d.decimalOffsets = o.value(QStringLiteral("decimalOffsets")).toBool();
+        d.binary = o.value(QStringLiteral("binary")).toBool();
+        d.byteClasses = o.value(QStringLiteral("byteClasses")).toBool();
         d.encoding = plumacode::hextools::textEncodingFromId(o.value(QStringLiteral("encoding")).toString())
                          .value_or(plumacode::hextools::TextEncoding::Ascii);
         session.workspace.hexDisplay = d;
@@ -225,11 +232,14 @@ bool SessionStore::save(const QList<MainWindow*>& windows, bool withUnsaved) {
         if (!w.grid.isEmpty()) workspace.insert(QStringLiteral("grid"), w.grid);
         if (!w.expanded.isEmpty()) workspace.insert(QStringLiteral("expanded"), QJsonArray::fromStringList(w.expanded));
         if (w.wordWrap) workspace.insert(QStringLiteral("wordWrap"), *w.wordWrap);
+        if (w.markdownDark) workspace.insert(QStringLiteral("markdownDark"), *w.markdownDark);
         if (w.hexInspector) workspace.insert(QStringLiteral("hexInspector"), *w.hexInspector);
         if (w.hexDisplay)
             workspace.insert(QStringLiteral("hexDisplay"),
                              QJsonObject{{QStringLiteral("group"), w.hexDisplay->group},
                                          {QStringLiteral("decimalOffsets"), w.hexDisplay->decimalOffsets},
+                                         {QStringLiteral("binary"), w.hexDisplay->binary},
+                                         {QStringLiteral("byteClasses"), w.hexDisplay->byteClasses},
                                          {QStringLiteral("encoding"), plumacode::hextools::textEncodingId(w.hexDisplay->encoding)}});
         windowList.append(QJsonObject{
             {QStringLiteral("geometry"), QString::fromLatin1(window->saveGeometry().toBase64())},

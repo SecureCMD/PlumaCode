@@ -302,6 +302,11 @@ void TestTables::longTextEndsInEllipsis() {
     QCOMPARE(layout->clippedCellText(inLongCell), longText);
     const QPointF inShortCell(grid.left() + 10, lastRow.top() + 10);
     QCOMPARE(layout->clippedCellText(inShortCell), QString());
+    // A column as wide as its text shows all of it: the hidden pipes and spaces take no room.
+    setState(*view_, QStringLiteral("‸\n| Name | Notes and more |\n| --- | --- |\n| d | e |\n"));
+    const QRectF header = layout->tableRect(1);
+    QCOMPARE(layout->clippedCellText(header.topLeft() + QPointF(10, 10)), QString());
+    QCOMPARE(layout->clippedCellText(header.topRight() + QPointF(-10, 10)), QString());
     paintNow(*view_);
 }
 
@@ -358,6 +363,19 @@ void TestTables::keys_data() {
                                        << QStringLiteral("| a\\|‸ | bc |\n") + sep;
     QTest::newRow("typing in an empty cell") << QStringLiteral("| a |   ‸|\n") + sep << QStringList{QStringLiteral("t:xy")}
                                              << QStringLiteral("| a | xy‸ |\n") + sep;
+    QTest::newRow("a space between words") << QStringLiteral("| a‸ | bc |\n") + sep << QStringList{QStringLiteral("t: b c")}
+                                           << QStringLiteral("| a b c‸ | bc |\n") + sep;
+    QTest::newRow("a space in an empty cell") << QStringLiteral("| a |   ‸|\n") + sep << QStringList{QStringLiteral("t:x y")}
+                                              << QStringLiteral("| a | x y‸ |\n") + sep;
+    QTest::newRow("Backspace after a space deletes it") << QStringLiteral("| a‸ | bc |\n") + sep
+                                                       << QStringList{QStringLiteral("t: "), QStringLiteral("Backspace")}
+                                                       << QStringLiteral("| a‸ | bc |\n") + sep;
+    QTest::newRow("Right after a space goes to the next cell") << QStringLiteral("| a‸ | bc |\n") + sep
+                                                               << QStringList{QStringLiteral("t: "), QStringLiteral("Right")}
+                                                               << QStringLiteral("| a  | ‸bc |\n") + sep;
+    QTest::newRow("a space in a row without the last pipe") << QStringLiteral("| a | bc |\n") + sep + QStringLiteral("| d | e‸")
+                                                            << QStringList{QStringLiteral("t: f")}
+                                                            << QStringLiteral("| a | bc |\n") + sep + QStringLiteral("| d | e f‸");
     QTest::newRow("typing in a cell the row lacks")
         << QStringLiteral("| a | bc |\n") + sep + QStringLiteral("| d‸ |") << QStringList{QStringLiteral("Right"), QStringLiteral("t:z")}
         << QStringLiteral("| a | bc |\n") + sep + QStringLiteral("| d | z‸ |");

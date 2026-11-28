@@ -20,8 +20,10 @@
 #include "fs/FileSystem.h"
 
 class ChangeMarkers;
+class ConflictMarkers;
 class EditorView;
 class HexEditor;
+class ImagePreview;
 class InfoBar;
 class MarkdownTarget;
 class TextTarget;
@@ -91,6 +93,8 @@ public:
 
     // Starts an empty document; `path` (may be empty) is where it will be saved.
     void startNew(const QString& path = {});
+    // HX-28: a new document in hex with these bytes, as unsaved changes.
+    void startNewHex(const QByteArray& bytes);
     // Shows recovered unsaved text (NF-05). The document stays modified until it is saved.
     // With `hex`, `utf8` are the bytes of the hex editor (HX-10).
     void restore(const QString& path, const plumacode::TextFormat& format, const QString& language,
@@ -143,6 +147,8 @@ public:
 
     // DG-01: the change marks of the document (also for its views).
     ChangeMarkers* changeMarkers() const { return document()->changes_; }
+    // GT-40: the conflicts in this view's text.
+    ConflictMarkers* conflictMarkers() const { return conflicts_; }
 
     // NF-07: the name screen readers give the text views (the tab's title).
     void setAccessibleTitle(const QString& title);
@@ -161,6 +167,10 @@ public:
     void setZoom(int zoom);
     void setWordWrap(bool on);
     bool wordWrap() const;
+    // MD-18: the Markdown preview's colours, light or dark whatever the theme says; none: the
+    // theme's. And whether they are dark now.
+    void setMarkdownDark(std::optional<bool> dark);
+    bool markdownIsDark() const;
 
     // Markdown (MD-06). Markdown files of up to markdownSizeLimit() bytes open in the live
     // preview; larger ones in the code editor, with a notice (MD-NF-6).
@@ -193,6 +203,15 @@ public:
     void setHexInspectorVisible(bool visible);
     // HX-18.
     void setHexDisplay(const plumacode::hextools::Display& display);
+    // IM-01: an image file (SVG, PNG, JPEG…) in the preview, over the code editor (SVG) or the
+    // hex editor (the rest), which keep the document. Image files open in it (setting
+    // "imagePreview"); toggleImagePreview() goes to the code and back. The preview follows the
+    // text as it changes.
+    bool isImage() const;
+    bool isImagePreview() const { return imageActive_; }
+    ImagePreview* imagePreview() const { return imageActive_ ? image_ : nullptr; }
+    bool toggleImagePreview();
+
     // Widget that receives drops and the first paint.
     QWidget* viewport() const;
 
@@ -209,6 +228,8 @@ signals:
     void linkActivated(const QString& url);
     // MD-07: "Always Load Remote Images" on a remote image's placeholder.
     void remoteImagesAlwaysRequested();
+    // MD-18: the preview's light/dark button was clicked.
+    void markdownAppearanceToggleRequested();
     // The code editor was given another Scintilla document (a file was loaded): views follow.
     void documentReplaced();
 
@@ -270,12 +291,22 @@ private:
     void showHex(plumacode::ByteBuffer buffer);
     void leaveHex();
     void applyHexAppearance();
+    // IM-01. The widget the preview covers: the code editor, the Markdown view or the hex editor.
+    QWidget* codeWidget() const;
+    void showImage();
+    void leaveImage();
+    void refreshImage();
+    void applyImageAppearance();
+    // After a file is loaded: the preview if it was shown (the same file) or if it is wanted.
+    bool wantsImage(const QString& path, bool samePath) const;
+    void endImageLoad(bool image);
     // The text as the file has it (the saved bytes); nullopt if the encoding cannot hold it.
     std::optional<QByteArray> encodedText(QString* error) const;
 
     EditorView* editor_ = nullptr;
     QPointer<DocumentTab> primary_;      // G-03: the document this tab is a view of
     ChangeMarkers* changes_ = nullptr;   // DG-01, the document's (not a view's)
+    ConflictMarkers* conflicts_ = nullptr;  // GT-40, this view's
     qint64 announcedLine_ = -1;          // DG-09: the line whose change was last told
     QList<QPointer<DocumentTab>> views_;  // and the views of this one
     QList<QPointer<DocumentTab>> previews_;  // G-10
@@ -306,6 +337,9 @@ private:
     HexEditor* hex_ = nullptr;  // created for the first hex document
     bool hexActive_ = false;
     bool hexInspector_ = true;
+    ImagePreview* image_ = nullptr;  // IM-01, created for the first image
+    bool imageActive_ = false;
+    QTimer* imageTimer_ = nullptr;
     // HX-21: reading the rest of a file on a server, and what waits for it.
     bool readingRest_ = false;
     QList<std::function<void()>> afterRest_;
@@ -314,6 +348,7 @@ private:
     bool viewDirty_ = false;  // the text moved between views with unsaved changes
     plumacode::Settings settings_ = plumacode::Settings::defaults();
     plumacode::Theme theme_;
+    std::optional<bool> markdownDark_;  // MD-18
     int zoom_ = 0;
     bool indentUsingSpaces_ = true;
     int tabSize_ = 4;

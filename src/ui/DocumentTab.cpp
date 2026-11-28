@@ -28,6 +28,7 @@
 
 #include "editor/EditorView.h"
 #include "ui/ChangeMarkers.h"
+#include "ui/ConflictMarkers.h"
 #include "fs/FileSystem.h"
 #include "fs/Paths.h"
 #include "remote/Connection.h"
@@ -36,6 +37,7 @@
 #include "markdown/MdLayout.h"
 #include "ui/HexEditor.h"
 #include "ui/HexView.h"
+#include "ui/ImagePreview.h"
 #include "ui/InfoBar.h"
 #include "ui/MarkdownTarget.h"
 
@@ -155,6 +157,10 @@ DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
         }
     });
     connect(editor_, &ScintillaEditBase::notifyChange, this, &DocumentTab::contentChanged);
+    // GT-40: conflicts git left in the file, with buttons to choose a side.
+    conflicts_ = new ConflictMarkers(editor_);
+    connect(this, &DocumentTab::loadFinished, conflicts_, &ConflictMarkers::schedule);
+    connect(this, &DocumentTab::documentReplaced, conflicts_, &ConflictMarkers::schedule);
 }
 
 DocumentTab::~DocumentTab() {
@@ -253,16 +259,19 @@ QList<DocumentTab*> DocumentTab::views() const {
 }
 
 QWidget* DocumentTab::viewport() const {
+    if (imageActive_) return image_->canvasViewport();
     if (hexActive_) return hex_->view()->viewport();
     return markdownActive_ ? markdown_->viewport() : editor_->viewport();
 }
 
 QWidget* DocumentTab::activeView() const {
+    if (imageActive_) return image_;
     if (hexActive_) return hex_->view();
     return markdownActive_ ? static_cast<QWidget*>(markdown_) : editor_;
 }
 
 TextTarget* DocumentTab::textTarget() const {
+    if (imageActive_) return nullptr;  // IM-01: no text to find in
     if (hexActive_) return nullptr;  // the hex editor has its own find and go-to bar (HX-07, HX-08)
     return markdownActive_ ? static_cast<TextTarget*>(markdownTarget_.get()) : editor_;
 }
@@ -323,9 +332,11 @@ void DocumentTab::ensureMarkdownView() {
     connect(markdown_, &QTextEdit::selectionChanged, this, &DocumentTab::caretMoved);
     connect(markdown_, &plumamd::MarkdownView::linkActivated, this, &DocumentTab::linkActivated);
     connect(markdown_, &plumamd::MarkdownView::remoteImagesAlwaysRequested, this, &DocumentTab::remoteImagesAlwaysRequested);
+    connect(markdown_, &plumamd::MarkdownView::appearanceToggleRequested, this, &DocumentTab::markdownAppearanceToggleRequested);
 }
 
 void DocumentTab::showMarkdown(const QString& text) {
+    leaveImage();
     ensureMarkdownView();
     markdown_->setMarkdown(text, markdownBase());
     markdown_->setSourceMode(settings_.markdown.sourceByDefault);
@@ -339,6 +350,7 @@ void DocumentTab::showMarkdown(const QString& text) {
 }
 
 void DocumentTab::showCode(const QByteArray& utf8) {
+    leaveImage();
     const bool hadFocus = markdown_ && markdown_->hasFocus();
     editor_->setContent(utf8);
     markdownActive_ = false;
@@ -402,10 +414,27 @@ void DocumentTab::applyMarkdownAppearance() {
     plumacode::Theme theme = theme_;
     theme.markdown.fontSize = std::max(6.0, theme.markdown.fontSize + zoom_);
     theme.markdown.monoFontSize = std::max(6.0, theme.markdown.monoFontSize + zoom_);
+    // MD-18: the other appearance's colours (and those of the code in it); the fonts stay.
+    if (markdownDark_ && *markdownDark_ != plumacode::markdownIsDark(theme)) {
+        const plumacode::Theme& other = plumacode::Theme::builtin(*markdownDark_);
+        theme.markdown.colors = other.markdown.colors;
+        theme.syntax = other.syntax;
+        theme.dark = *markdownDark_;
+    }
     markdown_->setTheme(theme);
     markdown_->setAttachmentsFolder(settings_.markdown.attachmentsFolder);  // MD-10
     // MD-07: remote images load without asking only when the settings say so.
     if (settings_.markdown.remoteImagesAlways) markdown_->mdLayout()->setRemoteImagesAllowed(true);
+}
+
+void DocumentTab::setMarkdownDark(std::optional<bool> dark) {
+    if (markdownDark_ == dark) return;
+    markdownDark_ = dark;
+    applyMarkdownAppearance();
+}
+
+bool DocumentTab::markdownIsDark() const {
+    return markdownDark_.value_or(plumacode::markdownIsDark(theme_));
 }
 
 void DocumentTab::setWordWrap(bool on) {
@@ -762,6 +791,7 @@ void DocumentTab::cancelLoad() {
 void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& format, void* document,
                              const DiskStamp& stamp, std::optional<ViewState> view) {
     const bool samePath = path == path_;
+    const bool image = wantsImage(path, samePath);
     path_ = path;
     format_ = format;
     stamp_ = stamp;
@@ -787,8 +817,17 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
         editor_->send(SCI_SETFIRSTVISIBLELINE, view->firstVisibleLine);
     }
     setFormatDirty(false);
+    endImageLoad(image);
     emit formatChanged();
     emit modifiedChanged();
+}
+
+void DocumentTab::startNewHex(const QByteArray& bytes) {
+    startNew();
+    showHex(plumacode::ByteBuffer());
+    hex_->view()->replaceRange(0, 0, bytes, false);
+    hex_->view()->setCaret(0);
+    emit formatChanged();  // the window's hex commands
 }
 
 void DocumentTab::startNew(const QString& path) {
@@ -808,6 +847,7 @@ void DocumentTab::startNew(const QString& path) {
     viewDirty_ = false;
     if (markdownActive_) showCode({});
     if (hexActive_) leaveHex();
+    leaveImage();
     editor_->setContent({});
     applyIndentation(false);
     setLanguage(path_.isEmpty() ? LanguageRegistry::plainText() : LanguageRegistry::forPath(path_));
@@ -836,6 +876,7 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
         setLanguage(path_.isEmpty() ? LanguageRegistry::plainText() : LanguageRegistry::forPath(path_));
         showHex(plumacode::ByteBuffer(utf8));
         recovered_ = true;
+        endImageLoad(wantsImage(path_, false));
         emit formatChanged();
         emit modifiedChanged();
         return;
@@ -848,6 +889,7 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
     applyIndentation(detectIndentation_);
     if (isMarkdownLanguage(chosen) && wantsMarkdownView(utf8.size())) showMarkdown(QString::fromUtf8(utf8));
     recovered_ = true;
+    endImageLoad(wantsImage(path_, false));
     emit formatChanged();
     emit modifiedChanged();
 }
@@ -979,6 +1021,7 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     }
     applyMarkdownAppearance();
     applyHexAppearance();
+    applyImageAppearance();
     emit formatChanged();  // the status bar shows the indentation
 }
 
@@ -1116,6 +1159,7 @@ void DocumentTab::setAccessibleTitle(const QString& title) {
     editor_->setAccessibleName(title);
     if (markdown_) markdown_->setAccessibleName(title);
     if (hex_) hex_->view()->setAccessibleName(title);
+    if (image_) image_->setAccessibleName(title);
 }
 
 // --- Hex editor (HX-09) --------------------------------------------------------------------
@@ -1221,6 +1265,7 @@ void DocumentTab::reloadRemoteHex(const QString& absolute) {
 DocumentTab::LoadResult DocumentTab::loadHexBuffer(const QString& absolute, plumacode::ByteBuffer buffer, const DiskStamp& stamp) {
     cancelLoad();
     const bool samePath = absolute == path_;
+    const bool image = wantsImage(absolute, samePath);
     path_ = absolute;
     format_ = {};
     forcedEncoding_.reset();
@@ -1237,12 +1282,14 @@ DocumentTab::LoadResult DocumentTab::loadHexBuffer(const QString& absolute, plum
     showHex(std::move(buffer));
     if (caret > 0) hex_->view()->setCaret(caret);  // a reload stays where it was
     setFormatDirty(false);
+    endImageLoad(image);
     emit formatChanged();
     emit modifiedChanged();
     return LoadResult::Ok;
 }
 
 void DocumentTab::showHex(plumacode::ByteBuffer buffer) {
+    leaveImage();
     if (!hex_) {
         hex_ = new HexEditor(this);
         hex_->hide();
@@ -1275,6 +1322,7 @@ void DocumentTab::showHex(plumacode::ByteBuffer buffer) {
 }
 
 void DocumentTab::leaveHex() {
+    leaveImage();
     const bool hadFocus = hex_->isAncestorOf(QApplication::focusWidget());
     hexActive_ = false;
     hex_->closeBar();
@@ -1354,6 +1402,99 @@ bool DocumentTab::toggleHexMode(QString* error) {
     viewDirty_ = dirty;  // the unsaved changes went along
     emit formatChanged();
     emit modifiedChanged();
+    emit caretMoved();
+    return true;
+}
+
+// IM-01: the image preview.
+
+bool DocumentTab::isImage() const {
+    return !isUntitled() && ImagePreview::canShow(path());
+}
+
+QWidget* DocumentTab::codeWidget() const {
+    if (hexActive_) return hex_;
+    return markdownActive_ ? static_cast<QWidget*>(markdown_) : editor_;
+}
+
+bool DocumentTab::wantsImage(const QString& path, bool samePath) const {
+    if (samePath) return imageActive_;  // a reload stays as it was
+    return settings_.imagePreview && ImagePreview::canShow(path);
+}
+
+void DocumentTab::endImageLoad(bool image) {
+    if (image) showImage();
+    else leaveImage();
+}
+
+void DocumentTab::showImage() {
+    if (!image_) {
+        image_ = new ImagePreview(this);
+        image_->hide();
+        image_->setAccessibleName(accessibleTitle_);
+        layout()->addWidget(image_);
+        connect(image_, &ImagePreview::viewChanged, this, &DocumentTab::caretMoved);  // the status bar
+        imageTimer_ = new QTimer(this);
+        imageTimer_->setSingleShot(true);
+        imageTimer_->setInterval(250);
+        connect(imageTimer_, &QTimer::timeout, this, &DocumentTab::refreshImage);
+        // The text changed (in another view, or by Undo from the menu): the image follows.
+        connect(this, &DocumentTab::contentChanged, imageTimer_, [this] {
+            if (imageActive_) imageTimer_->start();
+        });
+        applyImageAppearance();
+    }
+    QWidget* code = codeWidget();
+    const bool hadFocus = code->hasFocus() || code->isAncestorOf(QApplication::focusWidget());
+    imageActive_ = true;
+    refreshImage();
+    code->hide();
+    image_->show();
+    setFocusProxy(image_);
+    if (hadFocus) image_->setFocus();
+}
+
+void DocumentTab::leaveImage() {
+    if (!imageActive_) return;
+    const bool hadFocus = image_->isAncestorOf(QApplication::focusWidget());
+    imageActive_ = false;
+    imageTimer_->stop();
+    image_->hide();
+    image_->clear();
+    QWidget* code = codeWidget();
+    code->show();
+    setFocusProxy(code);
+    if (hadFocus) code->setFocus();
+}
+
+void DocumentTab::refreshImage() {
+    if (!imageActive_) return;
+    const QString suffix = QFileInfo(path()).suffix();
+    if (hexActive_) {
+        const plumacode::ByteBuffer& buffer = hex_->view()->buffer();
+        if (!buffer.isComplete()) {
+            // HX-21: a large file on a server is read whole first.
+            image_->setWaiting();
+            readRestFromServer([this] { refreshImage(); });
+            return;
+        }
+        image_->setData(buffer.bytes(), suffix);
+        return;
+    }
+    // The bytes the file would have if saved now (an SVG may say it is not UTF-8).
+    const std::optional<QByteArray> bytes = document()->encodedText(nullptr);
+    image_->setData(bytes ? *bytes : content(), suffix);
+}
+
+void DocumentTab::applyImageAppearance() {
+    if (image_) image_->setColors(QColor(QRgb(theme_.editor.background)), QColor(QRgb(theme_.editor.foreground)));
+}
+
+bool DocumentTab::toggleImagePreview() {
+    if (!isImage() || isLoading()) return false;
+    if (imageActive_) leaveImage();
+    else showImage();
+    emit formatChanged();
     emit caretMoved();
     return true;
 }

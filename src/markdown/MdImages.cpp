@@ -10,7 +10,10 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPainter>
+#include <QFileInfo>
 #include <QSvgRenderer>
+
+#include "core/SvgCss.h"
 
 #include "fs/FileSystem.h"
 #include "fs/Paths.h"
@@ -38,6 +41,7 @@ bool isSvg(const QString& name, const QByteArray& data) {
 
 ImageStore::ImageStore(QObject* parent) : QObject(parent) {
     pool_.setMaxThreadCount(2);
+    sinceStart_.start();
     fetcher_ = [this](const QUrl& url, std::function<void(QByteArray, QString)> done) {
         defaultFetch(url, std::move(done));
     };
@@ -79,6 +83,32 @@ void ImageStore::setRemoteAllowed(bool allowed) {
     for (const QString& url : blocked) emit changed(url);
 }
 
+void ImageStore::setDark(bool dark) {
+    if (dark == dark_) return;
+    dark_ = dark;
+    QStringList themed;
+    for (auto it = slots_.begin(); it != slots_.end();) {
+        if (it->themed) {
+            themed.append(it.key());
+            used_ -= it->bytes;
+            it = slots_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    for (const QString& url : themed) emit changed(url);
+}
+
+bool ImageStore::changedOnDisk(Slot& slot) {
+    const QFileInfo info(slot.path);
+    const qint64 modified = info.exists() ? info.lastModified().toMSecsSinceEpoch() : -1;
+    const qint64 size = info.exists() ? info.size() : -1;
+    if (modified == slot.modified && size == slot.size) return false;
+    slot.modified = modified;
+    slot.size = size;
+    return true;
+}
+
 void ImageStore::waitForIdle() {
     pool_.waitForDone();
 }
@@ -87,6 +117,13 @@ const ImageStore::Entry& ImageStore::request(const QString& url) {
     auto it = slots_.find(url);
     if (it != slots_.end()) {
         it->lastUse = ++clock_;
+        // A file changed on disk (an SVG being edited, an image saved after it was linked) is
+        // read again; the old image stays until the new one is ready.
+        const qint64 now = sinceStart_.elapsed();
+        if (!it->path.isEmpty() && it->entry.state != State::Loading && now - it->checked >= 1000) {
+            it->checked = now;
+            if (changedOnDisk(*it)) startLocal(url, it->path);
+        }
         return it->entry;
     }
     Slot& slot = slots_[url];
@@ -117,6 +154,9 @@ const ImageStore::Entry& ImageStore::request(const QString& url) {
         slot.entry.error = tr("Unsupported image location");
         return slot.entry;
     }
+    slot.path = path;
+    slot.checked = sinceStart_.elapsed();
+    changedOnDisk(slot);
     startLocal(url, path);
     return slots_[url].entry;
 }
@@ -169,8 +209,10 @@ void ImageStore::startRemote(const QString& url, const QUrl& remote) {
 void ImageStore::decode(const QString& url, QByteArray data, bool svg) {
     QImage image;
     QString error;
+    const bool themed = svg && plumacode::svgcss::dependsOnAppearance(data);
     if (svg) {
-        QSvgRenderer renderer(data);
+        // MD-19: custom properties and light/dark styles, which Qt does not read.
+        QSvgRenderer renderer(plumacode::svgcss::resolve(data, dark_));
         if (renderer.isValid()) {
             QSize size = renderer.defaultSize();
             if (size.isEmpty()) size = QSize(300, 150);
@@ -195,18 +237,24 @@ void ImageStore::decode(const QString& url, QByteArray data, bool svg) {
         // A downscaled image keeps its natural size in device-independent pixels.
         if (!image.isNull() && size.width() > image.width()) image.setDevicePixelRatio(qreal(image.width()) / size.width());
     }
-    QMetaObject::invokeMethod(this, [this, url, image, error] { finish(url, image, error); }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, [this, url, image, error, themed] { finish(url, image, error, themed); }, Qt::QueuedConnection);
 }
 
-void ImageStore::finish(const QString& url, QImage image, const QString& error) {
+void ImageStore::finish(const QString& url, QImage image, const QString& error, bool themed) {
     auto it = slots_.find(url);
     if (it == slots_.end()) return;  // dropped meanwhile (base directory changed)
+    // Read again (changed on disk): the new image takes the old one's place.
+    used_ -= it->bytes;
+    it->bytes = 0;
+    it->themed = themed;
     if (image.isNull()) {
         it->entry.state = State::Failed;
+        it->entry.image = QImage();
         it->entry.error = error.isEmpty() ? tr("Cannot read the image") : error;
     } else {
         it->entry.state = State::Ready;
         it->entry.image = image;
+        it->entry.error.clear();
         it->bytes = image.sizeInBytes();
         used_ += it->bytes;
         it->lastUse = ++clock_;

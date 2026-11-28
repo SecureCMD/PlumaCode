@@ -29,6 +29,8 @@ public:
     QString root() const { return root_; }
     // The excluded folders and files (the filter's .gitignore choice does not apply here).
     void setFilter(const plumacode::FolderFilter& filter);
+    // GT-01: the folder is in a git repository: its menu offers "Open in Git".
+    void setInRepository(bool in) { inRepository_ = in; }
 
     QTreeView* tree() const { return tree_; }
     // The row of `path` in the tree (invalid if it is not shown, or not loaded yet).
@@ -47,6 +49,8 @@ signals:
     void fileActivated(const QString& path);
     // WS-02: "Open in New Window" in a file's or folder's context menu.
     void openInNewWindowRequested(const QString& path, bool folder);
+    // GT-01: "Open in Git" in the context menu (shown when the folder is in a repository).
+    void openRepositoryRequested(const QString& path);
     // The root folder's entries are loaded (after setRoot()).
     void rootLoaded();
 
@@ -58,6 +62,7 @@ private:
     void select(const QString& path);
 
     QString root_;
+    bool inRepository_ = false;
     QLabel* title_ = nullptr;
     QTreeView* tree_ = nullptr;
     FileTreeModel* model_ = nullptr;

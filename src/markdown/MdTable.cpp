@@ -227,6 +227,13 @@ QStringList tidy(const QStringList& lines) {
     return out;
 }
 
+int typedSpacesEnd(const QString& line, int end) {
+    int stop = end;
+    while (stop < line.size() && line.at(stop) == u' ') ++stop;
+    if (stop < line.size() && stop > end) --stop;  // a pipe follows: one space stays padding
+    return stop;
+}
+
 QString cellText(const QString& text) {
     QString flat = text;
     flat.replace(QStringLiteral("\r\n"), QStringLiteral(" "));

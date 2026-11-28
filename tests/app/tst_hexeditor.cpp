@@ -16,6 +16,7 @@
 #include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDialog>
 #include <QClipboard>
@@ -28,20 +29,26 @@
 #include <QSpinBox>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTabWidget>
+#include <QTimer>
 #include <QTreeWidget>
 
 #include "app/SessionStore.h"
 #include "app/SettingsStore.h"
 #include "core/ByteBuffer.h"
+#include "core/HexRecords.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
+#include "ui/HexDisassembly.h"
 #include "ui/HexEditor.h"
 #include "ui/HexInspector.h"
 #include "ui/HexMinimap.h"
+#include "ui/HexPicture.h"
 #include "ui/HexView.h"
 #include "ui/MainWindow.h"
 #include "ui/StatusBar.h"
@@ -1088,6 +1095,14 @@ private slots:
         QCOMPARE(display.group, 4);
         QVERIFY(display.decimalOffsets);
         QCOMPARE(display.encoding, plumacode::hextools::TextEncoding::Ebcdic);
+        QVERIFY(!display.binary && !display.byteClasses);
+        run(w, "hex_binary");
+        run(w, "hex_byte_colours");
+        QVERIFY(w.commands().action(QStringLiteral("hex_binary"))->isChecked());
+        QVERIFY(w.currentDocument()->hexEditor()->view()->display().binary);
+        QVERIFY(w.currentDocument()->hexEditor()->view()->display().byteClasses);
+        run(w, "hex_binary");
+        run(w, "hex_byte_colours");
         QCOMPARE(w.workspace().hexDisplay, std::optional(display));
         MainWindow w4;
         w4.restoreWorkspace(w.workspace());
@@ -1136,6 +1151,615 @@ private slots:
         QCOMPARE(docs[1]->content(), QByteArray("abc\n"));
     }
 
+    // HX-26: a base address for the offsets and Go to; following pointers, back and forward.
+    void addressesAndPointers() {
+        HexEditor e;
+        e.resize(1000, 400);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        QByteArray bytes(64, '\0');
+        bytes.replace(0, 4, QByteArray::fromHex("10000008"));   // 0x08000010, little endian
+        bytes.replace(4, 4, QByteArray::fromHex("08000020"));   // 0x08000020, big endian
+        bytes.replace(8, 2, QByteArray::fromHex("3000"));       // 0x0030
+        bytes.replace(16, 4, QByteArray::fromHex("FFFFFFFF"));  // nowhere
+        v->setBuffer(ByteBuffer(bytes));
+        QCOMPARE(v->offsetText(16), QStringLiteral("00000010"));
+
+        v->setCaret(8);
+        QVERIFY(e.followPointer(2));  // 0x0030
+        QCOMPARE(v->caret(), 0x30);
+        QVERIFY(v->back());
+        QCOMPARE(v->caret(), 8);
+        QVERIFY(v->forward());
+        QCOMPARE(v->caret(), 0x30);
+        QVERIFY(!v->forward());
+
+        v->setBaseAddress(0x08000000);
+        QCOMPARE(v->offsetText(16), QStringLiteral("08000010"));
+        QCOMPARE(HexEditor::parseOffset(QStringLiteral("0x08000010"), 0, 0x08000000), 16);
+        QCOMPARE(HexEditor::parseOffset(QStringLiteral("0x10"), 0, 0x08000000), std::nullopt);
+        QCOMPARE(HexEditor::parseOffset(QStringLiteral("+4"), 8, 0x08000000), 12);
+        v->setCaret(0);
+        QVERIFY(e.followPointer(4));
+        QCOMPARE(v->caret(), 16);
+        QVERIFY(!e.followPointer(4));  // FFFFFFFF
+        QVERIFY(e.message()->text().contains(QStringLiteral("FFFFFFFF")));
+        QCOMPARE(v->caret(), 16);
+        v->setCaret(4);
+        e.inspector()->setBigEndian(true);
+        QVERIFY(e.followPointer(4));
+        QCOMPARE(v->caret(), 32);
+        v->setCaret(62);
+        QVERIFY(!e.followPointer(4));  // not 4 bytes left
+
+        // Go to takes addresses; the same bar sets the base.
+        e.openGoTo();
+        e.goToField()->setText(QStringLiteral("0x08000004"));
+        QTest::keyClick(e.goToField(), Qt::Key_Return);
+        QCOMPARE(v->caret(), 4);
+        QVERIFY(v->back());
+        QCOMPARE(v->caret(), 62);
+        e.openBaseAddress();
+        QCOMPARE(e.goToField()->text(), QStringLiteral("0x8000000"));
+        e.goToField()->setText(QStringLiteral("0"));
+        QTest::keyClick(e.goToField(), Qt::Key_Return);
+        QCOMPARE(v->baseAddress(), quint64(0));
+        e.openBaseAddress();
+        e.goToField()->setText(QStringLiteral("1000h"));
+        QTest::keyClick(e.goToField(), Qt::Key_Return);
+        QCOMPARE(v->baseAddress(), quint64(0x1000));
+        QVERIFY(v->describeCaret().contains(QStringLiteral("0x103E")));
+    }
+
+    // HX-37: the bytes in binary, edited a bit at a time. HX-35: coloured by kind. HX-36: the
+    // bytes typed are tinted until saved.
+    void bitsAndColours() {
+        HexView v;
+        v.resize(900, 300);
+        v.setBytesPerRow(8);
+        v.setBuffer(ByteBuffer(QByteArray::fromHex("00FF41200A")));
+        const int hexWidth = v.byteRect(0, HexView::Pane::Hex).width();
+        plumacode::hextools::Display d;
+        d.binary = true;
+        v.setDisplay(d);
+        QCOMPARE(v.byteRect(0, HexView::Pane::Hex).width(), hexWidth * 4);
+        QVERIFY(v.byteRect(1, HexView::Pane::Hex).left() > v.byteRect(0, HexView::Pane::Hex).right());
+        v.setCaret(0);
+        type(&v, "1");
+        QCOMPARE(uchar(v.buffer().at(0)), uchar(0x80));
+        type(&v, "01");
+        QCOMPARE(uchar(v.buffer().at(0)), uchar(0xA0));
+        type(&v, "2");  // not a bit
+        QCOMPARE(uchar(v.buffer().at(0)), uchar(0xA0));
+        QCOMPARE(v.caret(), 0);
+        type(&v, "00001");
+        QCOMPARE(uchar(v.buffer().at(0)), uchar(0xA1));
+        QCOMPARE(v.caret(), 1);  // the eighth bit goes on to the next byte
+        type(&v, "0");
+        QCOMPARE(uchar(v.buffer().at(1)), uchar(0x7F));
+        v.undo();
+        QCOMPARE(v.buffer().bytes(), QByteArray::fromHex("00FF41200A"));
+        // Clicks hit their byte in binary too.
+        for (const int b : {0, 3, 4}) {
+            QTest::mouseClick(v.viewport(), Qt::LeftButton, {}, v.byteRect(b, HexView::Pane::Hex).center());
+            QCOMPARE(v.caret(), b);
+        }
+        d.byteClasses = true;
+        v.setDisplay(d);
+        v.grab();
+        d.binary = false;
+        v.setDisplay(d);
+        QCOMPARE(v.byteRect(0, HexView::Pane::Hex).width(), hexWidth);
+
+        // HX-36.
+        v.setCaret(0);
+        type(&v, "12");
+        QVERIFY(v.buffer().isEdited(0));
+        QVERIFY(!v.buffer().isEdited(1));
+        v.buffer().markSaved();
+        QVERIFY(!v.buffer().isEdited(0));
+        type(&v, "34");
+        QVERIFY(!v.buffer().isEdited(0));
+        QVERIFY(v.buffer().isEdited(1));
+        v.grab();
+    }
+
+    // HX-28: the selection (or the file) decompressed or decoded, in a new document.
+    void convert() {
+        const QByteArray text("hello hello hello PlumaCode");
+        const QByteArray zlib = QByteArray::fromHex("789ccb48cdc9c957c8402203724a73139df35352018dac0a17");
+        HexEditor e;
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(QByteArray("ab") + zlib));
+        QCOMPARE(e.convert(std::nullopt, true), std::nullopt);  // "ab" first: not compressed
+        QVERIFY(e.message()->text().contains(QStringLiteral("zlib")));
+        v->select(2, 2 + zlib.size());
+        plumacode::codecs::Codec used{};
+        QCOMPARE(e.convert(std::nullopt, true, &used), std::optional(text));
+        QCOMPARE(used, plumacode::codecs::Codec::Zlib);
+        QCOMPARE(e.convert(plumacode::codecs::Codec::Base64, false), std::optional(zlib.toBase64()));
+
+        const QString bin = dir_.filePath(QStringLiteral("c/packed.bin"));
+        QVERIFY(writeFile(bin, zlib));
+        MainWindow w;
+        QVERIFY(w.openFile(bin));
+        DocumentTab* packed = w.currentDocument();
+        if (!packed->isHexView()) run(w, "toggle_hex");  // no zero byte: opened as text
+        run(w, "hex_decode_auto");  // nothing selected: the whole file
+        DocumentTab* unpacked = w.currentDocument();
+        QVERIFY(unpacked != packed);
+        QVERIFY(unpacked->isHexView() && unpacked->isUntitled() && unpacked->isModified());
+        QCOMPARE(unpacked->hexEditor()->view()->buffer().bytes(), text);
+        QVERIFY(unpacked->fileName().contains(QStringLiteral("zlib")));
+        run(w, "hex_encode_gzip");
+        QCOMPARE(plumacode::codecs::decode(plumacode::codecs::Codec::Gzip, w.currentDocument()->hexEditor()->view()->buffer().bytes()).bytes,
+                 text);
+        run(w, "hex_decode_xz");  // not xz: no document, a message
+        QCOMPARE(w.currentDocument()->hexEditor()->view()->buffer().bytes().left(2), QByteArray::fromHex("1F8B"));
+    }
+
+    // HX-29: XOR keys, single-byte or from known text, lined up with the file's start.
+    void xorKeys() {
+        const QByteArray plain("..The quick brown fox jumps over the lazy dog, and PlumaCode shows the bytes.");
+        const QByteArray secret("K3y!");
+        QByteArray data = plain;
+        for (qsizetype i = 0; i < data.size(); ++i) data[i] = char(data[i] ^ secret[i % secret.size()]);
+        HexEditor e;
+        e.resize(900, 400);
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(data));
+        v->select(3, data.size());  // the key still lines up with the file's start
+        const auto keys = e.findXorKeys("quick brown", 8);
+        QVERIFY(!keys.empty());
+        QCOMPARE(keys[0].key, secret);
+        QCOMPARE(keys[0].offset, 6);
+        QVERIFY(e.applyXorKey(secret));
+        QCOMPARE(v->buffer().bytes().mid(3), plain.mid(3));
+        v->undo();
+        QCOMPARE(v->buffer().bytes(), data);
+        v->setCaret(0);
+        QVERIFY(e.applyXorKey(secret));  // nothing selected: the whole file
+        QCOMPARE(v->buffer().bytes(), plain);
+        v->undo();
+
+        QByteArray single = plain;
+        for (char& c : single) c = char(c ^ 0x21);
+        v->setBuffer(ByteBuffer(single));
+        QCOMPARE(e.findXorKeys({}).front().key, QByteArray("\x21"));
+
+        // The window: known text, Find, the list, XOR.
+        e.showXorKeys();
+        QDialog* dialog = e.xorDialog();
+        QVERIFY(dialog);
+        auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("hexXorList"));
+        QPushButton* find = nullptr;
+        QPushButton* apply = nullptr;
+        for (QPushButton* b : dialog->findChildren<QPushButton*>()) {
+            if (b->text() == QStringLiteral("&Find")) find = b;
+            if (b->text() == QStringLiteral("&XOR with the Key")) apply = b;
+        }
+        QVERIFY(list && find && apply);
+        find->click();
+        QVERIFY(list->topLevelItemCount() > 0);
+        QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("21"));
+        QVERIFY(list->topLevelItem(0)->text(3).startsWith(QStringLiteral("..The quick")));
+        apply->click();
+        QCOMPARE(v->buffer().bytes(), plain);
+        dialog->close();
+    }
+
+    // HX-33: inserting a file, saving the selection, patches made and applied.
+    void filesAndPatches() {
+        const QString part = dir_.filePath(QStringLiteral("p/part.bin"));
+        QVERIFY(writeFile(part, "PART"));
+        const QByteArray original = QByteArray::fromHex("00112233445566778899");
+        HexEditor e;
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(original));
+        const QString ips = dir_.filePath(QStringLiteral("p/changes.ips"));
+        QVERIFY(!e.exportPatch(ips, plumacode::patches::Format::Ips));
+        QVERIFY(e.message()->text().contains(QStringLiteral("Nothing")));
+        v->setCaret(2);
+        QVERIFY(e.insertFile(part));
+        QCOMPARE(v->buffer().bytes(), QByteArray::fromHex("0011") + "PART" + QByteArray::fromHex("2233445566778899"));
+        v->select(0, 2);
+        QVERIFY(e.insertFile(part));  // in place of the selection
+        QCOMPARE(v->buffer().bytes().left(8), QByteArray("PARTPART"));
+        v->undo();
+        v->select(2, 6);
+        const QString saved = dir_.filePath(QStringLiteral("p/selection.bin"));
+        QVERIFY(e.saveSelection(saved));
+        QCOMPARE(readFile(saved), QByteArray("PART"));
+        QVERIFY(!e.insertFile(dir_.filePath(QStringLiteral("p/missing.bin"))));
+
+        const QString bps = dir_.filePath(QStringLiteral("p/changes.bps"));
+        QVERIFY(e.exportPatch(ips, plumacode::patches::Format::Ips));
+        QVERIFY(e.exportPatch(bps, plumacode::patches::Format::Bps));
+        const QByteArray modified = v->buffer().bytes();
+        for (const QString& patch : {ips, bps}) {
+            HexEditor other;
+            other.view()->setBuffer(ByteBuffer(original));
+            QVERIFY(other.applyPatch(patch));
+            QCOMPARE(other.view()->buffer().bytes(), modified);
+            other.view()->undo();  // one step
+            QCOMPARE(other.view()->buffer().bytes(), original);
+        }
+        HexEditor wrong;
+        wrong.view()->setBuffer(ByteBuffer(QByteArray("other bytes")));
+        QVERIFY(!wrong.applyPatch(bps));
+        QVERIFY(wrong.message()->text().contains(QStringLiteral("CRC")));
+        QCOMPARE(wrong.view()->buffer().bytes(), QByteArray("other bytes"));
+    }
+
+    // HX-32: an Intel HEX file opened as its bytes at its base address, and exported again.
+    void firmware() {
+        QByteArray image(300, '\0');
+        for (int i = 0; i < image.size(); ++i) image[i] = char(i * 7);
+        const QString path = dir_.filePath(QStringLiteral("f/app.hex"));
+        QVERIFY(writeFile(path, plumacode::records::write(plumacode::records::Format::IntelHex, image, 0x08000000, 0x08000101).text));
+        MainWindow w;
+        DocumentTab* tab = w.openRecords(path);
+        QVERIFY(tab);
+        QCOMPARE(w.currentDocument(), tab);
+        QVERIFY(tab->isHexView());
+        QVERIFY(tab->fileName().contains(QStringLiteral("app.hex")));
+        HexEditor* h = tab->hexEditor();
+        QCOMPARE(h->view()->buffer().bytes(), image);
+        QCOMPARE(h->view()->baseAddress(), quint64(0x08000000));
+        QCOMPARE(h->recordsPath(), QFileInfo(path).absoluteFilePath());
+        QVERIFY(w.commands().action(QStringLiteral("hex_export_srec"))->isEnabled());
+        // Edited, then written back as S-records: the same addresses and start.
+        h->view()->replaceRange(0, 1, "Z");
+        const QString srec = dir_.filePath(QStringLiteral("f/app.srec"));
+        QVERIFY(h->exportRecords(srec, plumacode::records::Format::SRecord));
+        const plumacode::records::ReadResult back = plumacode::records::read(readFile(srec));
+        QVERIFY(back.ok());
+        QCOMPARE(back.image.base, quint64(0x08000000));
+        QCOMPARE(back.image.start, std::optional<quint64>(0x08000101));
+        QCOMPARE(back.image.bytes, QByteArray("Z") + image.mid(1));
+        // Not firmware: no document.
+        const QString text = dir_.filePath(QStringLiteral("f/notes.txt"));
+        QVERIFY(writeFile(text, "hello\n"));
+        const int before = int(w.documents().size());
+        QTimer::singleShot(0, [] {
+            if (QWidget* box = QApplication::activeModalWidget()) box->close();
+        });
+        QVERIFY(!w.openRecords(text));
+        QCOMPARE(int(w.documents().size()), before);
+    }
+
+    // HX-34: a character table for the text column, kept by the session; relative search.
+    void characterTables() {
+        const QString tbl = dir_.filePath(QStringLiteral("t/game.tbl"));
+        QVERIFY(writeFile(tbl, "80=A\n81=B\n82=C\n90= \nA0=the\n*FE\n"));
+        QByteArray data = QByteArray::fromHex("A0908081828090FE00");
+        HexEditor e;
+        e.resize(900, 300);
+        HexView* v = e.view();
+        v->setBuffer(ByteBuffer(data));
+        QVERIFY(!e.loadCharTable(dir_.filePath(QStringLiteral("t/missing.tbl"))));
+        QVERIFY(e.loadCharTable(tbl));
+        QVERIFY(v->charTable());
+        QCOMPARE(v->charTablePath(), tbl);
+        QCOMPARE(v->decodeText(data.left(7)), QStringLiteral("the ABCA "));
+        QVERIFY(v->describeCaret().contains(QStringLiteral("t")));
+        // Typing and finding text in the table's bytes.
+        v->setPane(HexView::Pane::Text);
+        v->setCaret(2);
+        type(v, "C");
+        QCOMPARE(uchar(v->buffer().at(2)), uchar(0x82));
+        v->undo();
+        e.openFind();
+        e.setFindMode(int(HexEditor::FindMode::Text));
+        e.findField()->setText(QStringLiteral("BC"));
+        QVERIFY(e.findNext());
+        QCOMPARE(v->selection(), std::make_pair(qint64(3), qint64(5)));
+        v->copy();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("BC"));
+        v->grab();
+        v->setCharTable(nullptr);
+        QVERIFY(!v->charTable());
+        e.closeBar();
+
+        // Relative search finds "ABCA" without a table, and its table reads it.
+        const auto found = e.relativeSearch(QStringLiteral("ABCA"));
+        QVERIFY(found);
+        QCOMPARE(found->size(), size_t(1));
+        QCOMPARE(found->front().offset, 2);
+        QVERIFY(e.useRelativeTable(QStringLiteral("ABCA"), found->front().shift));
+        QCOMPARE(v->decodeText(data.mid(2, 4)), QStringLiteral("ABCA"));
+        v->setCharTable(nullptr);
+        e.showRelativeSearch();
+        QDialog* dialog = e.relativeDialog();
+        QVERIFY(dialog);
+        auto* text = dialog->findChild<QLineEdit*>(QStringLiteral("hexRelativeText"));
+        auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("hexRelativeList"));
+        text->setText(QStringLiteral("ABC"));
+        QTest::keyClick(text, Qt::Key_Return);
+        QCOMPARE(list->topLevelItemCount(), 1);
+        QVERIFY(list->topLevelItem(0)->text(2).startsWith(QStringLiteral("ABCA")));
+        emit list->itemActivated(list->topLevelItem(0), 0);
+        QCOMPARE(v->selection(), std::make_pair(qint64(2), qint64(5)));
+        dialog->close();
+
+        // Through the session.
+        const QString bin = dir_.filePath(QStringLiteral("t/rom.bin"));
+        QVERIFY(writeFile(bin, data));
+        QList<MainWindow::SessionTab> saved;
+        {
+            MainWindow w;
+            QVERIFY(w.openFile(bin));
+            QVERIFY(w.currentDocument()->hexEditor()->loadCharTable(tbl));
+            saved = w.sessionTabs(true);
+        }
+        QCOMPARE(saved[0].charTable, tbl);
+        MainWindow w;
+        w.restoreSession(saved, 0);
+        QCOMPARE(w.currentDocument()->hexEditor()->view()->charTablePath(), tbl);
+        run(w, "hex_no_char_table");
+        QVERIFY(!w.currentDocument()->hexEditor()->view()->charTable());
+    }
+
+    // HX-31: the bytes as an image in the side panel; a click goes to the byte.
+    void picture() {
+        HexEditor e;
+        e.resize(1100, 500);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        QByteArray bytes;
+        for (int i = 0; i < 64; ++i) bytes.append(char(i * 4));
+        bytes.append(QByteArray::fromHex("FF0000" "00FF00" "0000FF"));
+        v->setBuffer(ByteBuffer(bytes));
+        e.showPicture();
+        HexPicture* p = e.picture();
+        QVERIFY(p->isVisible());
+        p->setImageWidth(8);
+        QCOMPARE(p->image().size(), QSize(8, (int(bytes.size()) + 7) / 8));
+        QCOMPARE(p->image().pixel(1, 0), qRgb(4, 4, 4));
+        QCOMPARE(p->image().pixel(0, 1), qRgb(32, 32, 32));
+        QCOMPARE(p->offsetAt(3, 2), 19);
+        QCOMPARE(p->offsetAt(100, 0), -1);
+        // A click (×2 zoom) puts the caret there.
+        p->setZoom(2);
+        QTest::mouseClick(p->canvas(), Qt::LeftButton, {}, QPoint(3 * 2 + 1, 2 * 2 + 1));
+        QCOMPARE(v->caret(), 19);
+        // RGB from the three colours; the start at the selection.
+        p->setMode(HexPicture::Mode::Rgb);
+        p->setImageWidth(3);
+        v->select(64, 73);
+        e.showPicture();
+        QCOMPARE(p->start(), 64);
+        QCOMPARE(p->image().size(), QSize(3, 1));
+        QCOMPARE(p->image().pixel(0, 0), qRgb(255, 0, 0));
+        QCOMPARE(p->image().pixel(2, 0), qRgb(0, 0, 255));
+        QCOMPARE(p->offsetAt(1, 0), 67);
+        p->setMode(HexPicture::Mode::Bits);
+        p->setStart(64);
+        QCOMPARE(p->image().pixel(0, 0), qRgb(255, 255, 255));  // FF
+        QCOMPARE(p->image().pixel(0, 3), qRgb(0, 0, 0));        // the 9th bit: 00
+        // It follows edits.
+        p->setMode(HexPicture::Mode::Grey);
+        p->setStart(0);
+        p->setImageWidth(8);
+        v->replaceRange(0, 1, QByteArray(1, char(200)), false);
+        p->refresh();
+        QCOMPARE(p->image().pixel(0, 0), qRgb(200, 200, 200));
+        p->grab();
+    }
+
+    // HX-25: aligned, bytes inserted do not make the rest differ; runs one by one; scrolling
+    // through the alignment; edits align again.
+    void alignedCompare() {
+        HexView a;
+        HexView b;
+        for (HexView* v : {&a, &b}) {
+            v->resize(700, 200);
+            v->setBytesPerRow(16);
+        }
+        QByteArray left;
+        for (int i = 0; i < 20000; ++i) left.append(char((i * 7919) % 251));
+        QByteArray right = left;
+        right.insert(100, QByteArray(32, 'I'));  // inserted
+        right.remove(5000 + 32, 16);              // deleted
+        right[9000] = char(right[9000] ^ 0xFF);   // changed
+        a.setBuffer(ByteBuffer(left));
+        b.setBuffer(ByteBuffer(right));
+        a.setPartner(&b);
+        QVERIFY(a.alignWithPartner());
+        QVERIFY(a.alignment() && b.alignment());
+        const HexView::DiffSummary d = a.diffSummary();
+        QCOMPARE(d.changed, 1);
+        QCOMPARE(d.deleted, 16);
+        QCOMPARE(d.inserted, 32);
+        QCOMPARE(b.diffSummary().inserted, 16);  // from the right's side, the other way
+        QCOMPARE(a.differenceCount(), 1 + 16 + 32);
+        QCOMPARE(a.mapToPartner(200), 232);
+        QCOMPARE(b.mapToPartner(232), 200);
+        QCOMPARE(a.mapToPartner(8000), 8000 + 32 - 16);
+
+        // Next Change: the insertion (a bar at 100 here, the bytes there), the deletion, the change.
+        a.setCaret(0);
+        QVERIFY(a.goToDifference(true));
+        QCOMPARE(a.caret(), 100);
+        QVERIFY(!a.hasSelection());
+        QCOMPARE(b.selection(), std::make_pair(qint64(100), qint64(132)));
+        QVERIFY(a.goToDifference(true));
+        QCOMPARE(a.selection(), std::make_pair(qint64(5000), qint64(5016)));
+        QCOMPARE(b.caret(), 5032);
+        QVERIFY(a.goToDifference(true));
+        QCOMPARE(a.selection().first, 9000 - 32 + 16);
+        QVERIFY(!a.goToDifference(true));
+        QVERIFY(a.goToDifference(false));
+        QCOMPARE(a.selection(), std::make_pair(qint64(5000), qint64(5016)));
+        QVERIFY(b.goToDifference(false));  // from the other side too
+        QCOMPARE(b.selection(), std::make_pair(qint64(100), qint64(132)));
+
+        // Scrolling the right to its row of 8000 shows the left's row of the same bytes.
+        b.verticalScrollBar()->setValue(int((8000 + 16) / 16));
+        QCOMPARE(a.verticalScrollBar()->value(), 8000 / 16);
+        a.grab();
+        b.grab();
+
+        // An edit aligns again after a pause.
+        b.replaceRange(0, 0, "NEW", false);
+        QTRY_COMPARE(a.diffSummary().inserted, 35);
+        // Too large to align: offset by offset.
+        HexView::setAlignLimit(1000);
+        QVERIFY(!a.alignWithPartner());
+        QVERIFY(!a.alignment() && !b.alignment());
+        HexView::setAlignLimit(qint64(64) << 20);
+        a.setPartner(nullptr);
+        QVERIFY(!b.alignment());
+    }
+
+    // HX-24: the Disassembly tab: an executable from its entry point, an architecture chosen,
+    // instructions selecting their bytes, Go to Target.
+    void disassembly() {
+        HexEditor e;
+        e.resize(1100, 500);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        HexView* v = e.view();
+        QFile self(QCoreApplication::applicationFilePath());
+        QVERIFY(self.open(QIODevice::ReadOnly));
+        v->setBuffer(ByteBuffer(self.readAll()));
+        e.showDisassembly();  // the caret at 0: from the entry point
+        HexDisassembly* d = e.disassembly();
+        QVERIFY(d->isVisible());
+        QVERIFY(d->executable() && d->executable()->entryOffset);
+        QVERIFY(!d->instructions().empty());
+        QCOMPARE(d->instructions().front().offset, *d->executable()->entryOffset);
+        QCOMPARE(d->list()->topLevelItemCount(), int(d->instructions().size()));
+        d->list()->setCurrentItem(d->list()->topLevelItem(1));
+        QCOMPARE(v->selection().first, d->instructions()[1].offset);
+
+        // Plain bytes: no architecture until one is chosen; x86-64 with a call 5 bytes on.
+        v->setBuffer(ByteBuffer(QByteArray::fromHex("90E80500000090909090909090C3")));
+        e.showDisassembly();
+        QVERIFY(d->instructions().empty());
+        QVERIFY(d->message()->text().contains(QStringLiteral("architecture")));
+        d->setArch(plumacode::disasm::Arch::X86_64);
+        QCOMPARE(d->instructions().size(), size_t(10));
+        QCOMPARE(d->list()->topLevelItem(1)->text(2), QStringLiteral("call 0xb"));
+        d->list()->setCurrentItem(d->list()->topLevelItem(1));
+        QVERIFY(d->goToTarget());
+        QCOMPARE(v->caret(), 11);
+        QCOMPARE(d->instructions().front().offset, 11);
+        QVERIFY(v->back());  // Go Back returns to the call
+        QVERIFY(v->caret() >= 1 && v->caret() <= 6);
+        // With a base address, the addresses follow it.
+        v->setBaseAddress(0x400000);
+        d->disassembleFrom(0);
+        QCOMPARE(d->list()->topLevelItem(1)->text(2), QStringLiteral("call 0x40000b"));
+        d->list()->setCurrentItem(d->list()->topLevelItem(1));
+        QVERIFY(d->goToTarget());
+        QCOMPARE(v->caret(), 11);
+    }
+
+    // HX-27: YARA rules over the file or the selection, their window, bookmarks of the matches.
+    void yaraRules() {
+        HexEditor e;
+        e.resize(1000, 400);
+        HexView* v = e.view();
+        QByteArray data(200, '\0');
+        data.replace(0, 2, "MZ");
+        data.replace(50, 5, "EVIL!");
+        data.replace(150, 5, "evil?");
+        v->setBuffer(ByteBuffer(data));
+        const QString rules = QStringLiteral("rule Bad : test { strings: $e = \"evil\" nocase condition: uint16(0) == 0x5A4D and #e == 2 }\n"
+                                             "rule Other { condition: filesize > 1MB }");
+        auto results = e.runYara(rules);
+        QVERIFY(results);
+        QCOMPARE(results->size(), size_t(2));
+        QVERIFY((*results)[0].matched);
+        QVERIFY(!(*results)[1].matched);
+        QCOMPARE((*results)[0].matches.size(), size_t(2));
+        QCOMPARE((*results)[0].matches[1].offset, 150);
+        QCOMPARE(e.bookmarkYara(*results), 2);
+        QCOMPARE(v->bookmarks().size(), 2);
+        QCOMPARE(v->bookmarks()[0].note, QStringLiteral("Bad: $e"));
+        // The selection: offsets still in the file; "MZ" is not in it.
+        v->select(100, 200);
+        results = e.runYara(rules);
+        QVERIFY(!(*results)[0].matched);
+        QCOMPARE((*results)[0].matches.size(), size_t(1));
+        QCOMPARE((*results)[0].matches[0].offset, 150);
+        // Errors say the line.
+        QVERIFY(!e.runYara(QStringLiteral("rule a {\n condition: $x\n}")));
+        QVERIFY(e.message()->text().contains(QStringLiteral("Line 2")));
+
+        // The window.
+        v->setCaret(0);
+        e.showYara();
+        QDialog* dialog = e.yaraDialog();
+        QVERIFY(dialog);
+        auto* editor = dialog->findChild<QPlainTextEdit*>(QStringLiteral("hexYaraRules"));
+        auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("hexYaraResults"));
+        QVERIFY(editor->toPlainText().contains(QStringLiteral("rule a")));  // the last ones run
+        editor->setPlainText(rules);
+        QPushButton* scan = nullptr;
+        for (QPushButton* b : dialog->findChildren<QPushButton*>())
+            if (b->text() == QStringLiteral("&Scan")) scan = b;
+        QVERIFY(scan);
+        scan->click();
+        QCOMPARE(list->topLevelItemCount(), 2);
+        QCOMPARE(list->topLevelItem(0)->childCount(), 2);
+        emit list->itemActivated(list->topLevelItem(0)->child(0), 0);
+        QCOMPARE(v->selection(), std::make_pair(qint64(50), qint64(54)));
+        dialog->close();
+    }
+
+    // HX-23: templates of one's own in the Structure tab: from the window's folders (chosen by
+    // their magic), or any file; errors with the line; and the window's folders.
+    void userTemplates() {
+        const QString folder = dir_.filePath(QStringLiteral("tpl/templates"));
+        QVERIFY(writeFile(folder + QStringLiteral("/demo.hexstruct"),
+                          "#pragma name \"Demo format\"\n#pragma magic 44 45 4D 4F\n"
+                          "struct H { char magic[4]; u16 count; u8 items[count]; }\nH header;\n"));
+        QVERIFY(writeFile(folder + QStringLiteral("/broken.hexstruct"), "struct H {\n  u8 a;\n  nonsense b;\n}\nH h;\n"));
+        QWidget window;
+        window.setProperty(HexEditor::kTemplateFoldersProperty, QStringList{folder});
+        auto* e = new HexEditor(&window);
+        window.resize(1000, 400);
+        HexView* v = e->view();
+        v->setBuffer(ByteBuffer(QByteArray("DEMO\x03\x00" "abc", 9)));
+        QCOMPARE(e->templateFolders(), QStringList{folder});
+        e->showStructure();
+        QTreeWidget* tree = e->structureTree();
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("header"));
+        tree->topLevelItem(0)->setExpanded(true);  // its parts are made when expanded
+        QCOMPARE(tree->topLevelItem(0)->childCount(), 3);
+        QVERIFY(e->structureFormat()->findText(QStringLiteral("Demo format")) >= 0);
+        QVERIFY(e->structureFormat()->findText(QStringLiteral("broken")) >= 0);
+        // A broken one says where.
+        e->structureFormat()->setCurrentIndex(e->structureFormat()->findText(QStringLiteral("broken")));
+        QCOMPARE(tree->topLevelItemCount(), 0);
+        QVERIFY(e->structureMessage()->text().contains(QStringLiteral("line 3")));
+        // Any file, by hand; it stays listed.
+        const QString other = dir_.filePath(QStringLiteral("tpl/elsewhere/pair.hexstruct"));
+        QVERIFY(writeFile(other, "u8 a;\nu8 b;\n"));
+        QVERIFY(e->useTemplate(other));
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        QCOMPARE(tree->topLevelItem(1)->text(1), QStringLiteral("69"));  // 'E'
+        e->refreshTemplates();
+        QVERIFY(e->structureFormat()->findText(QStringLiteral("pair")) >= 0);
+        QCOMPARE(e->structureFormat()->currentText(), QStringLiteral("pair"));
+
+        // The window names its settings' folder and the open folder's.
+        MainWindow w;
+        const QStringList folders = w.property(HexEditor::kTemplateFoldersProperty).toStringList();
+        QCOMPARE(folders.size(), 1);
+        QVERIFY(folders[0].endsWith(QStringLiteral("/templates")));
+        const QString project = dir_.filePath(QStringLiteral("tpl/project"));
+        QVERIFY(QDir().mkpath(project));
+        QVERIFY(w.openFolder(project));
+        QCOMPARE(w.property(HexEditor::kTemplateFoldersProperty).toStringList().size(), 2);
+        QCOMPARE(w.property(HexEditor::kTemplateFoldersProperty).toStringList()[1], project + QStringLiteral("/.plumacode/templates"));
+    }
+
     // HX-17: the bookmarks and the caret of a document in hex, through the session.
     void sessionBookmarks() {
         const QString bin = dir_.filePath(QStringLiteral("b/data.bin"));
@@ -1148,6 +1772,7 @@ private slots:
             QVERIFY(w.openFile(bin));
             HexView* v = w.currentDocument()->hexEditor()->view();
             v->setBookmarks(marks);
+            v->setBaseAddress(0x400000);  // HX-26
             v->select(100, 110);
             run(w, "hex_next_bookmark");
             QCOMPARE(v->selection().first, 200);
@@ -1166,6 +1791,7 @@ private slots:
         w.restoreSession(loaded->tabs, 0);
         HexView* v = w.currentDocument()->hexEditor()->view();
         QCOMPARE(v->bookmarks(), marks);
+        QCOMPARE(v->baseAddress(), quint64(0x400000));
         QCOMPARE(v->caret(), 150);
         run(w, "hex_clear_bookmarks");
         QVERIFY(v->bookmarks().isEmpty());

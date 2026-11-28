@@ -20,8 +20,12 @@
 #include <QTimer>
 #include <QHash>
 #include <QKeySequence>
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QMimeData>
 #include <QPushButton>
 #include <QSaveFile>
@@ -58,6 +62,8 @@
 #include "core/ThemeImport.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
+#include "git/GitRepository.h"
+#include "ui/git/RepositoryWindow.h"
 #include "fs/FileSystem.h"
 #include "editor/EditorView.h"
 #include "markdown/MarkdownView.h"
@@ -88,6 +94,7 @@
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
 #include "ui/StatusBar.h"
+#include "ui/TabGroup.h"
 #include "ui/ThemeEditor.h"
 
 namespace {
@@ -185,6 +192,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 #endif
     // Settings before the first document, so that it starts with them.
     settings_ = new SettingsStore(SettingsStore::userPath(), this);
+    updateTemplateFolders();
     resolveTheme();
     applyChrome();
     applyRemoteSettings();
@@ -257,6 +265,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             if (group != tabs_ && group->isAncestorOf(now)) setActiveGroup(group);
     });
     connect(statusBar_, &StatusBar::markdownModeToggleRequested, this, &MainWindow::toggleMarkdownMode);
+    connect(statusBar_, &StatusBar::branchClicked, this, &MainWindow::switchBranch);
     connect(statusBar_, &StatusBar::reopenRequested, this, [this](plumacode::Encoding encoding) {
         if (DocumentTab* tab = currentDocument()) reopen(tab, encoding);
     });
@@ -337,9 +346,20 @@ void MainWindow::resolveTheme() {
 // panes, cyan status bar and grey dialogs); without one, the system's style.
 void MainWindow::applyChrome() {
     const QString sheet = chrome::styleSheet(theme_.ui);
+    if (grid_)
+        for (QTabWidget* group : grid_->groups()) styleGroup(group);
     if (sheet == styleSheet()) return;
     pixelfonts::ensureLoaded(theme_.ui.fontFamily);
     setStyleSheet(sheet);
+}
+
+// TT-02: the button of the tabs that do not fit, drawn as a tab, has a chevron of the tabs'
+// colours (the system's without a "ui" section).
+void MainWindow::styleGroup(QTabWidget* group) {
+    auto* tabs = qobject_cast<TabGroup*>(group);
+    if (!tabs) return;
+    if (theme_.ui.styled) tabs->setTabTextColours(QColor::fromRgb(theme_.ui.text), QColor::fromRgb(theme_.ui.activeTabText));
+    else tabs->setTabTextColours({}, {});
 }
 
 void MainWindow::applySettings() {
@@ -356,6 +376,16 @@ void MainWindow::applySettings() {
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
     applyRemoteSettings();
+    // GT-01: the repository window follows the theme of the window that opened it.
+    if (repository_) {
+        repository_->setProgram(settings_->settings().gitPath);
+        if (RepositoryWindow* w = RepositoryWindow::of(repository_)) {
+            const plumacode::Settings& s = settings_->settings();
+            w->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? s.fontFamily : theme_.editor.fontFamily,
+                             theme_.editor.fontSize > 0 ? theme_.editor.fontSize : s.fontSize);
+            w->setRemoteOptions(s.gitPullRebase, s.gitAutoFetch);
+        }
+    }
 }
 
 // Phase 7: how connections run ssh. The same for every window (they read the same file).
@@ -446,6 +476,10 @@ bool MainWindow::openFolder(const QString& path) {
             if (folder) openFolderInNewWindow(path);
             else if (MainWindow* window = openNewWindow()) window->openFiles({path});
         });
+        // GT-01: the repository a file or folder of the tree is in.
+        connect(sideBar_, &SideBar::openRepositoryRequested, this, [this](const QString& path) {
+            openRepository(QFileInfo(path).isDir() ? path : QFileInfo(path).absolutePath());
+        });
     }
     sideBar_->setRoot(folder_);
     sideBar_->show();
@@ -465,7 +499,9 @@ bool MainWindow::openFolder(const QString& path) {
     }
     addRecentFile(folder_);
     settings_->setWorkspaceFolder(folder_);  // WS-12: its own settings, if it has them
+    updateTemplateFolders();
     refreshTreeStatus();  // DG-12
+    findRepository();     // GT-05
     hideStartScreen();
     updateTitle();
     // WS-04: a window that had nothing open yet takes the state kept with the folder.
@@ -543,6 +579,7 @@ void MainWindow::closeFolder() {
     statusBar_->setConnection(nullptr);
     folder_.clear();
     settings_->setWorkspaceFolder(QString());
+    updateTemplateFolders();
     indexer_->setRoot(QString());
     if (findInFiles_) findInFiles_->setSource(QString(), {});
     if (sideBar_) {
@@ -571,6 +608,7 @@ MainWindow::Workspace MainWindow::workspace() const {
     if (grid_->count() > 1) w.grid = grid_->save();
     if (sideBar_ && !folder_.isEmpty()) w.expanded = sideBar_->expandedFolders();
     w.wordWrap = wordWrap_;
+    w.markdownDark = markdownDark_;
     w.hexInspector = hexInspector_;
     w.hexDisplay = hexDisplay_;
     if (sideBar_) {
@@ -583,6 +621,7 @@ MainWindow::Workspace MainWindow::workspace() const {
 void MainWindow::restoreWorkspace(const Workspace& w) {
     if (!w.grid.isEmpty()) applyLayout(w.grid);
     if (w.wordWrap) setWordWrap(*w.wordWrap);
+    if (w.markdownDark) setMarkdownDark(w.markdownDark);
     if (w.hexInspector) setHexInspector(*w.hexInspector);
     if (w.hexDisplay) setHexDisplay(*w.hexDisplay);
     // A folder given on the command line stays.
@@ -611,6 +650,17 @@ void MainWindow::setZoom(int points) {
 void MainWindow::setWordWrap(bool on) {
     wordWrap_ = on;
     applyWordWrap();
+}
+
+void MainWindow::setMarkdownDark(std::optional<bool> dark) {
+    // The theme's own appearance needs no override: a theme changed later then shows as it is.
+    if (dark && *dark == plumacode::markdownIsDark(theme_)) dark.reset();
+    markdownDark_ = dark;
+    for (DocumentTab* tab : allTabs()) tab->setMarkdownDark(markdownDark_);
+}
+
+void MainWindow::toggleMarkdownAppearance() {
+    setMarkdownDark(!markdownDark_.value_or(plumacode::markdownIsDark(theme_)));
 }
 
 bool MainWindow::wordWrap() const {
@@ -645,6 +695,8 @@ void MainWindow::applyHexDisplay() {
     for (QAction* a : std::as_const(hexGroupActions_)) a->setChecked(a->data().toInt() == d.group);
     for (QAction* a : std::as_const(hexEncodingActions_)) a->setChecked(a->data().toInt() == int(d.encoding));
     if (hexDecimalAction_) hexDecimalAction_->setChecked(d.decimalOffsets);
+    if (hexBinaryAction_) hexBinaryAction_->setChecked(d.binary);
+    if (hexClassesAction_) hexClassesAction_->setChecked(d.byteClasses);
 }
 
 bool MainWindow::hexInspector() const {
@@ -661,9 +713,19 @@ void MainWindow::applyRememberedMarkdownMode(DocumentTab* tab) {
     if (it != markdownSource_.cend()) tab->setMarkdownSourceMode(*it);
 }
 
+bool MainWindow::toggleImagePreview() {
+    DocumentTab* tab = currentDocument();
+    if (!tab || !tab->toggleImagePreview()) return false;
+    tab->setFocus();
+    currentChanged();
+    return true;
+}
+
 bool MainWindow::toggleMarkdownMode() {
     DocumentTab* tab = currentDocument();
     if (!tab) return false;
+    // IM-01: an image goes between the preview and its code (Cmd/Ctrl+E too).
+    if (tab->isImage()) return toggleImagePreview();
     if (tab->isView() || !tab->views().isEmpty()) {
         // G-03: the Markdown view shows a document once; its other views close first.
         if (!tab->isMarkdown()) return false;
@@ -1081,11 +1143,102 @@ void MainWindow::createMenus() {
     hexCommand(bytes, "hex_fill", tr("&Fill Selection…"), [](HexEditor* h) { h->openBytesBar(Tool::Fill); });
     hexCommand(bytes, "hex_insert", tr("&Insert Bytes…"), [](HexEditor* h) { h->openBytesBar(Tool::Insert); });
     hexCommand(bytes, "hex_operation", tr("&Operation on Selection…"), [](HexEditor* h) { h->openBytesBar(Tool::Xor); });
+    // HX-29.
+    hexCommand(bytes, "hex_xor_key", tr("Find XOR &Key…"), &HexEditor::showXorKeys);
+    // HX-34.
+    hexCommand(bytes, "hex_relative_search", tr("Relative Searc&h…"), &HexEditor::showRelativeSearch);
+    // HX-27.
+    hexCommand(bytes, "hex_yara", tr("&YARA Rules…"), &HexEditor::showYara);
     bytes->addSeparator();
     hexCommand(bytes, "hex_reverse", tr("&Reverse Bytes"), &HexEditor::reverseSelection);
     hexCommand(bytes, "hex_swap_16", tr("Swap Byte Order, &16-bit"), [](HexEditor* h) { h->swapSelection(2); });
     hexCommand(bytes, "hex_swap_32", tr("Swap Byte Order, &32-bit"), [](HexEditor* h) { h->swapSelection(4); });
     hexCommand(bytes, "hex_swap_64", tr("Swap Byte Order, &64-bit"), [](HexEditor* h) { h->swapSelection(8); });
+    // HX-28: the result in a new document.
+    QMenu* convert = bytes->addMenu(tr("Con&vert"));
+    QMenu* decodeMenu = convert->addMenu(tr("&Decode or Decompress"));
+    QMenu* encodeMenu = convert->addMenu(tr("&Encode or Compress"));
+    auto openConverted = [this](HexEditor* h, std::optional<plumacode::codecs::Codec> codec, bool decode) {
+        plumacode::codecs::Codec used{};
+        const std::optional<QByteArray> result = h->convert(codec, decode, &used);
+        if (!result) {
+            statusBar_->showMessage(h->message()->text(), 5000);
+            return;
+        }
+        const QString source = currentDocument() ? currentDocument()->fileName() : QString();
+        DocumentTab* tab = newDocument();
+        tab->setUntitledName(decode ? tr("%1, %2 decoded").arg(source, plumacode::codecs::codecName(used))
+                                    : tr("%1, %2").arg(source, plumacode::codecs::codecName(used)));
+        tab->startNewHex(*result);
+        updateTabTitles();
+    };
+    hexCommand(decodeMenu, "hex_decode_auto", tr("&Automatic, from the First Bytes"),
+               [openConverted](HexEditor* h) { openConverted(h, std::nullopt, true); });
+    decodeMenu->addSeparator();
+    {
+        using plumacode::codecs::Codec;
+        const std::pair<Codec, QString> codecTexts[] = {
+            {Codec::Zlib, tr("&zlib")},     {Codec::Deflate, tr("&Deflate (Raw)")}, {Codec::Gzip, tr("&gzip")},
+            {Codec::Xz, tr("&xz")},         {Codec::Lzma, tr("&LZMA (.lzma)")},     {Codec::Base64, tr("&Base64")},
+            {Codec::HexText, tr("&Hex Digits")},
+        };
+        for (const auto& [codec, text] : codecTexts) {
+            const Codec c = codec;
+            const QByteArray id = plumacode::codecs::codecId(c).toLatin1();
+            hexCommand(decodeMenu, QByteArray("hex_decode_" + id).constData(), text, [openConverted, c](HexEditor* h) { openConverted(h, c, true); });
+            hexCommand(encodeMenu, QByteArray("hex_encode_" + id).constData(), text, [openConverted, c](HexEditor* h) { openConverted(h, c, false); });
+        }
+    }
+    // HX-33.
+    QMenu* files = bytes->addMenu(tr("Fil&es and Patches"));
+    hexCommand(files, "hex_insert_file", tr("&Insert File…"), [this](HexEditor* h) {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Insert File"));
+        if (!path.isEmpty() && !h->insertFile(path)) statusBar_->showMessage(h->message()->text(), 5000);
+    });
+    hexCommand(files, "hex_save_selection", tr("&Save Selection As…"), [this](HexEditor* h) {
+        if (h->view()->selection().second <= h->view()->selection().first) {
+            statusBar_->showMessage(tr("Select the bytes first."), 3000);
+            return;
+        }
+        const QString path = QFileDialog::getSaveFileName(this, tr("Save Selection As"));
+        if (!path.isEmpty() && !h->saveSelection(path)) statusBar_->showMessage(h->message()->text(), 5000);
+    });
+    files->addSeparator();
+    auto exportPatch = [this](HexEditor* h, plumacode::patches::Format format) {
+        const bool ips = format == plumacode::patches::Format::Ips;
+        DocumentTab* tab = currentDocument();
+        const QString base = tab && !tab->path().isEmpty() ? QFileInfo(tab->path()).completeBaseName() : QStringLiteral("changes");
+        const QString path = QFileDialog::getSaveFileName(this, ips ? tr("Create IPS Patch") : tr("Create BPS Patch"),
+                                                          base + (ips ? QStringLiteral(".ips") : QStringLiteral(".bps")),
+                                                          ips ? tr("IPS patches (*.ips)") : tr("BPS patches (*.bps)"));
+        if (!path.isEmpty() && !h->exportPatch(path, format)) statusBar_->showMessage(h->message()->text(), 5000);
+    };
+    hexCommand(files, "hex_create_ips", tr("Create I&PS Patch…"), [exportPatch](HexEditor* h) { exportPatch(h, plumacode::patches::Format::Ips); });
+    hexCommand(files, "hex_create_bps", tr("Create &BPS Patch…"), [exportPatch](HexEditor* h) { exportPatch(h, plumacode::patches::Format::Bps); });
+    hexCommand(files, "hex_apply_patch", tr("&Apply Patch…"), [this](HexEditor* h) {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Apply Patch"), {}, tr("Patches (*.ips *.bps);;All files (*)"));
+        if (!path.isEmpty() && !h->applyPatch(path)) statusBar_->showMessage(h->message()->text(), 5000);
+    });
+    // HX-32: firmware files as the bytes they describe, and back.
+    files->addSeparator();
+    command(files, "hex_open_records", tr("&Open Intel HEX or S-Record…"), [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Open Intel HEX or S-Record"), {},
+                                                          tr("Firmware (*.hex *.ihex *.ihx *.srec *.s19 *.s28 *.s37 *.mot);;All files (*)"));
+        if (!path.isEmpty()) openRecords(path);
+    });
+    auto exportRecords = [this](HexEditor* h, plumacode::records::Format format) {
+        const bool intel = format == plumacode::records::Format::IntelHex;
+        QString suggested = h->recordsPath();
+        if (suggested.isEmpty() || h->recordsFormat() != format) {
+            DocumentTab* tab = currentDocument();
+            const QString base = tab && !tab->path().isEmpty() ? QFileInfo(tab->path()).completeBaseName() : QStringLiteral("firmware");
+            suggested = base + (intel ? QStringLiteral(".hex") : QStringLiteral(".srec"));
+        }
+        const QString path = QFileDialog::getSaveFileName(this, intel ? tr("Export as Intel HEX") : tr("Export as S-Record"), suggested);
+        if (!path.isEmpty() && !h->exportRecords(path, format)) statusBar_->showMessage(h->message()->text(), 5000);
+    };
+    hexCommand(files, "hex_export_ihex", tr("Export as Intel &HEX…"), [exportRecords](HexEditor* h) { exportRecords(h, plumacode::records::Format::IntelHex); });
+    hexCommand(files, "hex_export_srec", tr("Export as S-Re&cord…"), [exportRecords](HexEditor* h) { exportRecords(h, plumacode::records::Format::SRecord); });
     bytes->addSeparator();
     hexCommand(bytes, "hex_checksums", tr("&Checksums…"), &HexEditor::showChecksums);
     // HX-20.
@@ -1103,9 +1256,24 @@ void MainWindow::createMenus() {
         if (!h->view()->goToBookmark(false)) statusBar_->showMessage(tr("No more bookmarks."), 3000);
     });
     hexCommand(bytes, "hex_clear_bookmarks", tr("C&lear Bookmarks"), [](HexEditor* h) { h->view()->setBookmarks({}); });
+    // HX-26: addresses and pointers.
+    QMenu* addresses = bytes->addMenu(tr("Addre&sses"));
+    hexCommand(addresses, "hex_base_address", tr("Set &Base Address…"), &HexEditor::openBaseAddress);
+    addresses->addSeparator();
+    hexCommand(addresses, "hex_follow_16", tr("Follow &16-bit Pointer"), [](HexEditor* h) { h->followPointer(2); });
+    hexCommand(addresses, "hex_follow_32", tr("Follow &32-bit Pointer"), [](HexEditor* h) { h->followPointer(4); });
+    hexCommand(addresses, "hex_follow_64", tr("Follow &64-bit Pointer"), [](HexEditor* h) { h->followPointer(8); });
+    addresses->addSeparator();
+    hexCommand(addresses, "hex_back", tr("Go Bac&k"), [this](HexEditor* h) {
+        if (!h->view()->back()) statusBar_->showMessage(tr("Nowhere to go back to."), 3000);
+    });
+    hexCommand(addresses, "hex_forward", tr("Go &Forward"), [this](HexEditor* h) {
+        if (!h->view()->forward()) statusBar_->showMessage(tr("Nowhere to go forward to."), 3000);
+    });
     // HX-18: how the window's hex editors show the bytes.
     bytes->addSeparator();
-    QMenu* group = bytes->addMenu(tr("&Group By"));
+    QMenu* show = bytes->addMenu(tr("Sho&w"));
+    QMenu* group = show->addMenu(tr("&Group By"));
     auto* groups = new QActionGroup(group);
     for (const auto& [n, id, text] : {std::tuple{1, "hex_group_1", tr("&1 Byte")}, std::tuple{2, "hex_group_2", tr("&2 Bytes")},
                                       std::tuple{4, "hex_group_4", tr("&4 Bytes")}, std::tuple{8, "hex_group_8", tr("&8 Bytes")}}) {
@@ -1120,13 +1288,13 @@ void MainWindow::createMenus() {
         groups->addAction(a);
         hexGroupActions_.append(a);
     }
-    hexDecimalAction_ = hexCommand(bytes, "hex_decimal_offsets", tr("Decimal Off&sets"), [this](HexEditor*) {
+    hexDecimalAction_ = hexCommand(show, "hex_decimal_offsets", tr("Decimal Off&sets"), [this](HexEditor*) {
         plumacode::hextools::Display d = hexDisplay();
         d.decimalOffsets = !d.decimalOffsets;
         setHexDisplay(d);
     });
     hexDecimalAction_->setCheckable(true);
-    QMenu* encoding = bytes->addMenu(tr("Text &Encoding"));
+    QMenu* encoding = show->addMenu(tr("Text &Encoding"));
     auto* encodings = new QActionGroup(encoding);
     using plumacode::hextools::TextEncoding;
     for (const auto& [e, id, text] : {std::tuple{TextEncoding::Ascii, "hex_encoding_ascii", tr("&ASCII")},
@@ -1144,6 +1312,30 @@ void MainWindow::createMenus() {
         encodings->addAction(a);
         hexEncodingActions_.append(a);
     }
+    // HX-37, HX-35.
+    hexBinaryAction_ = hexCommand(show, "hex_binary", tr("&Bits"), [this](HexEditor*) {
+        plumacode::hextools::Display d = hexDisplay();
+        d.binary = !d.binary;
+        setHexDisplay(d);
+    });
+    hexBinaryAction_->setCheckable(true);
+    hexClassesAction_ = hexCommand(show, "hex_byte_colours", tr("Colour by Byte &Kind"), [this](HexEditor*) {
+        plumacode::hextools::Display d = hexDisplay();
+        d.byteClasses = !d.byteClasses;
+        setHexDisplay(d);
+    });
+    hexClassesAction_->setCheckable(true);
+    // HX-34: per document.
+    show->addSeparator();
+    hexCommand(show, "hex_char_table", tr("Character &Table…"), [this](HexEditor* h) {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Character Table"), {}, tr("Character tables (*.tbl);;All files (*)"));
+        if (!path.isEmpty() && !h->loadCharTable(path)) statusBar_->showMessage(h->message()->text(), 5000);
+    });
+    hexCommand(show, "hex_no_char_table", tr("&No Character Table"), [](HexEditor* h) { h->view()->setCharTable(nullptr); });
+    // HX-31.
+    show->addSeparator();
+    hexCommand(show, "hex_picture", tr("Bytes as &Image"), &HexEditor::showPicture);
+    hexCommand(show, "hex_disassemble", tr("&Disassemble"), &HexEditor::showDisassembly);  // HX-24
 
     // E-02. Esc goes back to a single selection (Scintilla's own key).
     QMenu* selection = menuBar()->addMenu(tr("&Selection"));
@@ -1273,6 +1465,10 @@ void MainWindow::createMenus() {
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
     // MD-06, MD-11.
     command(view, "toggle_markdown_preview", tr("Toggle Mar&kdown Preview"), [this] { toggleMarkdownMode(); });
+    // IM-01: Cmd/Ctrl+E does it too, on an image.
+    command(view, "toggle_image_preview", tr("Toggle Image Preview"), [this] { toggleImagePreview(); });
+    // MD-18: also the round button at the top right of the preview.
+    command(view, "toggle_markdown_appearance", tr("Light or Dark Preview"), [this] { toggleMarkdownAppearance(); });
     command(view, "toggle_outline", tr("&Outline"), [this] {
         QDockWidget* panel = outlinePanel();
         panel->setVisible(panel->isHidden());
@@ -1349,6 +1545,19 @@ void MainWindow::createMenus() {
 
     // MAC-06: on macOS, the system lists the windows here and adds its tab commands (Show Tab
     // Bar, Merge All Windows…).
+    // GT-01, GT-05: the repository window (as Tower) and switching branches from here.
+    QMenu* gitMenu = menuBar()->addMenu(tr("&Git"));
+    command(gitMenu, "open_repository", tr("Open &Repository"), [this] { openRepository(); });
+    command(gitMenu, "switch_branch", tr("Switch &Branch…"), [this] { switchBranch(); });
+    gitMenu->addSeparator();
+    command(gitMenu, "git_file_history", tr("File &History"), [this] { gitFileHistory(); });
+    command(gitMenu, "git_blame", tr("Bl&ame"), [this] { gitBlame(); });
+    command(gitMenu, "git_line_history", tr("Who Changed This &Line"), [this] { gitLineHistory(); });
+    gitMenu->addSeparator();
+    QMenu* recentRepos = gitMenu->addMenu(tr("Recent Re&positories"));
+    recentRepos->setObjectName(QStringLiteral("recentRepositories"));
+    connect(recentRepos, &QMenu::aboutToShow, this, [this, recentRepos] { fillRecentRepositories(recentRepos); });
+
     QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
     windowMenu_ = windowMenu;
     command(windowMenu, "minimize", tr("&Minimize"), [this] { showMinimized(); });
@@ -1844,9 +2053,33 @@ void MainWindow::linkHexComparison(DocumentTab* left, DocumentTab* other) {
     HexView* a = left->hexEditor()->view();
     HexView* b = other->hexEditor()->view();
     a->setPartner(b);
-    // How much they differ, when it is quick to know.
+    // HX-25: aligned, so that inserted or deleted bytes do not make the rest differ.
+    const qint64 larger = std::max(a->buffer().size(), b->buffer().size());
+    if (larger <= HexView::alignLimit() && a->buffer().isComplete() && b->buffer().isComplete()) {
+        std::unique_ptr<QProgressDialog> progress;
+        const qint64 total = b->buffer().size();
+        const bool aligned = a->alignWithPartner([&](qint64 at) {
+            if (!progress) {
+                progress = std::make_unique<QProgressDialog>(tr("Aligning the two files…"), tr("Cancel"), 0, 1000, this);
+                progress->setWindowModality(Qt::WindowModal);
+                progress->setMinimumDuration(400);
+            }
+            progress->setValue(int(total > 0 ? at * 1000 / total : 0));
+            return !progress->wasCanceled();
+        });
+        if (aligned) {
+            const HexView::DiffSummary d = a->diffSummary();
+            if (d.changed == 0 && d.deleted == 0 && d.inserted == 0) statusBar_->showMessage(tr("The two are the same, byte for byte."), 8000);
+            else
+                statusBar_->showMessage(tr("Changed: %1 bytes; only at the left: %2; only at the right: %3. Find → Next Change goes from one to the next.")
+                                            .arg(QLocale().toString(d.changed), QLocale().toString(d.deleted), QLocale().toString(d.inserted)),
+                                        10000);
+            return;
+        }
+    }
+    // How much they differ, offset by offset, when it is quick to know.
     constexpr qint64 kCountLimit = 256 << 20;
-    if (std::max(a->buffer().size(), b->buffer().size()) <= kCountLimit) {
+    if (larger <= kCountLimit) {
         const qint64 n = a->differenceCount();
         statusBar_->showMessage(n == 0 ? tr("The two are the same, byte for byte.")
                                        : tr("Bytes that differ: %1. Find → Next Change goes from one to the next.").arg(QLocale().toString(n)),
@@ -1937,9 +2170,196 @@ void MainWindow::linkComparison(DocumentTab* left, DocumentTab* other) {
     mark();
 }
 
+void MainWindow::findRepository() {
+    // GT-05: off the GUI thread; the window does not wait for it. Not on servers (D2-9).
+    if (folder_.isEmpty() || plumacode::paths::isRemote(folder_)) {
+        repository_ = nullptr;
+        if (sideBar_) sideBar_->setInRepository(false);
+        updateBranchStatus();
+        return;
+    }
+    const QString folder = folder_;
+    GitRepository::find(folder, settings_->settings().gitPath, this, [this, folder](GitRepository* repository, const QString&) {
+        if (folder != folder_) return;
+        if (repository_) disconnect(repository_, nullptr, this, nullptr);
+        repository_ = repository;
+        if (repository) connect(repository, &GitRepository::changed, this, &MainWindow::updateBranchStatus);
+        if (sideBar_) sideBar_->setInRepository(repository != nullptr);
+        updateBranchStatus();
+    });
+}
+
+void MainWindow::updateBranchStatus() {
+    if (!repository_ || !repository_->loaded()) {
+        statusBar_->setBranch({}, {});
+        return;
+    }
+    const plumacode::gitparse::Status& status = repository_->status();
+    QString text = QStringLiteral("⎇ ") + (status.branch.isEmpty() ? status.oid.left(7) : status.branch);
+    // A dot when there are changes not yet in a commit; how far from the remote branch.
+    if (!status.files.isEmpty()) text += QStringLiteral(" ●");
+    if (status.ahead > 0) text += QStringLiteral(" ↑%1").arg(status.ahead);
+    if (status.behind > 0) text += QStringLiteral(" ↓%1").arg(status.behind);
+    QString tip = status.branch.isEmpty() ? tr("No branch: HEAD is at commit %1").arg(status.oid.left(7))
+                                          : tr("Branch %1").arg(status.branch);
+    if (!status.files.isEmpty()) tip += u'\n' + tr("Files changed: %1").arg(status.files.size());
+    if (!status.upstream.isEmpty()) tip += u'\n' + tr("Follows %1").arg(status.upstream);
+    tip += u'\n' + tr("Click to switch branch");
+    statusBar_->setBranch(text, tip);
+}
+
+void MainWindow::switchBranch() {
+    if (!repository_) {
+        openRepository();  // says why there is none
+        return;
+    }
+    RepositoryWindow::pickBranch(this, branchPanel_, repository_);
+}
+
+void MainWindow::openRepository(const QString& from, std::function<void(RepositoryWindow*)> then) {
+    // The window's folder, or the current document's.
+    QString folder = from.isEmpty() ? folder_ : from;
+    if (folder.isEmpty() && currentDocument() && !currentDocument()->path().isEmpty())
+        folder = QFileInfo(currentDocument()->path()).absolutePath();
+    if (folder.isEmpty() || plumacode::paths::isRemote(folder)) {
+        showError(tr("Open Repository"), folder.isEmpty() ? tr("Open a folder that is in a git repository first.")
+                                                          : tr("Repositories on servers cannot be opened yet."));
+        return;
+    }
+    GitRepository::find(folder, settings_->settings().gitPath, this, [this, then](GitRepository* repository, const QString& error) {
+        if (!repository) {
+            showError(tr("Open Repository"), error.contains(QStringLiteral("installed"))
+                                                  ? tr("git is not installed, or the path in the \"gitPath\" setting is wrong. "
+                                                       "You can get it from https://git-scm.com.")
+                                                  : error);
+            return;
+        }
+        RepositoryWindow* window = RepositoryWindow::of(repository);
+        if (!window) {
+            window = new RepositoryWindow(repository);
+            connect(window, &RepositoryWindow::openRequested, this, &MainWindow::openFromRepository);
+            // GT-43: a submodule or another worktree, in a window of its own.
+            connect(window, &RepositoryWindow::openRepositoryRequested, this, [this](const QString& path) { openRepository(path); });
+            // Its size, columns and options, kept with the editor's session.
+            if (session_) {
+                const QByteArray hash = QCryptographicHash::hash(repository->root().toUtf8(), QCryptographicHash::Sha1).toHex().left(20);
+                window->setStateFile(session_->root() + QStringLiteral("/Git/") + QString::fromLatin1(hash) + QStringLiteral(".json"));
+            }
+            const plumacode::Settings& s = settings_->settings();
+            window->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? s.fontFamily : theme_.editor.fontFamily,
+                                  theme_.editor.fontSize > 0 ? theme_.editor.fontSize : s.fontSize);
+            window->setRemoteOptions(s.gitPullRebase, s.gitAutoFetch);
+            if (!window->restoredGeometry()) window->move(geometry().center() - window->rect().center());
+        }
+        if (window->isMinimized()) window->showNormal();
+        window->show();
+        window->raise();
+        window->activateWindow();
+        // GT-43: kept for Git → Recent Repositories.
+        if (session_) {
+            const QString file = session_->root() + QStringLiteral("/Git/recent.json");
+            QStringList recent = recentRepositories();
+            recent.removeAll(repository->root());
+            recent.prepend(repository->root());
+            while (recent.size() > 12) recent.removeLast();
+            QDir().mkpath(QFileInfo(file).absolutePath());
+            QSaveFile f(file);
+            if (f.open(QIODevice::WriteOnly)) {
+                f.write(QJsonDocument(QJsonArray::fromStringList(recent)).toJson());
+                f.commit();
+            }
+        }
+        if (then) then(window);
+    });
+}
+
+QStringList MainWindow::recentRepositories() const {
+    QStringList list;
+    if (!session_) return list;
+    QFile f(session_->root() + QStringLiteral("/Git/recent.json"));
+    if (!f.open(QIODevice::ReadOnly)) return list;
+    for (const QJsonValue& v : QJsonDocument::fromJson(f.readAll()).array())
+        if (QFileInfo(v.toString()).isDir()) list << v.toString();
+    return list;
+}
+
+void MainWindow::fillRecentRepositories(QMenu* menu) {
+    menu->clear();
+    const QStringList recent = recentRepositories();
+    for (const QString& root : recent)
+        menu->addAction(QFileInfo(root).fileName() + QStringLiteral("  —  ") + plumacode::paths::display(root), this, [this, root] { openRepository(root); });
+    if (recent.isEmpty()) menu->addAction(tr("(none yet)"))->setEnabled(false);
+}
+
+namespace {
+
+// The current document's path from its repository's root, or empty.
+QString inRepository(const RepositoryWindow* window, const QString& path) {
+    if (!window || !window->repository() || path.isEmpty()) return {};
+    const QString relative = QDir(window->repository()->root()).relativeFilePath(path);
+    return relative.startsWith(QLatin1String("..")) ? QString() : relative;
+}
+
+}  // namespace
+
+void MainWindow::gitFileHistory() {
+    DocumentTab* doc = currentDocument();
+    if (!doc || doc->path().isEmpty() || plumacode::paths::isRemote(doc->path())) return;
+    const QString path = doc->path();
+    openRepository(QFileInfo(path).absolutePath(), [path](RepositoryWindow* window) {
+        if (const QString relative = inRepository(window, path); !relative.isEmpty()) window->showFileHistory(relative);
+    });
+}
+
+void MainWindow::gitBlame() {
+    DocumentTab* doc = currentDocument();
+    if (!doc || doc->path().isEmpty() || plumacode::paths::isRemote(doc->path())) return;
+    const QString path = doc->path();
+    const int line = doc->editor()->caretLine();
+    openRepository(QFileInfo(path).absolutePath(), [path, line](RepositoryWindow* window) {
+        if (const QString relative = inRepository(window, path); !relative.isEmpty()) window->blame(relative, line);
+    });
+}
+
+void MainWindow::gitLineHistory() {
+    DocumentTab* doc = currentDocument();
+    if (!doc || doc->path().isEmpty() || plumacode::paths::isRemote(doc->path())) return;
+    const QString path = doc->path();
+    EditorView* e = doc->editor();
+    const auto first = int(e->send(SCI_LINEFROMPOSITION, e->send(SCI_GETSELECTIONSTART))) + 1;
+    const auto last = int(e->send(SCI_LINEFROMPOSITION, e->send(SCI_GETSELECTIONEND))) + 1;
+    openRepository(QFileInfo(path).absolutePath(), [path, first, last](RepositoryWindow* window) {
+        if (const QString relative = inRepository(window, path); !relative.isEmpty()) window->showLineHistory(relative, first, last);
+    });
+}
+
+void MainWindow::openFromRepository(const QString& path, int line) {
+    // GT-08: in the window of its folder (this one, if it has it), brought to the front.
+    MainWindow* window = this;
+    if (QFileInfo(path).isDir()) {
+        if (folder_ != QDir::cleanPath(path)) {
+            MainWindow* other = manager_ ? manager_->windowWithFolder(path) : nullptr;
+            if (!other) {
+                openFolderInNewWindow(path);
+                return;
+            }
+            window = other;
+        }
+    } else {
+        if (manager_) window = manager_->windowForFile(path);
+        if (!window) return;
+        if (line > 0) window->openAt(path, line);
+        else window->openFile(path);
+    }
+    if (window->isMinimized()) window->showNormal();
+    window->raise();
+    window->activateWindow();
+}
+
 void MainWindow::refreshTreeStatus() {
     // DG-12: the files git sees changed, marked in the side bar; read off the GUI thread, again
     // when the repository or the folder's files change, and after saving.
+    if (repository_) repository_->refresh();  // GT-05: the dot of changes in the status bar
     if (!sideBar_) return;
     const plumacode::Settings& s = settings_->settings();
     if (folder_.isEmpty() || plumacode::paths::isRemote(folder_) || !s.gutterDiff) {
@@ -2435,12 +2855,12 @@ void MainWindow::applyKeymap() {
 }
 
 QTabWidget* MainWindow::createGroup() {
-    auto* group = new QTabWidget;
+    // TT-01: names never cut short; the tabs that do not fit, in a panel at the end of the bar.
+    auto* group = new TabGroup;
     group->setDocumentMode(true);
     group->setTabsClosable(true);
     group->setMovable(true);
-    group->setElideMode(Qt::ElideMiddle);
-    group->setUsesScrollButtons(true);
+    styleGroup(group);
     group->tabBar()->installEventFilter(this);  // a click makes it current; a middle click closes a tab
     connect(group, &QTabWidget::tabCloseRequested, this, [this, group](int index) {
         closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
@@ -2727,6 +3147,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     if (!tab) return nullptr;
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->setWordWrap(wordWrap());
+    tab->setMarkdownDark(markdownDark_);
     tab->setHexInspectorVisible(hexInspector());
     tab->setHexDisplay(hexDisplay());
     tab->viewport()->installEventFilter(this);  // file drops on the editor open the files
@@ -2786,6 +3207,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
             for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab->isHexView());
     });
     connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
+    connect(tab, &DocumentTab::markdownAppearanceToggleRequested, this, &MainWindow::toggleMarkdownAppearance);
     connect(tab, &DocumentTab::saveFinished, this,
             [this, tab](const QString& path, const plumacode::FileResult& result) { remoteSaveFinished(tab, path, result); });
     connect(tab, &DocumentTab::loadFinished, this, [this, tab](bool ok, const QString& error) {
@@ -2810,6 +3232,43 @@ DocumentTab* MainWindow::newDocument() {
     showTab(tab);
     tab->setFocus();
     updateTabTitles();
+    return tab;
+}
+
+void MainWindow::updateTemplateFolders() {
+    // HX-23: the hex editors' templates of their own: the user's, and the open folder's (as
+    // with settings, not for a folder on a server). Read by HexEditor from the window.
+    QStringList folders{settings_->folder() + QStringLiteral("/templates")};
+    if (const QString workspace = settings_->workspacePath(); !workspace.isEmpty())
+        folders << QFileInfo(workspace).absolutePath() + QStringLiteral("/templates");
+    setProperty(HexEditor::kTemplateFoldersProperty, folders);
+}
+
+DocumentTab* MainWindow::openRecords(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        statusBar_->showMessage(tr("Could not read %1: %2").arg(path, file.errorString()), 5000);
+        return nullptr;
+    }
+    const plumacode::records::ReadResult r = plumacode::records::read(file.read(qint64(1) << 30));
+    if (!r.ok()) {
+        QMessageBox::warning(this, tr("Open Intel HEX or S-Record"),
+                             r.line > 0 ? tr("%1, line %2: %3").arg(QFileInfo(path).fileName()).arg(r.line).arg(r.error)
+                                        : tr("%1: %2").arg(QFileInfo(path).fileName(), r.error));
+        return nullptr;
+    }
+    const plumacode::records::Image& image = r.image;
+    DocumentTab* tab = newDocument();
+    tab->setUntitledName(tr("%1 (%2)").arg(QFileInfo(path).fileName(), plumacode::records::formatName(image.format)));
+    tab->startNewHex(image.bytes);
+    HexEditor* h = tab->hexEditor();
+    h->view()->setBaseAddress(image.base);
+    h->setRecordsSource(QFileInfo(path).absoluteFilePath(), image.format, image.start);
+    updateTabTitles();
+    const QString last = QString::number(image.base + quint64(image.bytes.size()) - 1, 16).toUpper();
+    statusBar_->showMessage(tr("%1: from 0x%2 to 0x%3, in %n range(s); gaps filled with FF.", nullptr, int(image.ranges.size()))
+                                .arg(plumacode::records::formatName(image.format), QString::number(image.base, 16).toUpper(), last),
+                            8000);
     return tab;
 }
 
@@ -3417,6 +3876,8 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
             s.view.caret = qsizetype(v->caret());
             s.view.anchor = v->hasSelection() ? qsizetype(v->caret() == start ? end - 1 : start) : qsizetype(v->caret());
             s.bookmarks = v->bookmarks();
+            s.baseAddress = v->baseAddress();
+            s.charTable = v->charTablePath();
         }
         s.group = groupIndex;
         s.selected = selected;
@@ -3465,11 +3926,15 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             // The caret and scrolling, once the text is there.
             const TextTarget::ViewState view = s.view;
             const QList<plumacode::hextools::Bookmark> bookmarks = s.bookmarks;
-            auto place = [this, tab, view, bookmarks] {
+            const quint64 baseAddress = s.baseAddress;
+            const QString charTable = s.charTable;
+            auto place = [this, tab, view, bookmarks, baseAddress, charTable] {
                 applyRememberedMarkdownMode(tab);
                 if (TextTarget* target = tab->textTarget()) target->restoreViewState(view);
                 if (HexEditor* h = tab->hexEditor()) {
                     h->view()->setBookmarks(bookmarks);
+                    h->view()->setBaseAddress(baseAddress);
+                    if (!charTable.isEmpty()) h->loadCharTable(charTable);
                     h->view()->setCaret(view.caret, view.anchor != view.caret ? qint64(view.anchor) : -1);
                 }
             };

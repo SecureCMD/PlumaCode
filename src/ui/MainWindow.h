@@ -22,6 +22,9 @@
 #include "ui/GroupGrid.h"
 #include "ui/QuickPanel.h"
 #include "editor/TextTarget.h"
+#include "git/GitRepository.h"
+
+class RepositoryWindow;
 
 class QTimer;
 class QAction;
@@ -73,6 +76,11 @@ public:
     bool openFile(const QString& path);
     void openFiles(const QStringList& paths);
     DocumentTab* newDocument();
+    // HX-32: an Intel HEX or S-record file as the bytes it describes, in a new document in hex
+    // at its base address; nullptr (with a message) when it is not one.
+    DocumentTab* openRecords(const QString& path);
+    // HX-23: where the hex editors look for templates of their own.
+    void updateTemplateFolders();
     // MAC-03: asks for a name, creates the file in `dir` and opens it. False if cancelled or
     // the folder cannot take new files (reported).
     bool newFileIn(const QString& dir);
@@ -110,6 +118,8 @@ public:
         bool selected = false;  // the group's current tab
         bool isView = false;    // G-03: another view of the document of that file
         QList<plumacode::hextools::Bookmark> bookmarks;  // HX-17
+        quint64 baseAddress = 0;                         // HX-26
+        QString charTable;                               // HX-34: a .tbl file
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -187,6 +197,7 @@ public:
         int sideBarWidth = 0;
         QJsonObject grid;  // G-09: GroupGrid::save(); empty for one group
         std::optional<bool> wordWrap = std::nullopt;  // turned on or off in the window; none: the setting
+        std::optional<bool> markdownDark = std::nullopt;  // MD-18: the preview light or dark; none: the theme's
         std::optional<bool> hexInspector = std::nullopt;  // HX-11, likewise
         std::optional<plumacode::hextools::Display> hexDisplay = std::nullopt;  // HX-18, likewise
         QStringList expanded;  // WS-04: the folders open in the side bar, relative to `folder`
@@ -230,6 +241,8 @@ public:
 
     // Settings (C-01, U-03, U-04).
     SettingsStore* settings() const { return settings_; }
+    // GT-05: the git repository of the window's folder, once found; nullptr if none.
+    GitRepository* repository() const { return repository_; }
     // Opens the user's settings file in a tab, creating it first if needed.
     bool openSettings();
     // Opens the user's keybindings.jsonc (C-02), creating it first if needed.
@@ -283,6 +296,22 @@ public:
     void openThemeSample();
     // DG-12: reads the folder's git status again and marks it in the side bar.
     void refreshTreeStatus();
+    // GT-01, GT-05: the git repository of the window's folder (or of the current document):
+    // its branch in the status bar, its window, a list to switch branches.
+    void findRepository();
+    void updateBranchStatus();
+    // GT-01: the repository window of `folder` (empty: this window's folder or document's).
+    void openRepository(const QString& folder = {}, std::function<void(RepositoryWindow*)> then = {});
+    // GT-42: the current document's history, blame, and the history of the caret's line (or
+    // the selected lines), in its repository's window.
+    void gitFileHistory();
+    void gitBlame();
+    void gitLineHistory();
+    // GT-43: the repositories opened lately (kept with the session).
+    QStringList recentRepositories() const;
+    void fillRecentRepositories(QMenu* menu);
+    void switchBranch();
+    void openFromRepository(const QString& path, int line);
     // G-12: `path` in the group at the right (made if needed), and the two scrolling together.
     bool compareWith(const QString& path);
     // DG-13: the document beside its base (git's or the saved), compared.
@@ -312,6 +341,10 @@ public:
     // E-08: View > Word Wrap, for every document of the window. Until the window turns it on or
     // off, the "wordWrap" setting decides; after that the window's choice, kept in the session.
     void setWordWrap(bool on);
+    // MD-18: the Markdown preview's colours light or dark in every document of the window,
+    // whatever the theme says (none: the theme's); kept in the session. And the other one.
+    void setMarkdownDark(std::optional<bool> dark);
+    void toggleMarkdownAppearance();
     // HX-11: the data inspector in the window's hex editors.
     void setHexInspector(bool on);
     bool hexInspector() const;
@@ -323,6 +356,8 @@ public:
 
     // Markdown (MD-06): Cmd/Ctrl+E, remembered for each file while PlumaCode runs.
     bool toggleMarkdownMode();
+    // IM-01: an image file between the preview and its code.
+    bool toggleImagePreview();
     // MD-08: a link of `tab` (Cmd/Ctrl+click): web addresses go to the browser, local files
     // open in a tab (or in their application, if they are not text), "#heading" scrolls there.
     void openLink(DocumentTab* tab, const QString& url);
@@ -398,6 +433,7 @@ private:
     void remoteSaveFinished(DocumentTab* tab, const QString& path, const plumacode::FileResult& result);
     void discardTab(DocumentTab* tab);
     void applySettings();
+    void styleGroup(QTabWidget* group);
     void applyChrome();
     void resolveTheme();
     void showSettingsProblems();
@@ -419,6 +455,8 @@ private:
     QList<QPointer<DocumentTab>> recentTabs_;    // by last use, most recent first
     QList<QPointer<DocumentTab>> recentShown_;   // what recentPanel_ lists, by its ids
     QuickPanel* windowsPanel_ = nullptr;
+    QPointer<GitRepository> repository_;
+    QPointer<QuickPanel> branchPanel_;
     QuickPanel* keysPanel_ = nullptr;
     QWidget* startScreen_ = nullptr;
     static QString recentText(const QString& path);
@@ -489,11 +527,14 @@ private:
     plumacode::Theme theme_;
     int zoom_ = 0;
     std::optional<bool> wordWrap_;
+    std::optional<bool> markdownDark_;
     std::optional<bool> hexInspector_;  // HX-11
     std::optional<plumacode::hextools::Display> hexDisplay_;  // HX-18
     QList<QAction*> hexGroupActions_;
     QList<QAction*> hexEncodingActions_;
     QAction* hexDecimalAction_ = nullptr;
+    QAction* hexBinaryAction_ = nullptr;
+    QAction* hexClassesAction_ = nullptr;
     QAction* hexInspectorAction_ = nullptr;
     QList<QAction*> hexActions_;  // HX-11..HX-15: only for a document in hex
     QAction* wordWrapAction_ = nullptr;

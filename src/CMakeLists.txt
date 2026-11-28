@@ -8,9 +8,29 @@ qt_add_library(plumacore STATIC
     core/HexTools.h
     core/HexTemplates.cpp
     core/HexTemplates.h
+    core/HexTemplatesInternal.h
+    core/HexTemplatesMore.cpp
+    core/HexPatches.cpp
+    core/HexPatches.h
+    core/HexRecords.cpp
+    core/HexRecords.h
+    core/HexYara.cpp
+    core/HexYara.h
+    core/HexPattern.cpp
+    core/HexPattern.h
+    core/ColourCodes.cpp
+    core/ColourCodes.h
     core/Indentation.cpp
     core/Indentation.h
     core/FuzzyMatcher.cpp
+    core/Conflicts.cpp
+    core/Conflicts.h
+    core/GitFlow.cpp
+    core/GitLog.cpp
+    core/GitLog.h
+    core/GitFlow.h
+    core/GitParse.cpp
+    core/GitParse.h
     core/FuzzyMatcher.h
     core/Jsonc.cpp
     core/Jsonc.h
@@ -18,9 +38,13 @@ qt_add_library(plumacore STATIC
     core/LineDiff.cpp
     core/ThemeImport.cpp
     core/ThemeImport.h
+    core/WordDiff.cpp
+    core/WordDiff.h
     core/LineDiff.h
     core/LanguageRegistry.h
     core/Settings.cpp
+    core/SvgCss.cpp
+    core/SvgCss.h
     core/Settings.h
     core/SyntaxHighlighter.cpp
     core/SyntaxHighlighter.h
@@ -72,6 +96,22 @@ else()
     target_compile_options(plumacore PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# plumacodecs: the hex editor's tools with libraries of their own: HX-28, compressing and decoding
+# bytes, with the zlib libgit2 bundles and liblzma; HX-24, disassembling, with Capstone.
+include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
+include("${PROJECT_SOURCE_DIR}/cmake/Xz.cmake")
+# HX-24: and the disassembler, with Capstone.
+include("${PROJECT_SOURCE_DIR}/cmake/Capstone.cmake")
+qt_add_library(plumacodecs STATIC core/HexCodecs.cpp core/HexCodecs.h core/HexDisasm.cpp core/HexDisasm.h)
+target_link_libraries(plumacodecs PUBLIC plumacore PRIVATE plumacode_libgit2 liblzma capstone_static)
+target_include_directories(plumacodecs SYSTEM PRIVATE "${libgit2_SOURCE_DIR}/deps/zlib" "${xz_SOURCE_DIR}/src/liblzma/api"
+                                                      "${capstone_SOURCE_DIR}/include")
+if(MSVC)
+    target_compile_options(plumacodecs PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(plumacodecs PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 # plumamd: native Markdown live-preview engine (design decision 002).
 qt_add_library(plumamd STATIC
     markdown/MarkdownView.cpp
@@ -115,6 +155,10 @@ qt_add_library(plumaapp STATIC
     app/FinderIntegration.h
     app/GitBase.cpp
     app/GitBase.h
+    git/GitRepository.cpp
+    git/GitRepository.h
+    git/GitRunner.cpp
+    git/GitRunner.h
     app/Keymap.cpp
     app/Language.cpp
     app/Language.h
@@ -145,6 +189,27 @@ qt_add_library(plumaapp STATIC
     editor/IndentFolder.cpp
     editor/IndentFolder.h
     ui/CommandRegistry.cpp
+    ui/git/BlameView.cpp
+    ui/git/BlameView.h
+    ui/git/ChangesView.cpp
+    ui/git/ChangesView.h
+    ui/git/CommitComposer.cpp
+    ui/git/CommitComposer.h
+    ui/git/CommitView.cpp
+    ui/git/CommitView.h
+    ui/git/DiffView.cpp
+    ui/git/GitFlowDialogs.cpp
+    ui/git/GitFlowDialogs.h
+    ui/git/GitInputDialog.cpp
+    ui/git/GitInputDialog.h
+    ui/git/RepositoryActions.cpp
+    ui/git/DiffView.h
+    ui/git/GitSideBar.cpp
+    ui/git/GitSideBar.h
+    ui/git/HistoryView.cpp
+    ui/git/HistoryView.h
+    ui/git/RepositoryWindow.cpp
+    ui/git/RepositoryWindow.h
     ui/CommandRegistry.h
     ui/DocumentTab.cpp
     ui/DocumentTab.h
@@ -160,6 +225,11 @@ qt_add_library(plumaapp STATIC
     ui/FunctionKeyBar.h
     ui/HexEditor.cpp
     ui/HexEditor.h
+    ui/HexEditorTools.cpp
+    ui/HexPicture.cpp
+    ui/HexPicture.h
+    ui/HexDisassembly.cpp
+    ui/HexDisassembly.h
     ui/HexInspector.cpp
     ui/HexInspector.h
     ui/HexMinimap.cpp
@@ -170,10 +240,14 @@ qt_add_library(plumaapp STATIC
     ui/MenuBarExtras.h
     ui/GoToLineBar.cpp
     ui/GroupGrid.cpp
+    ui/TabGroup.cpp
+    ui/TabGroup.h
     ui/GroupGrid.h
     ui/GoToLineBar.h
     ui/MarkdownTarget.cpp
     ui/MarkdownTarget.h
+    ui/ImagePreview.cpp
+    ui/ImagePreview.h
     ui/InfoBar.cpp
     ui/InfoBar.h
     ui/MainWindow.cpp
@@ -189,6 +263,8 @@ qt_add_library(plumaapp STATIC
     ui/SideBar.h
     ui/QuickPanel.h
     ui/ChangeMarkers.cpp
+    ui/ConflictMarkers.cpp
+    ui/ConflictMarkers.h
     ui/ChangeMarkers.h
     ui/Chrome.cpp
     ui/Chrome.h
@@ -231,7 +307,7 @@ else()
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
 endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumamd)
+target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumacodecs plumamd PRIVATE Qt6::Svg)
 # DG-14: reading a file's version in its git repository, built in.
 include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
 target_link_libraries(plumaapp PRIVATE plumacode_libgit2)
@@ -400,7 +476,7 @@ endif()
 # plumaapp, so the tests have them too; Qt's own (qtbase_es) come from the Qt in use.
 find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
 qt_add_translations(TARGETS plumaapp
-    SOURCE_TARGETS plumacore plumamd plumaapp plumacode
+    SOURCE_TARGETS plumacore plumacodecs plumamd plumaapp plumacode
     TS_FILES "${PROJECT_SOURCE_DIR}/translations/plumacode_es.ts"
     RESOURCE_PREFIX "/i18n"
     LUPDATE_OPTIONS -no-obsolete -locations none)
