@@ -28,6 +28,7 @@
 
 #include "editor/EditorView.h"
 #include "ui/ChangeMarkers.h"
+#include "ui/ConflictMarkers.h"
 #include "fs/FileSystem.h"
 #include "fs/Paths.h"
 #include "remote/Connection.h"
@@ -155,6 +156,10 @@ DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
         }
     });
     connect(editor_, &ScintillaEditBase::notifyChange, this, &DocumentTab::contentChanged);
+    // GT-40: conflicts git left in the file, with buttons to choose a side.
+    conflicts_ = new ConflictMarkers(editor_);
+    connect(this, &DocumentTab::loadFinished, conflicts_, &ConflictMarkers::schedule);
+    connect(this, &DocumentTab::documentReplaced, conflicts_, &ConflictMarkers::schedule);
 }
 
 DocumentTab::~DocumentTab() {

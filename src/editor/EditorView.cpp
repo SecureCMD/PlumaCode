@@ -222,14 +222,14 @@ void EditorView::applyDefaults() {
     send(SCI_SETMARGINTYPEN, 1, SC_MARGIN_SYMBOL);
     // The comparison tints (G-13) are line backgrounds, which Scintilla only paints for markers
     // that some margin's mask includes; this margin draws nothing for them.
-    send(SCI_SETMARGINMASKN, 1, kChangeMask | (1 << kCompareRemoved) | (1 << kCompareAdded));
+    send(SCI_SETMARGINMASKN, 1, kChangeMask | (1 << kCompareRemoved) | (1 << kCompareAdded) | kConflictMask);
     send(SCI_SETMARGINWIDTHN, 1, 0);  // shown with setChangeMarginVisible()
     send(SCI_SETMARGINSENSITIVEN, 1, 1);  // DG-05: a click on a mark shows the change
     // A bar for added and modified lines; a triangle where lines were deleted.
     send(SCI_MARKERDEFINE, kChangeAdded, SC_MARK_FULLRECT);
     send(SCI_MARKERDEFINE, kChangeModified, SC_MARK_FULLRECT);
     send(SCI_MARKERDEFINE, kChangeDeleted, SC_MARK_ARROW);
-    for (const int marker : {kCompareRemoved, kCompareAdded}) {
+    for (const int marker : {kCompareRemoved, kCompareAdded, kConflictOurs, kConflictTheirs, kConflictMarker}) {
         send(SCI_MARKERDEFINE, marker, SC_MARK_BACKGROUND);
         send(SCI_MARKERSETALPHA, marker, 70);
     }
@@ -296,6 +296,9 @@ void EditorView::applyStyles() {
     send(SCI_SETMARGINBACKN, 1, bgr(e.lineNumberBackground));
     send(SCI_MARKERSETBACK, kCompareRemoved, bgr(e.diffDeleted));
     send(SCI_MARKERSETBACK, kCompareAdded, bgr(e.diffAdded));
+    send(SCI_MARKERSETBACK, kConflictOurs, bgr(e.diffAdded));
+    send(SCI_MARKERSETBACK, kConflictTheirs, bgr(e.diffModified));
+    send(SCI_MARKERSETBACK, kConflictMarker, bgr(e.lineNumber));
     // DG-05: the original lines of a change, in the deleted lines' colour on the margin's.
     send(SCI_STYLESETFORE, kPeekStyle, bgr(e.diffDeleted));
     if (scrollMarks_)

@@ -25,7 +25,7 @@ class GitSideBar : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Kind { Section, WorkingCopy, Stashes, Stash, Folder, Local, Remote, RemoteName, Tag, History };
+    enum class Kind { Section, WorkingCopy, Stashes, Stash, Folder, Local, Remote, RemoteName, Tag, History, Reflog, Submodule, Worktree };
     static constexpr int kKindRole = Qt::UserRole;
     static constexpr int kNameRole = Qt::UserRole + 1;
 
@@ -51,6 +51,11 @@ signals:
     void historyChosen(const QString& ref);
     // GT-33: a stash chosen ("stash@{0}"): its changes.
     void stashChosen(const QString& name);
+    // GT-42: Reflog chosen.
+    void reflogChosen();
+    // GT-43: a submodule (its path from the root) or another worktree (its full path) to open.
+    void submoduleOpenRequested(const QString& path);
+    void worktreeOpenRequested(const QString& path);
 
 private:
     void applyFilter();
