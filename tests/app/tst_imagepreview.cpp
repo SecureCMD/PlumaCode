@@ -212,6 +212,23 @@ private slots:
         QVERIFY(!tab->imagePreview()->error().isEmpty());
     }
 
+    // MD-19: CSS custom properties, light and dark: the dark ones on the dark backdrop.
+    void svgWithLightAndDarkStyles() {
+        Window w;
+        w.show();
+        const QByteArray themed =
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\">"
+            "<style>svg{--bg:#00ff00}@media (prefers-color-scheme:dark){svg{--bg:#0000ff}}.bg{fill:var(--bg)}</style>"
+            "<rect class=\"bg\" width=\"40\" height=\"20\"/></svg>";
+        QVERIFY(w.openFile(file(QStringLiteral("themed.svg"), themed)));
+        ImagePreview* preview = w.currentDocument()->imagePreview();
+        QCOMPARE(centre(preview), QColor(0x00, 0xFF, 0x00));
+        preview->setBackdrop(ImagePreview::Backdrop::Dark);
+        QCOMPARE(centre(preview), QColor(0x00, 0x00, 0xFF));
+        preview->setBackdrop(ImagePreview::Backdrop::Light);
+        QCOMPARE(centre(preview), QColor(0x00, 0xFF, 0x00));
+    }
+
     void zoom() {
         Window w;
         w.resize(900, 700);

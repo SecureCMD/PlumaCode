@@ -98,6 +98,8 @@ private:
     QLabel* zoomLabel_ = nullptr;
     QLabel* info_ = nullptr;
 
+    QByteArray data_;  // as given to setData()
+    QString suffix_;
     std::unique_ptr<QSvgRenderer> svg_;
     QImage image_;
     QSize size_;
