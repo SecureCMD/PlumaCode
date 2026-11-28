@@ -34,6 +34,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ### Fixes
 
+- **SVG images in Markdown drawn black:** SVGs coloured with CSS custom properties (`var(--ink)`), light and dark styles, `rgba()` colours, `feDropShadow` or class rules on elements with their own stroke width came out as black shapes. They are now drawn as in a browser, light or dark with the preview; the image preview draws them the same way. Images changed on disk are shown again as they are now.
 - **Spaces in table cells:** a space typed at the end of a cell's text stays there and shows, and the next letter goes after it. Before, typing "a b" in a cell gave "ab", and Backspace after a space deleted the letter before it.
 - **Table headers cut short:** a column as wide as its text shows all of it, without an ellipsis.
 

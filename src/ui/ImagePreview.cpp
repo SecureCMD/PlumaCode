@@ -20,6 +20,8 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
+#include "core/SvgCss.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -269,6 +271,8 @@ bool ImagePreview::canShow(const QString& path) {
 }
 
 void ImagePreview::setData(const QByteArray& bytes, const QString& suffix) {
+    data_ = bytes;
+    suffix_ = suffix;
     const QSize before = size_;
     const bool wasValid = isValid();
     svg_.reset();
@@ -285,7 +289,9 @@ void ImagePreview::setData(const QByteArray& bytes, const QString& suffix) {
     if (looksSvg) {
         auto renderer = std::make_unique<QSvgRenderer>();
         renderer->setAspectRatioMode(Qt::KeepAspectRatio);
-        if (renderer->load(bytes) && renderer->isValid()) {
+        // MD-19: custom properties and light/dark styles, which Qt does not read; the dark
+        // ones on the dark backdrop.
+        if (renderer->load(plumacode::svgcss::resolve(bytes, backdrop_ == Backdrop::Dark)) && renderer->isValid()) {
             QSize own = renderer->defaultSize();
             if (own.isEmpty()) own = renderer->viewBoxF().size().toSize();
             if (own.isEmpty()) own = QSize(512, 512);
@@ -334,6 +340,8 @@ void ImagePreview::setWaiting() {
 void ImagePreview::clear() {
     svg_.reset();
     image_ = QImage();
+    data_.clear();
+    suffix_.clear();
     size_ = {};
     format_.clear();
     error_.clear();
@@ -405,7 +413,10 @@ void ImagePreview::actualSize() {
 }
 
 void ImagePreview::setBackdrop(Backdrop backdrop) {
+    const bool redraw = svg_ && plumacode::svgcss::dependsOnAppearance(data_) &&
+                        (backdrop == Backdrop::Dark) != (backdrop_ == Backdrop::Dark);
     backdrop_ = backdrop;
+    if (redraw) setData(data_, suffix_);
     updateBar();
     canvas_->viewport()->update();
 }

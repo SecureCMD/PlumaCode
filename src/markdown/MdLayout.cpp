@@ -119,6 +119,7 @@ MdLayout::MdLayout(QTextDocument* document) : QAbstractTextDocumentLayout(docume
 
 void MdLayout::setTheme(const plumacode::Theme& theme) {
     theme_ = theme;
+    images_->setDark(plumacode::markdownIsDark(theme));  // MD-19
     const plumacode::Theme::Markdown& m = theme.markdown;
     QFont text = QApplication::font();
     if (!m.fontFamily.isEmpty()) text.setFamilies(m.fontFamily.split(u',', Qt::SkipEmptyParts));

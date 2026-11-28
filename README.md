@@ -213,6 +213,10 @@ file is saved exactly as written: PlumaCode never reformats it.
 - Links open with Cmd/Ctrl+click. Images show inline; pasting or dropping one saves it in an
   `attachments` folder next to the document (`"markdown": {"attachmentsFolder": …}`) and adds
   the link.
+- SVG images are drawn as browsers draw them, also where Qt alone would not: colours from CSS
+  custom properties (`var(--ink)`), light and dark styles (`prefers-color-scheme`, following
+  the preview's appearance), colours with alpha, drop shadows and class rules. An image
+  changed on disk, or saved after it was linked, shows again as it is now.
 - Images from the internet are not loaded until you ask: click the placeholder to load them in
   that document, or always (`"markdown": {"remoteImages": "always"}`).
 - **Tables** stay a grid while you edit them: type in the cells, Tab and Shift+Tab go from cell
@@ -237,7 +241,8 @@ saving. The bar above the image zooms (− and +, Cmd/Ctrl + wheel or a pinch), 
 the window or shows it at its actual size (keys `+`, `-`, `0` and `1`, or a double click), and
 changes the backdrop behind transparent parts: checkerboard, light or dark. Drag to move around
 an enlarged image; pixels stay square when enlarged. The status bar shows the size in pixels and
-the zoom. `"imagePreview": false` opens images as before, as code or bytes.
+the zoom. SVG styles for dark mode are used on the dark backdrop. `"imagePreview": false` opens
+images as before, as code or bytes.
 
 ## Hex editor
 
@@ -621,6 +626,7 @@ for macOS next to it; commit the results.
 | `tst_remotewindow` (HX-21) | A large binary file on a server read as it is shown: blocks asked for and arriving, editing reading the rest, saving, reloading, finding after reading it all |
 | `tst_hextools` | The hex editor's tools: binary alignment (insertions, deletions and changes at random cover both files in order; periodic data; 32 MB in a moment; cancelling); the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
 | `tst_hexcodecs` | Decompressing data other programs made (zlib, deflate, gzip, xz, LZMA), cut short and damaged; every codec both ways; output limits against small files that expand hugely; IPS patches (run-length records, truncation, the "EOF" offset) and BPS ones (from a buffer with moved bytes, random changes, the wrong original, damage); XOR keys of one byte and from known text; disassembly in every architecture (all bytes covered, jump and call targets) and the test's own executable from its entry point; Intel HEX and S-record read (Wikipedia's examples, extended addresses, gaps, errors by line) and written; character tables and relative search across blocks |
+| `tst_svgcss` | SVG rewritten so that Qt draws it as a browser does: CSS custom properties with fallbacks and nesting, light and dark `prefers-color-scheme` styles, colours with alpha as an opacity, `feDropShadow` expanded, stray `<clipPath>`s into `<defs>`, simple class rules into each element's style; plain SVG untouched |
 | `tst_hexyara` | YARA rules: text, hex (nibble wildcards, jumps, alternatives) and regex strings with their modifiers, overlapping matches, every kind of condition, undefined values, earlier rules, and errors that say the line |
 | `tst_gitparse` | git's output read: the working copy's status (renames, conflicts, submodules, untracked files, paths with spaces and UTF-8), branches with their upstream and ↑↓, tags, stashes, blame, submodules, worktrees, quoted paths, unified diffs (added, deleted, renamed, binary, mode changes, no newline at the end); the words that change between two lines; patches of a hunk or some of its lines, to stage, unstage or discard (counts, positions, new files, quoted paths) |
 | `tst_gitrepository` | A repository made by the test, read with the system's git: status, branches, remotes, tags, stashes, changes from outside seen; switching branches with and without changes in the way, with a stash that comes back (or stays when it conflicts); a remote branch checked out as a local one; each kind of file's changes; files staged and unstaged (also before the first commit), lines of a hunk and of a new file staged and unstaged, lines and files discarded, a commit, an amended one and one a hook stops; fetch, pull (merge and rebase, with changes in the way stashed), push, a push turned down, a new branch published; git's user name and password questions answered through PlumaCode (as GIT_ASKPASS) or cancelled; the history in pages, of a branch, of all of them, searched by message and file, and a commit's detail (also the first one) |

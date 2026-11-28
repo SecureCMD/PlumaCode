@@ -43,6 +43,8 @@ qt_add_library(plumacore STATIC
     core/LineDiff.h
     core/LanguageRegistry.h
     core/Settings.cpp
+    core/SvgCss.cpp
+    core/SvgCss.h
     core/Settings.h
     core/SyntaxHighlighter.cpp
     core/SyntaxHighlighter.h
