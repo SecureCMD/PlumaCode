@@ -70,6 +70,12 @@ public:
     // The history of `ref` (empty: the current branch).
     void showRef(const QString& ref);
     QString ref() const { return query_.ref; }
+    // GT-42: the reflog; a file's history (across renames); the history of some lines of a
+    // file ("12,14:src/a.cpp"); the history from one commit.
+    void showQuery(const GitRepository::LogQuery& query, const QString& title);
+    void showReflog();
+    void showFileHistory(const QString& path);
+    void showLineHistory(const QString& path, int first, int last);
     // What the title says (a comparison, a stash).
     void setTitle(const QString& title);
     // Reads it again from the start (the repository changed), keeping the commit chosen.

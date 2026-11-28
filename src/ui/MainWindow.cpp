@@ -21,6 +21,8 @@
 #include <QHash>
 #include <QKeySequence>
 #include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressDialog>
@@ -1535,6 +1537,14 @@ void MainWindow::createMenus() {
     QMenu* gitMenu = menuBar()->addMenu(tr("&Git"));
     command(gitMenu, "open_repository", tr("Open &Repository"), [this] { openRepository(); });
     command(gitMenu, "switch_branch", tr("Switch &Branch…"), [this] { switchBranch(); });
+    gitMenu->addSeparator();
+    command(gitMenu, "git_file_history", tr("File &History"), [this] { gitFileHistory(); });
+    command(gitMenu, "git_blame", tr("Bl&ame"), [this] { gitBlame(); });
+    command(gitMenu, "git_line_history", tr("Who Changed This &Line"), [this] { gitLineHistory(); });
+    gitMenu->addSeparator();
+    QMenu* recentRepos = gitMenu->addMenu(tr("Recent Re&positories"));
+    recentRepos->setObjectName(QStringLiteral("recentRepositories"));
+    connect(recentRepos, &QMenu::aboutToShow, this, [this, recentRepos] { fillRecentRepositories(recentRepos); });
 
     QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
     windowMenu_ = windowMenu;
@@ -2194,7 +2204,7 @@ void MainWindow::switchBranch() {
     RepositoryWindow::pickBranch(this, branchPanel_, repository_);
 }
 
-void MainWindow::openRepository(const QString& from) {
+void MainWindow::openRepository(const QString& from, std::function<void(RepositoryWindow*)> then) {
     // The window's folder, or the current document's.
     QString folder = from.isEmpty() ? folder_ : from;
     if (folder.isEmpty() && currentDocument() && !currentDocument()->path().isEmpty())
@@ -2204,7 +2214,7 @@ void MainWindow::openRepository(const QString& from) {
                                                           : tr("Repositories on servers cannot be opened yet."));
         return;
     }
-    GitRepository::find(folder, settings_->settings().gitPath, this, [this](GitRepository* repository, const QString& error) {
+    GitRepository::find(folder, settings_->settings().gitPath, this, [this, then](GitRepository* repository, const QString& error) {
         if (!repository) {
             showError(tr("Open Repository"), error.contains(QStringLiteral("installed"))
                                                   ? tr("git is not installed, or the path in the \"gitPath\" setting is wrong. "
@@ -2216,6 +2226,8 @@ void MainWindow::openRepository(const QString& from) {
         if (!window) {
             window = new RepositoryWindow(repository);
             connect(window, &RepositoryWindow::openRequested, this, &MainWindow::openFromRepository);
+            // GT-43: a submodule or another worktree, in a window of its own.
+            connect(window, &RepositoryWindow::openRepositoryRequested, this, [this](const QString& path) { openRepository(path); });
             // Its size, columns and options, kept with the editor's session.
             if (session_) {
                 const QByteArray hash = QCryptographicHash::hash(repository->root().toUtf8(), QCryptographicHash::Sha1).toHex().left(20);
@@ -2231,6 +2243,81 @@ void MainWindow::openRepository(const QString& from) {
         window->show();
         window->raise();
         window->activateWindow();
+        // GT-43: kept for Git → Recent Repositories.
+        if (session_) {
+            const QString file = session_->root() + QStringLiteral("/Git/recent.json");
+            QStringList recent = recentRepositories();
+            recent.removeAll(repository->root());
+            recent.prepend(repository->root());
+            while (recent.size() > 12) recent.removeLast();
+            QDir().mkpath(QFileInfo(file).absolutePath());
+            QSaveFile f(file);
+            if (f.open(QIODevice::WriteOnly)) {
+                f.write(QJsonDocument(QJsonArray::fromStringList(recent)).toJson());
+                f.commit();
+            }
+        }
+        if (then) then(window);
+    });
+}
+
+QStringList MainWindow::recentRepositories() const {
+    QStringList list;
+    if (!session_) return list;
+    QFile f(session_->root() + QStringLiteral("/Git/recent.json"));
+    if (!f.open(QIODevice::ReadOnly)) return list;
+    for (const QJsonValue& v : QJsonDocument::fromJson(f.readAll()).array())
+        if (QFileInfo(v.toString()).isDir()) list << v.toString();
+    return list;
+}
+
+void MainWindow::fillRecentRepositories(QMenu* menu) {
+    menu->clear();
+    const QStringList recent = recentRepositories();
+    for (const QString& root : recent)
+        menu->addAction(QFileInfo(root).fileName() + QStringLiteral("  —  ") + plumacode::paths::display(root), this, [this, root] { openRepository(root); });
+    if (recent.isEmpty()) menu->addAction(tr("(none yet)"))->setEnabled(false);
+}
+
+namespace {
+
+// The current document's path from its repository's root, or empty.
+QString inRepository(const RepositoryWindow* window, const QString& path) {
+    if (!window || !window->repository() || path.isEmpty()) return {};
+    const QString relative = QDir(window->repository()->root()).relativeFilePath(path);
+    return relative.startsWith(QLatin1String("..")) ? QString() : relative;
+}
+
+}  // namespace
+
+void MainWindow::gitFileHistory() {
+    DocumentTab* doc = currentDocument();
+    if (!doc || doc->path().isEmpty() || plumacode::paths::isRemote(doc->path())) return;
+    const QString path = doc->path();
+    openRepository(QFileInfo(path).absolutePath(), [path](RepositoryWindow* window) {
+        if (const QString relative = inRepository(window, path); !relative.isEmpty()) window->showFileHistory(relative);
+    });
+}
+
+void MainWindow::gitBlame() {
+    DocumentTab* doc = currentDocument();
+    if (!doc || doc->path().isEmpty() || plumacode::paths::isRemote(doc->path())) return;
+    const QString path = doc->path();
+    const int line = doc->editor()->caretLine();
+    openRepository(QFileInfo(path).absolutePath(), [path, line](RepositoryWindow* window) {
+        if (const QString relative = inRepository(window, path); !relative.isEmpty()) window->blame(relative, line);
+    });
+}
+
+void MainWindow::gitLineHistory() {
+    DocumentTab* doc = currentDocument();
+    if (!doc || doc->path().isEmpty() || plumacode::paths::isRemote(doc->path())) return;
+    const QString path = doc->path();
+    EditorView* e = doc->editor();
+    const auto first = int(e->send(SCI_LINEFROMPOSITION, e->send(SCI_GETSELECTIONSTART))) + 1;
+    const auto last = int(e->send(SCI_LINEFROMPOSITION, e->send(SCI_GETSELECTIONEND))) + 1;
+    openRepository(QFileInfo(path).absolutePath(), [path, first, last](RepositoryWindow* window) {
+        if (const QString relative = inRepository(window, path); !relative.isEmpty()) window->showLineHistory(relative, first, last);
     });
 }
 

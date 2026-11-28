@@ -136,6 +136,40 @@ struct PatchPart {
 // only (the rename itself stays). Empty if the parts change nothing.
 QByteArray buildPatch(const FileDiff& file, const QList<PatchPart>& parts, bool reverse);
 
+// GT-42: who changed each line last, from `git blame --porcelain`.
+struct BlameLine {
+    QString oid;
+    int line = 0;         // in the file now, 1-based
+    int originalLine = 0; // in that commit
+    QString author;
+    qint64 date = 0;
+    QString summary;      // the commit's subject
+    QString originalPath; // where the line was in that commit (renames)
+    QByteArray text;
+    bool uncommitted() const { return oid.startsWith(QLatin1String("0000000")); }
+};
+QList<BlameLine> parseBlame(QByteArrayView out);
+
+// GT-43: `git submodule status`: each submodule's path, the commit it is at, and its state:
+// ' ' as recorded, '+' at another commit, '-' not checked out, 'U' in conflict.
+struct Submodule {
+    QString path;
+    QString oid;
+    char state = ' ';
+    QString describe;  // "(v1.2-3-gabc)"
+};
+QList<Submodule> parseSubmodules(QByteArrayView out);
+
+// GT-43: `git worktree list --porcelain`.
+struct Worktree {
+    QString path;
+    QString oid;
+    QString branch;  // empty: detached
+    bool bare = false;
+    bool locked = false;
+};
+QList<Worktree> parseWorktrees(QByteArrayView out);
+
 // A path as git prints it: "a b" as is, "\"tab\\there\"" quoted in C style, with octal escapes
 // for bytes that are not printable.
 QString unquotePath(QByteArrayView path);

@@ -2,6 +2,59 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es" sourcelanguage="en">
 <context>
+    <name>BlameView</name>
+    <message>
+        <source>Blame — %1</source>
+        <translation>Blame — %1</translation>
+    </message>
+    <message>
+        <source>Reading who changed each line of %1…</source>
+        <translation>Leyendo quién cambió cada línea de %1…</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Fecha</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Línea</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Lines and who changed them</source>
+        <translation>Líneas y quién las cambió</translation>
+    </message>
+    <message>
+        <source>%1: who changed each line last. Double-click a line to see its commit.</source>
+        <translation>%1: quién cambió cada línea por última vez. Doble clic en una línea para ver su commit.</translation>
+    </message>
+    <message>
+        <source>not committed</source>
+        <translation>sin commit</translation>
+    </message>
+    <message>
+        <source>Not committed yet</source>
+        <translation>Aún sin commit</translation>
+    </message>
+    <message>
+        <source>%1 %2
+%3, %4</source>
+        <translation>%1 %2
+%3, %4</translation>
+    </message>
+</context>
+<context>
     <name>ChangeMarkers</name>
     <message>
         <source>Changes are marked against the saved file: %1</source>
@@ -134,6 +187,26 @@
         <source>Working Copy: %1 changed, %2 staged</source>
         <translation>Copia de trabajo: %1 cambiados, %2 preparados</translation>
     </message>
+    <message>
+        <source>Resolve Using &amp;Mine</source>
+        <translation>Resolver con lo &amp;mío</translation>
+    </message>
+    <message>
+        <source>Resolve Using &amp;Theirs</source>
+        <translation>Resolver con lo &amp;suyo</translation>
+    </message>
+    <message>
+        <source>Mark as &amp;Resolved</source>
+        <translation>Marcar como &amp;resuelto</translation>
+    </message>
+    <message>
+        <source>File &amp;History</source>
+        <translation>&amp;Historial del archivo</translation>
+    </message>
+    <message>
+        <source>&amp;Blame</source>
+        <translation>&amp;Blame</translation>
+    </message>
 </context>
 <context>
     <name>CommandLine</name>
@@ -250,6 +323,25 @@
     <message>
         <source>The commit changes no files.</source>
         <translation>El commit no cambia ningún archivo.</translation>
+    </message>
+</context>
+<context>
+    <name>ConflictMarkers</name>
+    <message>
+        <source>Keep Mine</source>
+        <translation>Mantener los míos</translation>
+    </message>
+    <message>
+        <source>Keep Theirs</source>
+        <translation>Quedarse con lo suyo</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Quedarse con los dos</translation>
+    </message>
+    <message>
+        <source>Mine: %1 · Theirs: %2</source>
+        <translation>Mío: %1 · Suyo: %2</translation>
     </message>
 </context>
 <context>
@@ -1009,6 +1101,10 @@
         <source>git said something unexpected about %1.</source>
         <translation>git dijo algo inesperado sobre %1.</translation>
     </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>No se pudo escribir %1.</translation>
+    </message>
 </context>
 <context>
     <name>GitSideBar</name>
@@ -1071,6 +1167,50 @@
     <message>
         <source>The commits of the current branch</source>
         <translation>Los commits de la rama actual</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>&amp;Abrir</translation>
+    </message>
+    <message>
+        <source>Reflog</source>
+        <translation>Reflog</translation>
+    </message>
+    <message>
+        <source>Where HEAD has been: commits, checkouts, resets… (to find lost work)</source>
+        <translation>Por dónde ha pasado HEAD: commits, cambios de rama, resets… (para encontrar trabajo perdido)</translation>
+    </message>
+    <message>
+        <source>Submodules</source>
+        <translation>Submódulos</translation>
+    </message>
+    <message>
+        <source>moved</source>
+        <translation>movido</translation>
+    </message>
+    <message>
+        <source>not here</source>
+        <translation>no está</translation>
+    </message>
+    <message>
+        <source>conflict</source>
+        <translation>conflicto</translation>
+    </message>
+    <message>
+        <source>%1 at %2 %3
+Double-click to open it</source>
+        <translation>%1 en %2 %3
+Doble clic para abrirlo</translation>
+    </message>
+    <message>
+        <source>Worktrees</source>
+        <translation>Worktrees</translation>
+    </message>
+    <message>
+        <source>%1
+Double-click to open it</source>
+        <translation>%1
+Doble clic para abrirlo</translation>
     </message>
 </context>
 <context>
@@ -2570,6 +2710,18 @@
     <message>
         <source>Copy &amp;Subject</source>
         <translation>Copiar el &amp;asunto</translation>
+    </message>
+    <message>
+        <source>Reflog: where HEAD has been</source>
+        <translation>Reflog: por dónde ha pasado HEAD</translation>
+    </message>
+    <message>
+        <source>History of line %1 of %2</source>
+        <translation>Historial de la línea %1 de %2</translation>
+    </message>
+    <message>
+        <source>History of lines %1–%2 of %3</source>
+        <translation>Historial de las líneas %1–%2 de %3</translation>
     </message>
 </context>
 <context>
@@ -4209,6 +4361,26 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>git is not installed, or the path in the &quot;gitPath&quot; setting is wrong. You can get it from https://git-scm.com.</source>
         <translation>git no está instalado, o la ruta del ajuste &quot;gitPath&quot; no es correcta. Puedes descargarlo de https://git-scm.com.</translation>
     </message>
+    <message>
+        <source>File &amp;History</source>
+        <translation>&amp;Historial del archivo</translation>
+    </message>
+    <message>
+        <source>Bl&amp;ame</source>
+        <translation>Bl&amp;ame</translation>
+    </message>
+    <message>
+        <source>Who Changed This &amp;Line</source>
+        <translation>Quién cambió esta &amp;línea</translation>
+    </message>
+    <message>
+        <source>Recent Re&amp;positories</source>
+        <translation>Repositorios recien&amp;tes</translation>
+    </message>
+    <message>
+        <source>(none yet)</source>
+        <translation>(todavía ninguno)</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -4495,24 +4667,12 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>¿Descartar los cambios de %1 archivos?</translation>
     </message>
     <message>
-        <source>The files go back to how they are in the last commit. New files go to the trash.</source>
-        <translation>Los archivos vuelven a como están en el último commit. Los archivos nuevos van a la papelera.</translation>
-    </message>
-    <message>
-        <source>The files go back to how they are in the last commit. This cannot be undone.</source>
-        <translation>Los archivos vuelven a como están en el último commit. No se puede deshacer.</translation>
-    </message>
-    <message>
         <source>&amp;Discard</source>
         <translation>&amp;Descartar</translation>
     </message>
     <message>
         <source>Discard these changes in %1?</source>
         <translation>¿Descartar estos cambios de %1?</translation>
-    </message>
-    <message>
-        <source>They are taken out of the file in the working copy. This cannot be undone.</source>
-        <translation>Se quitan del archivo en la copia de trabajo. No se puede deshacer.</translation>
     </message>
     <message>
         <source>Committing…</source>
@@ -5113,6 +5273,122 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Stash %1</source>
         <translation>Stash %1</translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation>Merge</translation>
+    </message>
+    <message>
+        <source>&amp;Undo</source>
+        <translation>&amp;Deshacer</translation>
+    </message>
+    <message>
+        <source>&amp;Continue</source>
+        <translation>&amp;Continuar</translation>
+    </message>
+    <message>
+        <source>A&amp;bort</source>
+        <translation>A&amp;bortar</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Preparar</translation>
+    </message>
+    <message>
+        <source>Unstage</source>
+        <translation>Quitar de lo preparado</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>The files go back to how they are in the last commit. New files go to the trash. Undo brings them back.</source>
+        <translation>Los archivos vuelven a como están en el último commit. Los archivos nuevos van a la papelera. Deshacer los recupera.</translation>
+    </message>
+    <message>
+        <source>The files go back to how they are in the last commit. Undo brings them back.</source>
+        <translation>Los archivos vuelven a como están en el último commit. Deshacer los recupera.</translation>
+    </message>
+    <message>
+        <source>They are taken out of the file in the working copy. Undo brings them back.</source>
+        <translation>Se quitan del archivo en la copia de trabajo. Deshacer los recupera.</translation>
+    </message>
+    <message>
+        <source>Amend</source>
+        <translation>Modificar commit</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>A merge is half done.</source>
+        <translation>Hay un merge a medias.</translation>
+    </message>
+    <message>
+        <source>A rebase is half done.</source>
+        <translation>Hay un rebase a medias.</translation>
+    </message>
+    <message>
+        <source>A cherry-pick is half done.</source>
+        <translation>Hay un cherry-pick a medias.</translation>
+    </message>
+    <message>
+        <source>A revert is half done.</source>
+        <translation>Hay un revert a medias.</translation>
+    </message>
+    <message>
+        <source>%1 stopped half way.</source>
+        <translation>%1 se paró a medias.</translation>
+    </message>
+    <message>
+        <source>1 file is in conflict: resolve it (its menu, or the editor&apos;s buttons) and stage it, then Continue.</source>
+        <translation>Hay 1 archivo en conflicto: resuélvelo (con su menú o con los botones del editor), prepáralo y pulsa Continuar.</translation>
+    </message>
+    <message>
+        <source>%1 files are in conflict: resolve them (their menu, or the editor&apos;s buttons) and stage them, then Continue.</source>
+        <translation>Hay %1 archivos en conflicto: resuélvelos (con su menú o con los botones del editor), prepáralos y pulsa Continuar.</translation>
+    </message>
+    <message>
+        <source>Continue to finish it, or Abort to go back to how it was.</source>
+        <translation>Continuar para terminarlo, o Abortar para volver a como estaba.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Continuar</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>Abortar</translation>
+    </message>
+    <message>
+        <source>Could not resolve the conflict.</source>
+        <translation>No se pudo resolver el conflicto.</translation>
+    </message>
+    <message>
+        <source>&amp;Undo %1</source>
+        <translation>&amp;Deshacer «%1»</translation>
+    </message>
+    <message>
+        <source>Nothing to undo</source>
+        <translation>Nada que deshacer</translation>
+    </message>
+    <message>
+        <source>Undo the last %1</source>
+        <translation>Deshacer la última acción: %1</translation>
+    </message>
+    <message>
+        <source>Undone: %1.</source>
+        <translation>Deshecho: %1.</translation>
+    </message>
+    <message>
+        <source>Could not undo %1.</source>
+        <translation>No se pudo deshacer «%1».</translation>
+    </message>
+    <message>
+        <source>History from %1</source>
+        <translation>Historial desde %1</translation>
     </message>
 </context>
 <context>

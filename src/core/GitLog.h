@@ -26,6 +26,9 @@ struct Commit {
 
 // For `git log --format=` with parseLog(): fields separated by NUL, commits by 0x1e.
 extern const char* const kLogFormat;
+// The same with the separator first and a NUL after the subject: for output with more after
+// each commit (`git log -L` puts the line's changes there), which parseLog() leaves out.
+extern const char* const kPatchLogFormat;
 QList<Commit> parseLog(QByteArrayView out);
 
 // One row of the graph: where its commit's dot is and the lines through the row. Lanes are

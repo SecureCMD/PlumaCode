@@ -3,6 +3,8 @@
 
 #include "core/GitParse.h"
 
+#include <QHash>
+
 namespace plumacode::gitparse {
 
 namespace {
@@ -452,6 +454,104 @@ QByteArray buildPatch(const FileDiff& file, const QList<PatchPart>& parts, bool 
     patch += "--- " + (created ? QByteArray("/dev/null") : a) + '\n';
     patch += "+++ " + (deleted ? QByteArray("/dev/null") : b) + '\n';
     return patch + body;
+}
+
+QList<BlameLine> parseBlame(QByteArrayView out) {
+    // Each line: "<oid> <original> <final> [<group size>]", the commit's headers the first time
+    // it shows up, then "\t<text>".
+    struct Info {
+        QString author;
+        qint64 date = 0;
+        QString summary;
+        QString filename;
+    };
+    QHash<QString, Info> commits;
+    QList<BlameLine> lines;
+    BlameLine current;
+    bool inLine = false;
+    for (QByteArrayView l : records(out, '\n')) {
+        if (!inLine) {
+            const QList<QByteArrayView> f = fields(l, 4);
+            if (f.size() < 3 || f[0].size() < 40) continue;
+            current = BlameLine();
+            current.oid = QString::fromLatin1(f[0]);
+            current.originalLine = number(f[1]);
+            current.line = number(f[2]);
+            inLine = true;
+            continue;
+        }
+        Info& info = commits[current.oid];
+        if (l.startsWith('\t')) {
+            current.text = l.sliced(1).toByteArray();
+            current.author = info.author;
+            current.date = info.date;
+            current.summary = info.summary;
+            current.originalPath = info.filename;
+            lines.append(current);
+            inLine = false;
+        } else if (l.startsWith("author ")) {
+            info.author = QString::fromUtf8(l.sliced(7));
+        } else if (l.startsWith("author-time ")) {
+            info.date = l.sliced(12).toLongLong();
+        } else if (l.startsWith("summary ")) {
+            info.summary = QString::fromUtf8(l.sliced(8));
+        } else if (l.startsWith("filename ")) {
+            info.filename = unquotePath(l.sliced(9));
+        }
+    }
+    return lines;
+}
+
+QList<Submodule> parseSubmodules(QByteArrayView out) {
+    QList<Submodule> list;
+    for (QByteArrayView l : records(out, '\n')) {
+        if (l.size() < 42) continue;
+        Submodule m;
+        m.state = l[0];
+        const QByteArrayView rest = l.sliced(1);
+        const qsizetype space = rest.indexOf(' ');
+        if (space < 0) continue;
+        m.oid = QString::fromLatin1(rest.first(space));
+        QByteArrayView path = rest.sliced(space + 1);
+        // "path (describe)"
+        if (path.endsWith(')')) {
+            const qsizetype open = path.lastIndexOf(" (");
+            if (open > 0) {
+                m.describe = QString::fromUtf8(path.sliced(open + 1));
+                path = path.first(open);
+            }
+        }
+        m.path = unquotePath(path);
+        list.append(m);
+    }
+    return list;
+}
+
+QList<Worktree> parseWorktrees(QByteArrayView out) {
+    QList<Worktree> list;
+    Worktree w;
+    bool any = false;
+    auto flush = [&] {
+        if (any && !w.path.isEmpty()) list.append(w);
+        w = Worktree();
+        any = false;
+    };
+    for (QByteArrayView l : records(out, '\n')) {
+        if (l.isEmpty()) {
+            flush();
+            continue;
+        }
+        any = true;
+        if (l.startsWith("worktree ")) w.path = QString::fromUtf8(l.sliced(9));
+        else if (l.startsWith("HEAD ")) w.oid = QString::fromLatin1(l.sliced(5));
+        else if (l.startsWith("branch ")) {
+            w.branch = QString::fromUtf8(l.sliced(7));
+            if (w.branch.startsWith(QLatin1String("refs/heads/"))) w.branch = w.branch.sliced(11);
+        } else if (l == "bare") w.bare = true;
+        else if (l.startsWith("locked")) w.locked = true;
+    }
+    flush();
+    return list;
 }
 
 }  // namespace plumacode::gitparse

@@ -110,7 +110,9 @@ public:
         int count = 300;
         QString grep;         // in the message (any case)
         QString author;       // in the author's name or address
-        QString path;         // commits that changed it
+        QString path;         // commits that changed it (following renames when it is a file)
+        bool reflog = false;  // GT-42: where HEAD has been, newest first
+        QString lines;        // GT-42: "12,12:src/a.cpp": the commits that changed those lines
         bool operator==(const LogQuery&) const = default;
     };
     using LogDone = std::function<void(const QList<plumacode::gitlog::Commit>& commits, const QString& error)>;
@@ -135,6 +137,41 @@ public:
     void runRemote(const QStringList& arguments, OutcomeDone done, GitRunner::Progress progress = {});
     // A cherry-pick or revert stopped half way.
     bool picking() const;
+
+    // GT-41: what undoing needs. The index as a tree object (empty if it cannot be written:
+    // files in conflict), to put back with restoreIndex().
+    void snapshotIndex(std::function<void(const QString& tree)> done);
+    void restoreIndex(const QString& tree, OutcomeDone done);
+    // Files of the working copy kept as git objects before they are thrown away; a file that
+    // is not there is kept as "not there".
+    struct SavedFile {
+        QString path;
+        QString blob;  // empty: there was no file
+    };
+    void saveFiles(const QStringList& paths, std::function<void(const QList<SavedFile>&)> done);
+    void restoreFiles(const QList<SavedFile>& files, std::function<void(bool ok, const QString& error)> done);
+    // How an action is undone, given the repository.
+    using UndoRunFactory = std::function<void(GitRepository* repository, OutcomeDone done)>;
+
+    // GT-40: what is half done in the working copy, if anything.
+    enum class Operation { None, Merge, Rebase, CherryPick, Revert };
+    Operation operation() const;
+    // Goes on with it (its conflicts resolved and staged): the merge's commit, the rebase's next
+    // commit…; or gives it up, back to how it was before.
+    void continueOperation(OutcomeDone done);
+    void abortOperation(OutcomeDone done);
+    // A file in conflict resolved: with my side, with theirs (a side that deleted it deletes it),
+    // or as it is in the working copy now. Then staged. During a rebase "mine" is the commit
+    // being put on top, which git calls "theirs".
+    enum class Resolution { Mine, Theirs, AsIs };
+    void resolve(const QStringList& paths, Resolution resolution, std::function<void(bool ok, const QString& error)> done);
+
+    // GT-42: who changed each line of `path` (relative to the root) last, as it is in the
+    // working copy.
+    void blame(const QString& path, std::function<void(const QList<plumacode::gitparse::BlameLine>&, const QString& error)> done);
+    // GT-43: the submodules and the worktrees, read with the rest.
+    const QList<plumacode::gitparse::Submodule>& submodules() const { return submodules_; }
+    const QList<plumacode::gitparse::Worktree>& worktrees() const { return worktrees_; }
 
     // GT-14: the remotes ("origin"…), read with the rest.
     const QStringList& remotes() const { return remotes_; }
@@ -225,6 +262,8 @@ private:
     QList<plumacode::gitparse::Ref> refs_;
     QList<plumacode::gitparse::Stash> stashes_;
     QStringList remotes_;
+    QList<plumacode::gitparse::Submodule> submodules_;
+    QList<plumacode::gitparse::Worktree> worktrees_;
     plumacode::gitflow::Config flowConfig_;
     QString lastError_;
     QList<Activity> activity_;
