@@ -7,6 +7,7 @@
 // bar with its list of branches.
 
 #include <QAction>
+#include <QMenu>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QCheckBox>
@@ -37,6 +38,7 @@
 #include "ui/git/ChangesView.h"
 #include "ui/git/CommitComposer.h"
 #include "ui/git/DiffView.h"
+#include "ui/git/GitFlowDialogs.h"
 #include "ui/git/GitSideBar.h"
 #include "ui/git/RepositoryWindow.h"
 
@@ -106,8 +108,12 @@ private slots:
         if (!GitTestRepo::available()) QSKIP("git is not installed");
     }
     void cleanup() {
+        // Deleting a window deletes its own top-level children too (menus, dialogs): the list is
+        // looked at whole first.
+        QList<QPointer<RepositoryWindow>> windows;
         for (QWidget* w : QApplication::topLevelWidgets())
-            if (qobject_cast<RepositoryWindow*>(w)) delete w;
+            if (auto* r = qobject_cast<RepositoryWindow*>(w)) windows << r;
+        for (const QPointer<RepositoryWindow>& w : windows) delete w.data();
         GitRepository::forgetAllForTesting();
     }
 
@@ -582,6 +588,84 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(done, 20000);
         remote::setGitAskHandler({});
         QVERIFY2(result.out.contains("username=ana\n") && result.out.contains("password=s3cret\n"), result.out.constData());
+    }
+
+    // GT-23: git-flow from the toolbar's button: set up, a feature started and finished, each
+    // through its dialog; the menu follows the branch checked out.
+    void gitFlowMenu() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "a\n", QStringLiteral("First"));
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.setAppearance(Theme::builtin(false), {}, 13);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto menuTexts = [&] {
+            emit window.flowMenu()->aboutToShow();
+            QStringList texts;
+            for (QAction* a : window.flowMenu()->actions())
+                if (!a->isSeparator()) texts << a->text();
+            return texts;
+        };
+        auto dialog = [](const QString& name) {
+            QDialog* found = nullptr;
+            (void)QTest::qWaitFor([&] {
+                for (QWidget* w : QApplication::topLevelWidgets())
+                    if (w->objectName() == name && w->isVisible()) found = qobject_cast<QDialog*>(w);
+                return found != nullptr;
+            }, 10000);
+            return found;
+        };
+        QCOMPARE(menuTexts(), QStringList{QStringLiteral("&Initialize Git-flow…")});
+
+        window.flowInit();
+        auto* init = static_cast<FlowInitDialog*>(dialog(QStringLiteral("gitFlowInit")));
+        QVERIFY(init);
+        QCOMPARE(init->field("production")->text(), QStringLiteral("main"));
+        shot(init, QStringLiteral("git-flow-init"));
+        init->accept();
+        QTRY_COMPARE_WITH_TIMEOUT(repo->branch(), QStringLiteral("develop"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(repo->flowConfig().initialized, 10000);
+        QCOMPARE(menuTexts(), (QStringList{"Start &Feature…", "Start &Release…", "Start &Hotfix…"}));
+
+        window.flowStart(gitflow::Kind::Feature);
+        auto* start = static_cast<FlowStartDialog*>(dialog(QStringLiteral("gitFlowStart")));
+        QVERIFY(start);
+        start->nameField()->setText(QStringLiteral("bad name"));
+        QVERIFY(!start->canStart());
+        start->nameField()->setText(QStringLiteral("tabs"));
+        QVERIFY(start->canStart());
+        start->accept();
+        QTRY_COMPARE_WITH_TIMEOUT(repo->branch(), QStringLiteral("feature/tabs"), 10000);
+        t.commit(QStringLiteral("tabs.txt"), "tabs\n", QStringLiteral("Tabs"));
+        repo->refreshNow();
+        QTRY_VERIFY_WITH_TIMEOUT(menuTexts().contains(QStringLiteral("Fi&nish Feature tabs…")), 10000);
+
+        window.flowFinish();
+        auto* finish = static_cast<FlowFinishDialog*>(dialog(QStringLiteral("gitFlowFinish")));
+        QVERIFY(finish);
+        QVERIFY(!finish->pushBox()->isEnabled());  // no remote
+        shot(finish, QStringLiteral("git-flow-finish"));
+        finish->accept();
+        QTRY_COMPARE_WITH_TIMEOUT(repo->branch(), QStringLiteral("develop"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(t.git({"branch", "--list", "feature/tabs"}).isEmpty(), 10000);
+        QCOMPARE(t.git({"show", "develop:tabs.txt"}), "tabs\n"_ba);
+
+        // A release: the next version proposed.
+        t.git({"tag", "1.4.0", "main"});
+        repo->refreshNow();
+        QTRY_VERIFY_WITH_TIMEOUT(!repo->refs().isEmpty() && [&] {
+            for (const gitparse::Ref& r : repo->refs())
+                if (r.name == u"1.4.0") return true;
+            return false;
+        }(), 10000);
+        window.flowStart(gitflow::Kind::Release);
+        start = static_cast<FlowStartDialog*>(dialog(QStringLiteral("gitFlowStart")));
+        QVERIFY(start);
+        QCOMPARE(start->name(), QStringLiteral("1.5.0"));
+        start->reject();
     }
 };
 
