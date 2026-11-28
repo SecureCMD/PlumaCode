@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.1.0
+
+A git client in the style of Tower (branches, staging by hunks and lines, commits, fetch, pull and push, git-flow, history with its graph, conflicts, undo, blame); a hex editor for reverse engineering (disassembler, YARA rules, templates, binary comparison with insertions, conversions, patches, Intel HEX); an image preview for SVG and other images, switched with the code by Cmd/Ctrl+E; SVG in Markdown drawn as in a browser, light or dark; colour codes shown on their colour; a light or dark Markdown preview; and tabs that do not fit.
 
 - **Image preview:** SVG, PNG, JPEG, GIF, WebP and other image files open as images, which fit the window, zoom (Cmd/Ctrl + wheel, a pinch, or the bar above), and show transparency on a checkerboard, light or dark backdrop. Cmd/Ctrl+E (View → Toggle Image Preview) switches to the SVG's code or the image's bytes and back; the preview shows unsaved edits. `"imagePreview": false` opens them as code or bytes.
 - **Addresses and pointers in the hex editor:** a base address (Edit → Bytes → Addresses → Set Base Address…) shows addresses instead of offsets, and Go to takes them; Follow 16/32/64-bit Pointer goes where the value at the caret points, and Go Back and Go Forward return.
