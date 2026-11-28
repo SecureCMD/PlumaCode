@@ -54,6 +54,11 @@
     // byte repeats, green for text and code, red for compressed or encrypted data.
     "hexMinimap": true,
 
+    // Images (SVG, PNG, JPEG, GIF, WebP…) open in a preview; View → Toggle Image Preview
+    // (Cmd/Ctrl+E) switches to the code (SVG) or the hex editor and back. false: they open as
+    // they did before, the preview only when asked for.
+    "imagePreview": true,
+
     // How the hex editor shows the bytes (Edit → Bytes changes it in the window): together in
     // the hex column by 1, 2, 4 or 8; the offsets in "hex" or "decimal"; and the text column in
     // "ascii", "latin1", "utf8" or "ebcdic" (code page 037), also for what you type there.

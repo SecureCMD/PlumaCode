@@ -227,6 +227,18 @@ file is saved exactly as written: PlumaCode never reformats it.
 - Files over 5 MB open as source; the bar above them offers the preview anyway.
 - `"markdown"` in the settings also sets the default mode, the column width and the font.
 
+## Images
+
+Image files open in a preview: SVG (also `.svgz`), PNG, JPEG, GIF, WebP, BMP, ICO and the other
+formats Qt reads. **View → Toggle Image Preview**, Cmd/Ctrl+E or the **Preview** field of the
+status bar switch to the code underneath (the code editor for an SVG, the hex editor for the
+rest) and back; the preview shows unsaved edits, so an SVG can be edited and checked without
+saving. The bar above the image zooms (− and +, Cmd/Ctrl + wheel or a pinch), fits the image in
+the window or shows it at its actual size (keys `+`, `-`, `0` and `1`, or a double click), and
+changes the backdrop behind transparent parts: checkerboard, light or dark. Drag to move around
+an enlarged image; pixels stay square when enlarged. The status bar shows the size in pixels and
+the zoom. `"imagePreview": false` opens images as before, as code or bytes.
+
 ## Hex editor
 
 Binary files open in the hex editor: each row shows its offset, its bytes in hexadecimal and the
@@ -635,6 +647,7 @@ for macOS next to it; commit the results.
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |
+| `tst_imagepreview` | SVG and other image files open in the preview, over the code or the hex editor; Cmd/Ctrl+E goes back and forth; the preview shows unsaved edits and follows the text; zoom, fit and actual size; broken files say so; a reload keeps the mode; `"imagePreview": false` |
 | `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
 | `tst_urlscheme` | `plumacode://` URLs from the Finder extension are checked (paths, limits, actions); New File numbers taken names and never writes over a file; folders open with the side bar |

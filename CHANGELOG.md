@@ -4,6 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Image preview:** SVG, PNG, JPEG, GIF, WebP and other image files open as images, which fit the window, zoom (Cmd/Ctrl + wheel, a pinch, or the bar above), and show transparency on a checkerboard, light or dark backdrop. Cmd/Ctrl+E (View → Toggle Image Preview) switches to the SVG's code or the image's bytes and back; the preview shows unsaved edits. `"imagePreview": false` opens them as code or bytes.
 - **Addresses and pointers in the hex editor:** a base address (Edit → Bytes → Addresses → Set Base Address…) shows addresses instead of offsets, and Go to takes them; Follow 16/32/64-bit Pointer goes where the value at the caret points, and Go Back and Go Forward return.
 - **Bits and byte colours in the hex editor:** Edit → Bytes → Show → Bits shows each byte as its 8 bits, typed one at a time; Colour by Byte Kind colours zeros, printable ASCII, control characters and high bytes apart (`"hexBits"`, `"hexByteColours"`). Display options moved into that Show submenu.
 - **Convert in the hex editor:** decompress or decode the selection as zlib, deflate, gzip, xz, LZMA, Base64 or hex digits, or compress or encode it, into a new document (Edit → Bytes → Convert).
