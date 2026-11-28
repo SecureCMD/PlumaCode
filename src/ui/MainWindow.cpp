@@ -713,9 +713,19 @@ void MainWindow::applyRememberedMarkdownMode(DocumentTab* tab) {
     if (it != markdownSource_.cend()) tab->setMarkdownSourceMode(*it);
 }
 
+bool MainWindow::toggleImagePreview() {
+    DocumentTab* tab = currentDocument();
+    if (!tab || !tab->toggleImagePreview()) return false;
+    tab->setFocus();
+    currentChanged();
+    return true;
+}
+
 bool MainWindow::toggleMarkdownMode() {
     DocumentTab* tab = currentDocument();
     if (!tab) return false;
+    // IM-01: an image goes between the preview and its code (Cmd/Ctrl+E too).
+    if (tab->isImage()) return toggleImagePreview();
     if (tab->isView() || !tab->views().isEmpty()) {
         // G-03: the Markdown view shows a document once; its other views close first.
         if (!tab->isMarkdown()) return false;
@@ -1455,6 +1465,8 @@ void MainWindow::createMenus() {
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
     // MD-06, MD-11.
     command(view, "toggle_markdown_preview", tr("Toggle Mar&kdown Preview"), [this] { toggleMarkdownMode(); });
+    // IM-01: Cmd/Ctrl+E does it too, on an image.
+    command(view, "toggle_image_preview", tr("Toggle Image Preview"), [this] { toggleImagePreview(); });
     // MD-18: also the round button at the top right of the preview.
     command(view, "toggle_markdown_appearance", tr("Light or Dark Preview"), [this] { toggleMarkdownAppearance(); });
     command(view, "toggle_outline", tr("&Outline"), [this] {

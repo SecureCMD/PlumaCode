@@ -70,6 +70,8 @@ private slots:
     void resolvesRelativeAndAbsolutePaths();
     void missingFileFails();
     void svgIsRenderedSharp();
+    void svgCssVariablesAndAppearance();
+    void imagesChangedOnDiskAreReadAgain();
     void largeImagesAreDownscaled();
     void cacheStaysWithinBudget();
     void remoteImagesNeedPermission();
@@ -130,6 +132,56 @@ void TestImages::svgIsRenderedSharp() {
     QCOMPARE(image.deviceIndependentSize(), QSizeF(120, 60));  // drawn at its own size…
     QCOMPARE(image.width(), 240);                              // …with twice the pixels
     QCOMPARE(QColor(image.pixel(100, 50)), QColor(0, 128, 0));  // SVG "green"
+}
+
+// MD-19: an SVG coloured with custom properties and light/dark styles, as design tools write
+// them, drawn as a browser would (Qt alone draws it black), in the preview's appearance.
+void TestImages::svgCssVariablesAndAppearance() {
+    const QByteArray themed =
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\">"
+        "<style>svg{--bg:#00ff00;--tint:rgba(0,0,255,.5)}"
+        "@media (prefers-color-scheme:dark){svg{--bg:#0000ff}}"
+        ".bg{fill:var(--bg)}.tint{fill:var(--tint)}</style>"
+        "<rect class=\"bg\" width=\"40\" height=\"20\" stroke-width=\"0\"/>"
+        "<rect class=\"tint\" x=\"30\" width=\"10\" height=\"20\"/>"
+        "<clipPath id=\"c\"><rect width=\"10\" height=\"20\"/></clipPath></svg>";
+    QVERIFY(writeFile(dir_.filePath(QStringLiteral("themed.svg")), themed));
+    ImageStore store;
+    store.setBaseDirectory(dir_.path());
+    QCOMPARE(settle(store, QStringLiteral("themed.svg")), ImageStore::State::Ready);
+    QImage image = store.request(QStringLiteral("themed.svg")).image;
+    QCOMPARE(QColor(image.pixel(30, 20)), QColor(0, 255, 0));  // light; not black under the stray clip path
+    QColor tint = QColor::fromRgba(image.pixel(70, 20));
+    QVERIFY(tint.blue() > 100 && tint.green() > 100);  // half blue over green, not black
+    // Dark: drawn again with the dark values.
+    QSignalSpy changed(&store, &ImageStore::changed);
+    store.setDark(true);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(settle(store, QStringLiteral("themed.svg")), ImageStore::State::Ready);
+    image = store.request(QStringLiteral("themed.svg")).image;
+    QCOMPARE(QColor(image.pixel(30, 20)), QColor(0, 0, 255));
+    // Images that look the same either way are kept.
+    QVERIFY(writeFile(dir_.filePath(QStringLiteral("plain.svg")), kSvg));
+    QCOMPARE(settle(store, QStringLiteral("plain.svg")), ImageStore::State::Ready);
+    changed.clear();
+    store.setDark(false);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(store.request(QStringLiteral("plain.svg")).state, ImageStore::State::Ready);
+}
+
+// An image saved after it was linked, or edited while the document is open, shows as it is now.
+void TestImages::imagesChangedOnDiskAreReadAgain() {
+    ImageStore store;
+    store.setBaseDirectory(dir_.path());
+    QCOMPARE(settle(store, QStringLiteral("later.svg")), ImageStore::State::Failed);
+    QVERIFY(writeFile(dir_.filePath(QStringLiteral("later.svg")), kSvg));
+    QTRY_COMPARE_WITH_TIMEOUT(store.request(QStringLiteral("later.svg")).state, ImageStore::State::Ready, 5000);
+    QCOMPARE(QColor(store.request(QStringLiteral("later.svg")).image.pixel(100, 50)), QColor(0, 128, 0));
+    QByteArray red = kSvg;
+    red.replace("green", "red");
+    red.replace("width=\"120\"", "width=\"121\"");  // another size too, whatever the clock's resolution
+    QVERIFY(writeFile(dir_.filePath(QStringLiteral("later.svg")), red));
+    QTRY_COMPARE_WITH_TIMEOUT(QColor(store.request(QStringLiteral("later.svg")).image.pixel(100, 50)), QColor(255, 0, 0), 5000);
 }
 
 void TestImages::largeImagesAreDownscaled() {
