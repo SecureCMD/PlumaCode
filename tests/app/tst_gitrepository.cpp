@@ -613,6 +613,79 @@ private slots:
         remote::setGitAskHandler({});
         QVERIFY(!result.ok());
     }
+
+    // GT-30, GT-31: the history in pages, searched, and a commit's detail.
+    void historyAndCommit() {
+        GitTestRepo t;
+        for (int i = 1; i <= 7; ++i) t.commit(QStringLiteral("f.txt"), QByteArray::number(i) + '\n', QStringLiteral("Change %1").arg(i));
+        t.git({"switch", "-q", "-c", "side"});
+        t.commit(QStringLiteral("side.txt"), "s\n", QStringLiteral("Side work"));
+        t.git({"switch", "-q", "main"});
+        GitRepository* repo = open(t.path());
+        QVERIFY(repo);
+        auto log = [&](GitRepository::LogQuery q) {
+            QList<gitlog::Commit> commits;
+            bool done = false;
+            repo->log(q, [&](const QList<gitlog::Commit>& c, const QString& error) {
+                QVERIFY2(error.isEmpty(), qPrintable(error));
+                commits = c;
+                done = true;
+            });
+            [&] { QTRY_VERIFY_WITH_TIMEOUT(done, 10000); }();
+            return commits;
+        };
+        GitRepository::LogQuery q;
+        q.count = 3;
+        QList<gitlog::Commit> page = log(q);
+        QCOMPARE(page.size(), 3);
+        QCOMPARE(page[0].subject, QStringLiteral("Change 7"));
+        QVERIFY(page[0].refs.contains(QStringLiteral("HEAD -> main")));
+        q.skip = 6;
+        page = log(q);
+        QCOMPARE(page.size(), 1);
+        QCOMPARE(page[0].subject, QStringLiteral("Change 1"));
+        // All branches; a branch; a search.
+        q = {};
+        q.all = true;
+        QCOMPARE(log(q).size(), 8);
+        q = {};
+        q.ref = QStringLiteral("side");
+        QCOMPARE(log(q).first().subject, QStringLiteral("Side work"));
+        q = {};
+        q.grep = QStringLiteral("change 3");
+        page = log(q);
+        QCOMPARE(page.size(), 1);
+        QCOMPARE(page[0].subject, QStringLiteral("Change 3"));
+        q = {};
+        q.path = QStringLiteral("side.txt");
+        q.all = true;
+        QCOMPARE(log(q).size(), 1);
+
+        // A commit: its message, parents and changes; the first commit's against nothing.
+        GitRepository::CommitDetail detail;
+        bool done = false;
+        repo->commitDetail(page[0].oid, {}, [&](const GitRepository::CommitDetail& d) {
+            detail = d;
+            done = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QVERIFY2(detail.error.isEmpty(), qPrintable(detail.error));
+        QCOMPARE(detail.message, QStringLiteral("Change 3"));
+        QCOMPARE(detail.commit.parents.size(), 1);
+        QCOMPARE(detail.diff.size(), 1);
+        QCOMPARE(detail.diff[0].path(), QStringLiteral("f.txt"));
+        q = {};
+        q.skip = 6;
+        const QString first = log(q).first().oid;
+        done = false;
+        repo->commitDetail(first, {}, [&](const GitRepository::CommitDetail& d) {
+            detail = d;
+            done = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QVERIFY(detail.commit.parents.isEmpty());
+        QVERIFY(detail.diff[0].added());
+    }
 };
 
 // GT-14: git runs this program to ask for passwords (asksForCredentials()), as it runs PlumaCode.

@@ -46,19 +46,36 @@ GitSideBar::GitSideBar(QWidget* parent) : QWidget(parent) {
     connect(filter_, &QLineEdit::textChanged, this, &GitSideBar::applyFilter);
     connect(tree_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) { activate(item); });
     connect(tree_, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
-        if (item && Kind(item->data(0, kKindRole).toInt()) == Kind::WorkingCopy) emit workingCopyChosen();
+        if (!item) return;
+        switch (Kind(item->data(0, kKindRole).toInt())) {
+        case Kind::WorkingCopy: emit workingCopyChosen(); break;
+        case Kind::History: emit historyChosen({}); break;
+        case Kind::Local:
+        case Kind::Remote:
+        case Kind::Tag: emit historyChosen(item->data(0, kNameRole).toString()); break;
+        case Kind::Stash: emit stashChosen(item->data(0, kNameRole).toString()); break;
+        default: break;
+        }
     });
     connect(tree_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         QTreeWidgetItem* item = tree_->itemAt(pos);
         if (!item) return;
-        const Kind kind = Kind(item->data(0, kKindRole).toInt());
-        const QString name = item->data(0, kNameRole).toString();
-        if (kind != Kind::Local && kind != Kind::Remote && kind != Kind::Tag) return;
         QMenu menu(this);
-        if (kind != Kind::Tag) menu.addAction(tr("&Check Out"), this, [this, item] { activate(item); });
-        menu.addAction(tr("Copy &Name"), this, [name] { QApplication::clipboard()->setText(name); });
-        menu.exec(tree_->viewport()->mapToGlobal(pos));
+        fillMenu(&menu, item);
+        if (!menu.isEmpty()) menu.exec(tree_->viewport()->mapToGlobal(pos));
     });
+}
+
+void GitSideBar::fillMenu(QMenu* menu, QTreeWidgetItem* item) {
+    const Kind kind = Kind(item->data(0, kKindRole).toInt());
+    const QString name = item->data(0, kNameRole).toString();
+    if (kind != Kind::Local && kind != Kind::Remote && kind != Kind::Tag && kind != Kind::Stash && kind != Kind::WorkingCopy) return;
+    if (kind == Kind::Local || kind == Kind::Remote) menu->addAction(tr("&Check Out"), this, [this, item] { activate(item); });
+    if (menuHook) menuHook(menu, kind, name);
+    if (kind != Kind::WorkingCopy) {
+        menu->addSeparator();
+        menu->addAction(tr("Copy &Name"), this, [name] { QApplication::clipboard()->setText(name); });
+    }
 }
 
 void GitSideBar::activate(QTreeWidgetItem* item) {
@@ -68,6 +85,7 @@ void GitSideBar::activate(QTreeWidgetItem* item) {
     case Kind::Local: emit checkoutRequested(name); break;
     case Kind::Remote: emit checkoutRemoteRequested(name); break;
     case Kind::WorkingCopy: emit workingCopyChosen(); break;
+    case Kind::History: emit historyChosen({}); break;
     default: item->setExpanded(!item->isExpanded()); break;
     }
 }
@@ -140,6 +158,7 @@ void GitSideBar::update(const GitRepository& repository) {
     QTreeWidgetItem* workingCopy = leaf(workspace, Kind::WorkingCopy, tr("Working Copy"), {},
                                         status.files.isEmpty() ? QString() : QString::number(status.files.size()));
     workingCopy->setToolTip(0, tr("The changes not yet in a commit"));
+    leaf(workspace, Kind::History, tr("History"), {})->setToolTip(0, tr("The commits of the current branch"));
     if (!repository.stashes().isEmpty()) {
         QTreeWidgetItem* stashes = leaf(workspace, Kind::Stashes, tr("Stashes"), {}, QString::number(repository.stashes().size()));
         for (const gitparse::Stash& s : repository.stashes()) {

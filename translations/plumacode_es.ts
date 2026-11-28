@@ -202,6 +202,57 @@
     </message>
 </context>
 <context>
+    <name>CommitView</name>
+    <message>
+        <source>Files changed in the commit</source>
+        <translation>Archivos cambiados en el commit</translation>
+    </message>
+    <message>
+        <source>Choose a commit to see it.</source>
+        <translation>Elige un commit para verlo.</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Committed by</source>
+        <translation>Commit hecho por</translation>
+    </message>
+    <message>
+        <source>Parents</source>
+        <translation>Padres</translation>
+    </message>
+    <message>
+        <source>Parent</source>
+        <translation>Padre</translation>
+    </message>
+    <message>
+        <source>none (the first commit)</source>
+        <translation>ninguno (el primer commit)</translation>
+    </message>
+    <message>
+        <source>Labels</source>
+        <translation>Etiquetas</translation>
+    </message>
+    <message>
+        <source>A merge: its changes against the first parent.</source>
+        <translation>Un merge: sus cambios respecto al primer padre.</translation>
+    </message>
+    <message>
+        <source>Renamed from %1</source>
+        <translation>Renombrado desde %1</translation>
+    </message>
+    <message>
+        <source>The commit changes no files.</source>
+        <translation>El commit no cambia ningún archivo.</translation>
+    </message>
+</context>
+<context>
     <name>ConnectDialog</name>
     <message>
         <source>Connect to Server</source>
@@ -365,6 +416,14 @@
     <message>
         <source>Open in the &amp;Editor</source>
         <translation>Abrir en el &amp;editor</translation>
+    </message>
+    <message>
+        <source>Two &amp;Columns</source>
+        <translation>Dos &amp;columnas</translation>
+    </message>
+    <message>
+        <source>The old version at the left, the new at the right</source>
+        <translation>La versión antigua a la izquierda y la nueva a la derecha</translation>
     </message>
 </context>
 <context>
@@ -946,6 +1005,10 @@
         <source>Some files are still in conflict. Resolve them and stage them first.</source>
         <translation>Aún hay archivos en conflicto. Resuélvelos y prepáralos primero.</translation>
     </message>
+    <message>
+        <source>git said something unexpected about %1.</source>
+        <translation>git dijo algo inesperado sobre %1.</translation>
+    </message>
 </context>
 <context>
     <name>GitSideBar</name>
@@ -1000,6 +1063,14 @@
     <message>
         <source>Tags</source>
         <translation>Etiquetas</translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>Historial</translation>
+    </message>
+    <message>
+        <source>The commits of the current branch</source>
+        <translation>Los commits de la rama actual</translation>
     </message>
 </context>
 <context>
@@ -2429,6 +2500,76 @@
     <message>
         <source>There are no rules.</source>
         <translation>No hay reglas.</translation>
+    </message>
+</context>
+<context>
+    <name>HistoryModel</name>
+    <message>
+        <source>Subject</source>
+        <translation>Asunto</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Fecha</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+</context>
+<context>
+    <name>HistoryView</name>
+    <message>
+        <source>History</source>
+        <translation>Historial</translation>
+    </message>
+    <message>
+        <source>This branch</source>
+        <translation>Esta rama</translation>
+    </message>
+    <message>
+        <source>All branches</source>
+        <translation>Todas las ramas</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Mensaje</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Archivo</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Commits</source>
+        <translation>Commits</translation>
+    </message>
+    <message>
+        <source>History of %1</source>
+        <translation>Historial de %1</translation>
+    </message>
+    <message>
+        <source>Copy Commit &amp;Hash</source>
+        <translation>Copiar el &amp;hash del commit</translation>
+    </message>
+    <message>
+        <source>Copy &amp;Subject</source>
+        <translation>Copiar el &amp;asunto</translation>
     </message>
 </context>
 <context>
@@ -4596,6 +4737,382 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Could not abort.</source>
         <translation>No se pudo abortar.</translation>
+    </message>
+    <message>
+        <source>They are marked C in the working copy. Resolve them and stage them, then continue or abort from the bar above the files.</source>
+        <translation>Están marcados con C en la copia de trabajo. Resuélvelos y prepáralos; luego continúa o aborta desde la barra de encima de los archivos.</translation>
+    </message>
+    <message>
+        <source>&amp;Stash Changes…</source>
+        <translation>&amp;Guardar los cambios en un stash…</translation>
+    </message>
+    <message>
+        <source>&amp;Apply</source>
+        <translation>&amp;Aplicar</translation>
+    </message>
+    <message>
+        <source>Apply and &amp;Drop (Pop)</source>
+        <translation>Aplicar y &amp;quitar (pop)</translation>
+    </message>
+    <message>
+        <source>De&amp;lete…</source>
+        <translation>Bo&amp;rrar…</translation>
+    </message>
+    <message>
+        <source>&amp;Merge into %1</source>
+        <translation>&amp;Fusionar en %1</translation>
+    </message>
+    <message>
+        <source>&amp;Rebase %1 onto %2</source>
+        <translation>&amp;Rebase de %1 sobre %2</translation>
+    </message>
+    <message>
+        <source>Com&amp;pare with %1</source>
+        <translation>Com&amp;parar con %1</translation>
+    </message>
+    <message>
+        <source>New &amp;Branch from %1…</source>
+        <translation>&amp;Nueva rama desde %1…</translation>
+    </message>
+    <message>
+        <source>Create &amp;Tag Here…</source>
+        <translation>Crear &amp;etiqueta aquí…</translation>
+    </message>
+    <message>
+        <source>Re&amp;name…</source>
+        <translation>Reno&amp;mbrar…</translation>
+    </message>
+    <message>
+        <source>&amp;Delete…</source>
+        <translation>&amp;Borrar…</translation>
+    </message>
+    <message>
+        <source>Stop &amp;Following %1</source>
+        <translation>&amp;Dejar de seguir %1</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <translation>Dejar de seguir</translation>
+    </message>
+    <message>
+        <source>&amp;Publish on %1</source>
+        <translation>P&amp;ublicar en %1</translation>
+    </message>
+    <message>
+        <source>&amp;Follow</source>
+        <translation>&amp;Seguir</translation>
+    </message>
+    <message>
+        <source>&amp;Delete from %1…</source>
+        <translation>&amp;Borrar de %1…</translation>
+    </message>
+    <message>
+        <source>&amp;Push to %1</source>
+        <translation>&amp;Push a %1</translation>
+    </message>
+    <message>
+        <source>New &amp;Branch Here…</source>
+        <translation>Nueva &amp;rama aquí…</translation>
+    </message>
+    <message>
+        <source>&amp;Cherry-pick into %1</source>
+        <translation>&amp;Cherry-pick en %1</translation>
+    </message>
+    <message>
+        <source>&amp;Revert…</source>
+        <translation>Re&amp;vertir…</translation>
+    </message>
+    <message>
+        <source>Re&amp;set %1 to Here…</source>
+        <translation>&amp;Mover %1 aquí (reset)…</translation>
+    </message>
+    <message>
+        <source>New Branch</source>
+        <translation>Nueva rama</translation>
+    </message>
+    <message>
+        <source>A new branch at %1.</source>
+        <translation>Una rama nueva en %1.</translation>
+    </message>
+    <message>
+        <source>&amp;Create</source>
+        <translation>&amp;Crear</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Nombre:</translation>
+    </message>
+    <message>
+        <source>&amp;Check it out</source>
+        <translation>&amp;Cambiar a ella</translation>
+    </message>
+    <message>
+        <source>git does not take that name for a branch.</source>
+        <translation>git no admite ese nombre para una rama.</translation>
+    </message>
+    <message>
+        <source>That branch exists already.</source>
+        <translation>Esa rama ya existe.</translation>
+    </message>
+    <message>
+        <source>New branch %1</source>
+        <translation>Nueva rama %1</translation>
+    </message>
+    <message>
+        <source>Rename Branch</source>
+        <translation>Renombrar rama</translation>
+    </message>
+    <message>
+        <source>&amp;Rename</source>
+        <translation>&amp;Renombrar</translation>
+    </message>
+    <message>
+        <source>The name is the same.</source>
+        <translation>El nombre es el mismo.</translation>
+    </message>
+    <message>
+        <source>Rename %1</source>
+        <translation>Renombrar %1</translation>
+    </message>
+    <message>
+        <source>Delete Branch</source>
+        <translation>Borrar rama</translation>
+    </message>
+    <message>
+        <source>Delete the branch %1?</source>
+        <translation>¿Borrar la rama %1?</translation>
+    </message>
+    <message>
+        <source>&amp;Delete</source>
+        <translation>&amp;Borrar</translation>
+    </message>
+    <message>
+        <source>Also delete %1 on the remote</source>
+        <translation>Borrar también %1 en el remoto</translation>
+    </message>
+    <message>
+        <source>Delete %1</source>
+        <translation>Borrar %1</translation>
+    </message>
+    <message>
+        <source>%1 has commits that are in no other branch.</source>
+        <translation>%1 tiene commits que no están en ninguna otra rama.</translation>
+    </message>
+    <message>
+        <source>Deleting it leaves them out of every branch (the reflog keeps them for a while).</source>
+        <translation>Si la borras quedan fuera de todas las ramas (el reflog los guarda un tiempo).</translation>
+    </message>
+    <message>
+        <source>Delete &amp;Anyway</source>
+        <translation>Borrar &amp;igualmente</translation>
+    </message>
+    <message>
+        <source>Delete Remote Branch</source>
+        <translation>Borrar rama remota</translation>
+    </message>
+    <message>
+        <source>Delete %1 on the remote?</source>
+        <translation>¿Borrar %1 en el remoto?</translation>
+    </message>
+    <message>
+        <source>Everyone who uses the remote loses it.</source>
+        <translation>Todos los que usan el remoto la pierden.</translation>
+    </message>
+    <message>
+        <source>Merge %1</source>
+        <translation>Merge de %1</translation>
+    </message>
+    <message>
+        <source>Rebase</source>
+        <translation>Rebase</translation>
+    </message>
+    <message>
+        <source>Rebase %1 onto %2?</source>
+        <translation>¿Rebase de %1 sobre %2?</translation>
+    </message>
+    <message>
+        <source>Its commits are made again on top of %1. If %2 was pushed, others who have it will need to bring it in again.</source>
+        <translation>Sus commits se rehacen encima de %1. Si %2 ya se envió, quienes la tengan tendrán que volver a traerla.</translation>
+    </message>
+    <message>
+        <source>&amp;Rebase</source>
+        <translation>&amp;Rebase</translation>
+    </message>
+    <message>
+        <source>Rebase onto %1</source>
+        <translation>Rebase sobre %1</translation>
+    </message>
+    <message>
+        <source>Follow %1</source>
+        <translation>Seguir %1</translation>
+    </message>
+    <message>
+        <source>Publish %1</source>
+        <translation>Publicar %1</translation>
+    </message>
+    <message>
+        <source>%1 compared with %2</source>
+        <translation>%1 comparada con %2</translation>
+    </message>
+    <message>
+        <source>Create Tag</source>
+        <translation>Crear etiqueta</translation>
+    </message>
+    <message>
+        <source>A tag at %1. With a message it is an annotated tag.</source>
+        <translation>Una etiqueta en %1. Con mensaje es una etiqueta anotada.</translation>
+    </message>
+    <message>
+        <source>&amp;Message:</source>
+        <translation>&amp;Mensaje:</translation>
+    </message>
+    <message>
+        <source>git does not take that name for a tag.</source>
+        <translation>git no admite ese nombre para una etiqueta.</translation>
+    </message>
+    <message>
+        <source>That tag exists already.</source>
+        <translation>Esa etiqueta ya existe.</translation>
+    </message>
+    <message>
+        <source>Tag %1</source>
+        <translation>Etiqueta %1</translation>
+    </message>
+    <message>
+        <source>Delete Tag</source>
+        <translation>Borrar etiqueta</translation>
+    </message>
+    <message>
+        <source>Delete the tag %1?</source>
+        <translation>¿Borrar la etiqueta %1?</translation>
+    </message>
+    <message>
+        <source>Also delete it on %1</source>
+        <translation>Borrarla también en %1</translation>
+    </message>
+    <message>
+        <source>Delete tag %1</source>
+        <translation>Borrar la etiqueta %1</translation>
+    </message>
+    <message>
+        <source>Push tag %1</source>
+        <translation>Push de la etiqueta %1</translation>
+    </message>
+    <message>
+        <source>Stash Changes</source>
+        <translation>Guardar cambios en un stash</translation>
+    </message>
+    <message>
+        <source>The changes in the working copy are put away, and the files go back to the last commit.</source>
+        <translation>Los cambios de la copia de trabajo se guardan aparte y los archivos vuelven al último commit.</translation>
+    </message>
+    <message>
+        <source>&amp;Stash</source>
+        <translation>&amp;Stash</translation>
+    </message>
+    <message>
+        <source>&amp;Include new files</source>
+        <translation>&amp;Incluir los archivos nuevos</translation>
+    </message>
+    <message>
+        <source>Stash</source>
+        <translation>Stash</translation>
+    </message>
+    <message>
+        <source>Pop %1</source>
+        <translation>Pop de %1</translation>
+    </message>
+    <message>
+        <source>Apply %1</source>
+        <translation>Aplicar %1</translation>
+    </message>
+    <message>
+        <source>Delete Stash</source>
+        <translation>Borrar stash</translation>
+    </message>
+    <message>
+        <source>Delete %1?</source>
+        <translation>¿Borrar %1?</translation>
+    </message>
+    <message>
+        <source>Its changes are lost (the commit stays in git for a while, but no branch leads to it).</source>
+        <translation>Sus cambios se pierden (el commit sigue un tiempo en git, pero ninguna rama lleva a él).</translation>
+    </message>
+    <message>
+        <source>Cherry-pick %1</source>
+        <translation>Cherry-pick de %1</translation>
+    </message>
+    <message>
+        <source>Revert</source>
+        <translation>Revertir</translation>
+    </message>
+    <message>
+        <source>Revert %1?</source>
+        <translation>¿Revertir %1?</translation>
+    </message>
+    <message>
+        <source>A new commit undoes its changes; the commit itself stays in the history.</source>
+        <translation>Un commit nuevo deshace sus cambios; el commit sigue en el historial.</translation>
+    </message>
+    <message>
+        <source>&amp;Revert</source>
+        <translation>&amp;Revertir</translation>
+    </message>
+    <message>
+        <source>Revert %1</source>
+        <translation>Revertir %1</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Reset</translation>
+    </message>
+    <message>
+        <source>Move %1 to %2?</source>
+        <translation>¿Mover %1 a %2?</translation>
+    </message>
+    <message>
+        <source>Soft: the commits after it are undone, their changes stay staged.
+Mixed: the same, with their changes not staged.
+Hard: their changes and those in the working copy are thrown away.</source>
+        <translation>Soft: se deshacen los commits posteriores y sus cambios quedan preparados.
+Mixed: lo mismo, con sus cambios sin preparar.
+Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
+    </message>
+    <message>
+        <source>&amp;Soft</source>
+        <translation>&amp;Soft</translation>
+    </message>
+    <message>
+        <source>&amp;Mixed</source>
+        <translation>&amp;Mixed</translation>
+    </message>
+    <message>
+        <source>&amp;Hard…</source>
+        <translation>&amp;Hard…</translation>
+    </message>
+    <message>
+        <source>Throw away every change after %1?</source>
+        <translation>¿Tirar todos los cambios posteriores a %1?</translation>
+    </message>
+    <message>
+        <source>The changes in the working copy are lost and cannot be got back.</source>
+        <translation>Los cambios de la copia de trabajo se pierden y no se pueden recuperar.</translation>
+    </message>
+    <message>
+        <source>&amp;Reset Hard</source>
+        <translation>&amp;Reset hard</translation>
+    </message>
+    <message>
+        <source>S&amp;tash…</source>
+        <translation>S&amp;tash…</translation>
+    </message>
+    <message>
+        <source>Put the changes in the working copy away in a stash</source>
+        <translation>Guardar los cambios de la copia de trabajo en un stash</translation>
+    </message>
+    <message>
+        <source>Stash %1</source>
+        <translation>Stash %1</translation>
     </message>
 </context>
 <context>
