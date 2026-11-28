@@ -10,6 +10,10 @@
 #include <QFile>
 #include <QFileSystemWatcher>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
 #include <QTimer>
 
 #include "git/GitRunner.h"
@@ -158,7 +162,7 @@ void GitRepository::refreshNow() {
         again_ = true;
         return;
     }
-    reading_ = 4;
+    reading_ = 5;
     auto finished = [this] {
         if (--reading_ > 0) return;
         loaded_ = true;
@@ -183,6 +187,12 @@ void GitRepository::refreshNow() {
                    QStringLiteral("refs/heads"), QStringLiteral("refs/remotes"), QStringLiteral("refs/tags")},
                   [this, finished](const GitRunner::Result& result) {
                       if (result.ok()) refs_ = gitparse::parseRefs(result.out);
+                      finished();
+                  });
+    // GT-20: none set: exit code 1, and the defaults.
+    runner_->read({QStringLiteral("config"), QStringLiteral("--get-regexp"), QStringLiteral("^gitflow\\.")},
+                  [this, finished](const GitRunner::Result& result) {
+                      flowConfig_ = gitflow::parseConfig(result.ok() ? result.out : QByteArray());
                       finished();
                   });
     runner_->read({QStringLiteral("remote")}, [this, finished](const GitRunner::Result& result) {
@@ -484,3 +494,170 @@ void GitRepository::push(OutcomeDone done, GitRunner::Progress progress) {
 }
 
 void GitRepository::cancel() { runner_->cancel(); }
+
+// GT-20..GT-22 ------------------------------------------------------------------------------
+
+QString GitRepository::flowStateFile() const { return gitDir_ + QStringLiteral("/plumacode-flow"); }
+
+bool GitRepository::merging() const { return QFileInfo::exists(gitDir_ + QStringLiteral("/MERGE_HEAD")); }
+
+bool GitRepository::rebasing() const {
+    return QFileInfo::exists(gitDir_ + QStringLiteral("/rebase-merge")) || QFileInfo::exists(gitDir_ + QStringLiteral("/rebase-apply"));
+}
+
+namespace {
+
+QJsonObject saveStep(const gitflow::Step& s) {
+    return {{QStringLiteral("arguments"), QJsonArray::fromStringList(s.arguments)},
+            {QStringLiteral("remote"), s.remote},
+            {QStringLiteral("merge"), s.merge}};
+}
+
+gitflow::Step loadStep(const QJsonObject& o) {
+    gitflow::Step s;
+    for (const QJsonValue& v : o.value(QStringLiteral("arguments")).toArray()) s.arguments << v.toString();
+    s.remote = o.value(QStringLiteral("remote")).toBool();
+    s.merge = o.value(QStringLiteral("merge")).toBool();
+    return s;
+}
+
+struct FlowState {
+    QString title;
+    QList<gitflow::Step> steps;  // the first: the one that stopped
+    bool conflict = false;       // it stopped with conflicts: once resolved, it counts as done
+};
+
+std::optional<FlowState> readState(const QString& file) {
+    QFile f(file);
+    if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
+    const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+    FlowState state;
+    state.title = o.value(QStringLiteral("title")).toString();
+    state.conflict = o.value(QStringLiteral("conflict")).toBool();
+    for (const QJsonValue& v : o.value(QStringLiteral("steps")).toArray()) state.steps << loadStep(v.toObject());
+    if (state.steps.isEmpty()) return std::nullopt;
+    return state;
+}
+
+}  // namespace
+
+QString GitRepository::flowStopped() const {
+    const auto state = readState(flowStateFile());
+    return state ? state->title : QString();
+}
+
+void GitRepository::runSteps(const QString& title, QList<gitflow::Step> steps, OutcomeDone done, GitRunner::Progress progress) {
+    if (steps.isEmpty()) {
+        QFile::remove(flowStateFile());
+        refresh();
+        done({true, false, false, false, false, {}});
+        return;
+    }
+    const gitflow::Step step = steps.first();
+    auto next = [this, title, steps, done, progress, step](const GitRunner::Result& result) {
+        if (result.ok()) {
+            runSteps(title, steps.mid(1), done, progress);
+            return;
+        }
+        Outcome o = outcomeOf(result);
+        o.conflicts = o.conflicts || (step.merge && (merging() || rebasing()));
+        // What is left, to go on from there (flowFinish() drops it when nothing was done yet).
+        {
+            QJsonArray list;
+            for (const gitflow::Step& s : steps) list.append(saveStep(s));
+            QSaveFile f(flowStateFile());
+            if (f.open(QIODevice::WriteOnly)) {
+                f.write(QJsonDocument(QJsonObject{{QStringLiteral("title"), title},
+                                                  {QStringLiteral("conflict"), o.conflicts},
+                                                  {QStringLiteral("steps"), list}})
+                            .toJson());
+                f.commit();
+            }
+        }
+        refresh();
+        done(o);
+    };
+    if (step.remote) runner_->remote(step.arguments, next, progress, true);
+    else runner_->write(step.arguments, next);
+}
+
+void GitRepository::flowInit(const gitflow::Config& config, OutcomeDone done) {
+    QList<gitflow::Step> steps;
+    for (const QStringList& c : gitflow::configCommands(config)) steps.append({c, false, false});
+    bool hasDevelopment = false;
+    for (const gitparse::Ref& r : refs_)
+        if (r.kind == gitparse::Ref::Kind::Local && r.name == config.development) hasDevelopment = true;
+    if (!hasDevelopment) steps.append({{QStringLiteral("branch"), config.development, config.production}, false, false});
+    if (status_.branch != config.development) steps.append({{QStringLiteral("switch"), config.development}, false, false});
+    // Nothing to go on with if it fails: it is all quick and the first steps cannot fail.
+    runSteps(tr("Initialize git-flow"), steps, [this, done](const Outcome& o) {
+        QFile::remove(flowStateFile());
+        done(o);
+    }, {});
+}
+
+void GitRepository::flowStart(gitflow::Kind kind, const QString& name, OutcomeDone done) {
+    runSteps(QString(), gitflow::startSteps(flowConfig_, kind, name), [this, done](const Outcome& o) {
+        QFile::remove(flowStateFile());
+        done(o);
+    }, {});
+}
+
+void GitRepository::flowFinish(gitflow::Kind kind, const QString& name, const gitflow::FinishOptions& options, OutcomeDone done,
+                               GitRunner::Progress progress) {
+    const QString what = kind == gitflow::Kind::Feature ? tr("Finish feature %1").arg(name)
+                       : kind == gitflow::Kind::Release ? tr("Finish release %1").arg(name)
+                                                        : tr("Finish hotfix %1").arg(name);
+    const QList<gitflow::Step> steps = gitflow::finishSteps(flowConfig_, kind, name, options);
+    // Failing before any merge (a branch that is not there…) leaves nothing half done: no
+    // state to go on with.
+    runSteps(what, steps, [this, steps, done](const Outcome& o) {
+        if (!o.ok && !o.conflicts) {
+            if (const auto state = readState(flowStateFile())) {
+                bool merged = false;
+                for (qsizetype i = 0; i < steps.size() - state->steps.size(); ++i) merged = merged || steps[i].merge;
+                if (!merged) QFile::remove(flowStateFile());
+            }
+        }
+        done(o);
+    }, std::move(progress));
+}
+
+void GitRepository::flowContinue(OutcomeDone done, GitRunner::Progress progress) {
+    const auto state = readState(flowStateFile());
+    if (!state) {
+        QTimer::singleShot(0, this, [done] { done({true, false, false, false, false, {}}); });
+        return;
+    }
+    bool conflicted = false;
+    for (const gitparse::FileChange& f : status_.files) conflicted = conflicted || f.conflicted;
+    if (conflicted) {
+        Outcome o;
+        o.conflicts = true;
+        o.message = tr("Some files are still in conflict. Resolve them and stage them first.");
+        QTimer::singleShot(0, this, [done, o] { done(o); });
+        return;
+    }
+    QList<gitflow::Step> steps = state->steps;
+    if (state->conflict) {
+        // The step that stopped, finished by hand or here: the merge's commit, or the rebase
+        // going on.
+        steps.removeFirst();
+        if (rebasing()) steps.prepend({{QStringLiteral("rebase"), QStringLiteral("--continue")}, false, true});
+        else if (merging()) steps.prepend({{QStringLiteral("commit"), QStringLiteral("--no-edit")}, false, false});
+    }
+    runSteps(state->title, steps, std::move(done), std::move(progress));
+}
+
+void GitRepository::flowAbort(OutcomeDone done) {
+    QFile::remove(flowStateFile());
+    QStringList args;
+    if (rebasing()) args = {QStringLiteral("rebase"), QStringLiteral("--abort")};
+    else if (merging()) args = {QStringLiteral("merge"), QStringLiteral("--abort")};
+    if (args.isEmpty()) {
+        refresh();
+        QTimer::singleShot(0, this, [done] { done({true, false, false, false, false, {}}); });
+        return;
+    }
+    runner_->write(args, [done](const GitRunner::Result& r) { done(outcomeOf(r)); });
+}
