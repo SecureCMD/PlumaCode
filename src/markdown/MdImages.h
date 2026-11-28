@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QImage>
 #include <QObject>
@@ -13,6 +14,7 @@
 #include <QThreadPool>
 #include <QUrl>
 
+#include <atomic>
 #include <functional>
 
 class QNetworkAccessManager;
@@ -48,6 +50,10 @@ public:
     // Images are decoded at most this wide (device pixels).
     void setMaxWidth(int pixels) { maxWidth_ = pixels; }
 
+    // MD-19: SVGs with light and dark styles are drawn for this appearance; a change draws
+    // them again.
+    void setDark(bool dark);
+
     // Remote images (http, https) are only fetched after this is enabled.
     void setRemoteAllowed(bool allowed);
     bool remoteAllowed() const { return remoteAllowed_; }
@@ -69,13 +75,21 @@ private:
         Entry entry;
         quint64 lastUse = 0;
         qint64 bytes = 0;
+        bool themed = false;  // an SVG that looks different light and dark
+        // A local file: read again when it changes on disk (checked at most once a second).
+        QString path;
+        qint64 modified = -1;
+        qint64 size = -1;
+        qint64 checked = 0;
     };
 
     void startLocal(const QString& url, const QString& path);
     void startServer(const QString& url, const QString& path);
     void startRemote(const QString& url, const QUrl& remote);
     void decode(const QString& url, QByteArray data, bool svg);
-    void finish(const QString& url, QImage image, const QString& error);
+    void finish(const QString& url, QImage image, const QString& error, bool themed = false);
+    // Whether the file of a local slot changed since it was read (and takes its new stamp).
+    bool changedOnDisk(Slot& slot);
     void evict();
     void defaultFetch(const QUrl& url, std::function<void(QByteArray, QString)> done);
 
@@ -84,6 +98,8 @@ private:
     qint64 used_ = 0;
     int maxWidth_ = 1600;
     bool remoteAllowed_ = false;
+    std::atomic<bool> dark_{false};
+    QElapsedTimer sinceStart_;
     int remoteRequests_ = 0;
     quint64 clock_ = 0;
     QHash<QString, Slot> slots_;

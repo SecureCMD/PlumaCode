@@ -2725,6 +2725,77 @@ Doble clic para abrirlo</translation>
     </message>
 </context>
 <context>
+    <name>ImagePreview</name>
+    <message>
+        <source>Reading the image…</source>
+        <translation>Leyendo la imagen…</translation>
+    </message>
+    <message>
+        <source>Zoom Out</source>
+        <translation>Reducir</translation>
+    </message>
+    <message>
+        <source>Zoom In</source>
+        <translation>Ampliar</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>Ajustar</translation>
+    </message>
+    <message>
+        <source>Fit in Window</source>
+        <translation>Ajustar a la ventana</translation>
+    </message>
+    <message>
+        <source>Actual Size</source>
+        <translation>Tamaño real</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Fondo</translation>
+    </message>
+    <message>
+        <source>The SVG file is empty.</source>
+        <translation>El archivo SVG está vacío.</translation>
+    </message>
+    <message>
+        <source>This SVG cannot be drawn: it has errors. Show the code (View → Toggle Image Preview) to fix them.</source>
+        <translation>Este SVG no se puede dibujar: tiene errores. Muestra el código (Ver → Alternar vista previa de imagen) para corregirlos.</translation>
+    </message>
+    <message>
+        <source>The file is empty.</source>
+        <translation>El archivo está vacío.</translation>
+    </message>
+    <message>
+        <source>The image cannot be read: %1.</source>
+        <translation>La imagen no se puede leer: %1.</translation>
+    </message>
+    <message>
+        <source>Image not shown</source>
+        <translation>Imagen no mostrada</translation>
+    </message>
+    <message>
+        <source>%1 × %2 pixels — %3</source>
+        <translation>%1 × %2 píxeles — %3</translation>
+    </message>
+    <message>
+        <source>Checkerboard</source>
+        <translation>Cuadros</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Claro</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Oscuro</translation>
+    </message>
+    <message>
+        <source>%1 — %2 × %3 — %4</source>
+        <translation>%1 — %2 × %3 — %4</translation>
+    </message>
+</context>
+<context>
     <name>Jsonc</name>
     <message>
         <source>line %1: %2</source>
@@ -4381,6 +4452,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>(none yet)</source>
         <translation>(todavía ninguno)</translation>
     </message>
+    <message>
+        <source>Toggle Image Preview</source>
+        <translation>Alternar vista previa de imagen</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -5659,6 +5734,18 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Git branch</source>
         <translation>Rama de git</translation>
+    </message>
+    <message>
+        <source>Switch between the image and its code</source>
+        <translation>Cambiar entre la imagen y su código</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>Imagen</translation>
+    </message>
+    <message>
+        <source>%1 Image</source>
+        <translation>Imagen %1</translation>
     </message>
 </context>
 <context>

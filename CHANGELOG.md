@@ -4,6 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Image preview:** SVG, PNG, JPEG, GIF, WebP and other image files open as images, which fit the window, zoom (Cmd/Ctrl + wheel, a pinch, or the bar above), and show transparency on a checkerboard, light or dark backdrop. Cmd/Ctrl+E (View → Toggle Image Preview) switches to the SVG's code or the image's bytes and back; the preview shows unsaved edits. `"imagePreview": false` opens them as code or bytes.
 - **Addresses and pointers in the hex editor:** a base address (Edit → Bytes → Addresses → Set Base Address…) shows addresses instead of offsets, and Go to takes them; Follow 16/32/64-bit Pointer goes where the value at the caret points, and Go Back and Go Forward return.
 - **Bits and byte colours in the hex editor:** Edit → Bytes → Show → Bits shows each byte as its 8 bits, typed one at a time; Colour by Byte Kind colours zeros, printable ASCII, control characters and high bytes apart (`"hexBits"`, `"hexByteColours"`). Display options moved into that Show submenu.
 - **Convert in the hex editor:** decompress or decode the selection as zlib, deflate, gzip, xz, LZMA, Base64 or hex digits, or compress or encode it, into a new document (Edit → Bytes → Convert).
@@ -33,6 +34,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ### Fixes
 
+- **SVG images in Markdown drawn black:** SVGs coloured with CSS custom properties (`var(--ink)`), light and dark styles, `rgba()` colours, `feDropShadow` or class rules on elements with their own stroke width came out as black shapes. They are now drawn as in a browser, light or dark with the preview; the image preview draws them the same way. Images changed on disk are shown again as they are now.
 - **Spaces in table cells:** a space typed at the end of a cell's text stays there and shows, and the next letter goes after it. Before, typing "a b" in a cell gave "ab", and Backspace after a space deleted the letter before it.
 - **Table headers cut short:** a column as wide as its text shows all of it, without an ellipsis.
 
