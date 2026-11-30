@@ -3,8 +3,8 @@
 //
 // plumacode-agent: the remote side of "open a folder over SSH" (phase 7). PlumaCode starts it
 // on the server through ssh (shared/Bootstrap.h) and talks to it on stdin and stdout with the
-// protocol of shared/Protocol.h: file and search operations only, no way to run a command
-// (R-10). It runs as the ssh user, opens no port, and exits when the connection closes.
+// protocol of shared/Protocol.h: file and search operations, and git (GT-44): no other
+// program (R-10). It runs as the ssh user, opens no port, and exits when the connection closes.
 //
 //   plumacode-agent [AGENTS-FOLDER]    serve on stdin/stdout (the folder: for R-06's clean-up)
 //   plumacode-agent --version
@@ -40,7 +40,7 @@ namespace agent {
 
 namespace {
 
-// Quick requests share a few threads; ListFiles and FindInFiles get one each, so a long
+// Quick requests share a few threads; ListFiles, FindInFiles and RunGit get one each, so a long
 // search never holds up opening a file.
 class Pool {
 public:
@@ -149,6 +149,8 @@ private:
         case protocol::ReadRange: quick(&readRange); break;
         case protocol::WriteFile: quick(&writeFile); break;
         case protocol::CreateFile: quick(&createFile); break;
+        case protocol::RemoveFile: quick(&removeFile); break;
+        case protocol::RunGit: longRunning(&runGit); break;
         case protocol::ListFiles: longRunning(&listFiles); break;
         case protocol::FindInFiles: longRunning(&findInFiles); break;
         case protocol::Watch:

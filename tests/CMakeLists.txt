@@ -119,6 +119,11 @@ if(TARGET plumacode-agent)
     target_compile_definitions(tst_remotewindow PRIVATE PLUMACODE_AGENT_PATH="$<TARGET_FILE:plumacode-agent>"
         FAKE_SSH_PATH="${CMAKE_CURRENT_SOURCE_DIR}/core/fake-ssh.sh")
     add_dependencies(tst_remotewindow plumacode-agent)
+    # GT-44: git repositories on a server.
+    plumacode_add_app_test(tst_gitremote app/tst_gitremote.cpp app/GitTestRepo.h)
+    target_compile_definitions(tst_gitremote PRIVATE PLUMACODE_AGENT_PATH="$<TARGET_FILE:plumacode-agent>"
+        FAKE_SSH_PATH="${CMAKE_CURRENT_SOURCE_DIR}/core/fake-ssh.sh")
+    add_dependencies(tst_gitremote plumacode-agent)
 endif()
 plumacode_add_app_test(tst_mainwindow app/tst_mainwindow.cpp)
 plumacode_add_app_test(tst_editcommands app/tst_editcommands.cpp)

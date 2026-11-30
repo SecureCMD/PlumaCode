@@ -4425,10 +4425,6 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Abre antes una carpeta que esté en un repositorio git.</translation>
     </message>
     <message>
-        <source>Repositories on servers cannot be opened yet.</source>
-        <translation>Los repositorios en servidores aún no se pueden abrir.</translation>
-    </message>
-    <message>
         <source>git is not installed, or the path in the &quot;gitPath&quot; setting is wrong. You can get it from https://git-scm.com.</source>
         <translation>git no está instalado, o la ruta del ajuste &quot;gitPath&quot; no es correcta. Puedes descargarlo de https://git-scm.com.</translation>
     </message>
@@ -4544,6 +4540,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Hotfix</source>
         <translation>Hotfix</translation>
+    </message>
+    <message>
+        <source>git is not installed on the server.</source>
+        <translation>git no está instalado en el servidor.</translation>
     </message>
 </context>
 <context>
@@ -5464,6 +5464,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>History from %1</source>
         <translation>Historial desde %1</translation>
+    </message>
+    <message>
+        <source>The files go back to how they are in the last commit. New files are deleted on the server. Undo brings them back.</source>
+        <translation>Los archivos vuelven a como están en el último commit. Los archivos nuevos se borran en el servidor. Deshacer los recupera.</translation>
     </message>
 </context>
 <context>

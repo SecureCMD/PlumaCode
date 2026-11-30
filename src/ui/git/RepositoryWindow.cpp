@@ -174,6 +174,7 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     connect(abortButton, &QPushButton::clicked, this, &RepositoryWindow::abortOperation);
     workingLayout->addWidget(operationBar_);
     changes_ = new ChangesView(workingCopy);
+    changes_->setRevealable(!repository->isRemote());
     workingLayout->addWidget(changes_, 1);
     composer_ = new CommitComposer(middle_);
     middle_->addWidget(workingCopy);
@@ -250,9 +251,11 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     sideBar_->menuHook = [this](QMenu* menu, GitSideBar::Kind kind, const QString& name) { fillRefMenu(menu, int(kind), name); };
     connect(sideBar_, &GitSideBar::reflogChosen, this, &RepositoryWindow::showReflog);
     connect(sideBar_, &GitSideBar::submoduleOpenRequested, this, [this](const QString& path) {
-        if (repository_) emit openRepositoryRequested(QDir(repository_->root()).filePath(path));
+        if (repository_) emit openRepositoryRequested(repository_->filePath(path));
     });
-    connect(sideBar_, &GitSideBar::worktreeOpenRequested, this, &RepositoryWindow::openRepositoryRequested);
+    connect(sideBar_, &GitSideBar::worktreeOpenRequested, this, [this](const QString& path) {
+        if (repository_) emit openRepositoryRequested(repository_->fullPath(path));
+    });
     connect(changes_, &ChangesView::fileHistoryRequested, this, &RepositoryWindow::showFileHistory);
     connect(changes_, &ChangesView::blameRequested, this, [this](const QString& path) { blame(path, 0); });
     history_->menuHook = [this](QMenu* menu, const QString& oid) { fillCommitMenu(menu, oid); };
@@ -261,17 +264,17 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
         if (!history_->choose(oid)) commitView_->showCommit(oid);
     });
     connect(commitView_, &CommitView::openRequested, this, [this](const QString& path, int line) {
-        if (repository_ && !path.isEmpty()) emit openRequested(QDir(repository_->root()).filePath(path), line);
+        if (repository_ && !path.isEmpty()) emit openRequested(repository_->filePath(path), line);
     });
     connect(changes_, &ChangesView::nothingChosen, diff_, &DiffView::clear);
     connect(changes_, &ChangesView::openRequested, this, [this](const QString& path) {
-        if (repository_) emit openRequested(QDir(repository_->root()).filePath(path), 0);
+        if (repository_) emit openRequested(repository_->filePath(path), 0);
     });
     connect(changes_, &ChangesView::revealRequested, this, [this](const QString& path) {
-        if (repository_) reveal(QDir(repository_->root()).filePath(path));
+        if (repository_ && !repository_->isRemote()) reveal(repository_->filePath(path));
     });
     connect(diff_, &DiffView::openRequested, this, [this](const QString& path, int line) {
-        if (repository_ && !path.isEmpty()) emit openRequested(QDir(repository_->root()).filePath(path), line);
+        if (repository_ && !path.isEmpty()) emit openRequested(repository_->filePath(path), line);
     });
     connect(diff_, &DiffView::optionsChanged, this, &RepositoryWindow::reloadDiff);
     connect(changes_, &ChangesView::stageRequested, this, &RepositoryWindow::stage);
@@ -373,17 +376,24 @@ void RepositoryWindow::showFile(const gitparse::FileChange& file) {
     const int request = ++diffRequest_;
     const QPointer<RepositoryWindow> self(this);
     if (isImage(file.path)) {
-        const QString full = QDir(repository_->root()).filePath(file.path);
-        const QImage after = file.letter() == 'D' ? QImage() : QImage(full);
-        if (file.untracked || file.letter() == 'A') {
-            diff_->showImages(file.path, {}, after);
+        // The working copy's image (on a server too, GT-44), then the last commit's.
+        auto compare = [self, request, file](const QImage& after) {
+            if (!self || request != self->diffRequest_ || !self->repository_) return;
+            if (file.untracked || file.letter() == 'A') {
+                self->diff_->showImages(file.path, {}, after);
+                return;
+            }
+            self->repository_->headVersion(file.originalPath.isEmpty() ? file.path : file.originalPath,
+                                           [self, request, file, after](const QByteArray& bytes, bool) {
+                if (!self || request != self->diffRequest_) return;
+                self->diff_->showImages(file.path, QImage::fromData(bytes), after);
+            });
+        };
+        if (file.letter() == 'D') {
+            compare({});
             return;
         }
-        repository_->headVersion(file.originalPath.isEmpty() ? file.path : file.originalPath,
-                                 [self, request, file, after](const QByteArray& bytes, bool) {
-            if (!self || request != self->diffRequest_) return;
-            self->diff_->showImages(file.path, QImage::fromData(bytes), after);
-        });
+        repository_->workingFile(file.path, [compare](const QByteArray& bytes, bool) { compare(QImage::fromData(bytes)); });
         return;
     }
     GitRepository::DiffOptions options;
@@ -579,9 +589,13 @@ void RepositoryWindow::discard(const QList<gitparse::FileChange>& files) {
                                                   : tr("Discard the changes in %1 files?").arg(files.size()),
                                 QMessageBox::NoButton, this);
     box->setObjectName(QStringLiteral("gitDiscardQuestion"));
-    box->setInformativeText(untracked ? tr("The files go back to how they are in the last commit. New files go to the trash. Undo brings "
-                                           "them back.")
-                                      : tr("The files go back to how they are in the last commit. Undo brings them back."));
+    // GT-44: a server has no trash.
+    const bool remote = repository_ && repository_->isRemote();
+    box->setInformativeText(!untracked ? tr("The files go back to how they are in the last commit. Undo brings them back.")
+                            : remote   ? tr("The files go back to how they are in the last commit. New files are deleted on the "
+                                            "server. Undo brings them back.")
+                                       : tr("The files go back to how they are in the last commit. New files go to the trash. Undo "
+                                            "brings them back."));
     QPushButton* yes = box->addButton(tr("&Discard"), QMessageBox::DestructiveRole);
     box->addButton(QMessageBox::Cancel);
     box->setDefaultButton(QMessageBox::Cancel);

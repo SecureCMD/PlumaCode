@@ -19,8 +19,8 @@ import threading
 import time
 
 HELLO, STAT, LIST_DIRECTORY, LIST_FILES, READ_FILE, WRITE_FILE, CREATE_FILE = 1, 2, 3, 4, 5, 6, 7
-WATCH, UNWATCH, FIND_IN_FILES, CANCEL, QUIT, READ_RANGE = 8, 9, 10, 11, 12, 13
-HELLO_REPLY, STAT_REPLY, ENTRIES, PATHS, DATA, DONE, HITS, SEARCH_DONE, ERROR, EVENT = range(0x81, 0x8B)
+WATCH, UNWATCH, FIND_IN_FILES, CANCEL, QUIT, READ_RANGE, REMOVE_FILE, RUN_GIT = 8, 9, 10, 11, 12, 13, 14, 15
+HELLO_REPLY, STAT_REPLY, ENTRIES, PATHS, DATA, DONE, HITS, SEARCH_DONE, ERROR, EVENT, OUTPUT, EXITED = range(0x81, 0x8D)
 NOT_FOUND, EXISTS, CONFLICT, INVALID = 1, 2, 7, 8
 FILE_CHANGED, FOLDER_CHANGED = 0, 1
 
@@ -92,14 +92,14 @@ class Agent:
         return self.id
 
     # A request's replies up to its last one: StatReply for Stat, HelloReply for Hello, else
-    # Done, SearchDone or Error (ReadFile and WriteFile send a StatReply before it).
+    # Done, SearchDone, Exited or Error (ReadFile and WriteFile send a StatReply before it).
     def collect(self, rid, type_, timeout=30):
         last = {STAT: STAT_REPLY, HELLO: HELLO_REPLY}.get(type_, DONE)
         frames = []
         while True:
             t, p = self.queue(rid).get(timeout=timeout)
             frames.append((t, p))
-            if t in (last, SEARCH_DONE, ERROR):
+            if t in (last, SEARCH_DONE, EXITED, ERROR):
                 return frames
 
     def request(self, type_, payload=b"", timeout=30):
@@ -155,6 +155,11 @@ def main():
         test_read_range(agent, root)
         test_watch(agent, root)
         test_find(agent, root)
+        test_remove(agent, root)
+        if shutil.which("git"):
+            test_git(agent, root)
+        else:
+            print("skip  git: not installed")
         test_errors(agent)
         agent.send(QUIT)
         check(agent.p.wait(timeout=5) == 0, "quit")
@@ -166,7 +171,7 @@ def test_hello(agent):
     t, p = agent.queue(0).get(timeout=10)  # said at once, without being asked
     r = Payload(p)
     protocol, version, system, machine, home = r.take("<I"), r.str(), r.str(), r.str(), r.str()
-    check(t == HELLO_REPLY and protocol == 2 and home, f"hello: {version.decode()} on {system.decode()} {machine.decode()}")
+    check(t == HELLO_REPLY and protocol == 3 and home, f"hello: {version.decode()} on {system.decode()} {machine.decode()}")
     [(t, _)] = agent.request(HELLO)
     check(t == HELLO_REPLY, "hello on request too")
 
@@ -405,6 +410,72 @@ def test_find(agent, root):
     t, p = frames[-1]
     check(t == SEARCH_DONE and struct.unpack("<IIB", p)[2] == 0 and time.time() - start < 2,
           f"a cancelled search ends at once, incomplete: {1000 * (time.time() - start):.0f} ms")
+
+
+def test_remove(agent, root):
+    write(f"{root}/gone.txt", "x")
+    check(agent.request(REMOVE_FILE, s(f"{root}/gone.txt"))[-1][0] == DONE and not os.path.exists(f"{root}/gone.txt"),
+          "remove: a file")
+    check(error_code(agent.request(REMOVE_FILE, s(f"{root}/gone.txt"))) == NOT_FOUND, "remove: one that is not there")
+    os.makedirs(f"{root}/keep", exist_ok=True)
+    check(error_code(agent.request(REMOVE_FILE, s(f"{root}/keep"))) is not None and os.path.isdir(f"{root}/keep"),
+          "remove: never a folder")
+
+
+def run_git(agent, folder, args, env=None, data=b"", timeout=30):
+    env = env or {}
+    payload = s(folder) + struct.pack("<I", len(args)) + b"".join(s(a) for a in args)
+    payload += struct.pack("<I", len(env)) + b"".join(s(k) + s(v) for k, v in env.items()) + s(data)
+    rid = agent.send(RUN_GIT, payload)
+    return rid, agent.collect(rid, RUN_GIT, timeout)
+
+
+def git_result(frames):
+    out, err = b"", b""
+    for t, p in frames:
+        if t == OUTPUT:
+            r = Payload(p)
+            stream, data = r.take("<B"), r.str()
+            if stream == 1:
+                out += data
+            else:
+                err += data
+    t, p = frames[-1]
+    if t != EXITED:
+        return None, None, out, err
+    started, code = struct.unpack("<Bi", p)
+    return started, code, out, err
+
+
+# GT-44: the server's git, in a folder, with variables and an input.
+def test_git(agent, root):
+    repo = f"{root}/repo"
+    os.makedirs(repo)
+    started, code, out, err = git_result(run_git(agent, repo, ["init", "-q", "-b", "main"])[1])
+    check(started == 1 and code == 0 and os.path.isdir(f"{repo}/.git"), "git: init")
+    write(f"{repo}/a.txt", "hello\n")
+    started, code, out, err = git_result(run_git(agent, repo, ["status", "--porcelain"], {"LC_ALL": "C"})[1])
+    check(code == 0 and out == b"?? a.txt\n", "git: status, its stdout")
+    started, code, out, err = git_result(run_git(agent, repo, ["hash-object", "--stdin"], data=b"hello\n")[1])
+    check(code == 0 and out.strip() == b"ce013625030ba8dba906f756967f9e9ca394464a", "git: the input on stdin")
+    started, code, out, err = git_result(run_git(agent, repo, ["config", "--get", "x.y"],
+                                                 {"GIT_CONFIG_PARAMETERS": "'x.y=from-env'"})[1])
+    check(code == 0 and out.strip() == b"from-env", "git: the variables given")
+    started, code, out, err = git_result(run_git(agent, repo, ["no-such-command"])[1])
+    check(started == 1 and code != 0 and b"not a git command" in err, "git: its stderr and exit code")
+    check(error_code(run_git(agent, f"{root}/missing", ["status"])[1]) == NOT_FOUND, "git: a folder that is not there")
+    # A long one, cancelled: killed, with exit code -1.
+    rid = agent.send(RUN_GIT, s(repo) + struct.pack("<I", 2) + s("hash-object") + s("--stdin") + struct.pack("<I", 0)
+                     + s(b"x" * (1 << 16)))
+    agent.collect(rid, RUN_GIT)
+    payload = s(repo) + struct.pack("<I", 3) + s("-c") + s("alias.wait=!sleep 30") + s("wait")
+    payload += struct.pack("<I", 0) + s(b"")
+    rid = agent.send(RUN_GIT, payload)
+    time.sleep(0.5)
+    start = time.time()
+    agent.send(CANCEL, struct.pack("<I", rid))
+    started, code, out, err = git_result(agent.collect(rid, RUN_GIT, timeout=10))
+    check(code == -1 and time.time() - start < 5, f"git: cancelled, in {1000 * (time.time() - start):.0f} ms")
 
 
 def test_errors(agent):

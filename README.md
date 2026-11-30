@@ -470,6 +470,13 @@ The repository window runs the system's git (or `"gitPath"`), so hooks, credenti
 git settings work as in the terminal. Without git it says where to get it. The window keeps
 its size, its columns and its options between runs.
 
+**Repositories on servers:** for a folder opened over SSH, Git → Open Repository (and the branch
+in the status bar, File History, Blame…) works the same, running the server's own `git`
+through PlumaCode's helper there. Everything happens on the server: fetch, pull and push use the
+server's keys, SSH agent forwarding or credential helper, since PlumaCode cannot ask for
+passwords there. Discarding a new file deletes it (a server has no trash; Undo brings it back).
+The server needs git installed.
+
 ## Folders on servers (SSH)
 
 **File → Connect to Server…** opens a folder on another machine over SSH: type a host from your
@@ -485,6 +492,8 @@ Find in Files and the tabs work as with a local folder: the searching happens on
 only the results come over the network. The status bar shows the connection; if it drops,
 PlumaCode reconnects and keeps your unsaved changes (**File → Reconnect to Server** / **Disconnect
 from Server**). `"remote"` in the settings sets another `ssh` or another folder for the helper.
+The helper reads and writes files, searches, and runs the server's `git` for the repository
+window; it runs no other program.
 
 ## macOS
 
@@ -634,6 +643,7 @@ for macOS next to it; commit the results.
 | `tst_gitlog` | `git log` read (parents, decorations, UTF-8), and the graph of branches laid out in lanes: a straight history, a branch and its merge, two tips, and pages laid out as if all at once |
 | `tst_gitflowplan` | git-flow without git: its settings read and written with the `git flow` command's keys, branches recognised, the next version from the tags, branch names checked, and the commands that start and finish features (merge, rebase, squash), releases and hotfixes (tags, pushing) |
 | `tst_gitflow` | git-flow on a repository made by the test: set up, a feature, a release and a hotfix started and finished, a finish pushed (deleting the remote branch), a finish that stops with conflicts and goes on or is given up |
+| `tst_gitremote` | A repository on a "server" (this machine through a fake `ssh` and the helper): found from a folder or a file, status, staging, diffs, commits, history, blame, discarding (deleting new files there), undo's saved files, a merge in conflict, git-flow's state kept on the server, fetch, pull and push, cancelling, and the editor window's branch and Open Repository |
 | `tst_gitwindow` | The repository window: the side bar and its filter, the changed files, a file's diff (numbers, colours, words, fewer lines around), switching branches with a double click and through the stash question; from the editor: the branch in the status bar, the list of branches, the window opened once, a file opened at its line; staging a file by its box, a hunk by its button and lines by a selection, the staged and not staged parts, a commit and an amended one from the composer, a hook's error, discarding a hunk and a file, the activity, the window's state kept; Push and Pull from the toolbar with their counts, the stash question on pull, the credentials dialog; the Git-flow menu as the branch changes, setting up, starting and finishing through the dialogs, the next version proposed; the history with its graph and labels, a merge's detail and files, a search, a branch's own history; a branch made, renamed and deleted (unmerged: asked again), a merge, a tag with a message made and deleted, a stash made with new files and popped, a cherry-pick, a revert, a hard reset, a comparison; the diff in two columns, aligned, read again in them; a merge with a conflict resolved with mine and continued, a rebase where mine is the commit on top, a cherry-pick aborted, the editor's conflict buttons, and Undo of staging, a commit, discarding, switching and deleting a branch; the reflog, a file's history past a rename, a line's history, blame (also from the editor's Git menu), a submodule and a worktree in the side bar |
 | `tst_colourcodes` | Colour codes found in text in their four forms (and what is not one), alpha blended with the background, and black or white text for each colour |
 | `tst_hexpattern` | Templates of one's own: every kind of type and field, conditions, placement, expressions over earlier fields, errors with their line, and random bytes under a template that trusts them (no crash, no hang, fields within the file) |

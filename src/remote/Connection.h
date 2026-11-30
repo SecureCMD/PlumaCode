@@ -114,8 +114,8 @@ public:
     // Kills ssh as if the network had dropped (tests).
     void dropForTesting();
 
-    // A reply frame of a request: its type and payload. The last one is Done, SearchDone or
-    // Error; a request lost with the connection gets Error with code kLost.
+    // A reply frame of a request: its type and payload. The last one is Done, SearchDone,
+    // Exited or Error; a request lost with the connection gets Error with code kLost.
     using Reply = std::function<void(shared::protocol::Type type, std::string_view payload)>;
     static constexpr uint32_t kLost = 0xFFFFFFFF;
 
@@ -123,7 +123,7 @@ public:
     // destroyed first. Returns its id (for cancel()). With the connection Disconnected and not
     // trying, it fails at once (on the event loop) with kLost.
     uint32_t request(shared::protocol::Type type, std::string payload, QObject* context, Reply reply);
-    // Asks the agent to stop a ListFiles or FindInFiles; its last reply still comes.
+    // Asks the agent to stop a ListFiles, FindInFiles or RunGit; its last reply still comes.
     void cancel(uint32_t id);
     // Forgets a request: its replies are dropped.
     void forget(uint32_t id);

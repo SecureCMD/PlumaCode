@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Git on servers:** for a folder opened over SSH, Git → Open Repository, the branch in the status bar, File History, Blame and Line History work as with a local folder. The server's own git runs there through PlumaCode's helper, so fetch, pull and push use the server's keys or credential helper; discarding a new file deletes it on the server (Undo brings it back).
+
 ## 3.1.0
 
 A git client in the style of Tower (branches, staging by hunks and lines, commits, fetch, pull and push, git-flow, history with its graph, conflicts, undo, blame); a hex editor for reverse engineering (disassembler, YARA rules, templates, binary comparison with insertions, conversions, patches, Intel HEX); an image preview for SVG and other images, switched with the code by Cmd/Ctrl+E; SVG in Markdown drawn as in a browser, light or dark; colour codes shown on their colour; a light or dark Markdown preview; and tabs that do not fit.
