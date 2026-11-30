@@ -2185,7 +2185,11 @@ void MainWindow::findRepository() {
         if (folder != folder_) return;
         if (repository_) disconnect(repository_, nullptr, this, nullptr);
         repository_ = repository;
-        if (repository) connect(repository, &GitRepository::changed, this, &MainWindow::updateBranchStatus);
+        if (repository) {
+            connect(repository, &GitRepository::changed, this, &MainWindow::updateBranchStatus);
+            if (repository->isRemote()) connect(repository, &GitRepository::changed, this, &MainWindow::remoteTreeStatus);
+        }
+        if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
         if (sideBar_) sideBar_->setInRepository(repository != nullptr);
         updateBranchStatus();
     });
@@ -2362,8 +2366,14 @@ void MainWindow::refreshTreeStatus() {
     if (repository_) repository_->refresh();  // GT-05: the dot of changes in the status bar
     if (!sideBar_) return;
     const plumacode::Settings& s = settings_->settings();
-    if (folder_.isEmpty() || plumacode::paths::isRemote(folder_) || !s.gutterDiff) {
+    if (folder_.isEmpty() || !s.gutterDiff) {
         sideBar_->setStatus({}, {}, {});
+        return;
+    }
+    if (plumacode::paths::isRemote(folder_)) {
+        // DG-12 (GT-44): from the repository's status, which the server's git gave; shown again
+        // each time the repository is read (findRepository()).
+        remoteTreeStatus();
         return;
     }
     if (!statusTimer_) {
@@ -2396,6 +2406,23 @@ void MainWindow::refreshTreeStatus() {
                     self->gitWatcher_->addPath(path);
         }, Qt::QueuedConnection);
     });
+}
+
+void MainWindow::remoteTreeStatus() {
+    if (!sideBar_ || !plumacode::paths::isRemote(folder_)) return;
+    QHash<QString, QChar> status;
+    if (repository_ && repository_->loaded() && settings_->settings().gutterDiff) {
+        const QString prefix = plumacode::paths::absolute(folder_) + u'/';
+        for (const plumacode::gitparse::FileChange& f : repository_->status().files) {
+            // As git::status() does locally: deleted files are not in the tree.
+            if (f.staged == 'D' || f.unstaged == 'D' || f.submodule) continue;
+            const QString full = repository_->filePath(f.path);
+            if (!full.startsWith(prefix)) continue;
+            const QChar what = f.untracked ? u'U' : f.staged == 'A' ? u'A' : u'M';
+            status.insert(full.mid(prefix.size()), what);
+        }
+    }
+    sideBar_->setStatus(status, QColor::fromRgb(theme_.editor.diffModified), QColor::fromRgb(theme_.editor.diffAdded));
 }
 
 void MainWindow::showChange() {

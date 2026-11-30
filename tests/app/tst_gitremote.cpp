@@ -10,12 +10,16 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTreeView>
 
 #include "GitTestRepo.h"
 #include "app/SettingsStore.h"
 #include "remote/Connection.h"
 #include "remote/RemotePath.h"
+#include "ui/ChangeMarkers.h"
+#include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
+#include "ui/SideBar.h"
 #include "ui/StatusBar.h"
 #include "ui/git/RepositoryWindow.h"
 
@@ -400,6 +404,54 @@ private slots:
         window->setAttribute(Qt::WA_DeleteOnClose, false);
         window->close();
         delete window;
+    }
+
+    // DG-11, DG-12 on a server: a file's marks against its version in the index, and the
+    // tree's letters, from the server's git.
+    void marks() {
+        GitTestRepo t;
+        t.commit(u"a.txt"_s, "one\ntwo\nthree\n"_ba, u"First"_s);
+        t.commit(u"same.txt"_s, "same\n"_ba, u"Second"_s);
+        t.write(u"a.txt"_s, "one\nTWO\nthree\n");
+        t.write(u"new.txt"_s, "new\n");
+        const QString root = QDir(t.path()).canonicalPath();
+        Window w;
+        w.show();
+        QVERIFY(w.openFolder(remote(root)));
+        QAbstractItemModel* model = w.sideBar()->tree()->model();
+        auto shown = [&](const QString& relative) {
+            const QModelIndex index = w.sideBar()->indexOf(remote(root + u'/' + relative));
+            return index.isValid() ? model->data(index).toString() : QString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(shown(u"new.txt"_s), u"new.txt  U"_s, kTimeout);
+        QTRY_COMPARE_WITH_TIMEOUT(shown(u"a.txt"_s), u"a.txt  M"_s, kTimeout);
+        QCOMPARE(shown(u"same.txt"_s), u"same.txt"_s);
+
+        // The changed line, against the index (the file as saved has it already).
+        QVERIFY(w.openFile(remote(root + u"/a.txt"_s)));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(tab);
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->base(), ChangeMarkers::Base::Git, kTimeout);
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->changes().size(), 1, kTimeout);
+        // Not followed by git: no marks.
+        QVERIFY(w.openFile(remote(root + u"/new.txt"_s)));
+        QTRY_COMPARE_WITH_TIMEOUT(w.currentDocument()->changeMarkers()->base(), ChangeMarkers::Base::None, kTimeout);
+
+        // Staged in the terminal: the marks and the letters follow.
+        t.git({"add", "a.txt", "new.txt"});
+        t.git({"commit", "-q", "-m", "Third"});
+        QTRY_COMPARE_WITH_TIMEOUT(shown(u"new.txt"_s), u"new.txt"_s, kTimeout);
+        QCOMPARE(shown(u"a.txt"_s), u"a.txt"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->changes().size(), 0, kTimeout);
+    }
+
+    // Outside a repository, a file on a server is compared with the file as saved.
+    void marksOutsideARepository() {
+        QTemporaryDir plain;
+        QVERIFY(writeFile(plain.path() + u"/b.txt"_s, "b\n"));
+        Window w;
+        QVERIFY(w.openFile(remote(QDir(plain.path()).canonicalPath() + u"/b.txt"_s)));
+        QTRY_COMPARE_WITH_TIMEOUT(w.currentDocument()->changeMarkers()->base(), ChangeMarkers::Base::Saved, kTimeout);
     }
 };
 
