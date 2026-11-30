@@ -461,6 +461,7 @@ QList<BlameLine> parseBlame(QByteArrayView out) {
     // it shows up, then "\t<text>".
     struct Info {
         QString author;
+        QString email;
         qint64 date = 0;
         QString summary;
         QString filename;
@@ -484,6 +485,7 @@ QList<BlameLine> parseBlame(QByteArrayView out) {
         if (l.startsWith('\t')) {
             current.text = l.sliced(1).toByteArray();
             current.author = info.author;
+            current.authorEmail = info.email;
             current.date = info.date;
             current.summary = info.summary;
             current.originalPath = info.filename;
@@ -491,6 +493,10 @@ QList<BlameLine> parseBlame(QByteArrayView out) {
             inLine = false;
         } else if (l.startsWith("author ")) {
             info.author = QString::fromUtf8(l.sliced(7));
+        } else if (l.startsWith("author-mail ")) {
+            QByteArrayView mail = l.sliced(12);
+            if (mail.startsWith('<') && mail.endsWith('>')) mail = mail.sliced(1, mail.size() - 2);
+            info.email = QString::fromUtf8(mail);
         } else if (l.startsWith("author-time ")) {
             info.date = l.sliced(12).toLongLong();
         } else if (l.startsWith("summary ")) {

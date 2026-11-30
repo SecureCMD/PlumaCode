@@ -1100,18 +1100,20 @@ void RepositoryWindow::showLineHistory(const QString& path, int first, int last)
     history_->showLineHistory(path, first, std::max(first, last));
 }
 
+void RepositoryWindow::showCommit(const QString& oid) {
+    GitRepository::LogQuery q;
+    q.ref = oid;
+    middleStack_->setCurrentWidget(history_);
+    rightStack_->setCurrentWidget(commitView_);
+    history_->showQuery(q, tr("History from %1").arg(oid.left(7)));
+    raise();
+    activateWindow();
+}
+
 BlameView* RepositoryWindow::blame(const QString& path, int line) {
     if (!repository_) return nullptr;
     auto* view = new BlameView(repository_, path, line, this);
-    connect(view, &BlameView::commitRequested, this, [this](const QString& oid) {
-        GitRepository::LogQuery q;
-        q.ref = oid;
-        middleStack_->setCurrentWidget(history_);
-        rightStack_->setCurrentWidget(commitView_);
-        history_->showQuery(q, tr("History from %1").arg(oid.left(7)));
-        raise();
-        activateWindow();
-    });
+    connect(view, &BlameView::commitRequested, this, &RepositoryWindow::showCommit);
     view->show();
     return view;
 }

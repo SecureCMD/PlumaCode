@@ -93,6 +93,7 @@
 #include "ui/RemoteDialogs.h"
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
+#include "ui/LineBlame.h"
 #include "ui/StatusBar.h"
 #include "ui/TabGroup.h"
 #include "ui/ThemeEditor.h"
@@ -210,6 +211,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         if (settings_->settings().theme == plumacode::Settings::ThemeChoice::System) applySettings();
     });
     statusBar_ = new StatusBar(this);
+    // GT-45: who changed the caret's line, as VS Code; a click shows that commit.
+    lineBlame_ = new LineBlame(this);
+    connect(lineBlame_, &LineBlame::changed, this, [this] { statusBar_->setBlame(lineBlame_->text(), lineBlame_->toolTip()); });
+    connect(statusBar_, &StatusBar::blameClicked, this, [this] {
+        const std::optional<plumacode::gitparse::BlameLine> line = lineBlame_->current();
+        GitRepository* repository = lineBlame_->repository();
+        if (!line || line->uncommitted() || !repository) return;
+        const QString oid = line->oid;
+        openRepository(repository->root(), [oid](RepositoryWindow* window) { window->showCommit(oid); });
+    });
     for (QMenu* menu : {statusBar_->languageMenu(), statusBar_->indentationMenu(), statusBar_->lineEndingMenu(),
                         statusBar_->encodingMenu()})
         viewMenu_->insertMenu(viewTabsSeparator_, menu);
@@ -376,6 +387,15 @@ void MainWindow::applySettings() {
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
     applyRemoteSettings();
+    if (lineBlame_) {
+        const plumacode::Settings& s = settings_->settings();
+        LineBlame::Options options;
+        options.enabled = s.gitBlameStatusBar;
+        options.format = s.gitBlameStatusBarTemplate;
+        options.program = s.gitPath;
+        options.maxBytes = qint64(s.gutterDiffMaxSize) * 1024 * 1024;
+        lineBlame_->setOptions(options);
+    }
     // GT-01: the repository window follows the theme of the window that opened it.
     if (repository_) {
         repository_->setProgram(settings_->settings().gitPath);
@@ -3794,6 +3814,7 @@ void MainWindow::currentChanged() {
         recentTabs_.prepend(tab);
     }
     statusBar_->setDocument(tab);
+    lineBlame_->setDocument(tab);
     TextTarget* target = tab ? tab->textTarget() : nullptr;
     if (findBar_) findBar_->setTarget(target);
     if (goToLineBar_) goToLineBar_->setTarget(target);

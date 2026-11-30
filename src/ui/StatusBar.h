@@ -33,6 +33,9 @@ public:
     // GT-05: the git branch of the window's folder ("" hides it); a click asks for another.
     void setBranch(const QString& text, const QString& toolTip);
     QString branchText() const;
+    // GT-45: who changed the caret's line ("" hides it); a click shows the commit.
+    void setBlame(const QString& text, const QString& toolTip);
+    QString blameText() const;
 
     // The menus, shared with the main window's menu bar.
     QMenu* indentationMenu() const { return indentationMenu_; }
@@ -56,6 +59,7 @@ signals:
     // "Reopen with Encoding": the main window handles it, since it may need to ask the user.
     void reopenRequested(plumacode::Encoding encoding);
     void branchClicked();
+    void blameClicked();
 
 private:
     void updatePosition();
@@ -74,6 +78,7 @@ private:
     QToolButton* markdownMode_ = nullptr;
     QToolButton* connection_ = nullptr;
     QToolButton* branch_ = nullptr;
+    QToolButton* blame_ = nullptr;
     QMenu* connectionMenu_ = nullptr;
     QPointer<plumacode::remote::Connection> server_;
     QMetaObject::Connection serverConnection_;

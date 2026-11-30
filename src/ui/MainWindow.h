@@ -37,6 +37,7 @@ class QVBoxLayout;
 class FindBar;
 class GoToLineBar;
 class StatusBar;
+class LineBlame;
 class SettingsStore;
 class SessionStore;
 class WindowManager;
@@ -558,6 +559,7 @@ private:
     void applyRememberedMarkdownMode(DocumentTab* tab);
     void showOutline(const QList<plumamd::OutlineHeading>& headings, bool markdown);
     StatusBar* statusBar_ = nullptr;
+    LineBlame* lineBlame_ = nullptr;  // GT-45
     // F-05: one watcher for each file system with open documents (this machine, servers).
     QHash<plumacode::FileSystem*, plumacode::FileWatcher*> watchers_;
     QTimer* diskCheckTimer_ = nullptr;

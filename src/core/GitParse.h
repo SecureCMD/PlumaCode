@@ -142,6 +142,7 @@ struct BlameLine {
     int line = 0;         // in the file now, 1-based
     int originalLine = 0; // in that commit
     QString author;
+    QString authorEmail;  // without the <>
     qint64 date = 0;
     QString summary;      // the commit's subject
     QString originalPath; // where the line was in that commit (renames)
