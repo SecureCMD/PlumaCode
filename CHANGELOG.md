@@ -4,10 +4,11 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## 3.2.0
 
-Git on servers: the repository window, blame, history and the change marks for folders opened over SSH, with the server's own git; and folders and files opened from outside in a new window, as in VS Code.
+Git on servers: the repository window, blame, history and the change marks for folders opened over SSH, with the server's own git; folders and files opened from outside in a new window, as in VS Code; and Cmd/Ctrl+Shift+E to show the current file in the side bar.
 
 - **Git on servers:** for a folder opened over SSH, Git → Open Repository, the branch in the status bar, File History, Blame and Line History work as with a local folder. The server's own git runs there through PlumaCode's helper, so fetch, pull and push use the server's keys or credential helper; discarding a new file deletes it on the server (Undo brings it back). The change marks in the margin and the letters in the side bar compare with git there too, as for local folders.
 - **Folders and files in new windows, as in VS Code:** File → Open Folder, Connect to Server and the recent folders open in a new window unless the current one is empty. A file opened from Finder ("Open With"), Explorer, the Dock or the `plumacode` command opens in a new window unless it is open already or inside the folder of a window (files opened together share it).
+- **Cmd/Ctrl+Shift+E shows the current file in the side bar, as in VS Code:** View → Reveal in Side Bar shows the side bar if hidden, opens the folders down to the file, selects it and puts the keys in the tree.
 
 ## 3.1.0
 

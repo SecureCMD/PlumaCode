@@ -116,6 +116,8 @@
     { "keys": "Ctrl+-", "command": "zoom_out" },
     { "keys": "Ctrl+0", "command": "reset_zoom" },
     { "keys": "Ctrl+K, Ctrl+B", "command": "toggle_side_bar" },
+    // WS-17: as VS Code.
+    { "keys": "Ctrl+Shift+E", "command": "reveal_in_side_bar" },
     { "keys": "Ctrl+Alt+1", "command": "layout_single", "platform": "macos" },
     { "keys": "Ctrl+Alt+2", "command": "layout_columns", "platform": "macos" },
     { "keys": "Ctrl+Alt+Shift+2", "command": "layout_rows", "platform": "macos" },
