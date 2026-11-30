@@ -55,6 +55,10 @@ struct Settings {
     QString gitPath;  // the system's git; empty: "git" from the PATH
     bool gitPullRebase = false;  // GT-14: Pull rebases instead of merging
     int gitAutoFetch = 0;        // GT-14: minutes between fetches in an open repository window; 0: never
+    // GT-45: who changed the caret's line, in the status bar, as VS Code's
+    // git.blame.statusBarItem (the same template variables).
+    bool gitBlameStatusBar = true;
+    QString gitBlameStatusBarTemplate = QStringLiteral("${authorName} (${authorDateAgo}) · ${hashShort}");
     // K-13: the open and save dialogs: the system's, or PlumaCode's own in the DOS way.
     bool dosFileDialog = false;
 

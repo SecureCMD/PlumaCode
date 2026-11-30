@@ -3,6 +3,8 @@
 
 #include "ui/git/CommitView.h"
 
+#include <algorithm>
+
 #include <QDateTime>
 #include <QHeaderView>
 #include <QSplitter>
@@ -13,6 +15,23 @@
 #include "ui/git/DiffView.h"
 
 using namespace plumacode;
+
+namespace {
+
+// The first line the commit changed, in the new version (after a removal: the line after it).
+int firstChange(const plumacode::gitparse::FileDiff& f) {
+    for (const plumacode::gitparse::Hunk& h : f.hunks) {
+        int next = std::max(1, h.newStart);
+        for (const plumacode::gitparse::DiffLine& l : h.lines) {
+            if (l.kind == plumacode::gitparse::DiffLine::Kind::Added) return l.newLine;
+            if (l.kind == plumacode::gitparse::DiffLine::Kind::Removed) return next;
+            if (l.newLine > 0) next = l.newLine + 1;
+        }
+    }
+    return 0;
+}
+
+}  // namespace
 
 CommitView::CommitView(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
@@ -48,6 +67,11 @@ CommitView::CommitView(QWidget* parent) : QWidget(parent) {
         if (item) showFile(item->data(0, Qt::UserRole).toInt());
     });
     connect(diff_, &DiffView::openRequested, this, &CommitView::openRequested);
+    // GT-46: a double click (or Return) on a file opens it in the editor, as it is now, at its
+    // first change in the commit.
+    connect(files_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) {
+        if (item && !item->text(1).isEmpty()) emit openRequested(item->text(1), item->data(0, Qt::UserRole + 1).toInt());
+    });
     connect(diff_, &DiffView::optionsChanged, this, [this] {
         if (!oid_.isEmpty()) showCommit(oid_);
     });
@@ -123,6 +147,8 @@ void CommitView::showCommit(const QString& oid) {
             item->setText(1, f.path());
             if (f.renamed) item->setToolTip(1, tr("Renamed from %1").arg(f.oldPath));
             item->setData(0, Qt::UserRole, i);
+            // GT-46: where a double click opens it: its first change in this commit.
+            item->setData(0, Qt::UserRole + 1, f.deleted() ? 0 : firstChange(f));
             if (f.path() == keepFile) chosen = item;
         }
         if (!chosen && self->files_->topLevelItemCount() > 0) chosen = self->files_->topLevelItem(0);

@@ -90,6 +90,11 @@
     // and the remotes are fetched every so many minutes while the window is open (0: never).
     "gitPullRebase": false,
     "gitAutoFetch": 0,
+    // Who changed the caret's line last, in the status bar, as in VS Code (a click shows the
+    // commit). The template takes VS Code's variables: ${authorName}, ${authorEmail},
+    // ${authorDate}, ${authorDateAgo}, ${hash}, ${hashShort} and ${subject}.
+    "gitBlameStatusBar": true,
+    "gitBlameStatusBarTemplate": "${authorName} (${authorDateAgo}) · ${hashShort}",
 
     // The open and save dialogs: "system" (the system's) or "dos" (PlumaCode's own: a list of
     // folders and files worked with the arrows, Enter and Backspace, as in MS-DOS programs).

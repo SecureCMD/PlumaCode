@@ -76,6 +76,15 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
     position_ = new QLabel(this);
     addWidget(position_);
     position_->setAccessibleDescription(tr("Caret position"));
+    // GT-45: who changed the caret's line, first at the right, before the position (as VS Code).
+    blame_ = new QToolButton(this);
+    blame_->setAutoRaise(true);
+    blame_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    blame_->setFocusPolicy(Qt::NoFocus);
+    blame_->setAccessibleDescription(tr("Who changed this line"));
+    blame_->hide();
+    addPermanentWidget(blame_);
+    connect(blame_, &QToolButton::clicked, this, &StatusBar::blameClicked);
     // MD-02: the Markdown document's mode; a click switches it, as Cmd/Ctrl+E does.
     markdownMode_ = new QToolButton(this);
     markdownMode_->setAutoRaise(true);
@@ -98,6 +107,16 @@ void StatusBar::setBranch(const QString& text, const QString& toolTip) {
     branch_->setToolTip(toolTip);
     branch_->setVisible(!text.isEmpty());
 }
+
+void StatusBar::setBlame(const QString& text, const QString& toolTip) {
+    // Long names or templates are cut, not let push the other fields away.
+    blame_->setText(blame_->fontMetrics().elidedText(text, Qt::ElideRight, blame_->fontMetrics().averageCharWidth() * 60));
+    blame_->setProperty("fullText", text);
+    blame_->setToolTip(toolTip);
+    blame_->setVisible(!text.isEmpty());
+}
+
+QString StatusBar::blameText() const { return blame_->isVisible() ? blame_->property("fullText").toString() : QString(); }
 
 QString StatusBar::branchText() const { return branch_->isVisible() ? branch_->text() : QString(); }
 
