@@ -196,11 +196,14 @@ ChangesView::ChangesView(QWidget* parent) : QWidget(parent) {
         menu.addAction(tr("&Open in the Editor"), this, [this, path] { emit openRequested(path); });
         menu.addAction(tr("File &History"), this, [this, path] { emit fileHistoryRequested(path); });
         menu.addAction(tr("&Blame"), this, [this, path] { emit blameRequested(path); });
+        // GT-44: files on a server are not in this machine's file manager.
+        if (revealable_) {
 #ifdef Q_OS_MACOS
-        menu.addAction(tr("Show in &Finder"), this, [this, path] { emit revealRequested(path); });
+            menu.addAction(tr("Show in &Finder"), this, [this, path] { emit revealRequested(path); });
 #else
-        menu.addAction(tr("Show in &Folder"), this, [this, path] { emit revealRequested(path); });
+            menu.addAction(tr("Show in &Folder"), this, [this, path] { emit revealRequested(path); });
 #endif
+        }
         menu.addAction(tr("Copy &Path"), this, [path] { QApplication::clipboard()->setText(path); });
         menu.exec(list_->viewport()->mapToGlobal(pos));
     });

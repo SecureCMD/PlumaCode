@@ -155,6 +155,12 @@ public:
     MainWindow* openNewWindow();
     // WS-02, WS-03: the folder in a new window, or in the window that has it already.
     void openFolderInNewWindow(const QString& folder);
+    // WS-16: a folder opened from the menu, the start screen or the recent list: its window if
+    // it has one; here if this window is empty (isEmptyWorkspace()); else a new window, as VS
+    // Code does.
+    void openFolderInWindow(const QString& folder);
+    // No folder, and no document but untitled, unchanged ones: opening something may take it.
+    bool isEmptyWorkspace() const;
     QString folder() const { return folder_; }
     SideBar* sideBar() const { return sideBar_; }
     bool isSideBarVisible() const;
@@ -302,6 +308,8 @@ public:
     void updateBranchStatus();
     // GT-01: the repository window of `folder` (empty: this window's folder or document's).
     void openRepository(const QString& folder = {}, std::function<void(RepositoryWindow*)> then = {});
+    // DG-12 (GT-44): the tree's git marks for a folder on a server, from its repository.
+    void remoteTreeStatus();
     // GT-42: the current document's history, blame, and the history of the caret's line (or
     // the selected lines), in its repository's window.
     void gitFileHistory();

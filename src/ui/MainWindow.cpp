@@ -478,7 +478,9 @@ bool MainWindow::openFolder(const QString& path) {
         });
         // GT-01: the repository a file or folder of the tree is in.
         connect(sideBar_, &SideBar::openRepositoryRequested, this, [this](const QString& path) {
-            openRepository(QFileInfo(path).isDir() ? path : QFileInfo(path).absolutePath());
+            // GT-44: on a server, finding the repository takes a file for its folder.
+            if (plumacode::paths::isRemote(path)) openRepository(path);
+            else openRepository(QFileInfo(path).isDir() ? path : QFileInfo(path).absolutePath());
         });
     }
     sideBar_->setRoot(folder_);
@@ -560,8 +562,29 @@ void MainWindow::openFolderInNewWindow(const QString& folder) {
     if (MainWindow* window = openNewWindow()) window->openFolder(folder);
 }
 
+void MainWindow::openFolderInWindow(const QString& folder) {
+    if (!manager_ || isEmptyWorkspace()) {
+        if (manager_)
+            if (MainWindow* window = manager_->windowWithFolder(folder); window && window != this) {
+                window->raise();
+                window->activateWindow();
+                return;
+            }
+        openFolder(folder);
+        return;
+    }
+    openFolderInNewWindow(folder);  // or its window, if it has one
+}
+
+bool MainWindow::isEmptyWorkspace() const {
+    if (!folder_.isEmpty()) return false;
+    for (DocumentTab* tab : documents())
+        if (!tab->isUntitled() || tab->isModified()) return false;
+    return true;
+}
+
 void MainWindow::connectToServer() {
-    if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolder(folder);
+    if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolderInWindow(folder);
 }
 
 QString MainWindow::askRemoteFolder() {
@@ -996,7 +1019,7 @@ void MainWindow::createMenus() {
     command(file, "new_window", tr("New &Window"), [this] { emit newWindowRequested(); });
     command(file, "open_file", tr("&Open…"), [this] { openFiles(askOpenPaths()); });
     command(file, "prompt_open_folder", tr("Open &Folder…"), [this] {
-        if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
+        if (const QString path = askOpenFolder(); !path.isEmpty()) openFolderInWindow(path);
     });
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
     // WS-02: the same, in a window of their own.
@@ -1455,11 +1478,16 @@ void MainWindow::createMenus() {
         if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
         tree->setFocus();
     });
+    // WS-17: Cmd/Ctrl+Shift+E, as VS Code: the side bar shown with the current file selected in
+    // it, and the keys in the tree (arrows, Return), even when there is no file to show.
     command(view, "reveal_in_side_bar", tr("Reveal in Side Bar"), [this] {
-        DocumentTab* tab = currentDocument();
-        if (!sideBar_ || folder_.isEmpty() || !tab || tab->isUntitled()) return;
+        if (!sideBar_ || folder_.isEmpty()) return;
         setSideBarVisible(true);
-        sideBar_->reveal(tab->path());
+        DocumentTab* tab = currentDocument();
+        if (tab && !tab->isUntitled()) sideBar_->reveal(tab->path());
+        QTreeView* tree = sideBar_->tree();
+        if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
+        tree->setFocus();
     });
     view->addSeparator();
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
@@ -2171,8 +2199,8 @@ void MainWindow::linkComparison(DocumentTab* left, DocumentTab* other) {
 }
 
 void MainWindow::findRepository() {
-    // GT-05: off the GUI thread; the window does not wait for it. Not on servers (D2-9).
-    if (folder_.isEmpty() || plumacode::paths::isRemote(folder_)) {
+    // GT-05: off the GUI thread; the window does not wait for it. On servers too (GT-44).
+    if (folder_.isEmpty()) {
         repository_ = nullptr;
         if (sideBar_) sideBar_->setInRepository(false);
         updateBranchStatus();
@@ -2183,7 +2211,11 @@ void MainWindow::findRepository() {
         if (folder != folder_) return;
         if (repository_) disconnect(repository_, nullptr, this, nullptr);
         repository_ = repository;
-        if (repository) connect(repository, &GitRepository::changed, this, &MainWindow::updateBranchStatus);
+        if (repository) {
+            connect(repository, &GitRepository::changed, this, &MainWindow::updateBranchStatus);
+            if (repository->isRemote()) connect(repository, &GitRepository::changed, this, &MainWindow::remoteTreeStatus);
+        }
+        if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
         if (sideBar_) sideBar_->setInRepository(repository != nullptr);
         updateBranchStatus();
     });
@@ -2220,15 +2252,14 @@ void MainWindow::openRepository(const QString& from, std::function<void(Reposito
     // The window's folder, or the current document's.
     QString folder = from.isEmpty() ? folder_ : from;
     if (folder.isEmpty() && currentDocument() && !currentDocument()->path().isEmpty())
-        folder = QFileInfo(currentDocument()->path()).absolutePath();
-    if (folder.isEmpty() || plumacode::paths::isRemote(folder)) {
-        showError(tr("Open Repository"), folder.isEmpty() ? tr("Open a folder that is in a git repository first.")
-                                                          : tr("Repositories on servers cannot be opened yet."));
+        folder = plumacode::paths::parent(currentDocument()->path());
+    if (folder.isEmpty()) {
+        showError(tr("Open Repository"), tr("Open a folder that is in a git repository first."));
         return;
     }
-    GitRepository::find(folder, settings_->settings().gitPath, this, [this, then](GitRepository* repository, const QString& error) {
+    GitRepository::find(folder, settings_->settings().gitPath, this, [this, then, folder](GitRepository* repository, const QString& error) {
         if (!repository) {
-            showError(tr("Open Repository"), error.contains(QStringLiteral("installed"))
+            showError(tr("Open Repository"), error.contains(QStringLiteral("installed")) && !plumacode::paths::isRemote(folder)
                                                   ? tr("git is not installed, or the path in the \"gitPath\" setting is wrong. "
                                                        "You can get it from https://git-scm.com.")
                                                   : error);
@@ -2279,7 +2310,7 @@ QStringList MainWindow::recentRepositories() const {
     QFile f(session_->root() + QStringLiteral("/Git/recent.json"));
     if (!f.open(QIODevice::ReadOnly)) return list;
     for (const QJsonValue& v : QJsonDocument::fromJson(f.readAll()).array())
-        if (QFileInfo(v.toString()).isDir()) list << v.toString();
+        if (plumacode::paths::isRemote(v.toString()) || QFileInfo(v.toString()).isDir()) list << v.toString();
     return list;
 }
 
@@ -2296,39 +2327,38 @@ namespace {
 // The current document's path from its repository's root, or empty.
 QString inRepository(const RepositoryWindow* window, const QString& path) {
     if (!window || !window->repository() || path.isEmpty()) return {};
-    const QString relative = QDir(window->repository()->root()).relativeFilePath(path);
-    return relative.startsWith(QLatin1String("..")) ? QString() : relative;
+    return window->repository()->relativePath(path);
 }
 
 }  // namespace
 
 void MainWindow::gitFileHistory() {
     DocumentTab* doc = currentDocument();
-    if (!doc || doc->path().isEmpty() || plumacode::paths::isRemote(doc->path())) return;
+    if (!doc || doc->path().isEmpty()) return;
     const QString path = doc->path();
-    openRepository(QFileInfo(path).absolutePath(), [path](RepositoryWindow* window) {
+    openRepository(plumacode::paths::parent(path), [path](RepositoryWindow* window) {
         if (const QString relative = inRepository(window, path); !relative.isEmpty()) window->showFileHistory(relative);
     });
 }
 
 void MainWindow::gitBlame() {
     DocumentTab* doc = currentDocument();
-    if (!doc || doc->path().isEmpty() || plumacode::paths::isRemote(doc->path())) return;
+    if (!doc || doc->path().isEmpty()) return;
     const QString path = doc->path();
     const int line = doc->editor()->caretLine();
-    openRepository(QFileInfo(path).absolutePath(), [path, line](RepositoryWindow* window) {
+    openRepository(plumacode::paths::parent(path), [path, line](RepositoryWindow* window) {
         if (const QString relative = inRepository(window, path); !relative.isEmpty()) window->blame(relative, line);
     });
 }
 
 void MainWindow::gitLineHistory() {
     DocumentTab* doc = currentDocument();
-    if (!doc || doc->path().isEmpty() || plumacode::paths::isRemote(doc->path())) return;
+    if (!doc || doc->path().isEmpty()) return;
     const QString path = doc->path();
     EditorView* e = doc->editor();
     const auto first = int(e->send(SCI_LINEFROMPOSITION, e->send(SCI_GETSELECTIONSTART))) + 1;
     const auto last = int(e->send(SCI_LINEFROMPOSITION, e->send(SCI_GETSELECTIONEND))) + 1;
-    openRepository(QFileInfo(path).absolutePath(), [path, first, last](RepositoryWindow* window) {
+    openRepository(plumacode::paths::parent(path), [path, first, last](RepositoryWindow* window) {
         if (const QString relative = inRepository(window, path); !relative.isEmpty()) window->showLineHistory(relative, first, last);
     });
 }
@@ -2336,7 +2366,7 @@ void MainWindow::gitLineHistory() {
 void MainWindow::openFromRepository(const QString& path, int line) {
     // GT-08: in the window of its folder (this one, if it has it), brought to the front.
     MainWindow* window = this;
-    if (QFileInfo(path).isDir()) {
+    if (!plumacode::paths::isRemote(path) && QFileInfo(path).isDir()) {
         if (folder_ != QDir::cleanPath(path)) {
             MainWindow* other = manager_ ? manager_->windowWithFolder(path) : nullptr;
             if (!other) {
@@ -2362,8 +2392,14 @@ void MainWindow::refreshTreeStatus() {
     if (repository_) repository_->refresh();  // GT-05: the dot of changes in the status bar
     if (!sideBar_) return;
     const plumacode::Settings& s = settings_->settings();
-    if (folder_.isEmpty() || plumacode::paths::isRemote(folder_) || !s.gutterDiff) {
+    if (folder_.isEmpty() || !s.gutterDiff) {
         sideBar_->setStatus({}, {}, {});
+        return;
+    }
+    if (plumacode::paths::isRemote(folder_)) {
+        // DG-12 (GT-44): from the repository's status, which the server's git gave; shown again
+        // each time the repository is read (findRepository()).
+        remoteTreeStatus();
         return;
     }
     if (!statusTimer_) {
@@ -2396,6 +2432,23 @@ void MainWindow::refreshTreeStatus() {
                     self->gitWatcher_->addPath(path);
         }, Qt::QueuedConnection);
     });
+}
+
+void MainWindow::remoteTreeStatus() {
+    if (!sideBar_ || !plumacode::paths::isRemote(folder_)) return;
+    QHash<QString, QChar> status;
+    if (repository_ && repository_->loaded() && settings_->settings().gutterDiff) {
+        const QString prefix = plumacode::paths::absolute(folder_) + u'/';
+        for (const plumacode::gitparse::FileChange& f : repository_->status().files) {
+            // As git::status() does locally: deleted files are not in the tree.
+            if (f.staged == 'D' || f.unstaged == 'D' || f.submodule) continue;
+            const QString full = repository_->filePath(f.path);
+            if (!full.startsWith(prefix)) continue;
+            const QChar what = f.untracked ? u'U' : f.staged == 'A' ? u'A' : u'M';
+            status.insert(full.mid(prefix.size()), what);
+        }
+    }
+    sideBar_->setStatus(status, QColor::fromRgb(theme_.editor.diffModified), QColor::fromRgb(theme_.editor.diffAdded));
 }
 
 void MainWindow::showChange() {
@@ -4013,17 +4066,10 @@ QString MainWindow::recentText(const QString& path) {
 }
 
 void MainWindow::openRecent(const QString& path) {
-    // WS-10, WS-03: a folder goes to its window if it has one; else here if this window has no
-    // folder yet, or to a new window.
+    // WS-10, WS-03, WS-16: a folder goes to its window if it has one; else here if this window
+    // is empty, or to a new window.
     if (!plumacode::paths::isRemote(path) && QFileInfo(path).isDir()) {
-        if (manager_)
-            if (MainWindow* window = manager_->windowWithFolder(path)) {
-                window->raise();
-                window->activateWindow();
-                return;
-            }
-        if (folder_.isEmpty() || !manager_) openFolder(path);
-        else openFolderInNewWindow(path);
+        openFolderInWindow(path);
         return;
     }
     openFiles({path});
@@ -4054,7 +4100,7 @@ void MainWindow::showStartScreen() {
             } else if (what == QLatin1String(":open")) {
                 openFiles(askOpenPaths());
             } else if (what == QLatin1String(":folder")) {
-                if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
+                if (const QString path = askOpenFolder(); !path.isEmpty()) openFolderInWindow(path);
             } else if (!what.isEmpty()) {
                 openRecent(what);
             }

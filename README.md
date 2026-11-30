@@ -133,7 +133,8 @@ name: `dupl` for Line: Duplicate Line, `py` for Language: Python.
 A narrow bar next to the line numbers marks the lines you changed, as in VS Code: green for
 added lines, blue for modified ones, and a red triangle where lines were deleted. In a git
 repository they are compared with the file's version in git (what `git add` left: once you add
-a change, its mark goes); outside git, and for files on servers, with the file as saved. A new
+a change, its mark goes), also for files on servers (asked to the server's git); outside git,
+with the file as saved. A new
 file git does not follow has no marks. **Find → Next Change** (Alt+F5) and **Previous Change**
 (Alt+Shift+F5) go from one to the next; a click on a mark (or **Find → Show Change**) shows the
 original lines under it, with **Revert** to put them back. The marks show on the scroll bar too. In the side bar, a file git sees changed has an M after its
@@ -144,7 +145,8 @@ libgit2, inside PlumaCode; `"git": "system"` uses the git of the PATH (or `"gitP
 ## Folders
 
 **File → Open Folder…**, `plumacode some/folder` or dropping a folder on the window shows it
-in the side bar (Cmd/Ctrl+K, Cmd/Ctrl+B hides it). Folders and files matching
+in the side bar (Open Folder and the recent folders use a new window unless the current one is
+empty, as VS Code does) (Cmd/Ctrl+K, Cmd/Ctrl+B hides it). Folders and files matching
 `folderExcludePatterns` and `fileExcludePatterns` in the settings are left out. The folder is
 remembered with the session.
 
@@ -191,8 +193,9 @@ closes. The session remembers the groups, their sizes and their tabs.
 **File → Open in New Window** opens a file, a folder or a server's folder in one, as does the
 side bar's context menu. Each window is one folder, or files that are in no open folder: a
 file opened from Finder, Explorer, the Dock or the `plumacode` command goes to the window that
-has it open, else to the window of its folder, else to a window without a folder (a new one if
-there is none); a folder that has a window is shown there. Closing a window with a folder keeps
+has it open, else to the window of its folder, else to a new window (the active one if it is
+empty), shared by the files opened together; a folder that has a window is shown there, and
+any other folder opens in a new window unless the active one is empty. Closing a window with a folder keeps
 its tabs, groups, side bar and, with hot exit, its unsaved changes with the folder, without
 asking: opening the folder again brings them back. Quitting keeps every window for next time.
 After a crash each unsaved document comes back in the window of its folder. The Dock menu
@@ -470,6 +473,13 @@ The repository window runs the system's git (or `"gitPath"`), so hooks, credenti
 git settings work as in the terminal. Without git it says where to get it. The window keeps
 its size, its columns and its options between runs.
 
+**Repositories on servers:** for a folder opened over SSH, Git → Open Repository (and the branch
+in the status bar, File History, Blame…) works the same, running the server's own `git`
+through PlumaCode's helper there. Everything happens on the server: fetch, pull and push use the
+server's keys, SSH agent forwarding or credential helper, since PlumaCode cannot ask for
+passwords there. Discarding a new file deletes it (a server has no trash; Undo brings it back).
+The server needs git installed.
+
 ## Folders on servers (SSH)
 
 **File → Connect to Server…** opens a folder on another machine over SSH: type a host from your
@@ -485,6 +495,8 @@ Find in Files and the tabs work as with a local folder: the searching happens on
 only the results come over the network. The status bar shows the connection; if it drops,
 PlumaCode reconnects and keeps your unsaved changes (**File → Reconnect to Server** / **Disconnect
 from Server**). `"remote"` in the settings sets another `ssh` or another folder for the helper.
+The helper reads and writes files, searches, and runs the server's `git` for the repository
+window; it runs no other program.
 
 ## macOS
 
@@ -634,6 +646,7 @@ for macOS next to it; commit the results.
 | `tst_gitlog` | `git log` read (parents, decorations, UTF-8), and the graph of branches laid out in lanes: a straight history, a branch and its merge, two tips, and pages laid out as if all at once |
 | `tst_gitflowplan` | git-flow without git: its settings read and written with the `git flow` command's keys, branches recognised, the next version from the tags, branch names checked, and the commands that start and finish features (merge, rebase, squash), releases and hotfixes (tags, pushing) |
 | `tst_gitflow` | git-flow on a repository made by the test: set up, a feature, a release and a hotfix started and finished, a finish pushed (deleting the remote branch), a finish that stops with conflicts and goes on or is given up |
+| `tst_gitremote` | A repository on a "server" (this machine through a fake `ssh` and the helper): found from a folder or a file, status, staging, diffs, commits, history, blame, discarding (deleting new files there), undo's saved files, a merge in conflict, git-flow's state kept on the server, fetch, pull and push, cancelling, the editor window's branch and Open Repository, and the change marks and the tree's letters against the server's git |
 | `tst_gitwindow` | The repository window: the side bar and its filter, the changed files, a file's diff (numbers, colours, words, fewer lines around), switching branches with a double click and through the stash question; from the editor: the branch in the status bar, the list of branches, the window opened once, a file opened at its line; staging a file by its box, a hunk by its button and lines by a selection, the staged and not staged parts, a commit and an amended one from the composer, a hook's error, discarding a hunk and a file, the activity, the window's state kept; Push and Pull from the toolbar with their counts, the stash question on pull, the credentials dialog; the Git-flow menu as the branch changes, setting up, starting and finishing through the dialogs, the next version proposed; the history with its graph and labels, a merge's detail and files, a search, a branch's own history; a branch made, renamed and deleted (unmerged: asked again), a merge, a tag with a message made and deleted, a stash made with new files and popped, a cherry-pick, a revert, a hard reset, a comparison; the diff in two columns, aligned, read again in them; a merge with a conflict resolved with mine and continued, a rebase where mine is the commit on top, a cherry-pick aborted, the editor's conflict buttons, and Undo of staging, a commit, discarding, switching and deleting a branch; the reflog, a file's history past a rename, a line's history, blame (also from the editor's Git menu), a submodule and a worktree in the side bar |
 | `tst_colourcodes` | Colour codes found in text in their four forms (and what is not one), alpha blended with the background, and black or white text for each colour |
 | `tst_hexpattern` | Templates of one's own: every kind of type and field, conditions, placement, expressions over earlier fields, errors with their line, and random bytes under a template that trusts them (no crash, no hang, fields within the file) |
@@ -649,7 +662,7 @@ for macOS next to it; commit the results.
 | `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents, Ctrl+Tab the documents by last use (hold, Tab, let go), the clock in the menu bar (format, the exact minute, on and off live) |
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
 | `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, the session (including 1.0's), and tabs that do not fit (the list at the end of the bar, reordering, dragging back to the bar) |
-| `tst_windows` | Several windows: new windows, open in a new window, each path from the system to its window, shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
+| `tst_windows` | Several windows: new windows, open in a new window, Open Folder in a new window unless the window is empty, each path from the system to its window (loose files and folders to a new one), shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |

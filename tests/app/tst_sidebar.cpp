@@ -167,8 +167,15 @@ private slots:
         // The folders are not listed yet: revealing lists them.
         QTreeView* tree = w.sideBar()->tree();
         QVERIFY(!w.sideBar()->indexOf(root_ + QStringLiteral("/src/util/str.h")).isValid());
-        w.commands().action(QStringLiteral("reveal_in_side_bar"))->trigger();
+        // WS-17: Cmd/Ctrl+Shift+E, as VS Code; it shows a hidden side bar and puts the keys there.
+        QAction* reveal = w.commands().action(QStringLiteral("reveal_in_side_bar"));
+        QCOMPARE(reveal->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+E")));
+        w.commands().action(QStringLiteral("toggle_side_bar"))->trigger();
+        QVERIFY(!w.isSideBarVisible());
+        reveal->trigger();
+        QVERIFY(w.isSideBarVisible());
         QTRY_COMPARE(w.sideBar()->pathOf(tree->currentIndex()), root_ + QStringLiteral("/src/util/str.h"));
+        QTRY_VERIFY(tree->hasFocus() || !w.isActiveWindow());
         QVERIFY(tree->isExpanded(w.sideBar()->indexOf(root_ + QStringLiteral("/src"))));
         QVERIFY(tree->isExpanded(w.sideBar()->indexOf(root_ + QStringLiteral("/src/util"))));
         // Hiding it while focused gives the focus back to the document.

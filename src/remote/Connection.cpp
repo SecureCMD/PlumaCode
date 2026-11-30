@@ -433,7 +433,7 @@ void Connection::readFrames() {
         }
         const auto it = pending_.find(id);
         if (it == pending_.end()) continue;  // forgotten
-        const bool last = type == protocol::Done || type == protocol::SearchDone || type == protocol::Error ||
+        const bool last = type == protocol::Done || type == protocol::SearchDone || type == protocol::Exited || type == protocol::Error ||
                           (it->type == protocol::Stat && type == protocol::StatReply) ||
                           (it->type == protocol::Hello && type == protocol::HelloReply);
         // A request made with a context is answered only while it lives. The callback may

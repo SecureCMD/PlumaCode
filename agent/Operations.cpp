@@ -282,6 +282,14 @@ void createFile(Output& out, uint32_t id, Reader& in) {
     out.send(id, protocol::Done);
 }
 
+// GT-44: a file, never a folder (unlink refuses those).
+void removeFile(Output& out, uint32_t id, Reader& in) {
+    const std::string path(in.str());
+    if (!in.ok()) return out.error(id, ErrorCode::Invalid, "malformed request");
+    if (::unlink(path.c_str()) != 0) return out.systemError(id, errno, path);
+    out.send(id, protocol::Done);
+}
+
 // Find in Files (B-05) as the application does it locally: the folder's files as ListFiles
 // lists them, filtered by `where`; larger and binary files skipped; at most `maxMatches`.
 void findInFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel) {

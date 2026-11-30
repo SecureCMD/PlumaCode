@@ -265,8 +265,8 @@ private slots:
         QVERIFY(error.contains(QStringLiteral("permission")));
     }
 
-    // "Open in PlumaCode": files in tabs of the active window, a folder with the side bar, in
-    // a new window if the active one already has another folder.
+    // "Open in PlumaCode": files in tabs of the active window while it is empty, a folder with
+    // the side bar in a window of its own (WS-16).
     void openFromFinder() {
         WindowManager manager;
         FileOpenHandler handler;
@@ -277,18 +277,21 @@ private slots:
         handler.handle(url(QStringLiteral("open"), {{QStringLiteral("path"), a}, {QStringLiteral("path"), md}}));
         QCOMPARE(first->documents().size(), 2);
         QCOMPARE(first->currentDocument()->fileName(), QStringLiteral("ñandú é.md"));
+        // The window has files now: the folder goes to a new one.
         handler.handle(url(QStringLiteral("open"), {{QStringLiteral("path"), root_}}));
-        QCOMPARE(manager.windows().size(), 1);
-        QCOMPARE(first->folder(), canonical(root_));
+        QCOMPARE(manager.windows().size(), 2);
+        QVERIFY(first->folder().isEmpty());
+        MainWindow* folderWindow = manager.windows().last();
+        QCOMPARE(folderWindow->folder(), canonical(root_));
         // The same folder again: the same window.
         handler.handle(url(QStringLiteral("open"), {{QStringLiteral("path"), root_}}));
-        QCOMPARE(manager.windows().size(), 1);
+        QCOMPARE(manager.windows().size(), 2);
         // Another one: a window of its own.
         const QString other = root_ + QStringLiteral("/folder with spaces");
         handler.handle(url(QStringLiteral("open"), {{QStringLiteral("path"), other}}));
-        QCOMPARE(manager.windows().size(), 2);
+        QCOMPARE(manager.windows().size(), 3);
         QCOMPARE(manager.windows().last()->folder(), canonical(other));
-        QCOMPARE(first->folder(), canonical(root_));
+        QCOMPARE(folderWindow->folder(), canonical(root_));
         for (MainWindow* w : manager.windows()) w->setClosingForQuit();
     }
 
