@@ -11,20 +11,62 @@
 #include <memory>
 
 #include "remote/Connection.h"
+#include "remote/RemotePath.h"
+#include "shared/Protocol.h"
+
+namespace protocol = plumacode::shared::protocol;
 
 namespace {
 
-QProcessEnvironment environment(bool write) {
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
-    env.insert(QStringLiteral("LANGUAGE"), QStringLiteral("C"));
-    // Never wait for a password on a terminal there is none of (GT-14 asks in a dialog).
-    env.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
-    env.insert(QStringLiteral("GIT_PAGER"), QStringLiteral("cat"));
-    env.insert(QStringLiteral("GIT_EDITOR"), QStringLiteral("true"));
+// GT-44: a git command on a server, as a request to its agent. Destroyed while running, it asks
+// the agent to stop it.
+class RemoteJob : public QObject {
+public:
+    RemoteJob(plumacode::remote::Connection* connection, QObject* parent) : QObject(parent), connection_(connection) {}
+    ~RemoteJob() override {
+        if (running && connection_) connection_->cancel(id);
+    }
+    void stop() {
+        if (running && connection_) connection_->cancel(id);
+    }
+
+    QPointer<plumacode::remote::Connection> connection_;
+    uint32_t id = 0;
+    bool running = true;
+    bool cancelled = false;
+};
+
+// The variables every git command gets, here and on servers.
+QList<std::pair<QString, QString>> gitVariables(bool write) {
+    QList<std::pair<QString, QString>> v{
+        {QStringLiteral("LC_ALL"), QStringLiteral("C")},
+        {QStringLiteral("LANGUAGE"), QStringLiteral("C")},
+        // Never wait for a password on a terminal there is none of (GT-14 asks in a dialog).
+        {QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0")},
+        {QStringLiteral("GIT_PAGER"), QStringLiteral("cat")},
+        {QStringLiteral("GIT_EDITOR"), QStringLiteral("true")},
+    };
     // Reading the status refreshes the index if it can, which takes its lock: then a commit in
     // the terminal at that moment fails. Reads leave the index alone.
-    if (!write) env.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
+    if (!write) v.append({QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0")});
+    return v;
+}
+
+// git rewrites a progress line with '\r': the last piece with words is the news.
+void reportProgress(const QByteArray& more, const GitRunner::Progress& progress) {
+    QByteArray copy = more;
+    const QList<QByteArray> pieces = copy.replace('\r', '\n').split('\n');
+    for (qsizetype i = pieces.size() - 1; i >= 0; --i) {
+        if (const QByteArray piece = pieces[i].trimmed(); !piece.isEmpty()) {
+            progress(QString::fromUtf8(piece));
+            return;
+        }
+    }
+}
+
+QProcessEnvironment environment(bool write) {
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    for (const auto& [name, value] : gitVariables(write)) env.insert(name, value);
     return env;
 }
 
@@ -40,10 +82,16 @@ QString GitRunner::Result::message() const {
 }
 
 GitRunner::GitRunner(const QString& workTree, const QString& program, QObject* parent)
-    : QObject(parent), workTree_(workTree), program_(program) {}
+    : QObject(parent), workTree_(workTree), program_(program) {
+    if (const auto remote = plumacode::remote::parse(workTree)) {
+        destination_ = remote->destination;
+        serverPath_ = remote->path;
+    }
+}
 
 GitRunner::~GitRunner() {
-    // The processes are children: they are killed with it, and their callbacks never run.
+    // The processes are children: they are killed with it, and their callbacks never run. The
+    // agent is asked to stop the commands on servers (RemoteJob's destructor).
     for (QProcess* p : findChildren<QProcess*>()) {
         p->disconnect(this);
         p->disconnect();
@@ -52,16 +100,79 @@ GitRunner::~GitRunner() {
     }
 }
 
+void GitRunner::stop(QObject* job, bool cancelled) {
+    if (auto* process = qobject_cast<QProcess*>(job)) {
+        if (cancelled) process->setProperty("cancelled", true);
+        process->kill();
+    } else if (auto* remote = dynamic_cast<RemoteJob*>(job)) {
+        remote->cancelled = remote->cancelled || cancelled;
+        remote->stop();
+    }
+}
+
 void GitRunner::setProgram(const QString& program) { program_ = program; }
 
-QString GitRunner::program() const { return gitProgram(program_); }
+QString GitRunner::program() const { return isRemote() ? QStringLiteral("git") : gitProgram(program_); }
 
 QStringList GitRunner::baseArguments() {
     return {QStringLiteral("-c"), QStringLiteral("core.quotepath=false"), QStringLiteral("-c"), QStringLiteral("color.ui=false"),
             QStringLiteral("--no-pager")};
 }
 
-QProcess* GitRunner::start(const Pending& pending, bool write) {
+QObject* GitRunner::startRemote(const Pending& pending, bool write) {
+    auto* connection = plumacode::remote::Connection::to(destination_);
+    auto* job = new RemoteJob(connection, this);
+    protocol::Writer w;
+    w.str(serverPath_.toStdString());
+    const QStringList arguments = baseArguments() + pending.arguments;
+    w.u32(uint32_t(arguments.size()));
+    for (const QString& a : arguments) w.str(a.toStdString());
+    const auto variables = gitVariables(write);
+    w.u32(uint32_t(variables.size()));
+    for (const auto& [name, value] : variables) w.str(name.toStdString()).str(value.toStdString());
+    w.str(std::string_view(pending.input.constData(), size_t(pending.input.size())));
+    auto out = std::make_shared<QByteArray>();
+    auto err = std::make_shared<QByteArray>();
+    job->id = connection->request(protocol::RunGit, w.payload(), job,
+                                  [this, job, out, err, write, arguments = pending.arguments, done = pending.done,
+                                   progress = pending.progress](protocol::Type type, std::string_view payload) {
+        protocol::Reader r(payload);
+        if (type == protocol::Output) {
+            const uint8_t stream = r.u8();
+            const std::string_view bytes = r.str();
+            const QByteArray more(bytes.data(), qsizetype(bytes.size()));
+            if (stream == 1) {
+                out->append(more);
+            } else {
+                err->append(more);
+                if (progress) reportProgress(more, progress);
+            }
+            return;
+        }
+        job->running = false;
+        Result result;
+        result.out = *out;
+        result.err = *err;
+        result.cancelled = job->cancelled;
+        if (type == protocol::Exited) {
+            result.started = r.u8() != 0;
+            result.exitCode = r.i32();
+        } else {
+            // The folder is not there, or the connection was lost: said as git's own failures.
+            r.u32();
+            const std::string_view message = r.str();
+            result.started = true;
+            result.err += QByteArray(message.data(), qsizetype(message.size()));
+        }
+        job->deleteLater();
+        emit commandFinished(arguments, result, write);
+        if (done) done(result);
+    });
+    return job;
+}
+
+QObject* GitRunner::start(const Pending& pending, bool write) {
+    if (isRemote()) return startRemote(pending, write);
     auto* process = new QProcess(this);
     process->setWorkingDirectory(workTree_);
     QProcessEnvironment env = environment(write);
@@ -75,15 +186,7 @@ QProcess* GitRunner::start(const Pending& pending, bool write) {
         connect(process, &QProcess::readyReadStandardError, this, [process, err, progress = pending.progress] {
             const QByteArray more = process->readAllStandardError();
             err->append(more);
-            // git rewrites a progress line with '\r': the last piece with words is the news.
-            QByteArray copy = more;
-            const QList<QByteArray> pieces = copy.replace('\r', '\n').split('\n');
-            for (qsizetype i = pieces.size() - 1; i >= 0; --i) {
-                if (const QByteArray piece = pieces[i].trimmed(); !piece.isEmpty()) {
-                    progress(QString::fromUtf8(piece));
-                    break;
-                }
-            }
+            reportProgress(more, progress);
         });
     }
     auto finish = [this, process, err, arguments = pending.arguments, write, done = pending.done](bool started) {
@@ -116,15 +219,19 @@ QProcess* GitRunner::start(const Pending& pending, bool write) {
 
 void GitRunner::read(const QStringList& arguments, Done done, const QString& key) {
     if (!key.isEmpty()) {
-        if (QProcess* old = keyed_.value(key)) {
+        if (QObject* old = keyed_.value(key)) {
             // Its answer is no longer wanted; it goes once it has ended.
-            old->disconnect(this);
-            connect(old, &QProcess::finished, old, &QObject::deleteLater);
-            old->kill();
+            if (auto* process = qobject_cast<QProcess*>(old)) {
+                process->disconnect(this);
+                connect(process, &QProcess::finished, process, &QObject::deleteLater);
+                process->kill();
+            } else {
+                delete old;  // drops its answer and asks the agent to stop it
+            }
         }
     }
-    QProcess* process = start({arguments, std::move(done), {}, {}, false}, false);
-    if (!key.isEmpty()) keyed_.insert(key, process);
+    QObject* job = start({arguments, std::move(done), {}, {}, false}, false);
+    if (!key.isEmpty()) keyed_.insert(key, job);
 }
 
 void GitRunner::write(const QStringList& arguments, Done done, const QByteArray& input) {
@@ -162,9 +269,7 @@ void GitRunner::remote(const QStringList& arguments, Done done, Progress progres
 }
 
 void GitRunner::cancel() {
-    if (!writing_) return;
-    writing_->setProperty("cancelled", true);
-    writing_->kill();
+    if (writing_) stop(writing_, true);
 }
 
 void GitRunner::afterWrites(std::function<void()> done) {

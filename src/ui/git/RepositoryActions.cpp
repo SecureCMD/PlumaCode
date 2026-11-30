@@ -117,7 +117,7 @@ void RepositoryWindow::fillRefMenu(QMenu* menu, int k, const QString& name) {
     const QString current = repository_->branch();
     const bool remotes = !repository_->remotes().isEmpty();
     if (kind == GitSideBar::Kind::Submodule || kind == GitSideBar::Kind::Worktree) {
-        const QString full = kind == GitSideBar::Kind::Submodule ? QDir(repository_->root()).filePath(name) : name;
+        const QString full = kind == GitSideBar::Kind::Submodule ? repository_->filePath(name) : repository_->fullPath(name);
         menu->addAction(tr("Open in &Editor"), this, [this, full] { emit openRequested(full, 0); });
         return;
     }

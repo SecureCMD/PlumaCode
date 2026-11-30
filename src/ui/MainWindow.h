@@ -302,6 +302,8 @@ public:
     void updateBranchStatus();
     // GT-01: the repository window of `folder` (empty: this window's folder or document's).
     void openRepository(const QString& folder = {}, std::function<void(RepositoryWindow*)> then = {});
+    // DG-12 (GT-44): the tree's git marks for a folder on a server, from its repository.
+    void remoteTreeStatus();
     // GT-42: the current document's history, blame, and the history of the caret's line (or
     // the selected lines), in its repository's window.
     void gitFileHistory();

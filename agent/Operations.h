@@ -22,7 +22,10 @@ void readFile(Output& out, uint32_t id, Reader& in);
 void readRange(Output& out, uint32_t id, Reader& in);
 void writeFile(Output& out, uint32_t id, Reader& in);
 void createFile(Output& out, uint32_t id, Reader& in);
+void removeFile(Output& out, uint32_t id, Reader& in);
 void findInFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);
+// GT-44 (RunGit.cpp): the server's git, its output sent as it comes.
+void runGit(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);
 
 protocol::FileStat statOf(const struct stat& st);
 

@@ -317,4 +317,13 @@ void RemoteFileSystem::createFile(const QString& path, QObject* context, DoneCal
                          });
 }
 
+void RemoteFileSystem::removeFile(const QString& path, QObject* context, DoneCallback done) {
+    const auto where = serverPath(destination(), path, context, done);
+    if (!where) return;
+    connection_->request(protocol::RemoveFile, protocol::Writer().str(*where).payload(), context,
+                         [done](protocol::Type type, std::string_view payload) {
+                             done(type == protocol::Done ? FileResult{} : resultOf(payload));
+                         });
+}
+
 }  // namespace plumacode::remote
