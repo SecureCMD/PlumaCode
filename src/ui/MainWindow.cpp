@@ -1478,11 +1478,16 @@ void MainWindow::createMenus() {
         if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
         tree->setFocus();
     });
+    // WS-17: Cmd/Ctrl+Shift+E, as VS Code: the side bar shown with the current file selected in
+    // it, and the keys in the tree (arrows, Return), even when there is no file to show.
     command(view, "reveal_in_side_bar", tr("Reveal in Side Bar"), [this] {
-        DocumentTab* tab = currentDocument();
-        if (!sideBar_ || folder_.isEmpty() || !tab || tab->isUntitled()) return;
+        if (!sideBar_ || folder_.isEmpty()) return;
         setSideBarVisible(true);
-        sideBar_->reveal(tab->path());
+        DocumentTab* tab = currentDocument();
+        if (tab && !tab->isUntitled()) sideBar_->reveal(tab->path());
+        QTreeView* tree = sideBar_->tree();
+        if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
+        tree->setFocus();
     });
     view->addSeparator();
     viewTabsSeparator_ = view->addSeparator();  // the status bar's menus go before it
