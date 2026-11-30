@@ -18,6 +18,8 @@
 #include <atomic>
 #include <memory>
 
+class GitRepository;
+
 #include "app/GitBase.h"
 #include "core/LineDiff.h"
 
@@ -96,6 +98,8 @@ private:
     QTimer* repoTimer_ = nullptr;
     QFileSystemWatcher* watcher_ = nullptr;
     QString gitDir_;
+    // DG-11: a file on a server: the repository it is in, read again when it changes.
+    QPointer<GitRepository> remoteRepository_;
     quint64 generation_ = 0;       // of the base being read
     quint64 diffGeneration_ = 0;   // of the comparison running
     std::shared_ptr<std::atomic<bool>> cancel_;
