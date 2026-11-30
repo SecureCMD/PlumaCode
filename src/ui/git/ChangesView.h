@@ -25,6 +25,8 @@ class ChangesView : public QWidget {
     Q_OBJECT
 
 public:
+    // GT-44: without "Show in Finder" (a repository on a server).
+    void setRevealable(bool revealable) { revealable_ = revealable; }
     static constexpr int kPathRole = Qt::UserRole;
 
     explicit ChangesView(QWidget* parent = nullptr);
@@ -77,4 +79,5 @@ private:
     QList<plumacode::gitparse::FileChange> files_;
     plumacode::Theme theme_;
     bool tree_ = false;
+    bool revealable_ = true;
 };

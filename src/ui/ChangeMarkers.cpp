@@ -14,6 +14,7 @@
 #include "core/TextFile.h"
 #include "editor/EditorView.h"
 #include "fs/Paths.h"
+#include "git/GitRepository.h"
 #include "ui/DocumentTab.h"
 
 namespace {
@@ -115,13 +116,42 @@ void ChangeMarkers::refreshBase() {
         emit baseReady();
         return;
     }
-    if (plumacode::paths::isRemote(path)) {  // D2-9: a server's file, against the file as saved
-        base_ = Base::Saved;
-        baseText_ = savedText_;
-        gitNote_.clear();
-        baseKnown_ = true;
-        schedule();
-        emit baseReady();
+    if (plumacode::paths::isRemote(path)) {
+        // DG-11 (GT-44): a server's file, against its version in the index, which the server's
+        // git gives through the agent; outside a repository (or without git there), against the
+        // file as saved.
+        reading_ = true;
+        const quint64 generation = generation_;
+        const plumacode::Encoding encoding = tab_->format().encoding;
+        const QPointer<ChangeMarkers> self(this);
+        GitRepository::find(plumacode::paths::parent(path), {}, this, [self, generation, path, encoding](GitRepository* repository, const QString&) {
+            if (!self || generation != self->generation_) return;
+            if (!repository || repository->relativePath(path).isEmpty()) {
+                self->baseRead(generation, {}, path);  // NoRepository: against the saved file
+                return;
+            }
+            if (self->remoteRepository_ != repository) {
+                if (self->remoteRepository_) disconnect(self->remoteRepository_, nullptr, self, nullptr);
+                self->remoteRepository_ = repository;
+                // Its index or HEAD changed (a commit, git add, a checkout…).
+                connect(repository, &GitRepository::changed, self, [self] { self->repoTimer_->start(); });
+            }
+            repository->runner()->read({QStringLiteral("cat-file"), QStringLiteral("blob"), u':' + repository->relativePath(path)},
+                                       [self, generation, path, encoding](const GitRunner::Result& r) {
+                if (!self) return;
+                git::Base read;
+                if (r.ok()) {
+                    read.state = git::Base::State::Tracked;
+                    read.content = toEditorText(r.out, encoding);
+                } else if (!r.started || r.exitCode == -1) {
+                    read.state = git::Base::State::Failed;
+                    read.reason = r.message();
+                } else {
+                    read.state = git::Base::State::Untracked;  // not in the index
+                }
+                self->baseRead(generation, read, path);
+            });
+        });
         return;
     }
     reading_ = true;

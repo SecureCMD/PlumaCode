@@ -12,6 +12,7 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 
 #include <functional>
@@ -23,6 +24,9 @@
 
 class QFileSystemWatcher;
 class QTimer;
+namespace plumacode {
+class FileWatcher;
+}
 
 class GitRepository : public QObject {
     Q_OBJECT
@@ -31,6 +35,9 @@ public:
     // The repository `folder` is in, found off the GUI thread: `done` gets it (shared: the same
     // object for every folder of one repository), or nullptr and why not (no repository, git
     // not installed). `program`: git's path, empty for "git" from the PATH.
+    //
+    // GT-44: `folder` may be on a server ("ssh://…"): then it is the server's git that runs (see
+    // GitRunner), root() is "ssh://…" too, and gitDir() is the server's path.
     static void find(const QString& folder, const QString& program, QObject* context,
                      std::function<void(GitRepository*, const QString& error)> done);
     // Already found: the one at `root`, or nullptr.
@@ -41,6 +48,16 @@ public:
     static void setTrashForTesting(bool trash);
 
     QString root() const { return root_; }
+    // GT-44: on a server.
+    bool isRemote() const { return !destination_.isEmpty(); }
+    // A file of the working copy: its full path from its path relative to the root, and back
+    // (empty when `path` is not in it). Paths on servers are "ssh://…" too.
+    QString filePath(const QString& relative) const;
+    QString relativePath(const QString& path) const;
+    // An absolute path git gave (a worktree's): on a server, "ssh://…".
+    QString fullPath(const QString& absolute) const;
+    // A file of the working copy as it is now (an image to compare).
+    void workingFile(const QString& path, std::function<void(const QByteArray&, bool found)> done);
     QString gitDir() const { return gitDir_; }
     QString name() const;
     GitRunner* runner() const { return runner_; }
@@ -250,11 +267,28 @@ private:
     // GT-22: runs `steps` from the first, keeping what is left in flowStateFile() when one fails.
     void runSteps(const QString& title, QList<plumacode::gitflow::Step> steps, OutcomeDone done, GitRunner::Progress progress);
     QString flowStateFile() const;
+    QByteArray readFlowState() const;
+    // Empty: no state (the file goes).
+    void writeFlowState(const QByteArray& bytes);
+    // A file in the git folder (on a server: "ssh://…").
+    QString gitPath(const QString& name) const;
+    // Whether a file of the git folder is there; on a server, as it was when last read.
+    bool exists(const QString& path) const;
+    // Which of `relative` (paths of the working copy) are there: files, and anything.
+    void existing(const QStringList& relative, std::function<void(const QSet<QString>& files, const QSet<QString>& any)> done);
+    // Files of the working copy deleted (here, to the system's trash); `failed`: those that
+    // could not be.
+    void removeFiles(const QStringList& relative, std::function<void(const QStringList& failed)> done);
     void withStash(const QStringList& args, bool stash, bool remote, GitRunner::Progress progress, OutcomeDone done);
 
     QString root_;
     QString gitDir_;
     QString commonDir_;
+    QString destination_;  // GT-44: the server's, for a repository on one
+    QString serverRoot_;
+    plumacode::FileWatcher* remoteWatcher_ = nullptr;
+    QSet<QString> present_;  // GT-44: the files of the git folder that say what is half done
+    QByteArray flowState_;   // GT-44: flowStateFile(), as last read or written
     GitRunner* runner_ = nullptr;
     QFileSystemWatcher* watcher_ = nullptr;
     QTimer* refreshTimer_ = nullptr;
