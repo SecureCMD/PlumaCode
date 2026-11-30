@@ -155,6 +155,12 @@ public:
     MainWindow* openNewWindow();
     // WS-02, WS-03: the folder in a new window, or in the window that has it already.
     void openFolderInNewWindow(const QString& folder);
+    // WS-16: a folder opened from the menu, the start screen or the recent list: its window if
+    // it has one; here if this window is empty (isEmptyWorkspace()); else a new window, as VS
+    // Code does.
+    void openFolderInWindow(const QString& folder);
+    // No folder, and no document but untitled, unchanged ones: opening something may take it.
+    bool isEmptyWorkspace() const;
     QString folder() const { return folder_; }
     SideBar* sideBar() const { return sideBar_; }
     bool isSideBarVisible() const;
