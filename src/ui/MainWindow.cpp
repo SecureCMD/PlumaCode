@@ -562,8 +562,29 @@ void MainWindow::openFolderInNewWindow(const QString& folder) {
     if (MainWindow* window = openNewWindow()) window->openFolder(folder);
 }
 
+void MainWindow::openFolderInWindow(const QString& folder) {
+    if (!manager_ || isEmptyWorkspace()) {
+        if (manager_)
+            if (MainWindow* window = manager_->windowWithFolder(folder); window && window != this) {
+                window->raise();
+                window->activateWindow();
+                return;
+            }
+        openFolder(folder);
+        return;
+    }
+    openFolderInNewWindow(folder);  // or its window, if it has one
+}
+
+bool MainWindow::isEmptyWorkspace() const {
+    if (!folder_.isEmpty()) return false;
+    for (DocumentTab* tab : documents())
+        if (!tab->isUntitled() || tab->isModified()) return false;
+    return true;
+}
+
 void MainWindow::connectToServer() {
-    if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolder(folder);
+    if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolderInWindow(folder);
 }
 
 QString MainWindow::askRemoteFolder() {
@@ -998,7 +1019,7 @@ void MainWindow::createMenus() {
     command(file, "new_window", tr("New &Window"), [this] { emit newWindowRequested(); });
     command(file, "open_file", tr("&Open…"), [this] { openFiles(askOpenPaths()); });
     command(file, "prompt_open_folder", tr("Open &Folder…"), [this] {
-        if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
+        if (const QString path = askOpenFolder(); !path.isEmpty()) openFolderInWindow(path);
     });
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
     // WS-02: the same, in a window of their own.
@@ -4040,17 +4061,10 @@ QString MainWindow::recentText(const QString& path) {
 }
 
 void MainWindow::openRecent(const QString& path) {
-    // WS-10, WS-03: a folder goes to its window if it has one; else here if this window has no
-    // folder yet, or to a new window.
+    // WS-10, WS-03, WS-16: a folder goes to its window if it has one; else here if this window
+    // is empty, or to a new window.
     if (!plumacode::paths::isRemote(path) && QFileInfo(path).isDir()) {
-        if (manager_)
-            if (MainWindow* window = manager_->windowWithFolder(path)) {
-                window->raise();
-                window->activateWindow();
-                return;
-            }
-        if (folder_.isEmpty() || !manager_) openFolder(path);
-        else openFolderInNewWindow(path);
+        openFolderInWindow(path);
         return;
     }
     openFiles({path});
@@ -4081,7 +4095,7 @@ void MainWindow::showStartScreen() {
             } else if (what == QLatin1String(":open")) {
                 openFiles(askOpenPaths());
             } else if (what == QLatin1String(":folder")) {
-                if (const QString path = askOpenFolder(); !path.isEmpty()) openFolder(path);
+                if (const QString path = askOpenFolder(); !path.isEmpty()) openFolderInWindow(path);
             } else if (!what.isEmpty()) {
                 openRecent(what);
             }

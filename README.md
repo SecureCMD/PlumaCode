@@ -145,7 +145,8 @@ libgit2, inside PlumaCode; `"git": "system"` uses the git of the PATH (or `"gitP
 ## Folders
 
 **File → Open Folder…**, `plumacode some/folder` or dropping a folder on the window shows it
-in the side bar (Cmd/Ctrl+K, Cmd/Ctrl+B hides it). Folders and files matching
+in the side bar (Open Folder and the recent folders use a new window unless the current one is
+empty, as VS Code does) (Cmd/Ctrl+K, Cmd/Ctrl+B hides it). Folders and files matching
 `folderExcludePatterns` and `fileExcludePatterns` in the settings are left out. The folder is
 remembered with the session.
 
@@ -192,8 +193,9 @@ closes. The session remembers the groups, their sizes and their tabs.
 **File → Open in New Window** opens a file, a folder or a server's folder in one, as does the
 side bar's context menu. Each window is one folder, or files that are in no open folder: a
 file opened from Finder, Explorer, the Dock or the `plumacode` command goes to the window that
-has it open, else to the window of its folder, else to a window without a folder (a new one if
-there is none); a folder that has a window is shown there. Closing a window with a folder keeps
+has it open, else to the window of its folder, else to a new window (the active one if it is
+empty), shared by the files opened together; a folder that has a window is shown there, and
+any other folder opens in a new window unless the active one is empty. Closing a window with a folder keeps
 its tabs, groups, side bar and, with hot exit, its unsaved changes with the folder, without
 asking: opening the folder again brings them back. Quitting keeps every window for next time.
 After a crash each unsaved document comes back in the window of its folder. The Dock menu
@@ -660,7 +662,7 @@ for macOS next to it; commit the results.
 | `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents, Ctrl+Tab the documents by last use (hold, Tab, let go), the clock in the menu bar (format, the exact minute, on and off live) |
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
 | `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, the session (including 1.0's), and tabs that do not fit (the list at the end of the bar, reordering, dragging back to the bar) |
-| `tst_windows` | Several windows: new windows, open in a new window, each path from the system to its window, shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
+| `tst_windows` | Several windows: new windows, open in a new window, Open Folder in a new window unless the window is empty, each path from the system to its window (loose files and folders to a new one), shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
 | `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |

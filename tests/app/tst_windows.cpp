@@ -130,8 +130,9 @@ private slots:
         w2.setClosingForQuit();
     }
 
-    // WS-03, D2-5: a path from outside goes to its window: the one that has the file open, the
-    // one of the innermost folder that contains it, or one for loose files (a new one if none).
+    // WS-03, D2-5, WS-16: a path from outside goes to its window: the one that has the file
+    // open, the one of the innermost folder that contains it, or a new one (the active window
+    // if it is empty), as VS Code; the loose files of one request share it.
     void pathsGoToTheirWindows() {
         QVERIFY(writeFile(files_ + QStringLiteral("/project/inner/deep.txt")));
         QVERIFY(writeFile(files_ + QStringLiteral("/outside/loose.txt")));
@@ -160,8 +161,8 @@ private slots:
         handler.open({files_ + QStringLiteral("/project/inner/deep.txt")});
         QVERIFY(has(inner, QStringLiteral("deep.txt")));
         QVERIFY(!has(project, QStringLiteral("deep.txt")));
-        // Outside every folder, with a folder window active: the last window without a folder.
-        activate(project);
+        // Outside every folder, with the empty window active: that window.
+        activate(loose);
         handler.open({files_ + QStringLiteral("/outside/loose.txt")});
         QVERIFY(has(loose, QStringLiteral("loose.txt")));
         QCOMPARE(manager.windows().size(), 3);
@@ -175,15 +176,21 @@ private slots:
         handler.open({files_ + QStringLiteral("/project/inner")});
         QCOMPARE(manager.windows().size(), 3);
         QCOMPARE(manager.activeWindow(), loose);  // activation comes from the system
-        // No window without a folder: a new one for the loose file.
-        loose->setClosingForQuit();
-        QVERIFY(loose->close());
-        activate(project);
-        handler.open({files_ + QStringLiteral("/b.txt")});
-        QCOMPARE(manager.windows().size(), 3);
+        // Loose files with no empty window active: a new window, one for all of them, even
+        // with a window of loose files open ("Open With" from Finder).
+        activate(loose);
+        handler.open({files_ + QStringLiteral("/b.txt"), files_ + QStringLiteral("/outside/other.txt")});
+        QCOMPARE(manager.windows().size(), 4);
         MainWindow* made = manager.windows().last();
-        QVERIFY(made != project && made != inner);
+        QVERIFY(made != project && made != inner && made != loose);
         QVERIFY(has(made, QStringLiteral("b.txt")));
+        QVERIFY(has(made, QStringLiteral("other.txt")));
+        QVERIFY(!has(loose, QStringLiteral("b.txt")));
+        // A folder, with a window that is not empty active: a new window too.
+        QVERIFY(writeFile(files_ + QStringLiteral("/second/s.txt")));
+        handler.open({files_ + QStringLiteral("/second")});
+        QCOMPARE(manager.windows().size(), 5);
+        QCOMPARE(QFileInfo(manager.windows().last()->folder()).fileName(), QStringLiteral("second"));
         qApp->removeEventFilter(&manager);
         for (MainWindow* w : manager.windows()) w->setClosingForQuit();
     }
@@ -304,6 +311,41 @@ private slots:
         emit project->sideBar()->openInNewWindowRequested(files_ + QStringLiteral("/project/main.cpp"), false);
         QCOMPARE(manager.windows().size(), 5);
         QCOMPARE(manager.windows().last()->currentDocument()->fileName(), QStringLiteral("main.cpp"));
+        for (MainWindow* window : manager.windows()) window->setClosingForQuit();
+    }
+
+    // WS-16: File > Open Folder takes an empty window; otherwise a new one, as VS Code.
+    void openFolderInANewWindow() {
+        WindowManager manager;
+        Window w;
+        manager.add(&w);
+        QVERIFY(w.isEmptyWorkspace());
+        QVERIFY(writeFile(files_ + QStringLiteral("/f1/x.txt")));
+        QVERIFY(writeFile(files_ + QStringLiteral("/f2/y.txt")));
+        w.folderToOpen = files_ + QStringLiteral("/f1");
+        w.commands().action(QStringLiteral("prompt_open_folder"))->trigger();
+        QCOMPARE(manager.windows().size(), 1);
+        QCOMPARE(QFileInfo(w.folder()).fileName(), QStringLiteral("f1"));
+        QVERIFY(!w.isEmptyWorkspace());
+        // With a folder: a new window.
+        w.folderToOpen = files_ + QStringLiteral("/f2");
+        w.commands().action(QStringLiteral("prompt_open_folder"))->trigger();
+        QCOMPARE(manager.windows().size(), 2);
+        QCOMPARE(QFileInfo(manager.windows().last()->folder()).fileName(), QStringLiteral("f2"));
+        QCOMPARE(QFileInfo(w.folder()).fileName(), QStringLiteral("f1"));
+        // A folder that has a window: that window.
+        w.commands().action(QStringLiteral("prompt_open_folder"))->trigger();
+        QCOMPARE(manager.windows().size(), 2);
+        // Loose files open (no folder): a new window too.
+        Window loose;
+        manager.add(&loose);
+        QVERIFY(loose.openFile(files_ + QStringLiteral("/a.txt")));
+        QVERIFY(!loose.isEmptyWorkspace());
+        QVERIFY(writeFile(files_ + QStringLiteral("/f3/z.txt")));
+        loose.folderToOpen = files_ + QStringLiteral("/f3");
+        loose.commands().action(QStringLiteral("prompt_open_folder"))->trigger();
+        QCOMPARE(manager.windows().size(), 4);
+        QVERIFY(loose.folder().isEmpty());
         for (MainWindow* window : manager.windows()) window->setClosingForQuit();
     }
 
