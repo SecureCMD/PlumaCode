@@ -100,24 +100,35 @@ void FileOpenHandler::open(const QStringList& paths) {
         bringToFront(window);
         return;
     }
-    // WS-03: each path to its window.
+    // WS-03, WS-16: each path to its window; what has none goes to a new window, as in VS Code
+    // (the active one if it is empty), the same one for every loose file of the request.
     MainWindow* last = nullptr;
+    MainWindow* fresh = nullptr;
+    auto freshWindow = [this, &fresh]() {
+        if (!fresh) {
+            MainWindow* active = manager_->activeWindow();
+            fresh = active && active->isEmptyWorkspace() ? active : manager_->newWindow();
+        }
+        return fresh;
+    };
     QList<std::pair<MainWindow*, QStringList>> files;  // in order, by window
     for (const QString& path : paths) {
         if (QFileInfo(path).isDir()) {
-            // A folder: its window if it has one; else the active window if it has no folder,
-            // or a new one (as Sublime).
+            // A folder: its window if it has one; else the active window if it is empty, or a
+            // new one.
             const QString folder = QFileInfo(path).absoluteFilePath();
             MainWindow* folderWindow = manager_->windowWithFolder(folder);
             if (!folderWindow) {
                 MainWindow* active = manager_->activeWindow();
-                folderWindow = active && active->folder().isEmpty() ? active : manager_->newWindow();
+                folderWindow = active && active->isEmptyWorkspace() && active != fresh ? active : manager_->newWindow();
                 folderWindow->openFolder(path);
             }
             last = folderWindow;
             continue;
         }
-        MainWindow* fileWindow = manager_->windowForFile(path);
+        MainWindow* fileWindow = manager_->windowWithFile(path);
+        if (!fileWindow) fileWindow = manager_->windowContaining(path);
+        if (!fileWindow) fileWindow = freshWindow();
         auto it = std::find_if(files.begin(), files.end(), [fileWindow](const auto& e) { return e.first == fileWindow; });
         if (it == files.end()) files.append({fileWindow, {path}});
         else it->second.append(path);
