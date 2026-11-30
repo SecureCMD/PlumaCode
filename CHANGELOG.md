@@ -2,6 +2,11 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Blame in the status bar, as in VS Code:** who changed the caret's line last, when and in which commit, shown as soon as the caret moves; hover for the date and the commit's subject, click to see the commit. Lines not yet committed say so. On servers too. `"gitBlameStatusBar"` and `"gitBlameStatusBarTemplate"` (VS Code's variables) change it.
+- **Open a commit's files in the editor:** double-click a file in a commit's detail in the repository window to open it at its first change.
+
 ## 3.2.0
 
 Git on servers: the repository window, blame, history and the change marks for folders opened over SSH, with the server's own git; folders and files opened from outside in a new window, as in VS Code; and Cmd/Ctrl+Shift+E to show the current file in the side bar.

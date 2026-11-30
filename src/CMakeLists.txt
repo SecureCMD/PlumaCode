@@ -263,9 +263,11 @@ qt_add_library(plumaapp STATIC
     ui/SideBar.h
     ui/QuickPanel.h
     ui/ChangeMarkers.cpp
+    ui/LineBlame.cpp
     ui/ConflictMarkers.cpp
     ui/ConflictMarkers.h
     ui/ChangeMarkers.h
+    ui/LineBlame.h
     ui/Chrome.cpp
     ui/Chrome.h
     ui/StatusBar.cpp

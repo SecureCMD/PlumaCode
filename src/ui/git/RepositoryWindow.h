@@ -61,6 +61,8 @@ public:
     void showFileHistory(const QString& path);
     void showLineHistory(const QString& path, int first, int last);
     BlameView* blame(const QString& path, int line);
+    // GT-45: the history from a commit, with that commit shown, brought to the front.
+    void showCommit(const QString& oid);
     void showHistory(const QString& ref);
     bool showingHistory() const;
     QDockWidget* activityPanel() const { return activity_; }
