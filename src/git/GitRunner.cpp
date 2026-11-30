@@ -217,7 +217,7 @@ QObject* GitRunner::start(const Pending& pending, bool write) {
     return process;
 }
 
-void GitRunner::read(const QStringList& arguments, Done done, const QString& key) {
+void GitRunner::read(const QStringList& arguments, Done done, const QString& key, const QByteArray& input) {
     if (!key.isEmpty()) {
         if (QObject* old = keyed_.value(key)) {
             // Its answer is no longer wanted; it goes once it has ended.
@@ -230,7 +230,7 @@ void GitRunner::read(const QStringList& arguments, Done done, const QString& key
             }
         }
     }
-    QObject* job = start({arguments, std::move(done), {}, {}, false}, false);
+    QObject* job = start({arguments, std::move(done), input, {}, false}, false);
     if (!key.isEmpty()) keyed_.insert(key, job);
 }
 

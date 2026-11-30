@@ -38,6 +38,7 @@
 #include "ui/ConflictMarkers.h"
 #include "ui/QuickPanel.h"
 #include "ui/RemoteDialogs.h"
+#include "ui/LineBlame.h"
 #include "ui/StatusBar.h"
 #include "ui/git/BlameView.h"
 #include "ui/git/ChangesView.h"
@@ -290,6 +291,71 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(repo->branch(), QStringLiteral("main"), 10000);
         QTRY_COMPARE_WITH_TIMEOUT(t.read(QStringLiteral("a.txt")), QByteArray("1\n2\n3\n4\n5\n6\n7\n8 mine\n"), 10000);
         QTRY_COMPARE_WITH_TIMEOUT(repo->stashes().size(), 0, 10000);
+    }
+
+    // GT-45: who changed the caret's line, in the status bar, as VS Code.
+    void blameInTheStatusBar() {
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "one\ntwo\nthree\n", QStringLiteral("First"));
+        const QString first = QString::fromLatin1(t.git({"rev-parse", "HEAD"}).trimmed());
+        t.git({"config", "user.name", "Other Person"});
+        t.commit(QStringLiteral("a.txt"), "one\nTWO\nthree\n", QStringLiteral("Second"));
+        const QString second = QString::fromLatin1(t.git({"rev-parse", "HEAD"}).trimmed());
+        LineBlame::setDelay(50);
+
+        MainWindow w;
+        w.show();
+        QVERIFY(w.openFolder(t.path()));
+        QVERIFY(w.openFile(t.file(QStringLiteral("a.txt"))));
+        auto* bar = w.findChild<StatusBar*>();
+        EditorView* e = w.currentDocument()->editor();
+        // Line 1: the first commit; moving to line 2 shows the second at once.
+        QTRY_VERIFY_WITH_TIMEOUT(bar->blameText().startsWith(QStringLiteral("Test (")), 10000);
+        QVERIFY2(bar->blameText().endsWith(first.left(8)), qPrintable(bar->blameText()));
+        e->send(SCI_GOTOLINE, 1);
+        QTRY_COMPARE_WITH_TIMEOUT(bar->blameText(), QStringLiteral("Other Person (now) · ") + second.left(8), 2000);
+        // Typing: the line typed in is not committed yet; a line added moves the others.
+        e->send(SCI_GOTOLINE, 0);
+        e->send(SCI_INSERTTEXT, 0, reinterpret_cast<sptr_t>("zero\n"));
+        e->send(SCI_GOTOLINE, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(bar->blameText(), QStringLiteral("Not Committed Yet"), 10000);
+        e->send(SCI_GOTOLINE, 2);
+        QTRY_VERIFY_WITH_TIMEOUT(bar->blameText().startsWith(QStringLiteral("Other Person")), 10000);
+        // A click shows the commit in the repository window.
+        emit bar->blameClicked();
+        RepositoryWindow* window = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((window = RepositoryWindow::of(w.repository())) && window->isVisible() && window->showingHistory(), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(window->commitView()->oid(), second, 10000);
+        // GT-46: a double click on a file of the commit opens it in the editor at its change.
+        QTRY_COMPARE_WITH_TIMEOUT(window->commitView()->files()->topLevelItemCount(), 1, 10000);
+        w.currentDocument()->editor()->send(SCI_GOTOLINE, 0);
+        emit window->commitView()->files()->itemActivated(window->commitView()->files()->topLevelItem(0), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument() && w.currentDocument()->path().endsWith(QStringLiteral("a.txt")), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.currentDocument()->editor()->caretLine(), 2, 10000);
+        // A file outside git shows nothing.
+        t.write(QStringLiteral("new.txt"), "new\n");
+        QVERIFY(w.openFile(t.file(QStringLiteral("new.txt"))));
+        QTRY_VERIFY_WITH_TIMEOUT(bar->blameText().isEmpty(), 10000);
+        LineBlame::setDelay(500);
+    }
+
+    void blameTemplate() {
+        plumacode::gitparse::BlameLine line;
+        line.author = QStringLiteral("Ana");
+        line.authorEmail = QStringLiteral("ana@example.com");
+        line.oid = QStringLiteral("0123456789abcdef0123456789abcdef01234567");
+        line.summary = QStringLiteral("Fix it");
+        line.date = 1000000;
+        const qint64 day = 24 * 3600;
+        QCOMPARE(LineBlame::format(QStringLiteral("${authorName} (${authorDateAgo}) · ${hashShort}"), line, line.date + 3 * day),
+                 QStringLiteral("Ana (3 days ago) · 01234567"));
+        QCOMPARE(LineBlame::format(QStringLiteral("${authorEmail}: ${subject} ${hash}"), line, line.date),
+                 QStringLiteral("ana@example.com: Fix it ") + line.oid);
+        QCOMPARE(LineBlame::ago(1000, 1030), QStringLiteral("now"));
+        QCOMPARE(LineBlame::ago(1000, 1000 + 90), QStringLiteral("1 minute ago"));
+        QCOMPARE(LineBlame::ago(1000, 1000 + 5 * 3600), QStringLiteral("5 hours ago"));
+        QCOMPARE(LineBlame::ago(0, 400 * day), QStringLiteral("1 year ago"));
+        QCOMPARE(LineBlame::ago(0, 60 * day), QStringLiteral("2 months ago"));
     }
 
     void fromTheEditor() {

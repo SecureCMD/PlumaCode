@@ -52,8 +52,9 @@ public:
     // GT-44: git runs on a server.
     bool isRemote() const { return !destination_.isEmpty(); }
 
-    // A read; `key` not empty: the read still running under the same key is dropped.
-    void read(const QStringList& arguments, Done done, const QString& key = {});
+    // A read; `key` not empty: the read still running under the same key is dropped. `input`:
+    // what it reads (`git blame --contents -`).
+    void read(const QStringList& arguments, Done done, const QString& key = {}, const QByteArray& input = {});
     // A command that changes the repository, after the ones before it; `input`: what it reads
     // (a patch for `git apply`).
     void write(const QStringList& arguments, Done done, const QByteArray& input = {});

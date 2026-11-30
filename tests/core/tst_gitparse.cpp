@@ -299,6 +299,7 @@ private slots:
         const QList<BlameLine> lines = parseBlame(out);
         QCOMPARE(lines.size(), 3);
         QCOMPARE(lines[0].author, u"Ana"_s);
+        QCOMPARE(lines[0].authorEmail, u"a@x"_s);
         QCOMPARE(lines[1].summary, u"First"_s);  // the headers from the first time
         QCOMPARE(lines[1].text, "two"_ba);
         QCOMPARE(lines[2].line, 3);
