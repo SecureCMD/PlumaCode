@@ -224,7 +224,7 @@ void GitSideBar::update(const GitRepository& repository) {
     if (repository.worktrees().size() > 1) {
         QTreeWidgetItem* trees = section(tr("Worktrees"), QStringLiteral("worktrees"));
         for (const gitparse::Worktree& w : repository.worktrees()) {
-            if (QDir::cleanPath(w.path) == QDir::cleanPath(repository.root()) || w.bare) continue;
+            if (repository.fullPath(QDir::cleanPath(w.path)) == repository.root() || QDir::cleanPath(w.path) == QDir::cleanPath(repository.root()) || w.bare) continue;
             QTreeWidgetItem* item = leaf(trees, Kind::Worktree, QFileInfo(w.path).fileName(), w.path,
                                          w.branch.isEmpty() ? w.oid.left(7) : w.branch);
             item->setToolTip(0, tr("%1\nDouble-click to open it").arg(w.path));

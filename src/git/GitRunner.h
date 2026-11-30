@@ -4,6 +4,10 @@
 // GT-02: runs the system's git for the repository window, never blocking the window. Reads
 // (status, branches, diffs) run side by side; a read started under a key replaces the one still
 // running under it. Commands that change the repository run one at a time, in order.
+//
+// GT-44: for a working tree on a server ("ssh://…", remote/RemotePath.h) it is the server's git,
+// run by the agent through the connection, the same way. It cannot ask for passwords there:
+// what git on the server needs to reach its remotes (keys, a credential helper) is the server's.
 
 #pragma once
 
@@ -37,13 +41,16 @@ public:
     // GT-14: what a command that talks to a remote is doing ("Receiving objects: 45% (450/1000)").
     using Progress = std::function<void(const QString& line)>;
 
-    // `program`: git's path, or empty for "git" from the PATH. `workTree`: where git runs.
+    // `program`: git's path, or empty for "git" from the PATH (on a server, always the server's
+    // "git"). `workTree`: where git runs.
     GitRunner(const QString& workTree, const QString& program, QObject* parent = nullptr);
     ~GitRunner() override;
 
     void setProgram(const QString& program);
     QString program() const;
     QString workTree() const { return workTree_; }
+    // GT-44: git runs on a server.
+    bool isRemote() const { return !destination_.isEmpty(); }
 
     // A read; `key` not empty: the read still running under the same key is dropped.
     void read(const QStringList& arguments, Done done, const QString& key = {});
@@ -79,12 +86,18 @@ private:
         Progress progress;
         bool ask = false;
     };
-    QProcess* start(const Pending& pending, bool write);
+    // A command running: a QProcess here, or a request to the agent (GT-44).
+    QObject* start(const Pending& pending, bool write);
+    QObject* startRemote(const Pending& pending, bool write);
+    // Stops it; `cancelled`: the result says so (else its answer is not wanted).
+    static void stop(QObject* job, bool cancelled);
     void next();
 
     QString workTree_;
     QString program_;
-    QHash<QString, QPointer<QProcess>> keyed_;
+    QString destination_;  // GT-44: the server's, when the working tree is on one
+    QString serverPath_;
+    QHash<QString, QPointer<QObject>> keyed_;
     QList<Pending> queue_;
-    QPointer<QProcess> writing_;
+    QPointer<QObject> writing_;
 };

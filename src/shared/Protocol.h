@@ -4,8 +4,8 @@
 // Part of the shared core (src/shared): plain C++20, no Qt (see GitIgnore.h).
 //
 // The protocol between PlumaCode and plumacode-agent (phase 7), over the agent's stdin and
-// stdout, inside an ssh connection. It has file and search operations only: no way to run a
-// command.
+// stdout, inside an ssh connection. It has file and search operations, and one command: git
+// (GT-44), never another program.
 //
 // A frame:  u32 size (of what follows) | u32 id | u8 type | payload
 // Integers are little endian. str and bytes are a u32 size and that many bytes; paths are
@@ -13,7 +13,7 @@
 // u8 kind (0 file, 1 folder, 2 other) | u64 size | i64 modified (ns since 1970).
 //
 // The client numbers its requests (id ≥ 1); every reply carries the id of its request and the
-// last one is Done, SearchDone or Error. Requests run concurrently: replies to different
+// last one is Done, SearchDone, Exited or Error. Requests run concurrently: replies to different
 // requests interleave. Events carry id 0.
 //
 //   request (client → agent)                          replies (agent → client)
@@ -42,7 +42,17 @@
 //                                                                 bytes text)
 //                u32 maxMatches                       SearchDone  u32 searched, u32 matches,
 //                                                                 u8 complete
-//   Cancel       u32 id (of a ListFiles or FindInFiles; its last reply still comes)
+//   RemoveFile   str path                             Done        — GT-44: a file, not a folder
+//   RunGit       str folder, u32 n, n × str args,     Output…     u8 stream (1 stdout, 2 stderr),
+//                u32 n, n × (str name, str value),                bytes
+//                bytes input                          Exited      u8 started, i32 exit code
+//                                                     — GT-44: runs the server's git (from its
+//                                                       PATH) in `folder` with `args`, with those
+//                                                       variables added to the environment and
+//                                                       `input` on its stdin; started 0: git could
+//                                                       not run; exit code -1: killed by a
+//                                                       signal (Cancel kills it)
+//   Cancel       u32 id (of a ListFiles, FindInFiles or RunGit; its last reply still comes)
 //   Quit         (the agent exits)
 //   —                                                 Event       u8 kind (0 file changed,
 //                                                                 1 folder changed), str path
@@ -68,7 +78,7 @@
 
 namespace plumacode::shared::protocol {
 
-inline constexpr uint32_t kVersion = 2;
+inline constexpr uint32_t kVersion = 3;
 inline constexpr uint32_t kMaxFrame = 1u << 30;
 inline constexpr uint64_t kMaxRange = 64u << 20;
 
@@ -86,6 +96,8 @@ enum Type : uint8_t {
     Cancel = 11,
     Quit = 12,
     ReadRange = 13,
+    RemoveFile = 14,
+    RunGit = 15,
 
     HelloReply = 0x81,
     StatReply = 0x82,
@@ -97,6 +109,8 @@ enum Type : uint8_t {
     SearchDone = 0x88,
     Error = 0x89,
     Event = 0x8A,
+    Output = 0x8B,
+    Exited = 0x8C,
 };
 
 enum class ErrorCode : uint32_t { Other = 0, NotFound, Exists, Denied, NotFolder, IsFolder, NoSpace, Conflict, Invalid };
@@ -126,6 +140,7 @@ public:
         return *this;
     }
     Writer& i64(int64_t v) { return u64(uint64_t(v)); }
+    Writer& i32(int32_t v) { return u32(uint32_t(v)); }
     Writer& str(std::string_view s) {
         u32(uint32_t(s.size()));
         buf_.append(s);
@@ -167,6 +182,7 @@ public:
     uint32_t u32() { return uint32_t(take(4)); }
     uint64_t u64() { return take(8); }
     int64_t i64() { return int64_t(take(8)); }
+    int32_t i32() { return int32_t(uint32_t(take(4))); }
     std::string_view str() {
         const uint32_t n = u32();
         if (!ok_ || data_.size() < n) return fail();
