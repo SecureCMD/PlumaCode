@@ -147,7 +147,7 @@ private slots:
         QVERIFY(!system.unavailable().isEmpty());  // no plumacode.desktop
         // Markdown's type, as this system knows it (without shared-mime-info, plain text).
         const QMimeType type = QMimeDatabase().mimeTypeForFile(QStringLiteral("file.md"), QMimeDatabase::MatchExtension);
-        const QByteArray mime = type.isDefault() ? QByteArray("text/plain") : type.name().toUtf8();
+        const QByteArray mime = !type.isValid() || type.isDefault() ? QByteArray("text/plain") : type.name().toUtf8();
         QVERIFY(writeFile(root + QStringLiteral("/data/applications/plumacode.desktop"), "[Desktop Entry]\nName=PlumaCode\n"));
         QVERIFY(writeFile(root + QStringLiteral("/usr/applications/typora.desktop"), "[Desktop Entry]\nName=Typora\n"));
         QVERIFY(writeFile(root + QStringLiteral("/usr/applications/defaults.list"), "[Default Applications]\n" + mime + "=typora.desktop\n"));
