@@ -11,6 +11,7 @@
 #include <QVBoxLayout>
 
 #include "app/FileAssociations.h"
+#include "ui/Chrome.h"
 #include "ui/FinderIntegrationView.h"
 
 namespace {
@@ -57,6 +58,7 @@ SystemIntegrationPanel::SystemIntegrationPanel(QWidget* parent) : QWidget(parent
     types_->setHeaderHidden(true);
     types_->setColumnCount(1);
     types_->setRootIsDecorated(true);
+    types_->setStyleSheet(chrome::ticks());
     for (const fileassoc::Group& group : fileassoc::groups()) {
         auto* parentItem = new QTreeWidgetItem(types_, {QCoreApplication::translate("FileAssociations", group.name)});
         parentItem->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
