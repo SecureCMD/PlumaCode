@@ -4,6 +4,7 @@
 // Settings (C-01): defaults and the user's file, validation one key at a time, changes applied
 // while the editor runs; theme (U-03), font and zoom (U-04).
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QDir>
 #include <QFile>
@@ -11,7 +12,10 @@
 #include <QJsonObject>
 #include <QMenuBar>
 #include <QSignalSpy>
+#include <QStyle>
 #include <QStyleHints>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -730,6 +734,39 @@ private slots:
         // Closing the folder: the user's again.
         inFolder.closeFolder();
         QCOMPARE(inFolder.settings()->settings().tabSize, 8);
+    }
+
+    // TT-05: the tabs opened under one theme close after a change to another that puts the
+    // close buttons on the other side (DOS: at the right; macOS's style: at the left).
+    void closeButtonsAfterAThemeChange() {
+        QVERIFY(writeFile(path_, "{ \"theme\": \"dos\" }\n"));
+        const QString file = QFileInfo(path_).absolutePath() + QStringLiteral("/new file.txt");
+        QVERIFY(writeFile(file, ""));
+        Window w;
+        w.show();
+        QVERIFY(w.openFile(file));
+        QVERIFY(w.openFile(QFileInfo(path_).absolutePath() + QStringLiteral("/settings.jsonc")));
+        QTabWidget* group = w.groupOf(w.currentDocument());
+        QCOMPARE(group->count(), 2);
+        // Under the system's look the side may be the other one (macOS) or the same.
+        QVERIFY(writeFile(path_, "{ \"theme\": \"system\" }\n"));
+        w.settings()->reload();
+        QTabBar* bar = group->tabBar();
+        const auto side = QTabBar::ButtonPosition(bar->style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, bar));
+        const auto other = side == QTabBar::LeftSide ? QTabBar::RightSide : QTabBar::LeftSide;
+        QTRY_VERIFY(bar->tabButton(0, side));
+        for (int i = 0; i < group->count(); ++i) {
+            QVERIFY(bar->tabButton(i, side));
+            QVERIFY(!bar->tabButton(i, other));
+        }
+        // A click on each closes it.
+        while (group->count() > 0 && w.documents().size() > 1) {
+            const int before = int(w.documents().size());
+            auto* close = qobject_cast<QAbstractButton*>(bar->tabButton(0, side));
+            QVERIFY(close);
+            QTest::mouseClick(close, Qt::LeftButton);
+            QCOMPARE(int(w.documents().size()), before - 1);
+        }
     }
 
 private:
