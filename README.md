@@ -40,7 +40,8 @@ and the IBM VGA font everywhere. The fonts are a selection of VileR's
 PlumaCode: `"fontFamily"` in the settings chooses another one (`"Px437 IBM EGA 8x14"`,
 `"Px437 IBM BIOS"`…; the list is in the settings file). They are drawn at whole multiples of their
 pixel size, where they stay sharp, and the zoom goes one multiple at a time. `"theme": "system"`
-(or `"light"`, `"dark"`) and `"fontFamily": ""` go back to a modern look. The Markdown preview
+(or `"light"`, `"dark"`) and `"fontFamily": ""` go back to a modern look; **View → Select Theme…** goes through every theme there is
+(the built-in ones and yours), showing each as you reach it, and Enter chooses it. The Markdown preview
 keeps its proportional fonts.
 
 **View → Theme Editor…** (Cmd/Ctrl+K, Cmd/Ctrl+T) changes the colours and fonts while you see

@@ -135,6 +135,7 @@ QuickPanel::QuickPanel(QWidget* parent) : QFrame(parent) {
     // as when the list itself has the focus.
     list_->setAccessibleName(tr("Results"));
     connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row >= 0 && row < shown_.size()) emit highlighted(shown_[row].id);
         if (row < 0 || !QAccessible::isActive() || !isOpen()) return;
         QAccessibleEvent event(list_, QAccessible::Focus);
         event.setChild(row);
