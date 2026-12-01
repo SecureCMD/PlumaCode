@@ -483,6 +483,10 @@ private:
     QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
     QList<QPointer<QAction>> keysActions_;
     QList<MainWindow*> allWindows() const;
+    // Every MainWindow of the application (allWindows() is the manager's, the visible ones).
+    static QList<MainWindow*> appWindows();
+    static void showAppMenuOf(MainWindow* active);
+    QList<QAction*> appMenuActions_;  // MAC-09: those in macOS's application menu
     QList<MainWindow*> otherWindows() const;
     QuickPanel* moveToWindowPanel_ = nullptr;
     QList<std::pair<QPointer<DocumentTab>, QPointer<DocumentTab>>> comparisons_;  // G-13
