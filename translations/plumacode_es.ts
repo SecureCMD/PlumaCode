@@ -4519,6 +4519,26 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Toggle Image Preview</source>
         <translation>Alternar vista previa de imagen</translation>
     </message>
+    <message>
+        <source>Default Settings</source>
+        <translation>Ajustes por defecto</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot;: %2 (line %3)</source>
+        <translation>&quot;%1&quot;: %2 (línea %3)</translation>
+    </message>
+    <message>
+        <source>These settings do not apply because they are commented out (the // in front): %1. Remove the // to use them.</source>
+        <translation>Estos ajustes no se aplican porque están comentados (el // delante): %1. Quita el // para usarlos.</translation>
+    </message>
+    <message>
+        <source>Remove the //</source>
+        <translation>Quitar el //</translation>
+    </message>
+    <message>
+        <source>Default Settin&amp;gs</source>
+        <translation>Ajustes por de&amp;fecto</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>

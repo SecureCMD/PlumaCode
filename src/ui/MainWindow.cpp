@@ -28,6 +28,7 @@
 #include <QProgressDialog>
 #include <QMimeData>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QScrollBar>
 #include <QShortcut>
@@ -917,15 +918,44 @@ void MainWindow::showOutline(const QList<plumamd::OutlineHeading>& headings, boo
     outlineTree_->expandAll();
 }
 
+// C-05: as VS Code's, the user's settings, and the defaults to copy from in the group at the
+// right, read-only.
 bool MainWindow::openSettings() {
     QString error;
     if (!settings_->ensureFile(&error)) {
         showError(tr("Settings"), tr("Cannot create %1:\n%2").arg(QDir::toNativeSeparators(settings_->path()), error));
         return false;
     }
-    if (!openFile(settings_->path())) return false;
+    const QString user = QFileInfo(settings_->path()).absoluteFilePath();
+    // Where the settings are already, there; the defaults beside them.
+    if (DocumentTab* open = findTab(user)) showTab(open);
+    QTabWidget* from = tabs_;
+    if (settings_->ensureDefaultsFile(&error)) {
+        const QString defaults = QFileInfo(settings_->defaultsPath()).absoluteFilePath();
+        if (DocumentTab* open = findTab(defaults); !open || groupOf(open) == from) {
+            QTabWidget* right = grid_->neighbour(from, Side::Right);
+            if (!right) {
+                right = createGroup();
+                grid_->split(from, right, Side::Right);
+            }
+            if (open) moveToGroup(open, grid_->groups().indexOf(right));
+            setActiveGroup(right);
+            openFile(defaults);
+        }
+        setActiveGroup(from);
+    }
+    if (!openFile(user)) return false;
     showSettingsProblems();  // next to the file, where they can be fixed
     return true;
+}
+
+bool MainWindow::openDefaultSettings() {
+    QString error;
+    if (!settings_->ensureDefaultsFile(&error)) {
+        showError(tr("Default Settings"), tr("Cannot create %1:\n%2").arg(QDir::toNativeSeparators(settings_->defaultsPath()), error));
+        return false;
+    }
+    return openFile(settings_->defaultsPath());
 }
 
 bool MainWindow::openKeybindings() {
@@ -991,6 +1021,28 @@ QStringList MainWindow::keymapWarnings() const {
     return warnings;
 }
 
+// C-05: the // in front of those lines goes, in the editor: saving applies them (and Undo puts
+// it back). A line that is not what it was when the file was read is left alone.
+void MainWindow::uncommentSettings(DocumentTab* tab, const QList<plumacode::Settings::Commented>& settings) {
+    EditorView* editor = tab->editor();
+    if (!editor || tab->isMarkdownView() || tab->isHexView()) return;
+    static const QRegularExpression slashes(QStringLiteral(R"(^(\s*)//\s?)"));
+    editor->send(SCI_BEGINUNDOACTION);
+    for (const plumacode::Settings::Commented& c : settings) {
+        const sptr_t start = editor->send(SCI_POSITIONFROMLINE, c.line - 1);
+        const sptr_t end = editor->send(SCI_GETLINEENDPOSITION, c.line - 1);
+        if (start < 0 || end < start) continue;
+        const QString line = QString::fromUtf8(reinterpret_cast<const char*>(editor->send(SCI_GETRANGEPOINTER, start, end - start)), end - start);
+        const QRegularExpressionMatch m = slashes.match(line);
+        if (!m.hasMatch() || !line.contains(u'"' + c.key.section(u'.', -1) + u'"')) continue;
+        const QByteArray indent = m.captured(1).toUtf8();
+        editor->send(SCI_SETTARGETRANGE, start, start + m.capturedLength(0));  // ASCII: bytes as chars
+        editor->send(SCI_REPLACETARGET, indent.size(), sptr_t(indent.constData()));
+    }
+    editor->send(SCI_ENDUNDOACTION);
+    tab->setFocus();
+}
+
 // Problems in the settings or key bindings files show in a bar: on that file's tab when it is
 // open, else on the current document. Fixing them hides it.
 void MainWindow::showSettingsProblems() {
@@ -998,8 +1050,12 @@ void MainWindow::showSettingsProblems() {
     const QStringList bindingProblems = keymapProblems();
     const QStringList bindingWarnings = keymapWarnings();
     if (settingsMessage_) settingsMessage_->dismiss();
-    if (problems.isEmpty() && bindingProblems.isEmpty() && bindingWarnings.isEmpty()) return;
-    DocumentTab* settingsTab = problems.isEmpty() ? nullptr : findTab(QFileInfo(settings_->path()).absoluteFilePath());
+    // C-05: settings commented out with a changed value: told only on the settings' tab (where
+    // they were just saved or opened), as a note left on purpose would be told forever.
+    DocumentTab* userTab = findTab(QFileInfo(settings_->path()).absoluteFilePath());
+    const QList<plumacode::Settings::Commented> commented = userTab ? settings_->commentedOut() : QList<plumacode::Settings::Commented>();
+    if (problems.isEmpty() && bindingProblems.isEmpty() && bindingWarnings.isEmpty() && commented.isEmpty()) return;
+    DocumentTab* settingsTab = problems.isEmpty() && commented.isEmpty() ? nullptr : userTab;
     DocumentTab* bindingsTab = bindingProblems.isEmpty() && bindingWarnings.isEmpty()
                                    ? nullptr
                                    : findTab(QFileInfo(settings_->keybindingsPath()).absoluteFilePath());
@@ -1010,6 +1066,22 @@ void MainWindow::showSettingsProblems() {
     if (!problems.isEmpty()) {
         text << tr("Problems in settings.jsonc (the other settings apply): %1").arg(problems.join(QStringLiteral("; ")));
         if (!settingsTab) actions.append({tr("Open Settings"), [this] { openSettings(); }});
+    }
+    if (!commented.isEmpty()) {
+        QStringList items;
+        bool nested = false;
+        for (const plumacode::Settings::Commented& c : commented) {
+            items << tr("\"%1\": %2 (line %3)").arg(c.key, c.value).arg(c.line);
+            nested = nested || c.nested;
+        }
+        text << tr("These settings do not apply because they are commented out (the // in front): %1. "
+                   "Remove the // to use them.")
+                    .arg(items.join(QStringLiteral(", ")));
+        // In an object that is commented out too, the object's lines need it as well: by hand.
+        if (!nested && !settingsTab->isModified())
+            actions.append({tr("Remove the //"), [this, tab = QPointer<DocumentTab>(settingsTab), commented] {
+                if (tab) uncommentSettings(tab, commented);
+            }});
     }
     if (!bindingProblems.isEmpty()) {
         text << tr("Problems in keybindings.jsonc (the other bindings apply): %1").arg(bindingProblems.join(QStringLiteral("; ")));
@@ -1081,6 +1153,13 @@ void MainWindow::createMenus() {
     file->addSeparator();
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
     command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
+    // C-05: on macOS next to Settings…, in the application menu.
+    command(file, "default_settings", tr("Default Settin&gs"), [this] { openDefaultSettings(); })
+#ifdef Q_OS_MACOS
+        ->setMenuRole(QAction::ApplicationSpecificRole);
+#else
+        ->setMenuRole(QAction::NoRole);
+#endif
     command(file, "edit_keybindings", tr("&Key Bindings…"), [this] { openKeybindings(); })->setMenuRole(QAction::NoRole);
 #ifdef Q_OS_MACOS
     // MAC-02, MAC-03: in the application menu.
@@ -3234,6 +3313,8 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
         updateTitle();
     });
     connect(tab, &DocumentTab::formatChanged, this, [this, tab] {
+        // C-05: the default settings are read-only, however they were opened.
+        tab->setLocked(!tab->isUntitled() && tab->path() == QFileInfo(settings_->defaultsPath()).absoluteFilePath());
         updateTabTitles();  // the path may have changed (Save As)
         updateTitle();
         syncWatchedFiles();

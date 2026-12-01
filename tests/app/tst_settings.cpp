@@ -246,27 +246,75 @@ private slots:
         QVERIFY(!QFile::exists(path_));  // reading never creates it
     }
 
-    void userTemplateIsValidAndChangesNothing() {
+    // C-05: as VS Code's, the user's file starts with nothing set; the defaults are in a file of
+    // their own, to copy from.
+    void userTemplateStartsEmpty() {
         SettingsStore store(path_);
         QVERIFY(store.ensureFile());
         QFile f(path_);
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QByteArray content = f.readAll();
-        QVERIFY(content.contains("// \"fontSize\": 13,"));
-        QVERIFY(content.contains("// \"markdown\": {"));
-        QVERIFY(!content.contains('\r'));
         QString error;
-        QVERIFY2(plumacode::parseJsonc(content, &error).isObject(), qPrintable(error));
+        const QJsonDocument doc = plumacode::parseJsonc(content, &error);
+        QVERIFY2(doc.isObject(), qPrintable(error));
+        QVERIFY(doc.object().isEmpty());
+        QVERIFY(content.contains("default settings"));
         store.reload();
         QVERIFY(store.problems().isEmpty());
         QCOMPARE(store.settings(), Settings::defaults());
-        // Removing the "//" of a setting is enough to use it.
-        QByteArray edited = content;
-        edited.replace("// \"fontSize\": 13,", "\"fontSize\": 16,");
-        QVERIFY(writeFile(path_, edited));
-        store.reload();
-        QVERIFY(store.problems().isEmpty());
-        QCOMPARE(store.settings().fontSize, 16.0);
+
+        QVERIFY(store.ensureDefaultsFile());
+        QFile d(store.defaultsPath());
+        QVERIFY(d.open(QIODevice::ReadOnly));
+        const QByteArray defaults = d.readAll();
+        QVERIFY(defaults.startsWith("// PlumaCode's default settings. This file is read-only"));
+        QVERIFY(defaults.contains("\n    \"fontSize\": 13,"));
+        QVERIFY(!defaults.contains('\r'));
+        QStringList problems;
+        QCOMPARE(Settings::fromJsonc(defaults, Settings{}, &problems), Settings::defaults());
+        QVERIFY(problems.isEmpty());
+        // Written again only when PlumaCode's defaults are not those.
+        d.close();
+        QVERIFY(writeFile(store.defaultsPath(), "{}"));
+        QVERIFY(store.ensureDefaultsFile());
+        QVERIFY(d.open(QIODevice::ReadOnly));
+        QCOMPARE(d.readAll(), defaults);
+    }
+
+    // C-05: a setting changed but left commented out does not apply: it is found, to be told.
+    void commentedOutSettings() {
+        const QByteArray jsonc =
+            "// \"theme\": \"light\" in the header is prose\n"     // 1: before the object
+            "{\n"                                                  // 2
+            "    // \"theme\": \"dark\",\n"                        // 3: changed
+            "    // \"language\": \"system\",\n"                   // 4: the default
+            "    // \"dos\": the colours of a DOS text screen\n"   // 5: prose
+            "    \"fontSize\": 14,\n"                              // 6
+            "    // \"fontSize\": 20,\n"                           // 7: set above: a note
+            "    // \"markdown\": {\n"                             // 8
+            "    //     \"fontSize\": 16,\n"                       // 9: changed, in an object commented out
+            "    //     \"defaultMode\": \"preview\",\n"           // 10: the default
+            "    // },\n"                                          // 11
+            "    \"markdown\": {\n"                                // 12
+            "        // \"maxWidth\": 900,\n"                      // 13: changed, in the file's object
+            "    },\n"                                             // 14
+            "    // \"notASetting\": 3,\n"                         // 15
+            "    // \"tabSize\": \"wide\",\n"                      // 16: not a value it takes
+            "    // \"tabSize\": 4\n"                              // 17: the default
+            "}\n";
+        QStringList problems;
+        const std::optional<Settings> effective = Settings::fromJsonc(jsonc, Settings::defaults(), &problems);
+        QVERIFY(effective);
+        QVERIFY(problems.isEmpty());
+        const QList<Settings::Commented> found = Settings::commentedOut(jsonc, *effective);
+        QStringList got;
+        for (const Settings::Commented& c : found)
+            got << QStringLiteral("%1 %2 %3 %4").arg(c.line).arg(c.key, c.value).arg(c.nested ? "nested" : "");
+        QCOMPARE(got, (QStringList{QStringLiteral("3 theme \"dark\" "), QStringLiteral("9 markdown.fontSize 16 nested"),
+                                   QStringLiteral("13 markdown.maxWidth 900 ")}));
+        // The old template, untouched: nothing to tell.
+        QCOMPARE(Settings::commentedOut("{\n    // \"theme\": \"dos\",\n    // \"fontSize\": 13,\n}\n", Settings::defaults()).size(), 0);
+        QCOMPARE(Settings::commentedOut("{ broken", Settings::defaults()).size(), 0);
     }
 
     // MD-07 "always" and other choices made in the app are written into the file, which keeps
@@ -307,7 +355,8 @@ private slots:
         QFile f(path_);
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QByteArray content = f.readAll();
-        QVERIFY(content.contains("// \"fontSize\": 13,"));  // the template, still explained
+        QVERIFY(content.contains("\"remoteImages\": \"always\""));
+        QVERIFY(content.contains("default settings"));  // the template, still explained
         QVERIFY(store.problems().isEmpty());
         // A broken file is not touched.
         QVERIFY(writeFile(path_, R"({"fontSize": 21,)"));
@@ -378,6 +427,52 @@ private slots:
         QVERIFY2(w.save(tab), qPrintable(w.errors.join(u'\n')));
         QVERIFY(tab->infoBar()->text().isEmpty());
         QCOMPARE(fontSize(other->editor()), 15.0);
+    }
+
+    // C-05: Settings… opens the user's file and, at its right, the defaults, read-only. A
+    // setting changed but left commented out is told, and the // can be removed from the bar.
+    void settingsOpenBesideTheDefaults() {
+        // A file made before, as the old template was: every setting commented out.
+        QVERIFY(writeFile(path_, "{\n    // \"tabSize\": 4,\n    // \"wordWrap\": false,\n}\n"));
+        Window w;
+        w.show();
+        QVERIFY(w.currentDocument()->infoBar()->text().isEmpty());
+        QAction* open = menuAction(&w, QStringLiteral("Settings…"));
+        QVERIFY(open);
+        open->trigger();
+        DocumentTab* tab = w.currentDocument();
+        QCOMPARE(tab->path(), QFileInfo(path_).absoluteFilePath());
+        QCOMPARE(w.groupCount(), 2);
+        QCOMPARE(w.groupOf(tab), w.group(0));
+        auto* defaults = qobject_cast<DocumentTab*>(w.group(1)->currentWidget());
+        QVERIFY(defaults);
+        QCOMPARE(defaults->path(), QFileInfo(w.settings()->defaultsPath()).absoluteFilePath());
+        QVERIFY(defaults->isLocked());
+        QVERIFY(defaults->editor()->send(SCI_GETREADONLY));
+        QVERIFY(!tab->editor()->send(SCI_GETREADONLY));
+        // Again: the same two tabs.
+        open->trigger();
+        QCOMPARE(w.groupCount(), 2);
+        QCOMPARE(w.group(1)->count(), 1);
+        QCOMPARE(w.currentDocument(), tab);
+        QAction* openDefaults = menuAction(&w, QStringLiteral("Default Settings"));
+        QVERIFY(openDefaults);
+        openDefaults->trigger();
+        QCOMPARE(w.currentDocument(), defaults);
+
+        // The value changed, the // left: it does not apply, and the bar says so.
+        tab->editor()->setContent("{\n    // \"theme\": \"dark\",\n    // \"tabSize\": 2,\n    // \"wordWrap\": false,\n}\n");
+        QVERIFY2(w.save(tab), qPrintable(w.errors.join(u'\n')));
+        QCOMPARE(w.settings()->settings().tabSize, 4);
+        InfoBar* bar = tab->infoBar();
+        QVERIFY2(bar->text().contains(QStringLiteral("commented out")), qPrintable(bar->text()));
+        QVERIFY2(bar->text().contains(QStringLiteral("\"theme\": \"dark\" (line 2), \"tabSize\": 2 (line 3)")), qPrintable(bar->text()));
+        QVERIFY(bar->trigger(QStringLiteral("Remove the //")));
+        QCOMPARE(tab->editor()->content(), QByteArray("{\n    \"theme\": \"dark\",\n    \"tabSize\": 2,\n    // \"wordWrap\": false,\n}\n"));
+        QVERIFY2(w.save(tab), qPrintable(w.errors.join(u'\n')));
+        QCOMPARE(w.settings()->settings().tabSize, 2);
+        QCOMPARE(w.settings()->settings().theme, Settings::ThemeChoice::Dark);
+        QVERIFY(bar->text().isEmpty());
     }
 
     void problemsAtStartupShowOnTheDocument() {
