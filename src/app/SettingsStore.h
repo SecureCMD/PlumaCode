@@ -37,8 +37,16 @@ public:
     // What is wrong with the file, one entry per problem; empty when all is well.
     const QStringList& problems() const { return problems_; }
 
-    // Creates the file, with every setting commented out, if it does not exist yet.
+    // C-05: settings.jsonc's settings that are commented out with a value other than the one in
+    // effect (the // left there by mistake, most likely).
+    const QList<plumacode::Settings::Commented>& commentedOut() const { return commentedOut_; }
+
+    // Creates the file, an empty object to put settings in (as VS Code's), if it does not exist yet.
     bool ensureFile(QString* error = nullptr);
+    // C-05: the default settings, read-only beside the user's: written (again, if PlumaCode's
+    // changed) in defaults/default-settings.jsonc in the settings folder.
+    QString defaultsPath() const;
+    bool ensureDefaultsFile(QString* error = nullptr);
     // Reads the files again now (changed() or keymapChanged() follow if anything changed).
     void reload();
     // WS-12: the open folder's own settings, .plumacode/settings.jsonc in it, go on top of the
@@ -74,6 +82,7 @@ private:
     QByteArray workspaceContent_;
     plumacode::Settings settings_;
     QStringList problems_;
+    QList<plumacode::Settings::Commented> commentedOut_;
     QByteArray themeContent_;  // a theme file's text, to notice when only it changed
     Keymap keymap_ = Keymap::defaults();
     QList<Keymap::Binding> userBindings_;

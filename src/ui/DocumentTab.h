@@ -118,6 +118,9 @@ public:
     // An untitled, empty and unmodified document, which opening a file replaces.
     bool isPristine() const;
     bool isModified() const;
+    // C-05: never editable (the default settings), whatever it loads.
+    void setLocked(bool locked);
+    bool isLocked() const { return locked_; }
 
     // F-05: compares the file on disk with the stamp of the last load or save. Files on a
     // server are compared by the other one, which answers when the server does (and not at all
@@ -327,6 +330,7 @@ private:
     bool saving_ = false;       // being written to a server
     bool saveFailed_ = false;   // the last write to a server failed: the text is not there
     bool waiting_ = false;      // waitForServer()
+    bool locked_ = false;       // setLocked()
     DiskStamp stamp_;
     std::shared_ptr<LoadJob> job_;
     plumamd::MarkdownView* markdown_ = nullptr;  // created for the first Markdown document
