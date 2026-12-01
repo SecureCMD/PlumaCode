@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 SecureCMD
 
-#include "ui/FinderIntegrationDialog.h"
+#include "ui/FinderIntegrationView.h"
 
-#include <QDialogButtonBox>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QVBoxLayout>
 
 #include <utility>
 
-FinderIntegrationDialog::FinderIntegrationDialog(QWidget* parent, StateFn state, EnableFn enable)
-    : QDialog(parent), state_(std::move(state)), enable_(std::move(enable)) {
-    setWindowTitle(tr("Finder Integration"));
+FinderIntegrationView::FinderIntegrationView(QWidget* parent, StateFn state, EnableFn enable)
+    : QWidget(parent), state_(std::move(state)), enable_(std::move(enable)) {
 
     auto* intro = new QLabel(
         tr("PlumaCode can add <b>Open in PlumaCode</b> to the menu of files and folders in Finder, "
@@ -27,10 +26,12 @@ FinderIntegrationDialog::FinderIntegrationDialog(QWidget* parent, StateFn state,
         this);
     toolbar->setWordWrap(true);
 
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    turnOn_ = buttons->addButton(tr("Turn On"), QDialogButtonBox::ActionRole);
-    settings_ = buttons->addButton(tr("Open System Settings…"), QDialogButtonBox::ActionRole);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    auto* buttons = new QHBoxLayout();
+    turnOn_ = new QPushButton(tr("Turn On"), this);
+    settings_ = new QPushButton(tr("Open System Settings…"), this);
+    buttons->addWidget(turnOn_);
+    buttons->addWidget(settings_);
+    buttons->addStretch(1);
     connect(settings_, &QPushButton::clicked, this, [] { finder::openSystemSettings(); });
     connect(turnOn_, &QPushButton::clicked, this, [this] {
         QString error;
@@ -45,19 +46,19 @@ FinderIntegrationDialog::FinderIntegrationDialog(QWidget* parent, StateFn state,
     });
 
     auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(intro);
     layout->addWidget(status_);
+    layout->addLayout(buttons);
     layout->addWidget(toolbar);
-    layout->addWidget(buttons);
-    setMinimumWidth(460);
     refresh();
 }
 
-QString FinderIntegrationDialog::status() const {
+QString FinderIntegrationView::status() const {
     return status_->text();
 }
 
-void FinderIntegrationDialog::refresh() {
+void FinderIntegrationView::refresh() {
     const finder::State state = state_();
     switch (state) {
     case finder::State::Missing:

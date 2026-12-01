@@ -150,6 +150,8 @@ endif()
 qt_add_library(plumaapp STATIC
     app/CommandLine.cpp
     app/CommandLine.h
+    app/FileAssociations.cpp
+    app/FileAssociations.h
     app/FileOpenHandler.cpp
     app/FileOpenHandler.h
     app/FinderIntegration.cpp
@@ -217,8 +219,10 @@ qt_add_library(plumaapp STATIC
     ui/FindBar.cpp
     ui/FindInFilesPanel.cpp
     ui/FindInFilesPanel.h
-    ui/FinderIntegrationDialog.cpp
-    ui/FinderIntegrationDialog.h
+    ui/FinderIntegrationView.cpp
+    ui/FinderIntegrationView.h
+    ui/SystemIntegrationPanel.cpp
+    ui/SystemIntegrationPanel.h
     ui/FindBar.h
     ui/DosFileDialog.cpp
     ui/DosFileDialog.h
@@ -303,11 +307,17 @@ qt_add_resources(plumaapp "keymaps"
 # MAC-06: window tabs and the Window menu (Objective-C++ on macOS).
 if(APPLE)
     enable_language(OBJCXX)
-    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm macos/MacClock.h macos/MacClock.mm)
-    set_source_files_properties(macos/MacWindows.mm macos/MacClock.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(plumaapp PRIVATE "-framework AppKit")
+    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm macos/MacClock.h macos/MacClock.mm
+                                    macos/FileAssociationsMac.mm)
+    set_source_files_properties(macos/MacWindows.mm macos/MacClock.mm macos/FileAssociationsMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(plumaapp PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers")
 else()
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
+endif()
+# SYS-01: the default application of file types, on Windows in the registry.
+if(WIN32)
+    target_sources(plumaapp PRIVATE app/FileAssociationsWin.cpp)
+    target_link_libraries(plumaapp PRIVATE shlwapi shell32)
 endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumacodecs plumamd PRIVATE Qt6::Svg)

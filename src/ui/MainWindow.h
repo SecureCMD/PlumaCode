@@ -46,6 +46,7 @@ class FunctionKeyBar;
 class MenuBarExtras;
 class QFileSystemWatcher;
 class QMimeData;
+class SystemIntegrationPanel;
 class ThemeEditor;
 class QKeyEvent;
 class QMenuBar;
@@ -276,6 +277,12 @@ public:
     ThemeEditor* themeEditor();
     void editTheme();
     QDockWidget* themeEditorPanel() const { return themeDock_; }
+    // SYS-01: the System Integration panel, shown (made the first time).
+    SystemIntegrationPanel* showSystemIntegration();
+    QDockWidget* systemIntegrationPanel() const { return systemDock_; }
+    // MAC-08: the first start's offer of Finder and the file types, in the window's bar.
+    void offerSystemIntegration();
+    InfoBar* windowMessage() const { return windowBar_; }
     static void setThemePreview(const std::optional<plumacode::Theme>& theme);
     // T-12: copies a theme file into themes/ next to the settings and chooses it.
     bool importTheme(const QString& path);
@@ -485,6 +492,9 @@ private:
     std::pair<MainWindow*, DocumentTab*> tabFromOtherWindow(const QMimeData* mime) const;
     ThemeEditor* themeEditor_ = nullptr;
     QDockWidget* themeDock_ = nullptr;
+    SystemIntegrationPanel* systemPanel_ = nullptr;
+    QDockWidget* systemDock_ = nullptr;
+    InfoBar* windowBar_ = nullptr;
     bool whatIsThis_ = false;
     static std::optional<plumacode::Theme>& themePreview();
     void saveTheme();

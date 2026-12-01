@@ -82,7 +82,6 @@
 #include "ui/DosFileDialog.h"
 #include "ui/FindBar.h"
 #include "ui/FindInFilesPanel.h"
-#include "ui/FinderIntegrationDialog.h"
 #include "ui/FunctionKeyBar.h"
 #include "ui/MenuBarExtras.h"
 #include "ui/GoToLineBar.h"
@@ -97,6 +96,7 @@
 #include "ui/SideBar.h"
 #include "ui/LineBlame.h"
 #include "ui/StatusBar.h"
+#include "ui/SystemIntegrationPanel.h"
 #include "ui/TabGroup.h"
 #include "ui/ThemeEditor.h"
 
@@ -253,6 +253,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // K-09: a menu bar inside the window too, as on Windows and Linux, above everything else.
     frameLayout->addWidget(windowMenuBar());
 #endif
+    // MAC-08: messages for the whole window (not a document's), as the first start's offer.
+    windowBar_ = new InfoBar(frame);
+    frameLayout->addWidget(windowBar_);
     frameLayout->addWidget(body_, 1);
     // K-06: the function keys, at the bottom.
     functionKeys_ = new FunctionKeyBar(frame);
@@ -1162,12 +1165,15 @@ void MainWindow::createMenus() {
         ->setMenuRole(QAction::NoRole);
 #endif
     command(file, "edit_keybindings", tr("&Key Bindings…"), [this] { openKeybindings(); })->setMenuRole(QAction::NoRole);
+    // SYS-01: the file types PlumaCode opens, and on macOS Finder (MAC-02, MAC-03), in the
+    // application menu there.
+    command(file, "system_integration", tr("S&ystem Integration…"), [this] { showSystemIntegration(); })
 #ifdef Q_OS_MACOS
-    // MAC-02, MAC-03: in the application menu.
-    command(file, "finder_integration", tr("Finder Integration…"), [this] {
-        FinderIntegrationDialog dialog(this);
-        dialog.exec();
-    })->setMenuRole(QAction::ApplicationSpecificRole);
+        ->setMenuRole(QAction::ApplicationSpecificRole);
+#else
+        ->setMenuRole(QAction::NoRole);
+#endif
+#ifdef Q_OS_MACOS
     // MAC-05.
     command(file, "install_command", tr("Install 'plumacode' Command…"), [this] { installCommand(); })
         ->setMenuRole(QAction::ApplicationSpecificRole);
@@ -1932,6 +1938,31 @@ void MainWindow::setThemePreview(const std::optional<plumacode::Theme>& theme) {
     themePreview() = theme;
     for (QWidget* w : QApplication::topLevelWidgets())
         if (auto* window = qobject_cast<MainWindow*>(w)) window->applySettings();
+}
+
+// SYS-01: a panel at the right, as the theme editor.
+SystemIntegrationPanel* MainWindow::showSystemIntegration() {
+    if (!systemPanel_) {
+        systemDock_ = new QDockWidget(tr("System Integration"), this);
+        systemDock_->setObjectName(QStringLiteral("systemIntegration"));
+        systemDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+        systemPanel_ = new SystemIntegrationPanel(systemDock_);
+        systemDock_->setWidget(systemPanel_);
+        addDockWidget(Qt::RightDockWidgetArea, systemDock_);
+    } else {
+        systemPanel_->refresh();
+    }
+    systemDock_->show();
+    systemDock_->raise();
+    windowBar_->dismiss();
+    return systemPanel_;
+}
+
+// MAC-08: on the first start, in the window (a dialog of its own could stay behind it).
+void MainWindow::offerSystemIntegration() {
+    windowBar_->showMessage(tr("PlumaCode can add “Open in PlumaCode” to Finder, and open your text and code files when you "
+                               "double-click them."),
+                            {{tr("Set Up…"), [this] { showSystemIntegration(); }}, {tr("Not Now"), nullptr}});
 }
 
 ThemeEditor* MainWindow::themeEditor() {

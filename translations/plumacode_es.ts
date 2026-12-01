@@ -637,6 +637,69 @@
     </message>
 </context>
 <context>
+    <name>FileAssociations</name>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Markdown</source>
+        <translation>Markdown</translation>
+    </message>
+    <message>
+        <source>Data and configuration</source>
+        <translation>Datos y configuración</translation>
+    </message>
+    <message>
+        <source>Web</source>
+        <translation>Web</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Código</translation>
+    </message>
+    <message>
+        <source>Shell and build</source>
+        <translation>Shell y compilación</translation>
+    </message>
+    <message>
+        <source>Dotfiles</source>
+        <translation>Archivos de configuración (dotfiles)</translation>
+    </message>
+    <message>
+        <source>PlumaCode&apos;s plumacode.desktop file is not installed: install the .deb package, or add the AppImage to your applications menu first.</source>
+        <translation>El archivo plumacode.desktop de PlumaCode no está instalado: instala el paquete .deb o añade antes la AppImage al menú de aplicaciones.</translation>
+    </message>
+    <message>
+        <source>Only PlumaCode.app can be the default application.</source>
+        <translation>Solo PlumaCode.app puede ser la aplicación por defecto.</translation>
+    </message>
+    <message>
+        <source>macOS has no type for .%1</source>
+        <translation>macOS no tiene un tipo para .%1</translation>
+    </message>
+    <message>
+        <source>there is no application to give .%1 back to</source>
+        <translation>no hay ninguna aplicación a la que devolver .%1</translation>
+    </message>
+    <message>
+        <source>macOS did not answer</source>
+        <translation>macOS no respondió</translation>
+    </message>
+    <message>
+        <source>Windows keeps another application for .%1: choose PlumaCode in the window Windows shows, with “Always”.</source>
+        <translation>Windows mantiene otra aplicación para .%1: elige PlumaCode en la ventana que muestra Windows, con «Siempre».</translation>
+    </message>
+    <message>
+        <source>Windows keeps PlumaCode for .%1: choose another application in Settings → Apps → Default apps.</source>
+        <translation>Windows mantiene PlumaCode para .%1: elige otra aplicación en Configuración → Aplicaciones → Aplicaciones predeterminadas.</translation>
+    </message>
+    <message>
+        <source>Text document</source>
+        <translation>Documento de texto</translation>
+    </message>
+</context>
+<context>
     <name>FileSystem</name>
     <message>
         <source>The file changed since it was read.</source>
@@ -853,11 +916,7 @@
     </message>
 </context>
 <context>
-    <name>FinderIntegrationDialog</name>
-    <message>
-        <source>Finder Integration</source>
-        <translation>Integración con Finder</translation>
-    </message>
+    <name>FinderIntegrationView</name>
     <message>
         <source>PlumaCode can add &lt;b&gt;Open in PlumaCode&lt;/b&gt; to the menu of files and folders in Finder, and &lt;b&gt;New File…&lt;/b&gt; to the menu of the background of a folder.</source>
         <translation>PlumaCode puede añadir &lt;b&gt;Abrir en PlumaCode&lt;/b&gt; al menú de los archivos y carpetas en Finder, y &lt;b&gt;Nuevo archivo…&lt;/b&gt; al menú del fondo de una carpeta.</translation>
@@ -3045,10 +3104,6 @@ Doble clic para abrirlo</translation>
         <translation>Ataj&amp;os de teclado…</translation>
     </message>
     <message>
-        <source>Finder Integration…</source>
-        <translation>Integración con Finder…</translation>
-    </message>
-    <message>
         <source>Install &apos;plumacode&apos; Command…</source>
         <translation>Instalar el comando &apos;plumacode&apos;…</translation>
     </message>
@@ -4536,6 +4591,22 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Ajustes por de&amp;fecto</translation>
     </message>
     <message>
+        <source>S&amp;ystem Integration…</source>
+        <translation>Integración con el sistema…</translation>
+    </message>
+    <message>
+        <source>System Integration</source>
+        <translation>Integración con el sistema</translation>
+    </message>
+    <message>
+        <source>PlumaCode can add “Open in PlumaCode” to Finder, and open your text and code files when you double-click them.</source>
+        <translation>PlumaCode puede añadir «Abrir en PlumaCode» a Finder y abrir tus archivos de texto y código al hacer doble clic en ellos.</translation>
+    </message>
+    <message>
+        <source>Set Up…</source>
+        <translation>Configurar…</translation>
+    </message>
+    <message>
         <source>Import Theme…</source>
         <translation>Importar tema…</translation>
     </message>
@@ -4558,6 +4629,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>The extension has several themes. Which one?</source>
         <translation>La extensión trae varios temas. ¿Cuál?</translation>
+    </message>
+    <message>
+        <source>Not Now</source>
+        <translation>Ahora no</translation>
     </message>
 </context>
 <context>
@@ -5861,6 +5936,45 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Who changed this line</source>
         <translation>Quién cambió esta línea</translation>
+    </message>
+</context>
+<context>
+    <name>SystemIntegrationPanel</name>
+    <message>
+        <source>Finder</source>
+        <translation>Finder</translation>
+    </message>
+    <message>
+        <source>Open with PlumaCode</source>
+        <translation>Abrir con PlumaCode</translation>
+    </message>
+    <message>
+        <source>Tick the kinds of files that PlumaCode should open when you double-click them. Untick one to give it back to the application it had.</source>
+        <translation>Marca los tipos de archivo que PlumaCode debe abrir al hacer doble clic en ellos. Desmarca uno para devolverlo a la aplicación que tenía.</translation>
+    </message>
+    <message>
+        <source>Some extensions share a type in macOS (.yml and .yaml, .htm and .html): they change together.</source>
+        <translation>Algunas extensiones comparten tipo en macOS (.yml y .yaml, .htm y .html): cambian juntas.</translation>
+    </message>
+    <message>
+        <source>If you chose another application for one of them in Windows, Windows asks in its own window: choose PlumaCode there, with “Always”.</source>
+        <translation>Si elegiste otra aplicación para alguna en Windows, Windows pregunta en su propia ventana: elige ahí PlumaCode, con «Siempre».</translation>
+    </message>
+    <message>
+        <source>Extensions of the same kind of file (its MIME type) change together.</source>
+        <translation>Las extensiones del mismo tipo de archivo (su tipo MIME) cambian juntas.</translation>
+    </message>
+    <message>
+        <source>Check Again</source>
+        <translation>Comprobar de nuevo</translation>
+    </message>
+    <message>
+        <source>Reads again which application opens each kind of file (it may have been changed elsewhere).</source>
+        <translation>Vuelve a leer qué aplicación abre cada tipo de archivo (puede haberse cambiado desde fuera).</translation>
+    </message>
+    <message>
+        <source>.%1: it could not be changed</source>
+        <translation>.%1: no se pudo cambiar</translation>
     </message>
 </context>
 <context>
