@@ -26,33 +26,33 @@ QString& testPath() {
     return path;
 }
 
-// The file a user starts from: every setting, commented out, with its explanation.
+// C-05: the file a user starts from, as VS Code's: nothing set, so each setting written in it is
+// one changed (the defaults are in their own file, beside it, to copy from).
 QByteArray userTemplate() {
-    QByteArray out =
-        "// Your PlumaCode settings. Remove the // in front of a setting to change it; the\n"
-        "// changes apply when you save. The values shown are the defaults.\n";
-    const QList<QByteArray> lines = plumacode::Settings::defaultsJsonc().split('\n');
-    bool inBody = false;
-    for (QByteArray line : lines) {
-        if (line.endsWith('\r')) line.chop(1);  // a checkout with CRLF line endings
-        if (!inBody) {  // skip the defaults file's own header
-            if (line.startsWith('{')) {
-                inBody = true;
-                out += "{\n";
-            }
-            continue;
-        }
-        const QByteArray trimmed = line.trimmed();
-        // Everything but comments and the closing brace of the whole object is commented out
-        // (nested objects too, so that the file stays valid JSON).
-        if (trimmed.isEmpty() || trimmed.startsWith("//") || line == "}") {
-            out += line + '\n';
-            continue;
-        }
-        out += line.left(line.indexOf(trimmed)) + "// " + trimmed + '\n';
+    return "// Your PlumaCode settings: they go on top of the defaults. Copy here the ones you want to\n"
+           "// change from the default settings (opened beside this file, and with Default Settings in\n"
+           "// the menu) and change their values. The changes apply when you save.\n"
+           "{\n"
+           "}\n";
+}
+
+// The defaults, with a header of their own (the file's own is for those who read the sources).
+QByteArray defaultsContent() {
+    const QByteArray defaults = plumacode::Settings::defaultsJsonc();
+    const qsizetype body = defaults.startsWith('{') ? 0 : defaults.indexOf("\n{") + 1;
+    return "// PlumaCode's default settings. This file is read-only: copy what you want to change to\n"
+           "// your settings.jsonc (Settings… in the menu), beside it, and change it there.\n" +
+           defaults.mid(body);
+}
+
+bool writeFile(const QString& path, const QByteArray& content, QString* error) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size() || !file.commit()) {
+        if (error) *error = file.errorString();
+        return false;
     }
-    while (out.endsWith("\n\n")) out.chop(1);
-    return out;
+    return true;
 }
 
 // keybindings.jsonc to start from: the defaults of every system, commented out.
@@ -91,6 +91,8 @@ SettingsStore::SettingsStore(const QString& path, QObject* parent) : QObject(par
     connect(debounce_, &QTimer::timeout, this, &SettingsStore::reload);
     settings_ = plumacode::Settings::defaults();
     reload();
+    // A defaults tab kept from an older PlumaCode shows this one's.
+    if (QFileInfo::exists(defaultsPath())) ensureDefaultsFile();
 }
 
 QString SettingsStore::userPath() {
@@ -158,15 +160,20 @@ void SettingsStore::reloadKeymap() {
 
 bool SettingsStore::ensureFile(QString* error) {
     if (QFileInfo::exists(path_)) return true;
-    QDir().mkpath(folder());
-    QSaveFile file(path_);
-    const QByteArray content = userTemplate();
-    if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size() || !file.commit()) {
-        if (error) *error = file.errorString();
-        return false;
-    }
+    if (!writeFile(path_, userTemplate(), error)) return false;
     watch();
     return true;
+}
+
+QString SettingsStore::defaultsPath() const {
+    return QDir(folder()).absoluteFilePath(QStringLiteral("defaults/default-settings.jsonc"));
+}
+
+bool SettingsStore::ensureDefaultsFile(QString* error) {
+    const QString path = defaultsPath();
+    const QByteArray content = defaultsContent();
+    if (QFile file(path); file.open(QIODevice::ReadOnly) && file.readAll() == content) return true;
+    return writeFile(path, content, error);
 }
 
 bool SettingsStore::setValue(const QStringList& path, const QJsonValue& value, QString* error) {
@@ -216,15 +223,17 @@ void SettingsStore::setWorkspaceFolder(const QString& folder) {
 
 void SettingsStore::reload() {
     QStringList problems;
+    QList<plumacode::Settings::Commented> commented;
     plumacode::Settings settings = plumacode::Settings::defaults();
     QFile file(path_);
     if (file.exists()) {
         if (!file.open(QIODevice::ReadOnly)) {
             problems << tr("Cannot read %1: %2").arg(QDir::toNativeSeparators(path_), file.errorString());
             settings = settings_;  // keep what was working
-        } else if (const std::optional<plumacode::Settings> parsed =
-                       plumacode::Settings::fromJsonc(file.readAll(), plumacode::Settings::defaults(), &problems)) {
+        } else if (const QByteArray content = file.readAll(); const std::optional<plumacode::Settings> parsed =
+                       plumacode::Settings::fromJsonc(content, plumacode::Settings::defaults(), &problems)) {
             settings = *parsed;
+            commented = plumacode::Settings::commentedOut(content, settings);
         } else {
             settings = settings_;  // a broken file keeps what was working until it is fixed
         }
@@ -246,8 +255,17 @@ void SettingsStore::reload() {
         QFile theme(QDir(folder()).absoluteFilePath(settings.themeFile));
         if (theme.open(QIODevice::ReadOnly)) themeContent = theme.readAll();
     }
+    auto sameCommented = [&] {
+        if (commented.size() != commentedOut_.size()) return false;
+        for (qsizetype i = 0; i < commented.size(); ++i)
+            if (commented[i].line != commentedOut_[i].line || commented[i].key != commentedOut_[i].key ||
+                commented[i].value != commentedOut_[i].value)
+                return false;
+        return true;
+    };
     const bool same = settings == settings_ && problems == problems_ && themeContent == themeContent_ &&
-                      workspaceContent == workspaceContent_;
+                      workspaceContent == workspaceContent_ && sameCommented();
+    commentedOut_ = commented;
     workspaceContent_ = workspaceContent;
     settings_ = settings;
     problems_ = problems;

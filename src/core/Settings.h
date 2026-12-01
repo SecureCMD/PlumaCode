@@ -96,6 +96,18 @@ struct Settings {
     // that was ignored.
     static std::optional<Settings> fromJsonc(const QByteArray& jsonc, const Settings& base, QStringList* problems);
 
+    // C-05: a setting left commented out with a value other than the one in effect
+    // (`// "theme": "dark",`): changed, but the // is still there, so it does not apply.
+    struct Commented {
+        int line = 0;        // 1-based
+        QString key;         // "theme", "markdown.fontSize"
+        QString value;       // as written: "\"dark\""
+        bool nested = false; // inside an object that is commented out too
+    };
+    // Those of `jsonc` that would change `effective` (its settings with `jsonc` applied) and that
+    // are not set without the // elsewhere in it.
+    static QList<Commented> commentedOut(const QByteArray& jsonc, const Settings& effective);
+
     // The theme to use: the chosen one, or the built-in one for the system's appearance.
     // `settingsDir` resolves a relative theme path. A theme file that cannot be loaded adds
     // a problem and falls back to the built-in theme.
