@@ -49,17 +49,6 @@ QTreeView, QListView, QListWidget, QTableView {
 QTreeView::item:selected, QListView::item:selected, QListWidget::item:selected {
     background: ${highlight}; color: ${highlightText};
 }
-/* SYS-01: the ticks of a list's items (System Integration, Git's changes). The native ones are
-   drawn dark on the dark background, or not at all, under a style sheet: here a square framed in
-   the text's colour, filled when ticked, half when partly. */
-QTreeView::indicator, QListView::indicator {
-    width: 10px; height: 10px; border: 1px solid ${text}; background: ${background};
-}
-QTreeView::indicator:checked, QListView::indicator:checked { background: ${text}; }
-QTreeView::indicator:indeterminate, QListView::indicator:indeterminate {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 ${text}, stop:0.5 ${text}, stop:0.51 ${background}, stop:1 ${background});
-}
-QTreeView::indicator:disabled, QListView::indicator:disabled { border-color: #555555; }
 QHeaderView::section { background: ${background}; color: ${text}; border: none; padding: 1px 4px; }
 SideBar { background: ${background}; border-right: 3px double ${border}; }
 SideBar QLabel { color: ${text}; background: transparent; }
@@ -167,6 +156,17 @@ QString styleSheet(const plumacode::Theme::Ui& ui) {
     }
     out += QStringView(sheet).sliced(last);
     return out;
+}
+
+QString ticks() {
+    return QStringLiteral(
+        "QTreeView::indicator, QListView::indicator {"
+        " width: 10px; height: 10px; border: 1px solid palette(text); background: transparent; }"
+        "QTreeView::indicator:checked, QListView::indicator:checked { background: palette(text); }"
+        "QTreeView::indicator:indeterminate, QListView::indicator:indeterminate {"
+        " background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 palette(text), stop:0.5 palette(text),"
+        " stop:0.51 transparent, stop:1 transparent); }"
+        "QTreeView::indicator:disabled, QListView::indicator:disabled { border-color: palette(mid); }");
 }
 
 }  // namespace chrome
