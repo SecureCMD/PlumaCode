@@ -2,6 +2,11 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **PlumaCode as the default application, from the app:** File → System Integration… (PlumaCode → System Integration… on macOS) lists the file types in groups; tick the ones PlumaCode should open when you double-click them, untick to give them back. On macOS, Windows (Windows itself asks when you had chosen another application there) and Linux.
+- **The first start's Finder offer is in the window:** a bar at the top of the window instead of a dialog of its own, which could stay behind it. Finder's settings are in the System Integration panel.
+
 ## 3.3.0
 
 The blame of the caret's line in the status bar, as in VS Code; settings as in VS Code, with the defaults beside yours and a warning for settings left commented out; and a commit's files open in the editor with a double-click.
