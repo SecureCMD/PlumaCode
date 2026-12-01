@@ -47,8 +47,10 @@ keeps its proportional fonts.
 them: every part of the theme is in a list (the editor, the syntax colours, the window, the
 fonts, the Markdown preview), each with a colour picker that has the 16 VGA colours, the
 theme's own and a screen colour picker. Changes show at once in every window; **What Is
-This?** and a click on anything finds what colours it. **Import…** also takes VS Code colour themes (`.json`) and TextMate or Sublime Text themes
-(`.tmTheme`), converted. **Save Theme…** writes your own theme
+This?** and a click on anything finds what colours it. **View → Import Theme…** (or **Import…**
+in the editor) also takes VS Code colour themes: the theme's `.json` (with the themes it
+includes) or the whole extension, `.vsix`, choosing among its themes; and TextMate or Sublime
+Text themes (`.tmTheme`), converted. **Save Theme…** writes your own theme
 in `themes/` next to the settings, with only what you changed, and chooses it; a theme of your
 own is changed in place, keeping your comments. Closing without saving goes back to the theme
 you had. A theme file starts from a built-in one with `"base": "dos"` (or `"light"`, `"dark"`). It can
@@ -683,7 +685,7 @@ for macOS next to it; commit the results.
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
 | `tst_bench2` | The 2.0's targets: a new window with 10 000 files painted in < 150 ms, memory per window and per view, a theme change in 4 windows of 8 groups in < 100 ms, typing with 100 MB in 4 groups within 16 ms |
-| `tst_themeimport` | VS Code and TextMate themes converted to PlumaCode themes: the editor's colours, the syntax categories by scope, the window's colours |
+| `tst_themeimport` | VS Code and TextMate themes converted to PlumaCode themes: the editor's colours, the syntax categories by scope, the window's colours; themes that include others; a VS Code extension's themes; zip archives |
 | `tst_linediff` | The changed lines between two versions of a text: added, modified, deleted, several changes, too different, 10 MB quickly |
 | `tst_changemarks` | The change marks: against the saved file and against git (libgit2 and the system's git), `git add` moves them, untracked files have none, every view shows them, Next/Previous Change, a git that cannot run, the size limit |
 | `tst_themeeditor` | The theme editor: changes in every window at once, undo, redo, discard, saving a built-in theme as a new file with only the changes (and choosing it), changing a theme of your own in place with its comments, What Is This?, closing without saving |

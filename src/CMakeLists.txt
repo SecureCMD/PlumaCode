@@ -97,12 +97,13 @@ else()
 endif()
 
 # plumacodecs: the hex editor's tools with libraries of their own: HX-28, compressing and decoding
-# bytes, with the zlib libgit2 bundles and liblzma; HX-24, disassembling, with Capstone.
+# bytes, with the zlib libgit2 bundles and liblzma (and T-17, reading .vsix archives); HX-24,
+# disassembling, with Capstone.
 include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
 include("${PROJECT_SOURCE_DIR}/cmake/Xz.cmake")
 # HX-24: and the disassembler, with Capstone.
 include("${PROJECT_SOURCE_DIR}/cmake/Capstone.cmake")
-qt_add_library(plumacodecs STATIC core/HexCodecs.cpp core/HexCodecs.h core/HexDisasm.cpp core/HexDisasm.h)
+qt_add_library(plumacodecs STATIC core/HexCodecs.cpp core/HexCodecs.h core/HexDisasm.cpp core/HexDisasm.h core/Zip.cpp core/Zip.h)
 target_link_libraries(plumacodecs PUBLIC plumacore PRIVATE plumacode_libgit2 liblzma capstone_static)
 target_include_directories(plumacodecs SYSTEM PRIVATE "${libgit2_SOURCE_DIR}/deps/zlib" "${xz_SOURCE_DIR}/src/liblzma/api"
                                                       "${capstone_SOURCE_DIR}/include")
