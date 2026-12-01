@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Runs the examples of a CommonMark-style spec file (CommonMark spec.txt or the GFM spec)
 // through plumamd::parse + plumamd::toHtml and compares the output with the expected HTML.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-01..HX-08: the hex editor's view, as hexedit and the hex editors after it. Each row shows
 // where it starts in the file, its bytes in hexadecimal, and the same bytes as text (a dot for

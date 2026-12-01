@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // U-05, G-01 to G-09: groups of tabs in a grid of columns and rows. Files move between them,
 // the group with the focus is the current one, a group left empty closes, the layouts merge

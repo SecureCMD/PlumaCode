@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // The pixel fonts that come with PlumaCode: a selection from VileR's Ultimate Oldschool PC Font
 // Pack (https://int10h.org/oldschool-pc-fonts/, CC BY-SA 4.0), each as Px437 (code page 437,

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 SecureCMD
+# Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 #
 # NF-01 and NF-02 in CI: starts the application with --bench-startup several times and fails if
 # the median startup (process creation to first paint) or memory is over its limit.

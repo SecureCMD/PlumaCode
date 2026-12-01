@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // U-06, WS-01 to WS-08: several windows. New windows, paths from the system to their windows
 // (WS-03), the same recent files everywhere; quitting keeps every window with its unsaved changes, closing one

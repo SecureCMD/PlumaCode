@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-02..GT-04, GT-07: a repository read with the system's git (status, branches, remote
 // branches, tags, stashes), switching branches with and without changes in the way, a remote

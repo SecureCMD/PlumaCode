@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-11, HX-13, HX-14, HX-15: the hex editor's tools: the inspector's values both ways,
 // checksums against known ones, the operations on bytes, and bytes as code.

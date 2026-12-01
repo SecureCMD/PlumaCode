@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Interaction tests of the live-preview layout: click <-> cursor, keyboard navigation,
 // checkboxes, IME, and the incremental cache staying consistent through edits.

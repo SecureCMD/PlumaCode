@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-32: Intel HEX and Motorola S-record, the text files firmware comes in: each line some bytes
 // and the address they go to, with a checksum. Read as the bytes they describe, from the lowest

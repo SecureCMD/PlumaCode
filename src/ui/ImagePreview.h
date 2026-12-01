@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // IM-01: an image file shown as an image: an SVG drawn as vectors at any zoom, a PNG, JPEG,
 // GIF, WebP… as its pixels (one by one when enlarged, so they can be counted). It fits the

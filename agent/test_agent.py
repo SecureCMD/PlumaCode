@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 SecureCMD
+# Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 #
 # Tests for plumacode-agent (phase 7), with nothing but Python 3, so they run as they are on
 # every server system the agent supports (Linux, macOS, FreeBSD). The protocol is described in

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // MAC-02, MAC-03: whether the Finder extension is on (from pluginkit), and the view that turns
 // it on (in the System Integration panel, SYS-01).

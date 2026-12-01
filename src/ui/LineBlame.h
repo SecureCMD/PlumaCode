@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-45: who changed the caret's line last, for the status bar, as VS Code's blame there
 // (git.blame.statusBarItem). The whole file is blamed once, off the GUI thread, with the text

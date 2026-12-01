@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-24: the Disassembly tab of the hex editor's side panel: the bytes from an offset (the caret,
 // the selection, or an executable's entry point) as instructions of the architecture chosen, or

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-07: a file's changes as Tower shows them: a unified diff with the old and the new line
 // numbers in the margin, each hunk under a header, removed and added lines on their colours, the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-02: what git's commands print, read into structures for the repository window: the
 // working copy's state (`status --porcelain=v2`), the branches, remote branches and tags

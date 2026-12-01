@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Images in the Markdown view: asynchronous loading, LRU budget, SVG, remote images only with
 // permission (MD-07), and pasting images into the attachments folder (MD-10).

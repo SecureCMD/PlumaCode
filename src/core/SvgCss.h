@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // MD-19: what Qt SVG does not draw of the CSS in SVG files. Qt reads <style> rules, but not
 // custom properties ("--ink: #1D1C26" … "fill: var(--ink)") or @media rules: an SVG coloured

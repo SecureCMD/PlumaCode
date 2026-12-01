@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // The hex editor's tools, apart from its view (so they are tested on their own):
 //   HX-11  the data inspector: the bytes at the caret as numbers, a character, a date, bits;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HexEditor's tools that make other bytes of the selection or the file: HX-28 (decompress,
 // decode, compress, encode), HX-29 (XOR keys), HX-33 (files and patches).

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Colours and typography of the editors, loaded from themes/*.jsonc (MD-05, U-03). The built-in
 // light, dark and DOS themes are compiled into the binary. A user theme only lists what it

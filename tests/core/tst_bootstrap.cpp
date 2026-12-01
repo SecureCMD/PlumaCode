@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // R-06: the script that installs and starts plumacode-agent on a server (shared/Bootstrap.h),
 // run here with this machine's sh and agent, in a home folder of its own.

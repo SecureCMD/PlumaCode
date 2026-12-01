@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-03, HX-07: the hex editor's bytes: edits anywhere, undo and redo, the saved state, large
 // files read as shown, and search. HX-19: search with wildcards, and replacing all as one step. HX-21: a file on a

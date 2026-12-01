@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // E-09: colour codes written as in CSS (#RGB, #RGBA, #RRGGBB, #RRGGBBAA), found in a text so
 // that the code editor and the Markdown view can show each one in its colour.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-30: the history as Tower shows it: commits read from `git log` (kLogFormat), and the
 // graph of branches beside them, laid out in lanes a page at a time (the layout goes on where

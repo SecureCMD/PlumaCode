@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // T-17: the files of a zip archive (a VS Code extension, .vsix, is one), stored or deflated.
 // Enough for extensions: no ZIP64, no encryption.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // NF-07: what screen readers see. The editor (Scintilla, which has no accessibility of its own
 // in Qt) gives its text in UTF-16 offsets, its caret and selections, lets them edit, and tells
