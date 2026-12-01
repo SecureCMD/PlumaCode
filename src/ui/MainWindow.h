@@ -37,6 +37,7 @@ class QVBoxLayout;
 class FindBar;
 class GoToLineBar;
 class StatusBar;
+class LineBlame;
 class SettingsStore;
 class SessionStore;
 class WindowManager;
@@ -251,6 +252,7 @@ public:
     GitRepository* repository() const { return repository_; }
     // Opens the user's settings file in a tab, creating it first if needed.
     bool openSettings();
+    bool openDefaultSettings();
     // Opens the user's keybindings.jsonc (C-02), creating it first if needed.
     bool openKeybindings();
     // Every menu command, by id (B-04, C-02).
@@ -445,6 +447,7 @@ private:
     void applyChrome();
     void resolveTheme();
     void showSettingsProblems();
+    void uncommentSettings(DocumentTab* tab, const QList<plumacode::Settings::Commented>& settings);
     void applyKeymap();
     QStringList keymapProblems() const;
     QStringList keymapWarnings() const;
@@ -558,6 +561,7 @@ private:
     void applyRememberedMarkdownMode(DocumentTab* tab);
     void showOutline(const QList<plumamd::OutlineHeading>& headings, bool markdown);
     StatusBar* statusBar_ = nullptr;
+    LineBlame* lineBlame_ = nullptr;  // GT-45
     // F-05: one watcher for each file system with open documents (this machine, servers).
     QHash<plumacode::FileSystem*, plumacode::FileWatcher*> watchers_;
     QTimer* diskCheckTimer_ = nullptr;

@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 #include "core/Jsonc.h"
 
@@ -186,6 +187,8 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.string("gitPath", s.gitPath);
     r.boolean("gitPullRebase", s.gitPullRebase);
     r.integer("gitAutoFetch", s.gitAutoFetch, 0, 1440);
+    r.boolean("gitBlameStatusBar", s.gitBlameStatusBar);
+    r.string("gitBlameStatusBarTemplate", s.gitBlameStatusBarTemplate);
     if (const QJsonValue dialog = r.take("fileDialog"); dialog.toString() == QLatin1String("dos")) s.dosFileDialog = true;
     else if (dialog.toString() == QLatin1String("system")) s.dosFileDialog = false;
     else if (!dialog.isUndefined()) r.problem("fileDialog", QCoreApplication::translate("Settings", "must be \"system\" or \"dos\""));
@@ -241,6 +244,70 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     }
     r.reportUnknown();
     return s;
+}
+
+QList<Settings::Commented> Settings::commentedOut(const QByteArray& jsonc, const Settings& effective) {
+    QList<Commented> out;
+    const QJsonDocument doc = parseJsonc(jsonc);
+    if (!doc.isObject()) return out;
+    const QJsonObject active = doc.object();
+    // `"key": {` opens an object, `}` closes it; `"key": value` is a member. The objects are
+    // followed line by line, those of the file and those commented out apart.
+    static const QRegularExpression opens(QStringLiteral(R"re(^"([^"]+)"\s*:\s*\{\s*(//.*)?$)re"));
+    static const QRegularExpression closes(QStringLiteral(R"re(^\}\s*,?\s*(//.*)?$)re"));
+    static const QRegularExpression member(QStringLiteral(R"re(^"([^"]+)"\s*:\s*(.+?)\s*,?\s*$)re"));
+    QStringList objects;    // the file's, from the top-level one's members
+    QStringList commented;  // those commented out, inside `objects`
+    int depth = 0;          // of the file's braces: 1 inside the top-level object
+    const QList<QByteArray> lines = jsonc.split('\n');
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        const QString line = QString::fromUtf8(lines[i]).trimmed();
+        if (!line.startsWith(QLatin1String("//"))) {
+            commented.clear();  // a commented-out object ends with the comments
+            if (line.startsWith(u'{') && depth == 0) depth = 1;
+            else if (const auto m = opens.match(line); m.hasMatch() && depth >= 1) {
+                objects << m.captured(1);
+                ++depth;
+            } else if (closes.match(line).hasMatch() && depth > 0) {
+                if (!objects.isEmpty()) objects.removeLast();
+                --depth;
+            }
+            continue;
+        }
+        const QString text = line.mid(2).trimmed();
+        if (const auto m = opens.match(text); m.hasMatch()) {
+            commented << m.captured(1);
+            continue;
+        }
+        if (closes.match(text).hasMatch()) {
+            if (!commented.isEmpty()) commented.removeLast();
+            continue;
+        }
+        const auto m = member.match(text);
+        if (!m.hasMatch() || depth < 1) continue;
+        // The value must be JSON (a sentence in quotes is not).
+        const QStringList path = objects + commented + QStringList{m.captured(1)};
+        const QJsonDocument value = parseJsonc(QStringLiteral("[%1]").arg(m.captured(2)).toUtf8());
+        if (!value.isArray() || value.array().size() != 1) continue;
+        // Set without the // somewhere: that one applies, this is a note.
+        QJsonObject at = active;
+        bool set = true;
+        for (qsizetype k = 0; k < path.size() && set; ++k) {
+            const QJsonValue v = at.value(path[k]);
+            if (k + 1 == path.size()) set = !v.isUndefined();
+            else if (v.isObject()) at = v.toObject();
+            else set = false;
+        }
+        if (set) continue;
+        QJsonValue nested = value.array().first();
+        for (qsizetype k = path.size() - 1; k >= 0; --k) nested = QJsonObject{{path[k], nested}};
+        QStringList problems;
+        const std::optional<Settings> applied =
+            fromJsonc(QJsonDocument(nested.toObject()).toJson(QJsonDocument::Compact), effective, &problems);
+        if (!applied || !problems.isEmpty() || *applied == effective) continue;  // not a setting, or no change
+        out.append({int(i + 1), path.join(u'.'), m.captured(2), !commented.isEmpty()});
+    }
+    return out;
 }
 
 Theme Settings::resolveTheme(bool systemDark, const QString& settingsDir, QStringList* problems) const {

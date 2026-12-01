@@ -2,6 +2,14 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 3.3.0
+
+The blame of the caret's line in the status bar, as in VS Code; settings as in VS Code, with the defaults beside yours and a warning for settings left commented out; and a commit's files open in the editor with a double-click.
+
+- **Blame in the status bar, as in VS Code:** who changed the caret's line last, when and in which commit, shown as soon as the caret moves; hover for the date and the commit's subject, click to see the commit. Lines not yet committed say so. On servers too. `"gitBlameStatusBar"` and `"gitBlameStatusBarTemplate"` (VS Code's variables) change it.
+- **Settings as in VS Code:** Settings… opens your `settings.jsonc` with the default settings beside it, read-only, to copy from; a new `settings.jsonc` starts empty. A setting changed but left commented out (`// "theme": "dark",`) is pointed out when you save, with a button to remove the `//`.
+- **Open a commit's files in the editor:** double-click a file in a commit's detail in the repository window to open it at its first change.
+
 ## 3.2.0
 
 Git on servers: the repository window, blame, history and the change marks for folders opened over SSH, with the server's own git; folders and files opened from outside in a new window, as in VS Code; and Cmd/Ctrl+Shift+E to show the current file in the side bar.

@@ -17,6 +17,8 @@
 #include "remote/Connection.h"
 #include "remote/RemotePath.h"
 #include "ui/ChangeMarkers.h"
+#include <Scintilla.h>
+#include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
 #include "ui/SideBar.h"
@@ -433,6 +435,16 @@ private slots:
         QVERIFY(tab);
         QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->base(), ChangeMarkers::Base::Git, kTimeout);
         QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->changes().size(), 1, kTimeout);
+        // GT-45: who changed the caret's line, from the server's git: line 2 is not committed.
+        auto* bar = w.findChild<StatusBar*>();
+        QTRY_VERIFY_WITH_TIMEOUT(bar->blameText().startsWith(u"Test ("_s), kTimeout);
+        tab->editor()->send(SCI_GOTOLINE, 1);
+        QTRY_COMPARE_WITH_TIMEOUT(bar->blameText(), u"Not Committed Yet"_s, kTimeout);
+        // Typed and not saved: blamed with the editor's text (sent to git on the server).
+        tab->editor()->send(SCI_INSERTTEXT, 0, reinterpret_cast<sptr_t>("zero\n"));
+        tab->editor()->send(SCI_GOTOLINE, 1);
+        QTRY_VERIFY2_WITH_TIMEOUT(bar->blameText().startsWith(u"Test ("_s), qPrintable(bar->blameText()), kTimeout);
+        tab->editor()->send(SCI_UNDO);
         // Not followed by git: no marks.
         QVERIFY(w.openFile(remote(root + u"/new.txt"_s)));
         QTRY_COMPARE_WITH_TIMEOUT(w.currentDocument()->changeMarkers()->base(), ChangeMarkers::Base::None, kTimeout);

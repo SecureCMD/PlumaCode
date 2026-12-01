@@ -55,6 +55,10 @@ struct Settings {
     QString gitPath;  // the system's git; empty: "git" from the PATH
     bool gitPullRebase = false;  // GT-14: Pull rebases instead of merging
     int gitAutoFetch = 0;        // GT-14: minutes between fetches in an open repository window; 0: never
+    // GT-45: who changed the caret's line, in the status bar, as VS Code's
+    // git.blame.statusBarItem (the same template variables).
+    bool gitBlameStatusBar = true;
+    QString gitBlameStatusBarTemplate = QStringLiteral("${authorName} (${authorDateAgo}) · ${hashShort}");
     // K-13: the open and save dialogs: the system's, or PlumaCode's own in the DOS way.
     bool dosFileDialog = false;
 
@@ -91,6 +95,18 @@ struct Settings {
     // line in `problems`); otherwise the settings, and one entry in `problems` for each key
     // that was ignored.
     static std::optional<Settings> fromJsonc(const QByteArray& jsonc, const Settings& base, QStringList* problems);
+
+    // C-05: a setting left commented out with a value other than the one in effect
+    // (`// "theme": "dark",`): changed, but the // is still there, so it does not apply.
+    struct Commented {
+        int line = 0;        // 1-based
+        QString key;         // "theme", "markdown.fontSize"
+        QString value;       // as written: "\"dark\""
+        bool nested = false; // inside an object that is commented out too
+    };
+    // Those of `jsonc` that would change `effective` (its settings with `jsonc` applied) and that
+    // are not set without the // elsewhere in it.
+    static QList<Commented> commentedOut(const QByteArray& jsonc, const Settings& effective);
 
     // The theme to use: the chosen one, or the built-in one for the system's appearance.
     // `settingsDir` resolves a relative theme path. A theme file that cannot be loaded adds

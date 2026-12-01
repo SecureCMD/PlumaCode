@@ -2838,6 +2838,73 @@ Doble clic para abrirlo</translation>
     </message>
 </context>
 <context>
+    <name>LineBlame</name>
+    <message>
+        <source>Not Committed Yet</source>
+        <translation>Sin commit todavía</translation>
+    </message>
+    <message>
+        <source>This line has changes that are not in a commit yet.</source>
+        <translation>Esta línea tiene cambios que aún no están en ningún commit.</translation>
+    </message>
+    <message>
+        <source>Click to show the commit</source>
+        <translation>Clic para ver el commit</translation>
+    </message>
+    <message>
+        <source>now</source>
+        <translation>ahora</translation>
+    </message>
+    <message>
+        <source>1 minute ago</source>
+        <translation>hace 1 minuto</translation>
+    </message>
+    <message>
+        <source>%1 minutes ago</source>
+        <translation>hace %1 minutos</translation>
+    </message>
+    <message>
+        <source>1 hour ago</source>
+        <translation>hace 1 hora</translation>
+    </message>
+    <message>
+        <source>%1 hours ago</source>
+        <translation>hace %1 horas</translation>
+    </message>
+    <message>
+        <source>1 day ago</source>
+        <translation>hace 1 día</translation>
+    </message>
+    <message>
+        <source>%1 days ago</source>
+        <translation>hace %1 días</translation>
+    </message>
+    <message>
+        <source>1 week ago</source>
+        <translation>hace 1 semana</translation>
+    </message>
+    <message>
+        <source>%1 weeks ago</source>
+        <translation>hace %1 semanas</translation>
+    </message>
+    <message>
+        <source>1 month ago</source>
+        <translation>hace 1 mes</translation>
+    </message>
+    <message>
+        <source>%1 months ago</source>
+        <translation>hace %1 meses</translation>
+    </message>
+    <message>
+        <source>1 year ago</source>
+        <translation>hace 1 año</translation>
+    </message>
+    <message>
+        <source>%1 years ago</source>
+        <translation>hace %1 años</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <source>Open Folder</source>
@@ -4452,6 +4519,26 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Toggle Image Preview</source>
         <translation>Alternar vista previa de imagen</translation>
     </message>
+    <message>
+        <source>Default Settings</source>
+        <translation>Ajustes por defecto</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot;: %2 (line %3)</source>
+        <translation>&quot;%1&quot;: %2 (línea %3)</translation>
+    </message>
+    <message>
+        <source>These settings do not apply because they are commented out (the // in front): %1. Remove the // to use them.</source>
+        <translation>Estos ajustes no se aplican porque están comentados (el // delante): %1. Quita el // para usarlos.</translation>
+    </message>
+    <message>
+        <source>Remove the //</source>
+        <translation>Quitar el //</translation>
+    </message>
+    <message>
+        <source>Default Settin&amp;gs</source>
+        <translation>Ajustes por de&amp;fecto</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -5750,6 +5837,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>%1 Image</source>
         <translation>Imagen %1</translation>
+    </message>
+    <message>
+        <source>Who changed this line</source>
+        <translation>Quién cambió esta línea</translation>
     </message>
 </context>
 <context>

@@ -57,9 +57,12 @@ that appearance; it may also set the editor's font (`"editor": {"fontFamily": �
 ## Settings
 
 **PlumaCode → Settings…** (Cmd+, on macOS, Ctrl+, elsewhere) opens your `settings.jsonc`, JSON
-with comments. It starts with every setting commented out and explained: remove the `//` in
-front of one to change it. Settings apply as soon as you save the file. A wrong value is
-reported in a bar above the document and only that setting falls back to its default.
+with comments, and beside it, read-only, the default settings with every setting explained (as
+VS Code does; **Default Settings** in the menu opens them alone). Your file starts empty: copy
+into it the settings you want to change and change their values. Settings apply as soon as you
+save the file. A wrong value is reported in a bar above the document and only that setting falls
+back to its default. A setting changed but left commented out (`// "theme": "dark",`) does not
+apply: the bar says so when you save, with a button to remove the `//`.
 
 The file lives in `~/Library/Application Support/PlumaCode/` on macOS, `%APPDATA%\PlumaCode\`
 on Windows and `~/.config/PlumaCode/` on Linux. Set `PLUMACODE_SETTINGS=/path/to/settings.jsonc`
@@ -450,6 +453,14 @@ the middle, and the chosen file's changes at the right.
   author and date; double-click a line to see its commit. From the editor: Git → File History,
   Blame, and Who Changed This Line (the commits that changed the caret's line, or the lines
   selected).
+- **Blame in the status bar, as in VS Code:** the status bar says who changed the caret's line
+  last, when and in which commit (`Ana (3 days ago) · 1a2b3c4d`), as soon as the caret moves;
+  hover for the full date and the commit's subject, click to see the commit in the repository
+  window. Lines typed and not yet in a commit say so. `"gitBlameStatusBar": false` hides it;
+  `"gitBlameStatusBarTemplate"` takes VS Code's variables (`${authorName}`, `${authorEmail}`,
+  `${authorDate}`, `${authorDateAgo}`, `${hash}`, `${hashShort}`, `${subject}`).
+- **Opening a commit's files:** in a commit's detail, double-click a file (or press Return) to
+  open it in the editor, as it is now, at its first change in that commit.
 - **Submodules and worktrees** are listed in the side bar; double-click one to open it in its
   own window. Git → Recent Repositories opens the ones used lately.
 - **Git-flow:** the Git-flow button in the toolbar sets it up (the production and development
@@ -646,8 +657,8 @@ for macOS next to it; commit the results.
 | `tst_gitlog` | `git log` read (parents, decorations, UTF-8), and the graph of branches laid out in lanes: a straight history, a branch and its merge, two tips, and pages laid out as if all at once |
 | `tst_gitflowplan` | git-flow without git: its settings read and written with the `git flow` command's keys, branches recognised, the next version from the tags, branch names checked, and the commands that start and finish features (merge, rebase, squash), releases and hotfixes (tags, pushing) |
 | `tst_gitflow` | git-flow on a repository made by the test: set up, a feature, a release and a hotfix started and finished, a finish pushed (deleting the remote branch), a finish that stops with conflicts and goes on or is given up |
-| `tst_gitremote` | A repository on a "server" (this machine through a fake `ssh` and the helper): found from a folder or a file, status, staging, diffs, commits, history, blame, discarding (deleting new files there), undo's saved files, a merge in conflict, git-flow's state kept on the server, fetch, pull and push, cancelling, the editor window's branch and Open Repository, and the change marks and the tree's letters against the server's git |
-| `tst_gitwindow` | The repository window: the side bar and its filter, the changed files, a file's diff (numbers, colours, words, fewer lines around), switching branches with a double click and through the stash question; from the editor: the branch in the status bar, the list of branches, the window opened once, a file opened at its line; staging a file by its box, a hunk by its button and lines by a selection, the staged and not staged parts, a commit and an amended one from the composer, a hook's error, discarding a hunk and a file, the activity, the window's state kept; Push and Pull from the toolbar with their counts, the stash question on pull, the credentials dialog; the Git-flow menu as the branch changes, setting up, starting and finishing through the dialogs, the next version proposed; the history with its graph and labels, a merge's detail and files, a search, a branch's own history; a branch made, renamed and deleted (unmerged: asked again), a merge, a tag with a message made and deleted, a stash made with new files and popped, a cherry-pick, a revert, a hard reset, a comparison; the diff in two columns, aligned, read again in them; a merge with a conflict resolved with mine and continued, a rebase where mine is the commit on top, a cherry-pick aborted, the editor's conflict buttons, and Undo of staging, a commit, discarding, switching and deleting a branch; the reflog, a file's history past a rename, a line's history, blame (also from the editor's Git menu), a submodule and a worktree in the side bar |
+| `tst_gitremote` | A repository on a "server" (this machine through a fake `ssh` and the helper): found from a folder or a file, status, staging, diffs, commits, history, blame, discarding (deleting new files there), undo's saved files, a merge in conflict, git-flow's state kept on the server, fetch, pull and push, cancelling, the editor window's branch and Open Repository, the change marks and the tree's letters against the server's git, and the caret line's blame in the status bar (also with text not saved) |
+| `tst_gitwindow` | The repository window: the side bar and its filter, the changed files, a file's diff (numbers, colours, words, fewer lines around), switching branches with a double click and through the stash question; from the editor: the branch in the status bar, the list of branches, the window opened once, a file opened at its line; staging a file by its box, a hunk by its button and lines by a selection, the staged and not staged parts, a commit and an amended one from the composer, a hook's error, discarding a hunk and a file, the activity, the window's state kept; Push and Pull from the toolbar with their counts, the stash question on pull, the credentials dialog; the Git-flow menu as the branch changes, setting up, starting and finishing through the dialogs, the next version proposed; the history with its graph and labels, a merge's detail and files, a search, a branch's own history; a branch made, renamed and deleted (unmerged: asked again), a merge, a tag with a message made and deleted, a stash made with new files and popped, a cherry-pick, a revert, a hard reset, a comparison; the diff in two columns, aligned, read again in them; a merge with a conflict resolved with mine and continued, a rebase where mine is the commit on top, a cherry-pick aborted, the editor's conflict buttons, and Undo of staging, a commit, discarding, switching and deleting a branch; the reflog, a file's history past a rename, a line's history, blame (also from the editor's Git menu, and the caret's line in the status bar with its commit opened from it), a commit's file opened in the editor with a double click, a submodule and a worktree in the side bar |
 | `tst_colourcodes` | Colour codes found in text in their four forms (and what is not one), alpha blended with the background, and black or white text for each colour |
 | `tst_hexpattern` | Templates of one's own: every kind of type and field, conditions, placement, expressions over earlier fields, errors with their line, and random bytes under a template that trusts them (no crash, no hang, fields within the file) |
 | `tst_hextemplates` | The structure templates: PNG, ZIP, ELF, PE and Mach-O (and universal), GIF, JPEG, BMP, WAV, MP4, PDF, SQLite, gzip, tar, Java class, DEX and WebAssembly files made byte by byte read back as their fields, the test's own executable, and the same files cut short and damaged at random (every field within the file, no crash) |

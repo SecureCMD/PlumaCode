@@ -1148,7 +1148,14 @@ void DocumentTab::setFormatDirty(bool dirty) {
     emit modifiedChanged();
 }
 
+void DocumentTab::setLocked(bool locked) {
+    if (locked == locked_) return;
+    locked_ = locked;
+    setReadOnly(isLoading() || waiting_);
+}
+
 void DocumentTab::setReadOnly(bool readOnly) {
+    readOnly = readOnly || locked_;
     editor_->send(SCI_SETREADONLY, readOnly ? 1 : 0);
     if (markdown_) markdown_->setReadOnly(readOnly);
     if (hex_) hex_->view()->setReadOnly(readOnly);
