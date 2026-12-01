@@ -106,20 +106,42 @@ public:
 
     // TT-04: Qt's close buttons replaced by ones always drawn (those of tabs inserted, and
     // those made for the tabs there were when the tabs became closable).
+    // TT-05: and on the side the style puts them now. A theme changes it (DOS's style sheet puts
+    // them at the right, macOS's style at the left): Qt's own close buttons on the old side were
+    // not found by Qt any more, and a click on them closed nothing.
     void replaceCloseButtons() {
-        for (int index = 0; index < count(); ++index)
-            for (ButtonPosition side : {LeftSide, RightSide}) {
-                QWidget* close = tabButton(index, side);
-                if (!close || dynamic_cast<TabCloseButton*>(close)) continue;
+        if (!tabsClosable()) return;
+        const auto side = ButtonPosition(style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, this));
+        const ButtonPosition other = side == LeftSide ? RightSide : LeftSide;
+        for (int index = 0; index < count(); ++index) {
+            QWidget* close = tabButton(index, side);
+            if (!close) {
+                close = tabButton(index, other);
+                if (!close) continue;
+                setTabButton(index, other, nullptr);
+            } else if (dynamic_cast<TabCloseButton*>(close)) {
+                continue;
+            } else {
+                setTabButton(index, side, nullptr);
+            }
+            if (!dynamic_cast<TabCloseButton*>(close)) {
                 close->hide();  // until deleted it would lie over the new one (setTabButton() lowers it)
                 close->deleteLater();
-                auto* button = new TabCloseButton(this, group_);
-                setTabButton(index, side, button);
-                button->raise();
+                close = new TabCloseButton(this, group_);
             }
+            setTabButton(index, side, close);
+            close->show();
+            close->raise();
+        }
     }
 
 protected:
+    bool event(QEvent* e) override {
+        const bool done = QTabBar::event(e);
+        if (e->type() == QEvent::StyleChange) replaceCloseButtons();
+        return done;
+    }
+
     void tabInserted(int index) override {
         QTabBar::tabInserted(index);
         replaceCloseButtons();
