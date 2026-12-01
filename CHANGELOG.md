@@ -4,6 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Theme selector:** View → Select Theme… lists every theme there is: System, Light, Dark, DOS and those you imported or saved. Each one shows in every window as you move to it; Enter chooses it, Esc goes back to the one you had.
 - **Tabs show their close button:** every tab has an ×, in every theme. On macOS the system's own was drawn only under the mouse, so it looked as if tabs could not be closed (only Cmd+W did it).
 - **PlumaCode as the default application, from the app:** File → System Integration… (PlumaCode → System Integration… on macOS) lists the file types in groups; tick the ones PlumaCode should open when you double-click them, untick to give them back. On macOS, Windows (Windows itself asks when you had chosen another application there) and Linux.
 - **The first start's Finder offer is in the window:** a bar at the top of the window instead of a dialog of its own, which could stay behind it. Finder's settings are in the System Integration panel.

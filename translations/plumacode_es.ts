@@ -4634,6 +4634,42 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Not Now</source>
         <translation>Ahora no</translation>
     </message>
+    <message>
+        <source>Select Theme</source>
+        <translation>Elegir tema</translation>
+    </message>
+    <message>
+        <source>in use</source>
+        <translation>en uso</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sistema</translation>
+    </message>
+    <message>
+        <source>light or dark, as the system</source>
+        <translation>claro u oscuro, como el sistema</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Claro</translation>
+    </message>
+    <message>
+        <source>built in</source>
+        <translation>incluido</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Oscuro</translation>
+    </message>
+    <message>
+        <source>DOS</source>
+        <translation>DOS</translation>
+    </message>
+    <message>
+        <source>Select Theme…</source>
+        <translation>Elegir tema…</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
