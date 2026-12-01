@@ -32,7 +32,7 @@ public:
     QString unavailable() const override {
         NSBundle* main = NSBundle.mainBundle;
         if (!main.bundleIdentifier || ![main.bundlePath hasSuffix:@".app"])
-            return QCoreApplication::translate("FileAssociations", "Only PlumaCode.app can be the default application.");
+            return mac::onlyTheApp();
         return {};
     }
 
@@ -50,7 +50,7 @@ public:
     bool setDefault(const QString& extension, bool on, QString* error) override {
         UTType* type = [UTType typeWithFilenameExtension:ns(extension)];
         if (!type) {
-            if (error) *error = QCoreApplication::translate("FileAssociations", "macOS has no type for .%1").arg(extension);
+            if (error) *error = mac::noType(extension);
             return false;
         }
         NSWorkspace* workspace = NSWorkspace.sharedWorkspace;
@@ -68,7 +68,7 @@ public:
             setPreviousHandler(extension, {});
         }
         if (!app) {
-            if (error) *error = QCoreApplication::translate("FileAssociations", "there is no application to give .%1 back to").arg(extension);
+            if (error) *error = mac::nothingToGiveBack(extension);
             return false;
         }
         // The answer comes on another queue (or the main one): waited for with the events
@@ -84,7 +84,7 @@ public:
         QElapsedTimer clock;
         clock.start();
         while (!done && clock.elapsed() < 15000) QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-        if (!done) failure = QCoreApplication::translate("FileAssociations", "macOS did not answer");
+        if (!done) failure = mac::noAnswer();
         if (!failure.isEmpty()) {
             if (error) *error = failure;
             return false;

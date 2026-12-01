@@ -56,7 +56,15 @@ void setSystemForTesting(System* system);
 QString previousHandler(const QString& extension);
 void setPreviousHandler(const QString& extension, const QString& handler);
 
-// Windows' messages, here so that the translations (made on any system) have them.
+// macOS's and Windows' messages, here so that the translations (updated on any system, and
+// checked on Linux) have them.
+namespace mac {
+QString onlyTheApp();
+QString noType(const QString& extension);
+QString nothingToGiveBack(const QString& extension);
+QString noAnswer();
+}  // namespace mac
+
 namespace windows {
 QString keepsAnother(const QString& extension);
 QString keepsPlumaCode(const QString& extension);
