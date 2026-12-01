@@ -6,6 +6,7 @@
 
 #include <QAction>
 #include <QDockWidget>
+#include <QMimeDatabase>
 #include <QFile>
 #include <QRegularExpression>
 #include <QSet>
@@ -144,19 +145,22 @@ private slots:
         qputenv("XDG_DATA_DIRS", (root + QStringLiteral("/usr")).toUtf8());
         fileassoc::System& system = fileassoc::platformSystem();
         QVERIFY(!system.unavailable().isEmpty());  // no plumacode.desktop
+        // Markdown's type, as this system knows it (without shared-mime-info, plain text).
+        const QMimeType type = QMimeDatabase().mimeTypeForFile(QStringLiteral("file.md"), QMimeDatabase::MatchExtension);
+        const QByteArray mime = type.isDefault() ? QByteArray("text/plain") : type.name().toUtf8();
         QVERIFY(writeFile(root + QStringLiteral("/data/applications/plumacode.desktop"), "[Desktop Entry]\nName=PlumaCode\n"));
         QVERIFY(writeFile(root + QStringLiteral("/usr/applications/typora.desktop"), "[Desktop Entry]\nName=Typora\n"));
-        QVERIFY(writeFile(root + QStringLiteral("/usr/applications/defaults.list"), "[Default Applications]\ntext/markdown=typora.desktop\n"));
+        QVERIFY(writeFile(root + QStringLiteral("/usr/applications/defaults.list"), "[Default Applications]\n" + mime + "=typora.desktop\n"));
         QCOMPARE(system.unavailable(), QString());
         QCOMPARE(system.defaults({QStringLiteral("md")}).value(QStringLiteral("md")), false);
         QString error;
         QVERIFY2(system.setDefault(QStringLiteral("md"), true, &error), qPrintable(error));
-        QVERIFY(readFile(root + QStringLiteral("/config/mimeapps.list")).contains("text/markdown=plumacode.desktop;"));
+        QVERIFY(readFile(root + QStringLiteral("/config/mimeapps.list")).contains(mime + "=plumacode.desktop;"));
         QCOMPARE(system.defaults({QStringLiteral("md"), QStringLiteral("markdown")}),
                  (QHash<QString, bool>{{QStringLiteral("md"), true}, {QStringLiteral("markdown"), true}}));
         // Off: back to Typora, written as the user's choice.
         QVERIFY2(system.setDefault(QStringLiteral("md"), false, &error), qPrintable(error));
-        QVERIFY(readFile(root + QStringLiteral("/config/mimeapps.list")).contains("text/markdown=typora.desktop;"));
+        QVERIFY(readFile(root + QStringLiteral("/config/mimeapps.list")).contains(mime + "=typora.desktop;"));
         QCOMPARE(system.defaults({QStringLiteral("md")}).value(QStringLiteral("md")), false);
     }
 #endif
