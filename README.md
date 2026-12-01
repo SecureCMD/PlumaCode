@@ -26,7 +26,8 @@ From the [releases](https://github.com/SecureCMD/PlumaCode/releases):
 - **Markdown live preview:** edit Markdown directly on the rendered document, switch to
   source with one keystroke. The file is never reformatted.
 - **OS integration:** "Open with", Finder toolbar button and context menu on macOS, Explorer
-  context menu on Windows, `.desktop` integration on Linux.
+  context menu on Windows, `.desktop` integration on Linux; make PlumaCode the default
+  application for the file types you tick, from the app.
 - **Accessible:** everything works from the keyboard, and screen readers (VoiceOver, NVDA,
   Orca) read the editor, its caret and selections, the panels and the dialogs.
 
@@ -511,14 +512,30 @@ from Server**). `"remote"` in the settings sets another `ssh` or another folder 
 The helper reads and writes files, searches, and runs the server's `git` for the repository
 window; it runs no other program.
 
+## Default application for file types
+
+**System Integration…** (in the PlumaCode menu on macOS, in File elsewhere) opens a panel in
+the window with the file types PlumaCode can open, in groups (text, Markdown, data and
+configuration, web, code, shell and build, dotfiles). Tick one and PlumaCode opens those files
+when you double-click them; untick it and they go back to the application they had. A group's
+tick does all of it. **Check Again** reads what the system has, if it was changed elsewhere.
+
+- **macOS:** by each extension's type in LaunchServices; extensions of the same type (`.yml`
+  and `.yaml`) change together. Only the app in its bundle (`PlumaCode.app`) can do it.
+- **Windows:** in your user's registry. If you chose another application for a type in
+  Windows itself, only Windows can change that: its "Open with" window asks, choose PlumaCode
+  with "Always".
+- **Linux:** in `~/.config/mimeapps.list`, as `xdg-mime` does, by MIME type. It needs
+  `plumacode.desktop` installed (the `.deb` installs it).
+
 ## macOS
 
 - **Finder:** on the startup disk, right click on files or folders → **Open in PlumaCode**;
   right click on the background of a folder → **New File…** (asks for the name, `.txt` by default, and opens it; a
   `.md` file opens in the live preview). macOS keeps the extension off until you turn it on:
-  **PlumaCode → Finder Integration…** does it, and explains how to add the toolbar button.
-  PlumaCode also appears in **Open With** for text and source files, without becoming their
-  default application.
+  **PlumaCode → System Integration…** does it, and explains how to add the toolbar button.
+  On the first start a bar in the window offers it. PlumaCode also appears in **Open With** for
+  text and source files, without becoming their default application unless you choose it.
 - **Terminal:** **PlumaCode → Install 'plumacode' Command…** links `/usr/local/bin/plumacode`.
   `plumacode file`, `plumacode .` (the current folder), `plumacode -n` (a new window) and
   `plumacode -w file` (waits until the tab is closed: `git config --global core.editor
@@ -683,7 +700,8 @@ for macOS next to it; commit the results.
 | `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
 | `tst_urlscheme` | `plumacode://` URLs from the Finder extension are checked (paths, limits, actions); New File numbers taken names and never writes over a file; folders open with the side bar |
-| `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the dialog that turns it on |
+| `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the view that turns it on |
+| `tst_systemintegration` | The file types offered are those the packages declare; Linux's `mimeapps.list` read and written; the System Integration panel's ticks; the first start's offer in the window |
 | `tst_commandline` | The `plumacode` command: options, requests to the running PlumaCode, one instance at a time, `-w` waits until the tab is closed, installing the link |
 | `finder_extension_bundle` | The app carries the Finder extension, signed with its sandbox (macOS) |
 | `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents, each into the window of its folder |

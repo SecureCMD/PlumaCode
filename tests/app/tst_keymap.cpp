@@ -75,7 +75,7 @@ private slots:
         const QStringList keyless{QStringLiteral("edit_keybindings"), QStringLiteral("default_settings"), QStringLiteral("import_theme"), QStringLiteral("prompt_open_folder"),
                                   QStringLiteral("git_file_history"), QStringLiteral("git_blame"), QStringLiteral("git_line_history"),
                                   QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar"),
-                                  QStringLiteral("finder_integration"), QStringLiteral("install_command"),
+                                  QStringLiteral("system_integration"), QStringLiteral("install_command"),
                                   QStringLiteral("zoom_window"), QStringLiteral("bring_all_to_front"),
                                   QStringLiteral("connect_to_server"), QStringLiteral("reconnect"),
                                   QStringLiteral("disconnect"), QStringLiteral("load_remote_images"), QStringLiteral("toggle_markdown_appearance"), QStringLiteral("toggle_image_preview"),
