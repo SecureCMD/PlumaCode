@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 SecureCMD
 //
-// T-13: VS Code and TextMate themes as PlumaCode themes.
+// T-13: VS Code and TextMate themes as PlumaCode themes. T-17: with what they include, and out
+// of VS Code extensions (.vsix, zip archives).
 
+#include <QHash>
 #include <QTest>
 
 #include "core/Theme.h"
 #include "core/ThemeImport.h"
+#include "core/Zip.h"
 #include "ThemeImportSamples.h"
+#include "ZipSamples.h"
 
 using plumacode::Theme;
 using plumacode::Token;
@@ -51,6 +55,78 @@ private slots:
         QCOMPARE(theme->style(Token::Comment).color, plumacode::Rgb(0x808080));
         QVERIFY(theme->style(Token::Comment).italic);
         QCOMPARE(theme->style(Token::Keyword).color, plumacode::Rgb(0x0000C0));
+    }
+
+    // T-17: "include" (a theme it goes on top of) and "tokenColors" in another file, as VS Code
+    // reads them: its own colours and rules first.
+    void includes() {
+        const QHash<QString, QByteArray> files{
+            {QStringLiteral("themes/base.json"), kIncludedBase},
+            {QStringLiteral("themes/rules.tmTheme"), kIncludedRules},
+            {QStringLiteral("themes/loop.json"), kIncludeLoop},
+        };
+        const plumacode::themeimport::Loader load = [&files](const QString& path) -> std::optional<QByteArray> {
+            if (files.contains(path)) return files.value(path);
+            return std::nullopt;
+        };
+        // Its colours over the base's, its rules first; the base's type.
+        const QByteArray own = kIncluding;
+        QString error;
+        auto text = plumacode::themeimport::convert(own, QStringLiteral("Mine"), &error, QStringLiteral("themes/mine.json"), load);
+        QVERIFY2(text, qPrintable(error));
+        auto theme = Theme::fromJsonc(*text, &error);
+        QVERIFY2(theme, qPrintable(error));
+        QVERIFY(theme->dark);
+        QCOMPARE(theme->editor.background, plumacode::Rgb(0x202020));
+        QCOMPARE(theme->editor.foreground, plumacode::Rgb(0xEEEEEE));
+        QCOMPARE(theme->style(Token::Comment).color, plumacode::Rgb(0xAAAAAA));
+        QCOMPARE(theme->style(Token::String).color, plumacode::Rgb(0x222222));
+        // The rules in a TextMate file.
+        text = plumacode::themeimport::convert(kRulesElsewhere, {}, &error,
+                                               QStringLiteral("themes/x.json"), load);
+        QVERIFY2(text, qPrintable(error));
+        theme = Theme::fromJsonc(*text, &error);
+        QCOMPARE(theme->style(Token::Number).color, plumacode::Rgb(0x333333));
+        // Missing, or including itself: said, not imported halfway.
+        QVERIFY(!plumacode::themeimport::convert(kIncludeMissing, {}, &error, QStringLiteral("themes/x.json"), load));
+        QVERIFY2(error.contains(QStringLiteral("gone.json")), qPrintable(error));
+        QVERIFY(!plumacode::themeimport::convert(files.value(QStringLiteral("themes/loop.json")), {}, &error, QStringLiteral("themes/loop.json"), load));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(plumacode::themeimport::resolvePath(QStringLiteral("extension/themes/a.json"), QStringLiteral("../b/./c.json")),
+                 QStringLiteral("extension/b/c.json"));
+        QCOMPARE(plumacode::themeimport::resolvePath(QString(), QStringLiteral("./c.json")), QStringLiteral("c.json"));
+    }
+
+    void extensionThemes() {
+        const auto themes = plumacode::themeimport::extensionThemes(kExtensionPackage, QStringLiteral("extension"));
+        QCOMPARE(themes.size(), 2);
+        QCOMPARE(themes[0].label, QStringLiteral("Night"));
+        QCOMPARE(themes[0].path, QStringLiteral("extension/themes/night.json"));
+        QCOMPARE(themes[1].label, QStringLiteral("Day"));
+        QCOMPARE(themes[1].path, QStringLiteral("extension/themes/day.json"));
+        QVERIFY(plumacode::themeimport::extensionThemes("not json", {}).isEmpty());
+    }
+
+    void zipArchives() {
+        const QByteArray big(100000, 'x');
+        const QByteArray zip = zipsample::make({{QStringLiteral("extension/package.json"), "{}", false},
+                                                {QStringLiteral("extension/themes/a.json"), big},
+                                                {QStringLiteral("extension/images/"), {}, false},
+                                                {QStringLiteral("extension/icon.png"), "PNG"}},
+                                               "a comment");
+        QString error;
+        auto files = plumacode::zip::read(zip, {}, &error);
+        QVERIFY2(files, qPrintable(error));
+        QCOMPARE(files->size(), 3);
+        QCOMPARE(files->value(QStringLiteral("extension/package.json")), QByteArray("{}"));
+        QCOMPARE(files->value(QStringLiteral("extension/themes/a.json")), big);
+        // Only those wanted.
+        files = plumacode::zip::read(zip, [](const QString& name) { return name.endsWith(QLatin1String(".json")); });
+        QCOMPARE(files->size(), 2);
+        // Not a zip, or cut short.
+        QVERIFY(!plumacode::zip::read("hello", {}, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!plumacode::zip::read(QByteArray(zip).remove(40, 200), {}, &error));
     }
 
     void plumaCodeThemesAreLeftAlone() {

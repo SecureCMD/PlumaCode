@@ -417,6 +417,8 @@ protected:
     virtual QString askThemeName(const QString& suggested);
     // T-12: a theme file to export to (`save`) or import ("" if cancelled).
     virtual QString askThemeFile(bool save, const QString& name);
+    // T-17: which of a VS Code extension's themes to import (-1 if cancelled).
+    virtual int askThemeChoice(const QStringList& labels);
 
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;

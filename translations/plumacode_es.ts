@@ -4084,10 +4084,6 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>No se pudo leer %1: %2</translation>
     </message>
     <message>
-        <source>Themes (*.jsonc *.json *.tmTheme)</source>
-        <translation>Temas (*.jsonc *.json *.tmTheme)</translation>
-    </message>
-    <message>
         <source>Recent Documents…</source>
         <translation>Documentos recientes…</translation>
     </message>
@@ -4609,6 +4605,30 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Set Up…</source>
         <translation>Configurar…</translation>
+    </message>
+    <message>
+        <source>Import Theme…</source>
+        <translation>Importar tema…</translation>
+    </message>
+    <message>
+        <source>%1 cannot be read: %2</source>
+        <translation>No se puede leer %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 has no colour themes.</source>
+        <translation>%1 no trae temas de colores.</translation>
+    </message>
+    <message>
+        <source>Themes (*.jsonc *.json)</source>
+        <translation>Temas (*.jsonc *.json)</translation>
+    </message>
+    <message>
+        <source>Themes and VS Code extensions (*.jsonc *.json *.tmTheme *.vsix)</source>
+        <translation>Temas y extensiones de VS Code (*.jsonc *.json *.tmTheme *.vsix)</translation>
+    </message>
+    <message>
+        <source>The extension has several themes. Which one?</source>
+        <translation>La extensión trae varios temas. ¿Cuál?</translation>
     </message>
     <message>
         <source>Not Now</source>
@@ -5978,6 +5998,18 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>not a TextMate theme</source>
         <translation>no es un tema de TextMate</translation>
     </message>
+    <message>
+        <source>the themes include each other</source>
+        <translation>los temas se incluyen entre sí</translation>
+    </message>
+    <message>
+        <source>%1 is not there</source>
+        <translation>%1 no está</translation>
+    </message>
+    <message>
+        <source>%1, which it includes, is not there</source>
+        <translation>%1, que incluye, no está</translation>
+    </message>
 </context>
 <context>
     <name>ThemeEditor</name>
@@ -6574,6 +6606,29 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Disconnected from %1.</source>
         <translation>Desconectado de %1.</translation>
+    </message>
+</context>
+<context>
+    <name>plumacode::zip</name>
+    <message>
+        <source>not a zip archive</source>
+        <translation>no es un archivo zip</translation>
+    </message>
+    <message>
+        <source>the archive is damaged</source>
+        <translation>el archivo está dañado</translation>
+    </message>
+    <message>
+        <source>%1 is encrypted</source>
+        <translation>%1 está cifrado</translation>
+    </message>
+    <message>
+        <source>%1 cannot be read: %2</source>
+        <translation>No se puede leer %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 is compressed in a way PlumaCode does not read</source>
+        <translation>%1 está comprimido de una forma que PlumaCode no lee</translation>
     </message>
 </context>
 <context>

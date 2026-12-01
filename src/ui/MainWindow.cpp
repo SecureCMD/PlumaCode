@@ -61,6 +61,7 @@
 #include "app/GitBase.h"
 #include "core/LineDiff.h"
 #include "core/ThemeImport.h"
+#include "core/Zip.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
 #include "git/GitRepository.h"
@@ -1555,6 +1556,11 @@ void MainWindow::createMenus() {
     });
     // T-01: the theme editor, at the right of the window.
     command(view, "edit_theme", tr("T&heme Editor…"), [this] { editTheme(); });
+    // T-17: a theme of PlumaCode, VS Code (.json, or the extension, .vsix) or TextMate.
+    command(view, "import_theme", tr("Import Theme…"), [this] {
+        const QString path = askThemeFile(false, {});
+        if (!path.isEmpty()) importTheme(path);
+    });
     command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
     command(view, "prev_zone", tr("Pre&vious Zone"), [this] { focusZone(-1); });
     command(view, "show_open_documents", tr("Open &Documents…"), [this] { showOpenDocuments(); });
@@ -2040,16 +2046,60 @@ void MainWindow::saveTheme() {
 
 bool MainWindow::importTheme(const QString& path) {
     // Checked, copied into themes/ next to the settings (T-13: converted, if it is a VS Code or
-    // TextMate theme), and chosen.
+    // TextMate theme; T-17: taken out of a VS Code extension), and chosen.
     QString error;
     QFile in(path);
     if (!in.open(QIODevice::ReadOnly)) {
         showError(tr("Import Theme"), tr("%1 could not be read: %2").arg(QDir::toNativeSeparators(path), in.errorString()));
         return false;
     }
-    const QByteArray data = in.readAll();
-    const QString base = QFileInfo(path).completeBaseName();
-    const std::optional<QByteArray> converted = plumacode::themeimport::convert(data, base, &error);
+    QByteArray data = in.readAll();
+    QString base = QFileInfo(path).completeBaseName();
+    QString themePath = path;  // where the theme is, for what it includes
+    plumacode::themeimport::Loader load = [](const QString& file) -> std::optional<QByteArray> {
+        QFile f(file);
+        if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
+        return f.readAll();
+    };
+    // T-17: a VS Code extension (.vsix, a zip): its themes, one of them chosen.
+    QHash<QString, QByteArray> files;
+    if (data.startsWith("PK\x03\x04")) {
+        const auto read = plumacode::zip::read(data, [](const QString& name) {
+            return name.startsWith(QLatin1String("extension/")) &&
+                   (name.endsWith(QLatin1String(".json"), Qt::CaseInsensitive) || name.endsWith(QLatin1String(".jsonc"), Qt::CaseInsensitive) ||
+                    name.endsWith(QLatin1String(".tmTheme"), Qt::CaseInsensitive));
+        }, &error);
+        if (!read) {
+            showError(tr("Import Theme"), tr("%1 cannot be read: %2").arg(QDir::toNativeSeparators(path), error));
+            return false;
+        }
+        files = *read;
+        const QList<plumacode::themeimport::ExtensionTheme> themes =
+            plumacode::themeimport::extensionThemes(files.value(QStringLiteral("extension/package.json")), QStringLiteral("extension"));
+        QList<plumacode::themeimport::ExtensionTheme> found;
+        for (const auto& t : themes)
+            if (files.contains(t.path)) found.append(t);
+        if (found.isEmpty()) {
+            showError(tr("Import Theme"), tr("%1 has no colour themes.").arg(QDir::toNativeSeparators(path)));
+            return false;
+        }
+        int chosen = 0;
+        if (found.size() > 1) {
+            QStringList labels;
+            for (const auto& t : found) labels << t.label;
+            chosen = askThemeChoice(labels);
+            if (chosen < 0 || chosen >= found.size()) return false;
+        }
+        data = files.value(found[chosen].path);
+        base = found[chosen].label;
+        base.replace(QRegularExpression(QStringLiteral(R"([\\/:*?"<>|])")), QStringLiteral("-"));
+        themePath = found[chosen].path;
+        load = [files](const QString& file) -> std::optional<QByteArray> {
+            if (const auto it = files.constFind(file); it != files.cend()) return *it;
+            return std::nullopt;
+        };
+    }
+    const std::optional<QByteArray> converted = plumacode::themeimport::convert(data, base, &error, themePath, load);
     if (!converted && !error.isEmpty()) {
         showError(tr("Import Theme"), tr("%1 is not a theme: %2").arg(QDir::toNativeSeparators(path), error));
         return false;
@@ -2087,9 +2137,16 @@ bool MainWindow::importTheme(const QString& path) {
 }
 
 QString MainWindow::askThemeFile(bool save, const QString& name) {
-    const QString filter = tr("Themes (*.jsonc *.json *.tmTheme)");
-    return save ? QFileDialog::getSaveFileName(this, tr("Export Theme"), name + QStringLiteral(".jsonc"), filter)
-                : QFileDialog::getOpenFileName(this, tr("Import Theme"), QString(), filter);
+    if (save)
+        return QFileDialog::getSaveFileName(this, tr("Export Theme"), name + QStringLiteral(".jsonc"), tr("Themes (*.jsonc *.json)"));
+    return QFileDialog::getOpenFileName(this, tr("Import Theme"), QString(),
+                                        tr("Themes and VS Code extensions (*.jsonc *.json *.tmTheme *.vsix)"));
+}
+
+int MainWindow::askThemeChoice(const QStringList& labels) {
+    bool ok = false;
+    const QString label = QInputDialog::getItem(this, tr("Import Theme"), tr("The extension has several themes. Which one?"), labels, 0, false, &ok);
+    return ok ? int(labels.indexOf(label)) : -1;
 }
 
 QString MainWindow::askThemeName(const QString& suggested) {
