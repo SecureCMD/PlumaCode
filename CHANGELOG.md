@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **VS Code themes, easier:** View → Import Theme… takes a VS Code extension as it is (`.vsix`), asking which of its themes, as well as a theme's `.json`; themes that build on another (`"include"`) or keep their colours in another file come out complete.
+
 ## 3.3.0
 
 The blame of the caret's line in the status bar, as in VS Code; settings as in VS Code, with the defaults beside yours and a warning for settings left commented out; and a commit's files open in the editor with a double-click.
