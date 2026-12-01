@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Settings (C-01): defaults and the user's file, validation one key at a time, changes applied
 // while the editor runs; theme (U-03), font and zoom (U-04).

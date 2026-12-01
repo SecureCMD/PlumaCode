@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-20..GT-22: git-flow worked out without git: the configuration read and written with the
 // `git flow` tool's keys, branches recognised, the next version, names, and the commands that

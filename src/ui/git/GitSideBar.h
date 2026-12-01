@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-03: the repository window's side bar, as Tower's: the working copy (with how many files
 // changed) and the stashes; the branches, grouped in folders by their prefix ("feature/"), the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-31: the bytes as an image, a tab of the hex editor's side panel: each byte a grey pixel, or
 // three or four bytes an RGB or RGBA one, or each bit a black or white one, in rows of a width

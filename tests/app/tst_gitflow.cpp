@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-20..GT-22: git-flow on a repository made for the test, with the system's git: set up
 // (develop made), a feature started and finished (merged with a merge commit, the branch

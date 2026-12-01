@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Internal: CommonMark inline parser (emphasis delimiter algorithm, links, code spans,
 // autolinks, raw HTML, entities) plus the GFM strikethrough and extended autolinks.

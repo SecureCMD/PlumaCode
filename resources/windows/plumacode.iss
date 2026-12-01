@@ -1,5 +1,5 @@
 ﻿; SPDX-License-Identifier: MIT
-; Copyright (c) 2026 SecureCMD
+; Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 ;
 ; Inno Setup script for the PlumaCode installer (WIN-01, WIN-02). Built by
 ; scripts/package-windows.ps1, which passes /DVersion, /DSourceDir (the deployed app),
@@ -15,7 +15,7 @@ AppId={{F25B236C-1A39-4426-AD52-57E209BAA351}
 AppName=PlumaCode
 AppVersion={#Version}
 AppVerName=PlumaCode {#Version}
-AppPublisher=SecureCMD
+AppPublisher=SECURE CODE METADYNAMICS SL
 AppPublisherURL=https://github.com/SecureCMD/PlumaCode
 AppSupportURL=https://github.com/SecureCMD/PlumaCode/issues
 VersionInfoVersion={#Version}

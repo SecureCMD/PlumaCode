@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-44: RunGit runs the server's git for the repository window, as the application runs the
 // local one (git/GitRunner.cpp): in a folder, with arguments, a few variables and an input. The

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // MD-19: SVG rewritten so that Qt draws it as browsers do: custom properties, light and dark
 // styles, colours with alpha, feDropShadow, stray <clipPath>s and class rules.

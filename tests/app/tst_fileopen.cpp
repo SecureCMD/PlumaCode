@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Files the system asks PlumaCode to open (macOS: Finder, the Dock, `open -a`), which arrive as
 // QFileOpenEvent at launch or while it runs.

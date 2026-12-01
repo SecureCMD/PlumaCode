@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // T-13: VS Code and TextMate themes as PlumaCode themes. T-17: with what they include, and out
 // of VS Code extensions (.vsix, zip archives).

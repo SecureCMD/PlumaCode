@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Per-line view of the parse tree for the live-preview layout: what kind of line it is and the
 // role of each character (syntax marker, bold, code…), computed from a parsed Chunk.

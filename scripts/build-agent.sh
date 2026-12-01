@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 SecureCMD
+# Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 #
 # Builds plumacode-agent (phase 7) for one server system: the agent, the shared core
 # (src/shared) and PCRE2, with zig as a cross compiler. Linux builds are static (musl), so they

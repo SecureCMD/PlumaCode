@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-24: the hex editor's disassembler, with Capstone: bytes as the instructions of x86 (16, 32,
 // 64 bits), ARM and Thumb, AArch64, MIPS, RISC-V and PowerPC; bytes that are no instruction

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-30: more structure templates: GIF, JPEG, BMP, RIFF (WAV, AVI, WebP), ISO BMFF (MP4, MOV,
 // HEIF), PDF, SQLite, gzip, tar, Java class, DEX and WebAssembly. Each reads only within the

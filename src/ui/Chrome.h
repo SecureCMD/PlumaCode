@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // The look of the window around the editors, from the theme's "ui" section (U-03): a Qt style
 // sheet for the tabs, side bar, panels, menus and status bar. A theme without that section

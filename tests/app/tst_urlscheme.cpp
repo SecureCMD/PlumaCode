@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // MAC-02, MAC-03: plumacode:// URLs from Finder's extension. Any application can launch them,
 // so they are checked; "New File…" asks for a name, numbers names that are taken and never

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // F-08: a folder in the side bar. It opens from the menu, the command line or a drop, shows
 // folders first without the excluded ones, opens files with a click, hides, and comes back

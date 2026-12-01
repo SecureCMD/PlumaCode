@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // SYS-01: the file types PlumaCode opens by default, ticked in the System Integration panel;
 // MAC-08: the first start's offer, in the window.

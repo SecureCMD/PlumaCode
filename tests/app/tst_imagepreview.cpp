@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // IM-01: image files in the preview: an SVG over its code, a PNG over the hex editor, Cmd/Ctrl+E
 // between them, the preview following the text, the zoom, broken files and the setting.

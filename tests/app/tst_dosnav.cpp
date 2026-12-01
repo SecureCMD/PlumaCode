@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // K-01 to K-09: moving around the window as in an MS-DOS program. F10 opens the menu (and, on
 // macOS, the menu bar inside the window copies the system's, with letters that work without

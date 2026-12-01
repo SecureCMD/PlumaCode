@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Markdown tables as text: the options line PlumaCode keeps above a table, and the edits of
 // rows, columns and alignment. Every edit changes only the lines it has to, and inside them only

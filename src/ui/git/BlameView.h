@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-42: a file's blame, in a window of its own: each line with the commit that changed it
 // last, its author and date (once for each run of lines from the same commit), and the

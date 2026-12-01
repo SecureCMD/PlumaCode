@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 SecureCMD
+# Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 #
 # Builds PlumaCode.app for other Macs (MAC-04): universal (Apple Silicon and Intel), for macOS
 # 12 or later, with Qt inside the bundle, and packs it as a .dmg and a .zip.

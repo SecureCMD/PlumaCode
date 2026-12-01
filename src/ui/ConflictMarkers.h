@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-40: the conflicts git left in a file, shown in the code editor: the lines of each side on
 // their own tint (mine, theirs) and the marker lines dimmed, and over each conflict's first

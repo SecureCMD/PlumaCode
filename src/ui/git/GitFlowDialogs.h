@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-20..GT-22: the dialogs of git-flow in the repository window: setting it up (the two
 // branches and the prefixes), starting a feature, release or hotfix (its name, or the next

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-06: the files of the working copy that changed, each with its state (modified, added,
 // deleted, renamed, not followed, in conflict) as a coloured letter, as a list or as a tree of

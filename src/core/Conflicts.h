@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-40: the conflict markers git leaves in a file (<<<<<<< mine, ||||||| base with diff3,
 // =======, >>>>>>> theirs), found and resolved one at a time: keeping one side, or both.
