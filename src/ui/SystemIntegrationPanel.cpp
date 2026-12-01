@@ -70,6 +70,8 @@ SystemIntegrationPanel::SystemIntegrationPanel(QWidget* parent) : QWidget(parent
         }
     }
     types_->expandAll();
+    // Some fourteen rows at least: the list is what the panel is for.
+    types_->setMinimumHeight(types_->fontMetrics().height() * 14);
     connect(types_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item) { changed(item); });
     layout->addWidget(types_, 1);
 
