@@ -38,7 +38,8 @@ QByteArray userTemplate() {
 
 // The defaults, with a header of their own (the file's own is for those who read the sources).
 QByteArray defaultsContent() {
-    const QByteArray defaults = plumacode::Settings::defaultsJsonc();
+    QByteArray defaults = plumacode::Settings::defaultsJsonc();
+    defaults.replace("\r\n", "\n");  // a checkout with CRLF line endings
     const qsizetype body = defaults.startsWith('{') ? 0 : defaults.indexOf("\n{") + 1;
     return "// PlumaCode's default settings. This file is read-only: copy what you want to change to\n"
            "// your settings.jsonc (Settings… in the menu), beside it, and change it there.\n" +
