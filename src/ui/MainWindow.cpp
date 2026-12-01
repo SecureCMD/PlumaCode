@@ -48,6 +48,7 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QPointer>
+#include <QScrollArea>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyleHints>
@@ -1946,9 +1947,22 @@ SystemIntegrationPanel* MainWindow::showSystemIntegration() {
         systemDock_ = new QDockWidget(tr("System Integration"), this);
         systemDock_->setObjectName(QStringLiteral("systemIntegration"));
         systemDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
-        systemPanel_ = new SystemIntegrationPanel(systemDock_);
-        systemDock_->setWidget(systemPanel_);
+        // In a scroll area: on a short window the list keeps its height and the panel scrolls.
+        auto* scroll = new QScrollArea(systemDock_);
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        systemPanel_ = new SystemIntegrationPanel(scroll);
+        scroll->setWidget(systemPanel_);
+        systemDock_->setWidget(scroll);
         addDockWidget(Qt::RightDockWidgetArea, systemDock_);
+        // Wide enough to read it and see the list: a narrow dock wrapped every word in its line.
+        const int column = fontMetrics().horizontalAdvance(QLatin1Char('x'));
+        systemDock_->setMinimumWidth(column * 40);
+        systemDock_->show();
+        QTimer::singleShot(0, this, [this, column] {
+            if (systemDock_) resizeDocks({systemDock_}, {qMin(column * 56, width() / 2)}, Qt::Horizontal);
+        });
     } else {
         systemPanel_->refresh();
     }

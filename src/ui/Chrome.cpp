@@ -158,4 +158,15 @@ QString styleSheet(const plumacode::Theme::Ui& ui) {
     return out;
 }
 
+QString ticks() {
+    return QStringLiteral(
+        "QTreeView::indicator, QListView::indicator {"
+        " width: 10px; height: 10px; border: 1px solid palette(text); background: transparent; }"
+        "QTreeView::indicator:checked, QListView::indicator:checked { background: palette(text); }"
+        "QTreeView::indicator:indeterminate, QListView::indicator:indeterminate {"
+        " background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 palette(text), stop:0.5 palette(text),"
+        " stop:0.51 transparent, stop:1 transparent); }"
+        "QTreeView::indicator:disabled, QListView::indicator:disabled { border-color: palette(mid); }");
+}
+
 }  // namespace chrome
