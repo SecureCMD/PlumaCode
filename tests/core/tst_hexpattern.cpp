@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-23: structure templates of your own: the language, the tree it gives, errors that say the
 // line, and bad files that give shorter trees.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Linked into every application test: windows read their settings from a folder of their own
 // under the system's temporary directory, never from the user's settings file.

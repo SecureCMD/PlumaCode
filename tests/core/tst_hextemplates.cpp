@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-16: the structure templates: PNG, ZIP, ELF, PE and Mach-O files made here byte by byte,
 // read back as their fields; the test's own executable (ELF, Mach-O or PE, as the system's);

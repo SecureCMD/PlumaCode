@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Images of a Markdown document: decoded off the GUI thread, kept in an LRU cache with a memory
 // budget, and never fetched from the network without the user's permission (MD-07).

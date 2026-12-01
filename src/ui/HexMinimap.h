@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-20: a strip beside the hex view with the whole file's entropy, from dark (the same byte
 // over and over, as zeros) through green (text, code) to red (compressed or encrypted data),

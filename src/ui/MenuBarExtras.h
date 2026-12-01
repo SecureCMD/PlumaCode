@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // MB-01: what the window shows at the right of its menu bar, as the "menuBarItems" setting
 // lists it. For now a clock (MB-02), so the time stays where it always is in full screen too,

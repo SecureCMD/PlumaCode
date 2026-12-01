@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-07, HX-08: the hex view with its bar below, which finds bytes (as hex digits or as text)
 // and goes to an offset (hexadecimal with 0x, decimal, or +/- from the caret).

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Phase 7, block 4: the connection to a server and its file system (remote/), against this
 // machine's agent. A fake ssh (fake-ssh.sh) runs `sh` here instead of on a server, so everything after ssh is

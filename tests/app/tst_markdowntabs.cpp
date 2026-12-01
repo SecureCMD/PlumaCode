@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Markdown in the editor's tabs (phase 2, block 5): the live preview in a tab and Cmd/Ctrl+E
 // (MD-06), no Markdown work at startup (MD-NF-1), large files as source (MD-NF-6), links

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // PlumaCode's Finder Sync extension (MAC-02, MAC-03): "Open in PlumaCode" on files and folders,
 // "New File…" on the background of a folder, and a toolbar button with both. The extension

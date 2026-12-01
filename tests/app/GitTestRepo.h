@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-NF: git repositories made for a test in a temporary folder, with the system's git: commits,
 // branches and a "remote" (a bare repository beside it).

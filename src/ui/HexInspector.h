@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-11: the data inspector, at the right of the hex view: the bytes at the caret (or at the
 // start of the selection) as integers of 8 to 64 bits with and without sign, floats, a UTF-8

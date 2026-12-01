@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-20..GT-22: git-flow as Tower does it, worked out here without running anything: the
 // configuration (the same keys as the `git flow` tool, AVH edition: gitflow.branch.master,

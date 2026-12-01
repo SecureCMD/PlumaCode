@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // SYS-01 on Windows: the extension's class in HKCU\Software\Classes, with PlumaCode's class
 // (PlumaCode.File, as the installer makes it) made for the running PlumaCode.exe if it is not

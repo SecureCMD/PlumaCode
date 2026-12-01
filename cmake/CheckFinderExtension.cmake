@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 SecureCMD
+# Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 #
 # Checks that PlumaCode.app (-DAPP=...) carries the Finder extension as Finder needs it: an
 # extension of the Finder Sync point, signed, sandboxed, and covered by the app's signature.

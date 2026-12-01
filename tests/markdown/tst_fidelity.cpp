@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // MD-04 / F-03: a file opened in the Markdown view and saved again is byte-identical, whatever
 // was done in between (cursor moves, mode switches, painting, edits that were undone), and an

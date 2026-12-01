@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-32, GT-33: the small dialogs of the repository window (a new branch's name, a tag and its
 // message, a stash's message): fields and check boxes under a sentence, with the OK button only

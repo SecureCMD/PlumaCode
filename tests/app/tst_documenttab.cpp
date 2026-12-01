@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // DocumentTab: files open and save byte for byte in every encoding and line ending (F-03),
 // binaries are refused (F-10), and format changes count as modifications.

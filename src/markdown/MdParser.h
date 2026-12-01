@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // CommonMark 0.31 parser with the GitHub Flavored Markdown extensions (tables, task list
 // items, strikethrough, extended autolinks). Produces a Tree with exact source positions.

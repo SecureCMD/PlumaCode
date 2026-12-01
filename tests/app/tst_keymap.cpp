@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Commands and key bindings (phase 3, block 2): Sublime's default keys (U-08), the user's
 // keybindings.jsonc applied while the editor runs (C-02), and the command registry (B-04).

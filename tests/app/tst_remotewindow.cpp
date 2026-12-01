@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Phase 7, block 4: a window with a folder on a server. The "server" is this machine, reached
 // through the fake ssh of tst_remote (core/fake-ssh.sh) and this machine's agent: the tree,

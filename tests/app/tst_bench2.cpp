@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // NF2-02 to NF2-05: the 2.0's measured targets. A new window with a folder of 10 000 files is
 // painted in < 150 ms; each window more costs < 25 MB and each more view of a document < 2 MB;

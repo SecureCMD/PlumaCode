@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-44: git repositories on a server, run by the server's git through the agent. The "server" is
 // this machine, reached through the fake ssh of tst_remote (core/fake-ssh.sh) and this machine's

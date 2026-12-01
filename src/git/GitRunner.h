@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-02: runs the system's git for the repository window, never blocking the window. Reads
 // (status, branches, diffs) run side by side; a read started under a key replaces the one still

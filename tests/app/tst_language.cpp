@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // NF-09: the interface in English and Spanish. The language follows the system or the
 // "language" setting; in Spanish no menu item is left in English, and Qt's own texts are

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Block structure follows the two-phase strategy of the CommonMark spec (appendix "A parsing
 // strategy") and the commonmark.js reference implementation: each line first continues the

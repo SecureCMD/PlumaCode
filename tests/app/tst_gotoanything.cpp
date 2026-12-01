@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // B-03: Goto Anything (Cmd/Ctrl+P) finds the folder's files and the open documents by typing
 // part of their path, opens them at a line with "name:line", and answers each key press in

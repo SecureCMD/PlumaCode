@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // DG-01 to DG-04, DG-07: the change marks of one document, in the margin of each of its views.
 // The lines are compared, off the GUI thread, with the file's version in git (the index: what

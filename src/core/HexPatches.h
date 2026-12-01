@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-33: the changes made to a file in the hex editor as a patch, and patches applied. IPS (the
 // classic one of ROM hacking: offsets of 24 bits, so files up to 16 MB, with run-length records

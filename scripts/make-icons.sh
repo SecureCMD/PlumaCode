@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 SecureCMD
+# Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 #
 # Regenerates the app icons from resources/icons/plumacode.svg (run on macOS: iconutil makes
 # the .icns). Usage: scripts/make-icons.sh [build-dir]   (default: build/release)

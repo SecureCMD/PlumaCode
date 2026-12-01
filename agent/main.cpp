@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // plumacode-agent: the remote side of "open a folder over SSH" (phase 7). PlumaCode starts it
 // on the server through ssh (shared/Bootstrap.h) and talks to it on stdin and stdout with the

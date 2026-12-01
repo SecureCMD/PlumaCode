@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // T-01 to T-08, T-14: a tool to change the theme while seeing the result. Every part of the
 // theme is in a list (the editor, the syntax colours, the window, the fonts, the Markdown

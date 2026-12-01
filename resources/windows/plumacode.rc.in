@@ -17,11 +17,11 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName", "SecureCMD"
+            VALUE "CompanyName", "SECURE CODE METADYNAMICS SL"
             VALUE "FileDescription", "PlumaCode"
             VALUE "FileVersion", "@PROJECT_VERSION@"
             VALUE "InternalName", "PlumaCode"
-            VALUE "LegalCopyright", "Copyright (c) 2026 SecureCMD. MIT License."
+            VALUE "LegalCopyright", "Copyright (c) 2026 SECURE CODE METADYNAMICS SL. MIT License."
             VALUE "OriginalFilename", "PlumaCode.exe"
             VALUE "ProductName", "PlumaCode"
             VALUE "ProductVersion", "@PROJECT_VERSION@"

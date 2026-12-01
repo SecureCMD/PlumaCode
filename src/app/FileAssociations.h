@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // SYS-01: PlumaCode as the application that opens files of an extension by default, chosen
 // from the app. Each system has its own way:

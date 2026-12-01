@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-32..GT-34: the repository window's commands on branches, remote branches, tags, stashes
 // and commits, from the context menus of the side bar and the history.

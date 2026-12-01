@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // F-04 / roadmap phase 2: a 100 MB file opens without blocking the interface, and typing in
 // it stays fast (NF-03). The interface is "blocked" when the event loop does not run: a 2 ms

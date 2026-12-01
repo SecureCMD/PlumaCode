@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-07: within a line that a diff shows removed and the line that replaced it, the words that
 // changed, to highlight them as Tower does. Words are runs of letters, digits and '_' (any

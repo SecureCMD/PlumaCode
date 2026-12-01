@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-27: YARA rules, as malware analysts write them, run over the hex editor's bytes. The
 // language as YARA has it, without modules (import "pe" and the like) and loops:

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-01..HX-10: the hex editor: the view's keys and columns, overwrite and insert, the
 // clipboard, find and go to an offset, text and hex back and forth, saving, the window's

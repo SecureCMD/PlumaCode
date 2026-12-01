@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-31: a commit, at the right of the history: its hash, author, date, parents and whole
 // message, the files it changed (with their state letters), and the chosen file's changes in
