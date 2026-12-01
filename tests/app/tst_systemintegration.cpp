@@ -5,6 +5,10 @@
 // MAC-08: the first start's offer, in the window.
 
 #include <QAction>
+#ifdef Q_OS_MACOS
+#include <objc/message.h>
+#include <objc/runtime.h>
+#endif
 #include <QDockWidget>
 #include <QMimeDatabase>
 #include <QFile>
@@ -208,6 +212,56 @@ private slots:
 
     // MAC-08: the first start's offer is a bar in the window, not a window of its own; Set Up
     // opens the panel, inside the window too.
+    // MAC-09: macOS's application menu has the items of every window's menu bar: only the
+    // active window's are shown, once.
+    void applicationMenuOnce() {
+#ifndef Q_OS_MACOS
+        QSKIP("macOS's application menu");
+#else
+        FakeSystem fake;
+        fileassoc::setSystemForTesting(&fake);
+        MainWindow a;
+        a.show();
+        a.activateWindow();
+        MainWindow b;
+        b.show();
+        b.activateWindow();
+        QTest::qWait(100);
+        if (QGuiApplication::platformName() == QLatin1String("cocoa")) {
+            // In the menu itself: once.
+            auto send = [](void* obj, const char* sel) { return reinterpret_cast<void* (*)(void*, SEL)>(objc_msgSend)(obj, sel_registerName(sel)); };
+            auto at = [](void* menu, long i) { return reinterpret_cast<void* (*)(void*, SEL, long)>(objc_msgSend)(menu, sel_registerName("itemAtIndex:"), i); };
+            void* app = send(reinterpret_cast<void*>(objc_getClass("NSApplication")), "sharedApplication");
+            void* menu = send(at(send(app, "mainMenu"), 0), "submenu");
+            const long n = reinterpret_cast<long (*)(void*, SEL)>(objc_msgSend)(menu, sel_registerName("numberOfItems"));
+            int count = 0;
+            for (long i = 0; i < n; ++i) {
+                void* item = at(menu, i);
+                const char* title = reinterpret_cast<const char* (*)(void*, SEL)>(objc_msgSend)(send(item, "title"), sel_registerName("UTF8String"));
+                const bool hidden = reinterpret_cast<bool (*)(void*, SEL)>(objc_msgSend)(item, sel_registerName("isHidden"));
+                if (!hidden && QString::fromUtf8(title) == QStringLiteral("System Integration…")) ++count;
+            }
+            QCOMPARE(count, 1);
+        }
+        // On a screen, macOS gives the focus to a test only when it is in front.
+        if (!QTest::qWaitForWindowActive(&b, 2000)) QSKIP("the window did not get the focus");
+        auto shown = [](MainWindow& w) {
+            QStringList out;
+            for (const char* id : {"default_settings", "system_integration", "install_command"})
+                if (w.commands().action(QString::fromLatin1(id))->isVisible()) out << QString::fromLatin1(id);
+            return out.size();
+        };
+        QCOMPARE(shown(b), 3);
+        QCOMPARE(shown(a), 0);
+        // The other window active: its own. (macOS does not always let a test switch back.)
+        a.activateWindow();
+        if (QTest::qWaitForWindowActive(&a, 1000)) {
+            QCOMPARE(shown(a), 3);
+            QCOMPARE(shown(b), 0);
+        }
+#endif
+    }
+
     void offerInTheWindow() {
         FakeSystem fake;
         fileassoc::setSystemForTesting(&fake);
