@@ -4,6 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Tabs show their close button:** every tab has an ×, in every theme. On macOS the system's own was drawn only under the mouse, so it looked as if tabs could not be closed (only Cmd+W did it).
 - **PlumaCode as the default application, from the app:** File → System Integration… (PlumaCode → System Integration… on macOS) lists the file types in groups; tick the ones PlumaCode should open when you double-click them, untick to give them back. On macOS, Windows (Windows itself asks when you had chosen another application there) and Linux.
 - **The first start's Finder offer is in the window:** a bar at the top of the window instead of a dialog of its own, which could stay behind it. Finder's settings are in the System Integration panel.
 - **VS Code themes, easier:** View → Import Theme… takes a VS Code extension as it is (`.vsix`), asking which of its themes, as well as a theme's `.json`; themes that build on another (`"include"`) or keep their colours in another file come out complete.

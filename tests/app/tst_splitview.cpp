@@ -5,9 +5,11 @@
 // the group with the focus is the current one, a group left empty closes, the layouts merge
 // the tabs they have no room for, and the session brings the grid back.
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QDir>
 #include <QFile>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QListWidget>
@@ -151,6 +153,43 @@ private slots:
             for (int i = 0; i < w.group(g)->count(); ++i) titles << w.group(g)->tabText(i);
         QVERIFY2(titles.filter(QStringLiteral("same.txt — one")).size() == 1, qPrintable(titles.join(u'|')));
         QVERIFY2(titles.filter(QStringLiteral("same.txt — two")).size() == 1, qPrintable(titles.join(u'|')));
+    }
+
+    // TT-04: every tab has a close button of its own, drawn always (macOS's style draws Qt's
+    // only under the mouse): the first tab of a window and of a new group too. A click closes.
+    void closeButtonsAlwaysDrawn() {
+        MainWindow w;
+        w.resize(900, 500);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(file("a.txt")));
+        QVERIFY(w.openFile(file("b.txt")));
+        run(w, "move_to_group_2");
+        QCOMPARE(w.groupCount(), 2);
+        auto closeButton = [](QTabWidget* group, int index) -> QAbstractButton* {
+            for (QTabBar::ButtonPosition side : {QTabBar::LeftSide, QTabBar::RightSide})
+                if (auto* b = qobject_cast<QAbstractButton*>(group->tabBar()->tabButton(index, side))) return b;
+            return nullptr;
+        };
+        QTRY_VERIFY(closeButton(w.group(0), 0) && !closeButton(w.group(0), 0)->inherits("CloseButton"));
+        for (int g = 0; g < 2; ++g)
+            for (int i = 0; i < w.group(g)->count(); ++i) {
+                QAbstractButton* b = closeButton(w.group(g), i);
+                QVERIFY(b);
+                QVERIFY2(!b->inherits("CloseButton"), "Qt's own, drawn only under the mouse on macOS");
+                QVERIFY(b->isVisible());
+                QCOMPARE(b->toolTip(), QStringLiteral("Close Tab"));
+                // Something is drawn on it, as it is.
+                const QImage image = b->grab().toImage();
+                bool drawn = false;
+                for (int y = 0; y < image.height() && !drawn; ++y)
+                    for (int x = 0; x < image.width() && !drawn; ++x) drawn = qAlpha(image.pixel(x, y)) == 255;
+                QVERIFY(drawn);
+            }
+        // A click closes that tab: b.txt, and its group with it.
+        QTest::mouseClick(closeButton(w.group(1), 0), Qt::LeftButton);
+        QCOMPARE(w.groupCount(), 1);
+        QCOMPARE(names(w.group(0)).filter(QStringLiteral("b.txt")).size(), 0);
     }
 
     void sessionKeepsTheGroups() {
