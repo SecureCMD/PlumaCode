@@ -1161,7 +1161,8 @@ void MainWindow::createMenus() {
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
     command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
     // C-05: on macOS next to Settings…, in the application menu.
-    command(file, "default_settings", tr("Default Settin&gs"), [this] { openDefaultSettings(); })
+    QAction* defaultSettings = command(file, "default_settings", tr("Default Settin&gs"), [this] { openDefaultSettings(); });
+    defaultSettings
 #ifdef Q_OS_MACOS
         ->setMenuRole(QAction::ApplicationSpecificRole);
 #else
@@ -1170,7 +1171,8 @@ void MainWindow::createMenus() {
     command(file, "edit_keybindings", tr("&Key Bindings…"), [this] { openKeybindings(); })->setMenuRole(QAction::NoRole);
     // SYS-01: the file types PlumaCode opens, and on macOS Finder (MAC-02, MAC-03), in the
     // application menu there.
-    command(file, "system_integration", tr("S&ystem Integration…"), [this] { showSystemIntegration(); })
+    QAction* systemIntegration = command(file, "system_integration", tr("S&ystem Integration…"), [this] { showSystemIntegration(); });
+    systemIntegration
 #ifdef Q_OS_MACOS
         ->setMenuRole(QAction::ApplicationSpecificRole);
 #else
@@ -1178,8 +1180,16 @@ void MainWindow::createMenus() {
 #endif
 #ifdef Q_OS_MACOS
     // MAC-05.
-    command(file, "install_command", tr("Install 'plumacode' Command…"), [this] { installCommand(); })
-        ->setMenuRole(QAction::ApplicationSpecificRole);
+    QAction* installCommand = command(file, "install_command", tr("Install 'plumacode' Command…"), [this] { this->installCommand(); });
+    installCommand->setMenuRole(QAction::ApplicationSpecificRole);
+    // MAC-09: Qt puts every window's into the one application menu; only the active window's
+    // are shown (showAppMenuOf()).
+    appMenuActions_ = {defaultSettings, systemIntegration, installCommand};
+    for (MainWindow* other : appWindows())
+        if (other != this) {
+            for (QAction* action : appMenuActions_) action->setVisible(false);
+            break;
+        }
 #endif
     command(file, "exit", tr("&Quit"), [this] {
         if (manager_) emit quitRequested();
@@ -4718,7 +4728,25 @@ void MainWindow::showEvent(QShowEvent* event) {
 void MainWindow::changeEvent(QEvent* event) {
     QMainWindow::changeEvent(event);
     // Each window has its own menu bar: macOS's window list goes to the active one's menu.
-    if (event->type() == QEvent::ActivationChange && isActiveWindow()) mac::setWindowsMenu(windowMenu_);
+    if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
+        mac::setWindowsMenu(windowMenu_);
+        showAppMenuOf(this);
+    }
+}
+
+QList<MainWindow*> MainWindow::appWindows() {
+    QList<MainWindow*> list;
+    for (QWidget* w : QApplication::topLevelWidgets())
+        if (auto* window = qobject_cast<MainWindow*>(w)) list.append(window);
+    return list;
+}
+
+// MAC-09: the application menu of macOS shows the items of every window's menu bar at once
+// (Default Settings, System Integration… and Install Command, once per window): the active
+// window's only, so that they also act on it.
+void MainWindow::showAppMenuOf(MainWindow* active) {
+    for (MainWindow* window : appWindows())
+        for (QAction* action : window->appMenuActions_) action->setVisible(window == active);
 }
 
 QString MainWindow::askNewFile(const QString& dir) {
