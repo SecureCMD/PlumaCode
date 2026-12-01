@@ -57,9 +57,12 @@ that appearance; it may also set the editor's font (`"editor": {"fontFamily": �
 ## Settings
 
 **PlumaCode → Settings…** (Cmd+, on macOS, Ctrl+, elsewhere) opens your `settings.jsonc`, JSON
-with comments. It starts with every setting commented out and explained: remove the `//` in
-front of one to change it. Settings apply as soon as you save the file. A wrong value is
-reported in a bar above the document and only that setting falls back to its default.
+with comments, and beside it, read-only, the default settings with every setting explained (as
+VS Code does; **Default Settings** in the menu opens them alone). Your file starts empty: copy
+into it the settings you want to change and change their values. Settings apply as soon as you
+save the file. A wrong value is reported in a bar above the document and only that setting falls
+back to its default. A setting changed but left commented out (`// "theme": "dark",`) does not
+apply: the bar says so when you save, with a button to remove the `//`.
 
 The file lives in `~/Library/Application Support/PlumaCode/` on macOS, `%APPDATA%\PlumaCode\`
 on Windows and `~/.config/PlumaCode/` on Linux. Set `PLUMACODE_SETTINGS=/path/to/settings.jsonc`
