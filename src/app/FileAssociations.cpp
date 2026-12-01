@@ -78,6 +78,26 @@ void setPreviousHandler(const QString& extension, const QString& handler) {
     else settings.setValue(QStringLiteral("fileAssociations/previous/") + extension, handler);
 }
 
+namespace mac {
+
+QString onlyTheApp() {
+    return QCoreApplication::translate("FileAssociations", "Only PlumaCode.app can be the default application.");
+}
+
+QString noType(const QString& extension) {
+    return QCoreApplication::translate("FileAssociations", "macOS has no type for .%1").arg(extension);
+}
+
+QString nothingToGiveBack(const QString& extension) {
+    return QCoreApplication::translate("FileAssociations", "there is no application to give .%1 back to").arg(extension);
+}
+
+QString noAnswer() {
+    return QCoreApplication::translate("FileAssociations", "macOS did not answer");
+}
+
+}  // namespace mac
+
 namespace windows {
 
 QString keepsAnother(const QString& extension) {
