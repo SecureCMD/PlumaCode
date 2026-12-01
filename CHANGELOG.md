@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.3.0
+
+The blame of the caret's line in the status bar, as in VS Code; settings as in VS Code, with the defaults beside yours and a warning for settings left commented out; and a commit's files open in the editor with a double-click.
 
 - **Blame in the status bar, as in VS Code:** who changed the caret's line last, when and in which commit, shown as soon as the caret moves; hover for the date and the commit's subject, click to see the commit. Lines not yet committed say so. On servers too. `"gitBlameStatusBar"` and `"gitBlameStatusBarTemplate"` (VS Code's variables) change it.
 - **Settings as in VS Code:** Settings… opens your `settings.jsonc` with the default settings beside it, read-only, to copy from; a new `settings.jsonc` starts empty. A setting changed but left commented out (`// "theme": "dark",`) is pointed out when you save, with a button to remove the `//`.
