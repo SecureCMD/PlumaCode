@@ -258,8 +258,9 @@ public:
 private:
     static QString mimeOf(const QString& extension) {
         const QMimeType type = QMimeDatabase().mimeTypeForFile(QStringLiteral("file.") + extension, QMimeDatabase::MatchExtension);
-        // Unknown extensions are text to PlumaCode.
-        return type.isDefault() ? QStringLiteral("text/plain") : type.name();
+        // Unknown extensions are text to PlumaCode; without shared-mime-info every type is
+        // unknown (and not even the default type: invalid).
+        return !type.isValid() || type.isDefault() ? QStringLiteral("text/plain") : type.name();
     }
 
     static bool exists(const QString& desktop) {
