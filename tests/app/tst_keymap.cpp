@@ -72,7 +72,7 @@ private slots:
         // Server and its commands, and remote images, which Sublime does not have, like Open
         // Folder; and the layouts and splits VS Code has no keys for either); on Windows Quit
         // (Alt+F4 is the system's), and Focus Side Bar outside macOS (Ctrl+0 resets the zoom).
-        const QStringList keyless{QStringLiteral("edit_keybindings"), QStringLiteral("default_settings"), QStringLiteral("prompt_open_folder"),
+        const QStringList keyless{QStringLiteral("edit_keybindings"), QStringLiteral("default_settings"), QStringLiteral("import_theme"), QStringLiteral("prompt_open_folder"),
                                   QStringLiteral("git_file_history"), QStringLiteral("git_blame"), QStringLiteral("git_line_history"),
                                   QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar"),
                                   QStringLiteral("finder_integration"), QStringLiteral("install_command"),

@@ -4,6 +4,7 @@
 #include "core/ThemeImport.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -96,13 +97,137 @@ void setStyle(Builder& b, const QString& token, const QString& fg, const QString
 
 }  // namespace
 
-std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name, QString* error) {
+namespace {
+
+struct TmRule {
+    QString scope;
+    QHash<QString, QString> settings;
+};
+
+// A TextMate theme: an XML property list, <dict> with "name" and "settings" (an <array> of
+// <dict>s, the first without "scope": the editor's colours).
+std::optional<QList<TmRule>> parseTmTheme(const QByteArray& xml, QString* themeName, QString* error) {
+    using Rule = TmRule;
+    QList<Rule> rules;
+    QXmlStreamReader r(xml);
+    QString key;
+    int depth = 0;           // of <dict>s
+    bool inSettingsArray = false;
+    Rule rule;
+    bool inRuleSettings = false;
+    while (!r.atEnd()) {
+        r.readNext();
+        if (r.isStartElement()) {
+            const QStringView tag = r.name();
+            if (tag == QLatin1String("dict")) {
+                ++depth;
+                if (inSettingsArray && depth == 2) rule = {};
+                if (inSettingsArray && depth == 3) inRuleSettings = true;
+            } else if (tag == QLatin1String("array")) {
+                if (depth == 1 && key == QLatin1String("settings")) inSettingsArray = true;
+            } else if (tag == QLatin1String("key")) {
+                key = r.readElementText();
+            } else if (tag == QLatin1String("string")) {
+                const QString text = r.readElementText();
+                if (depth == 1 && key == QLatin1String("name")) {
+                    if (themeName) *themeName = text;
+                } else if (inSettingsArray && depth == 2 && key == QLatin1String("scope")) {
+                    rule.scope = text;
+                } else if (inRuleSettings) {
+                    rule.settings.insert(key, text);
+                }
+            }
+        } else if (r.isEndElement()) {
+            const QStringView tag = r.name();
+            if (tag == QLatin1String("dict")) {
+                if (inSettingsArray && depth == 3) inRuleSettings = false;
+                if (inSettingsArray && depth == 2) rules.append(rule);
+                --depth;
+            } else if (tag == QLatin1String("array") && depth == 1) {
+                inSettingsArray = false;
+            }
+        }
+    }
+    if (r.hasError() || rules.isEmpty()) {
+        if (error) *error = r.hasError() ? r.errorString() : QCoreApplication::translate("Theme", "not a TextMate theme");
+        return std::nullopt;
+    }
+    return rules;
+}
+
+// T-17: VS Code's tokenColors from a TextMate theme's rules (the first, the editor's, left out).
+QJsonArray tokenColorsOf(const QList<TmRule>& rules) {
+    QJsonArray out;
+    for (qsizetype i = 1; i < rules.size(); ++i) {
+        QJsonObject settings;
+        for (auto it = rules[i].settings.cbegin(); it != rules[i].settings.cend(); ++it) settings.insert(it.key(), it.value());
+        out.append(QJsonObject{{QStringLiteral("scope"), rules[i].scope}, {QStringLiteral("settings"), settings}});
+    }
+    return out;
+}
+
+// T-17: the theme with what it includes, as VS Code reads it: its colours over theirs, its
+// rules first (here, the first rule of a category wins).
+std::optional<QJsonObject> resolveVsCode(QJsonObject root, const QString& path, const Loader& load, int depth, QString* error) {
+    auto fail = [error](const QString& message) -> std::optional<QJsonObject> {
+        if (error) *error = message;
+        return std::nullopt;
+    };
+    if (depth > 8) return fail(QCoreApplication::translate("Theme", "the themes include each other"));
+    auto loadFile = [&](const QString& relative) -> std::optional<QByteArray> {
+        if (!load) return std::nullopt;
+        return load(resolvePath(path, relative));
+    };
+    // "tokenColors": "./file": its rules.
+    if (const QJsonValue tokens = root.value(QLatin1String("tokenColors")); tokens.isString()) {
+        const std::optional<QByteArray> data = loadFile(tokens.toString());
+        if (!data) return fail(QCoreApplication::translate("Theme", "%1 is not there").arg(tokens.toString()));
+        QJsonArray rules;
+        if (tokens.toString().endsWith(QLatin1String(".tmTheme"), Qt::CaseInsensitive)) {
+            const std::optional<QList<TmRule>> tm = parseTmTheme(*data, nullptr, error);
+            if (!tm) return std::nullopt;
+            rules = tokenColorsOf(*tm);
+        } else {
+            const QJsonDocument doc = parseJsonc(*data);
+            rules = doc.isArray() ? doc.array() : doc.object().value(QLatin1String("tokenColors")).toArray();
+        }
+        root.insert(QStringLiteral("tokenColors"), rules);
+    }
+    const QString include = root.value(QLatin1String("include")).toString();
+    if (include.isEmpty()) return root;
+    const std::optional<QByteArray> data = loadFile(include);
+    if (!data) return fail(QCoreApplication::translate("Theme", "%1, which it includes, is not there").arg(include));
     QString parseError;
-    const QJsonObject root = parseJsonc(json, &parseError).object();
-    if (root.isEmpty() || (!root.contains(QLatin1String("colors")) && !root.contains(QLatin1String("tokenColors")))) {
+    const QJsonObject included = parseJsonc(*data, &parseError).object();
+    if (included.isEmpty()) return fail(QStringLiteral("%1: %2").arg(include, parseError));
+    const std::optional<QJsonObject> base = resolveVsCode(included, resolvePath(path, include), load, depth + 1, error);
+    if (!base) return std::nullopt;
+    QJsonObject colors = base->value(QLatin1String("colors")).toObject();
+    const QJsonObject own = root.value(QLatin1String("colors")).toObject();
+    for (auto it = own.begin(); it != own.end(); ++it) colors.insert(it.key(), it.value());
+    QJsonArray rules = root.value(QLatin1String("tokenColors")).toArray();
+    for (const QJsonValue& v : base->value(QLatin1String("tokenColors")).toArray()) rules.append(v);
+    QJsonObject merged = root;
+    merged.remove(QStringLiteral("include"));
+    merged.insert(QStringLiteral("colors"), colors);
+    merged.insert(QStringLiteral("tokenColors"), rules);
+    if (!merged.contains(QLatin1String("type")) && base->contains(QLatin1String("type"))) merged.insert(QStringLiteral("type"), base->value(QLatin1String("type")));
+    return merged;
+}
+
+}  // namespace
+
+std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name, QString* error, const QString& path, const Loader& load) {
+    QString parseError;
+    const QJsonObject file = parseJsonc(json, &parseError).object();
+    if (file.isEmpty() || (!file.contains(QLatin1String("colors")) && !file.contains(QLatin1String("tokenColors")) &&
+                           !file.contains(QLatin1String("include")))) {
         if (error) *error = parseError.isEmpty() ? QCoreApplication::translate("Theme", "not a VS Code colour theme") : parseError;
         return std::nullopt;
     }
+    const std::optional<QJsonObject> resolved = resolveVsCode(file, path, load, 0, error);
+    if (!resolved) return std::nullopt;
+    const QJsonObject& root = *resolved;
     const QJsonObject colors = root.value(QLatin1String("colors")).toObject();
     auto c = [&colors](const char* key) { return colour(colors.value(QLatin1String(key)).toString()); };
     const QString background = c("editor.background");
@@ -156,54 +281,35 @@ std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name
     return b.text(dark, QStringLiteral("VS Code"));
 }
 
+QString resolvePath(const QString& from, const QString& relative) {
+    const qsizetype slash = from.lastIndexOf(u'/');
+    const QString folder = slash < 0 ? QString() : from.left(slash + 1);
+    QString path = QDir::cleanPath(folder + relative);
+    if (path.startsWith(QLatin1String("./"))) path = path.mid(2);
+    return path;
+}
+
+QList<ExtensionTheme> extensionThemes(const QByteArray& packageJson, const QString& folder) {
+    QList<ExtensionTheme> out;
+    const QJsonObject package = parseJsonc(packageJson).object();
+    const QString base = folder.isEmpty() || folder.endsWith(u'/') ? folder : folder + u'/';
+    for (const QJsonValue& v : package.value(QLatin1String("contributes")).toObject().value(QLatin1String("themes")).toArray()) {
+        const QJsonObject theme = v.toObject();
+        const QString path = theme.value(QLatin1String("path")).toString();
+        if (path.isEmpty()) continue;
+        QString label = theme.value(QLatin1String("label")).toString();
+        if (label.isEmpty()) label = theme.value(QLatin1String("id")).toString();
+        if (label.isEmpty()) label = path.section(u'/', -1).section(u'.', 0, 0);
+        out.append({label, resolvePath(base, path)});
+    }
+    return out;
+}
+
 std::optional<QByteArray> fromTmTheme(const QByteArray& xml, const QString& name, QString* error) {
-    // An XML property list: <dict> with "name" and "settings" (an <array> of <dict>s, the first
-    // without "scope": the editor's colours).
-    struct Rule {
-        QString scope;
-        QHash<QString, QString> settings;
-    };
-    QList<Rule> rules;
     QString themeName;
-    QXmlStreamReader r(xml);
-    QString key;
-    int depth = 0;           // of <dict>s
-    bool inSettingsArray = false;
-    Rule rule;
-    bool inRuleSettings = false;
-    while (!r.atEnd()) {
-        r.readNext();
-        if (r.isStartElement()) {
-            const QStringView tag = r.name();
-            if (tag == QLatin1String("dict")) {
-                ++depth;
-                if (inSettingsArray && depth == 2) rule = {};
-                if (inSettingsArray && depth == 3) inRuleSettings = true;
-            } else if (tag == QLatin1String("array")) {
-                if (depth == 1 && key == QLatin1String("settings")) inSettingsArray = true;
-            } else if (tag == QLatin1String("key")) {
-                key = r.readElementText();
-            } else if (tag == QLatin1String("string")) {
-                const QString text = r.readElementText();
-                if (depth == 1 && key == QLatin1String("name")) themeName = text;
-                else if (inSettingsArray && depth == 2 && key == QLatin1String("scope")) rule.scope = text;
-                else if (inRuleSettings) rule.settings.insert(key, text);
-            }
-        } else if (r.isEndElement()) {
-            const QStringView tag = r.name();
-            if (tag == QLatin1String("dict")) {
-                if (inSettingsArray && depth == 3) inRuleSettings = false;
-                if (inSettingsArray && depth == 2) rules.append(rule);
-                --depth;
-            } else if (tag == QLatin1String("array") && depth == 1) {
-                inSettingsArray = false;
-            }
-        }
-    }
-    if (r.hasError() || rules.isEmpty()) {
-        if (error) *error = r.hasError() ? r.errorString() : QCoreApplication::translate("Theme", "not a TextMate theme");
-        return std::nullopt;
-    }
+    const std::optional<QList<TmRule>> parsed = parseTmTheme(xml, &themeName, error);
+    if (!parsed) return std::nullopt;
+    const QList<TmRule>& rules = *parsed;
     Builder b(name.isEmpty() ? themeName : name);
     const QHash<QString, QString>& general = rules.first().settings;
     auto g = [&general](const char* key) { return colour(general.value(QLatin1String(key))); };
@@ -229,11 +335,12 @@ std::optional<QByteArray> fromTmTheme(const QByteArray& xml, const QString& name
     return b.text(!background.isEmpty() && isDark(background), QStringLiteral("TextMate"));
 }
 
-std::optional<QByteArray> convert(const QByteArray& data, const QString& name, QString* error) {
+std::optional<QByteArray> convert(const QByteArray& data, const QString& name, QString* error, const QString& path, const Loader& load) {
     const QByteArray start = data.trimmed().left(200);
     if (start.startsWith("<?xml") || start.startsWith("<plist") || start.contains("<!DOCTYPE plist")) return fromTmTheme(data, name, error);
     const QJsonObject root = parseJsonc(data).object();
-    if (root.contains(QLatin1String("tokenColors")) || root.contains(QLatin1String("colors"))) return fromVsCode(data, name, error);
+    if (root.contains(QLatin1String("tokenColors")) || root.contains(QLatin1String("colors")) || root.contains(QLatin1String("include")))
+        return fromVsCode(data, name, error, path, load);
     if (error) error->clear();
     return std::nullopt;  // a PlumaCode theme (or not a theme: Theme::load says)
 }
