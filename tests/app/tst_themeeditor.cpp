@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // T-01 to T-08: the theme editor. Changes show at once in every window, undo, redo and
 // discard work, a built-in theme is saved as a new file with only what changes (and chosen in

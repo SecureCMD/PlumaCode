@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-40: conflict markers found (with and without diff3's base, CRLF, half markers left out)
 // and resolved by keeping one side or both.

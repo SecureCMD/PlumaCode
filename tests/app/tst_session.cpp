@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Session (F-06) and recent files (F-07): closing keeps the tabs and their unsaved changes
 // without asking (hot exit), and the next start brings them back as they were.

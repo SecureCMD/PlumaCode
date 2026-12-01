@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // DG-01: which lines of a text differ from another version of it (its version in git, or the
 // one saved on disk), as the change marks in the editor's margin show them: lines added, lines

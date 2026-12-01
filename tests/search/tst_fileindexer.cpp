@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Listing the files of an open folder (B-03, B-05): .gitignore files at every level, the
 // repository's rules above the folder, excluded folders and files, and the time it takes with

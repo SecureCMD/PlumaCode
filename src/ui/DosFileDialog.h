@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // K-13: an open and save dialog of PlumaCode's own, as in MS-DOS programs: the folder's
 // folders ([name]) and files in a list, worked with the arrows, Enter (into a folder, or

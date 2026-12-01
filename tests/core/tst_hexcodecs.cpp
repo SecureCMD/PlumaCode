@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-28: decompressing and decoding, compressing and encoding. HX-33: IPS and BPS patches.
 // HX-29: XOR keys. HX-32: Intel HEX and S-record. HX-34: character tables, relative search.

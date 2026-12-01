@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Markdown editing commands driven by real key presses: bold/italic, Enter in lists, quotes and
 // code, Tab/Shift+Tab. States are written as text with "‸" for the cursor and "‹…›" for the

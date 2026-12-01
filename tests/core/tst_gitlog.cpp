@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-30: `git log` read, and the graph of branches laid out in lanes: a straight history, a
 // branch and its merge, two tips, and a layout that goes on from one page to the next.

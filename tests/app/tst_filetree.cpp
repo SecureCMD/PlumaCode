@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // F-08: the side bar's tree model (FileTreeModel), on the real disk and on a file system that
 // answers only when told to, as a remote one does (phase 7). QAbstractItemModelTester checks

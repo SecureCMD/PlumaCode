@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Sublime-style editing commands of EditorView (phase 3, block 1): multiple selections (E-02),
 // line commands (E-05), brackets (E-06) and folding (E-07).

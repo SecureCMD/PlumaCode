@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Part of the shared core (src/shared): plain C++20, no Qt, built into both the application and
 // plumacode-agent, so that a folder on a server is filtered and searched exactly as a local one.

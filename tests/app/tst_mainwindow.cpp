@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // MainWindow: tabs (U-01), opening and saving (F-01, F-02, F-10), unsaved-changes prompts and
 // the status bar (U-02, L-02). Prompts are answered by a scripted subclass.

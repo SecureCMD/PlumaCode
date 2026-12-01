@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-13: under the changed files, as in Tower: the commit's subject (counted: past 50
 // characters it says so, past 72 louder), its body, "Amend the last commit", and a button that

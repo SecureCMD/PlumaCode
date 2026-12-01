@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-28: the hex editor's selection decompressed or decoded, and compressed or encoded: zlib,
 // raw deflate and gzip (with the zlib that libgit2 bundles), .xz and .lzma (liblzma), Base64

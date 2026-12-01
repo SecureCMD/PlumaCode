@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Editing and searching (phase 2, block 3): undo (E-01), indentation (E-03), comments (E-04),
 // find and replace (B-01), go to line (B-02) and highlighting of the L-01 languages.

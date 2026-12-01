@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // DG-02, DG-14: a file's version in the index of its git repository (what `git add` left
 // there), for the change marks in the margin. Read with libgit2, inside PlumaCode ("builtin"),

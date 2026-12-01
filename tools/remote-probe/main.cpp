@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // remote-probe (phase 7): connects to a server with the system's ssh as PlumaCode will,
 // installs plumacode-agent through the same connection if it is missing (shared/Bootstrap.h),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Find and replace over the editor buffer (B-01), indentation detection (E-03) and the
 // language table: comment markers (E-04) and shebangs (L-01).

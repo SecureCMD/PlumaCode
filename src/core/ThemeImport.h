@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // T-13: themes of other editors as PlumaCode themes: a VS Code colour theme (.json, its
 // "colors" and "tokenColors") or a TextMate / Sublime Text theme (.tmTheme, an XML property

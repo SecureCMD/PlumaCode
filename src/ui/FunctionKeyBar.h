@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // K-06: a line of keys at the bottom of the window, as in Norton Commander: each key and what
 // it does where the focus is ("F2 Save", "F6 Zone"…). Clicking one does it too.

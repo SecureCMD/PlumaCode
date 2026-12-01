@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // NF-05: unsaved work survives a crash. The test runs itself as a child process ("--child"),
 // which edits documents and is then killed (SIGKILL / TerminateProcess). A new instance must

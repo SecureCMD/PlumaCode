@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // TT-01..03: a group of document tabs whose names are never cut short. The tabs that do not fit
 // are hidden (a run of whole tabs that always holds the current one is shown) and listed in a
