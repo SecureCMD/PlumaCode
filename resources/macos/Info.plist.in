@@ -159,6 +159,31 @@
                 <string>bash_profile</string>
                 <string>zprofile</string>
                 <string>sql</string>
+                <string>properties</string>
+                <string>scss</string>
+                <string>vue</string>
+                <string>svelte</string>
+                <string>cs</string>
+                <string>kt</string>
+                <string>swift</string>
+                <string>rb</string>
+                <string>php</string>
+                <string>pl</string>
+                <string>lua</string>
+                <string>r</string>
+                <string>fish</string>
+                <string>ps1</string>
+                <string>psm1</string>
+                <string>bat</string>
+                <string>cmd</string>
+                <string>cmake</string>
+                <string>mk</string>
+                <string>gradle</string>
+                <string>diff</string>
+                <string>patch</string>
+                <string>gitignore</string>
+                <string>gitattributes</string>
+                <string>editorconfig</string>
             </array>
         </dict>
     </array>

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 SecureCMD
 //
-// MAC-02, MAC-03: whether the Finder extension is on (from pluginkit), and the dialog that
-// turns it on.
+// MAC-02, MAC-03: whether the Finder extension is on (from pluginkit), and the view that turns
+// it on (in the System Integration panel, SYS-01).
 
 #include <QAction>
 #include <QPushButton>
 #include <QTest>
 
 #include "app/FinderIntegration.h"
-#include "ui/FinderIntegrationDialog.h"
+#include "ui/FinderIntegrationView.h"
 #include "ui/MainWindow.h"
 
 using finder::State;
@@ -46,11 +46,11 @@ private slots:
         QVERIFY(finder::registeredPaths(QString()).isEmpty());
     }
 
-    void dialog() {
+    void view() {
         State state = State::Disabled;
         int enabled = 0;
         bool fail = false;
-        FinderIntegrationDialog dialog(
+        FinderIntegrationView dialog(
             nullptr, [&state] { return state; },
             [&](QString* error) {
                 ++enabled;
@@ -84,12 +84,12 @@ private slots:
 
     void command() {
         MainWindow w;
-#ifdef Q_OS_MACOS
-        QAction* action = w.commands().action(QStringLiteral("finder_integration"));
-        QVERIFY(action);
-        QCOMPARE(action->menuRole(), QAction::ApplicationSpecificRole);
-#else
+        // SYS-01: Finder is in the System Integration panel, on macOS in the application menu.
         QVERIFY(!w.commands().contains(QStringLiteral("finder_integration")));
+        QAction* action = w.commands().action(QStringLiteral("system_integration"));
+        QVERIFY(action);
+#ifdef Q_OS_MACOS
+        QCOMPARE(action->menuRole(), QAction::ApplicationSpecificRole);
 #endif
         // Tests are not in an app bundle.
         QVERIFY(finder::extensionPath().isEmpty());

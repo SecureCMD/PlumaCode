@@ -89,7 +89,8 @@ if (-not $InnoSetup) {
     $extensions = ".txt .text .md .markdown .log .csv .tsv .json .jsonc .xml .yaml .yml .toml .ini .cfg .conf .env " +
                   ".c .h .cc .cpp .cxx .hh .hpp .hxx .cs .java .kt .go .rs .swift .py .rb .php .pl .lua .r .sql " +
                   ".js .mjs .cjs .ts .tsx .jsx .css .scss .html .htm .vue .svelte .sh .bash .zsh .fish .ps1 .psm1 .bat .cmd " +
-                  ".cmake .mk .gradle .properties .diff .patch .gitignore .gitattributes .editorconfig"
+                  ".cmake .mk .gradle .properties .diff .patch .gitignore .gitattributes .editorconfig " +
+                  ".xsd .xsl .plist .mts .cts .ipp .m .mm .pyw .pyi .ksh .bashrc .zshrc .profile .bash_profile .zprofile"
     $lines = foreach ($ext in $extensions.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)) {
         "Root: HKA; Subkey: `"Software\Classes\$ext\OpenWithProgids`"; ValueType: string; ValueName: `"PlumaCode.File`"; ValueData: `"`"; Flags: uninsdeletevalue"
         "Root: HKA; Subkey: `"Software\Classes\Applications\PlumaCode.exe\SupportedTypes`"; ValueType: string; ValueName: `"$ext`"; ValueData: `"`""
