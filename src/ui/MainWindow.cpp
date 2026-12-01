@@ -23,6 +23,7 @@
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressDialog>
@@ -352,8 +353,9 @@ void MainWindow::resolveTheme() {
         forcedColorScheme_ = true;
     }
     theme_ = s.resolveTheme(systemIsDark(), settings_->folder());
-    if (const std::optional<plumacode::Theme>& preview = themePreview()) theme_ = *preview;  // T-03
-    if (s.theme == Choice::File || s.theme == Choice::Dos) {
+    const std::optional<plumacode::Theme>& preview = themePreview();
+    if (preview) theme_ = *preview;  // T-03
+    if (preview || s.theme == Choice::File || s.theme == Choice::Dos) {
         hints->setColorScheme(theme_.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
         forcedColorScheme_ = true;
     }
@@ -1565,6 +1567,8 @@ void MainWindow::createMenus() {
     command(view, "compare_with", tr("&Compare With…"), [this] {
         if (const QStringList paths = askOpenPaths(); !paths.isEmpty()) compareWith(paths.first());
     });
+    // T-18: every theme there is, shown as one goes through them.
+    command(view, "select_theme", tr("Select Theme…"), [this] { showThemeSelector(); });
     // T-01: the theme editor, at the right of the window.
     command(view, "edit_theme", tr("T&heme Editor…"), [this] { editTheme(); });
     // T-17: a theme of PlumaCode, VS Code (.json, or the extension, .vsix) or TextMate.
@@ -1949,6 +1953,78 @@ void MainWindow::setThemePreview(const std::optional<plumacode::Theme>& theme) {
     themePreview() = theme;
     for (QWidget* w : QApplication::topLevelWidgets())
         if (auto* window = qobject_cast<MainWindow*>(w)) window->applySettings();
+}
+
+void MainWindow::showThemeSelector() {
+    using Choice = plumacode::Settings::ThemeChoice;
+    if (!themesPanel_) {
+        themesPanel_ = new QuickPanel(this);
+        // The theme of an item, from its value of the setting as the settings would read it.
+        auto themeOf = [this](int id) -> std::optional<plumacode::Theme> {
+            if (id < 0 || id >= themeValues_.size()) return std::nullopt;
+            const QByteArray json = QJsonDocument(QJsonObject{{QStringLiteral("theme"), themeValues_[id]}}).toJson();
+            QStringList problems;
+            std::optional<plumacode::Settings> s = plumacode::Settings::fromJsonc(json, settings_->settings(), &problems);
+            if (!s) return std::nullopt;
+            return s->resolveTheme(systemIsDark(), settings_->folder());
+        };
+        connect(themesPanel_, &QuickPanel::highlighted, this, [this, themeOf](int id) {
+            if (!themeSelectorPreviewing_) return;
+            if (std::optional<plumacode::Theme> theme = themeOf(id)) setThemePreview(*theme);
+        });
+        // Esc or a click elsewhere: back to the theme in use. After an Enter, accepted() comes
+        // next and the preview goes once the setting is written, without showing the old one.
+        connect(themesPanel_, &QuickPanel::closed, this, [this] {
+            QTimer::singleShot(0, this, [this] {
+                if (themeSelectorPreviewing_) {
+                    themeSelectorPreviewing_ = false;
+                    setThemePreview(std::nullopt);
+                }
+            });
+        });
+        connect(themesPanel_, &QuickPanel::accepted, this, [this](int id) {
+            if (id < 0 || id >= themeValues_.size()) return;
+            QString error;
+            if (!settings_->setValue({QStringLiteral("theme")}, themeValues_[id], &error)) {
+                showError(tr("Select Theme"), error);
+                return;
+            }
+            settings_->reload();
+            themeSelectorPreviewing_ = false;
+            setThemePreview(std::nullopt);
+        });
+    }
+    const plumacode::Settings& s = settings_->settings();
+    const QDir folder(settings_->folder());
+    QList<QuickPanel::Item> items;
+    themeValues_.clear();
+    int current = -1;
+    auto add = [&](const QString& name, const QString& detail, const QString& value, bool inUse) {
+        if (inUse) current = int(items.size());
+        items.append({name, inUse ? tr("in use") : detail, int(themeValues_.size()), 0, 0});
+        themeValues_.append(value);
+    };
+    add(tr("System"), tr("light or dark, as the system"), QStringLiteral("system"), s.theme == Choice::System);
+    add(tr("Light"), tr("built in"), QStringLiteral("light"), s.theme == Choice::Light);
+    add(tr("Dark"), tr("built in"), QStringLiteral("dark"), s.theme == Choice::Dark);
+    add(tr("DOS"), tr("built in"), QStringLiteral("dos"), s.theme == Choice::Dos);
+    // Those imported or saved (the settings' themes folder), and the one in use if elsewhere.
+    QStringList files;
+    for (const QFileInfo& info : QDir(folder.filePath(QStringLiteral("themes")))
+                                     .entryInfoList({QStringLiteral("*.jsonc"), QStringLiteral("*.json")}, QDir::Files, QDir::Name))
+        files << info.absoluteFilePath();
+    const QString inUseFile = s.theme == Choice::File ? QFileInfo(folder.absoluteFilePath(QDir::fromNativeSeparators(s.themeFile))).absoluteFilePath() : QString();
+    if (!inUseFile.isEmpty() && !files.contains(inUseFile)) files << inUseFile;
+    for (const QString& path : files) {
+        const std::optional<plumacode::Theme> theme = plumacode::Theme::load(path, nullptr, systemIsDark());
+        if (!theme) continue;
+        add(theme->name.isEmpty() ? QFileInfo(path).completeBaseName() : theme->name, plumacode::paths::fileName(path),
+            folder.relativeFilePath(path), path == inUseFile);
+    }
+    themeSelectorPreviewing_ = false;
+    themesPanel_->open(items, tr("Theme"));
+    if (current >= 0) themesPanel_->setCurrentRow(current);
+    themeSelectorPreviewing_ = true;  // from here on, what is highlighted is shown
 }
 
 // SYS-01: a panel at the right, as the theme editor.

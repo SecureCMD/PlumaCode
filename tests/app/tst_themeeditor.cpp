@@ -15,6 +15,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QMouseEvent>
+#include <QLineEdit>
 #include <QTemporaryDir>
 #include <QScrollBar>
 #include <QTest>
@@ -28,6 +29,7 @@
 #include "markdown/MarkdownView.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
+#include "ui/QuickPanel.h"
 #include "ui/StatusBar.h"
 #include "ui/ThemeEditor.h"
 #include "../core/ZipSamples.h"
@@ -286,6 +288,54 @@ private slots:
         const QString none = dir_.filePath(QStringLiteral("none.vsix"));
         QVERIFY(writeFile(none, zipsample::make({{QStringLiteral("extension/package.json"), "{}"}})));
         QVERIFY(!w.importTheme(none));
+    }
+
+    // T-18: View → Select Theme…: the built-in themes and those in the themes folder, each shown
+    // as it is highlighted, chosen with Enter, the one in use back with Esc.
+    void selector() {
+        QVERIFY(writeFile(config_ + QStringLiteral("/themes/sea.jsonc"),
+                          "{ \"name\": \"Sea\", \"dark\": true, \"editor\": { \"background\": \"#001122\" } }"));
+        QVERIFY(writeFile(config_ + QStringLiteral("/themes/broken.jsonc"), "[1, 2"));
+        Window w;
+        Window other;
+        QAction* select = w.commands().action(QStringLiteral("select_theme"));
+        QVERIFY(select);
+        select->trigger();
+        QuickPanel* panel = w.themeSelector();
+        QVERIFY(panel && panel->isOpen());
+        QStringList names;
+        for (const QuickPanel::Item& item : panel->shown()) names << item.text;
+        QCOMPARE(names, (QStringList{QStringLiteral("System"), QStringLiteral("Light"), QStringLiteral("Dark"),
+                                     QStringLiteral("DOS"), QStringLiteral("Sea")}));  // not the broken one
+        QCOMPARE(panel->currentRow(), 3);  // the one in use
+        QCOMPARE(panel->shown()[3].detail, QStringLiteral("in use"));
+        // Shown as it is highlighted, in every window.
+        panel->setCurrentRow(4);
+        QCOMPARE(w.theme().editor.background, plumacode::Rgb(0x001122));
+        QCOMPARE(other.theme().editor.background, plumacode::Rgb(0x001122));
+        panel->setCurrentRow(2);
+        QVERIFY(w.theme().dark);
+        // Esc: the one in use again, the settings as they were.
+        QTest::keyClick(panel->field(), Qt::Key_Escape);
+        QVERIFY(!panel->isOpen());
+        QTRY_COMPARE(other.theme().editor.background, plumacode::Rgb(0x0000AA));
+        QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"dos\""));
+        // Enter: chosen in the settings.
+        select->trigger();
+        panel->setCurrentRow(4);
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        QVERIFY(!panel->isOpen());
+        QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"themes/sea.jsonc\""));
+        QTest::qWait(20);  // the closing's deferred work: it must not bring the old one back
+        QCOMPARE(w.theme().editor.background, plumacode::Rgb(0x001122));
+        QTRY_COMPARE(other.theme().editor.background, plumacode::Rgb(0x001122));  // when it reads the settings
+        // Typed: filtered; a built-in one by name.
+        select->trigger();
+        QCOMPARE(panel->shown()[panel->currentRow()].text, QStringLiteral("Sea"));
+        QTest::keyClicks(panel->field(), QStringLiteral("light"));
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"light\""));
+        QVERIFY(!w.theme().dark);
     }
 
     // T-11: a value the file's variant for this appearance sets is changed in that variant.

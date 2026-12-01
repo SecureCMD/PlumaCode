@@ -276,6 +276,11 @@ public:
     // use with it. While it is open every window shows its theme (setThemePreview()).
     ThemeEditor* themeEditor();
     void editTheme();
+    // T-18: View → Select Theme…: the themes there are (the built-in ones and those in the
+    // settings' themes folder), each shown as the arrows reach it; Enter chooses it in the
+    // settings, Esc goes back to the one in use.
+    void showThemeSelector();
+    QuickPanel* themeSelector() const { return themesPanel_; }
     QDockWidget* themeEditorPanel() const { return themeDock_; }
     // SYS-01: the System Integration panel, shown (made the first time).
     SystemIntegrationPanel* showSystemIntegration();
@@ -478,6 +483,9 @@ private:
     QPointer<GitRepository> repository_;
     QPointer<QuickPanel> branchPanel_;
     QuickPanel* keysPanel_ = nullptr;
+    QuickPanel* themesPanel_ = nullptr;
+    QStringList themeValues_;
+    bool themeSelectorPreviewing_ = false;  // T-18: the "theme" setting of each item of themesPanel_
     QWidget* startScreen_ = nullptr;
     static QString recentText(const QString& path);
     QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
