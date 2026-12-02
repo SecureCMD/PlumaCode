@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.4.0
+
+A theme selector that previews every installed theme as you move through it; PlumaCode as the default application for the file types you choose, from a System Integration panel; VS Code themes imported straight from a `.vsix`; and tabs that close with their × again after a theme change.
 
 - **Theme selector:** View → Select Theme… lists every theme there is: System, Light, Dark, DOS and those you imported or saved. Each one shows in every window as you move to it; Enter chooses it, Esc goes back to the one you had.
 - **macOS application menu without repeats:** with more than one window open, Default Settings, System Integration… and Install 'plumacode' Command… showed once per window. Now they show once, and act on the window you are in.
