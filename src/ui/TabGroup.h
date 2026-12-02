@@ -34,6 +34,8 @@ public:
     // The colours of the tabs' names (the theme's), for the button's chevron: of the other
     // tabs, and of the current one (the button while the panel is open).
     void setTabTextColours(const QColor& text, const QColor& current);
+    // That colour (invalid without a theme's: the style's then), for the tabs' close buttons.
+    QColor tabTextColour(bool current) const { return current ? currentText_ : text_; }
 
     // The panel with the hidden tabs, under the button; its list.
     void showOverflow();
