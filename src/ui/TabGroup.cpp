@@ -14,7 +14,9 @@
 #include <QPainter>
 #include <QResizeEvent>
 #include <QStyleHints>
+#include <QStackedWidget>
 #include <QStyleOptionTab>
+#include <QSvgRenderer>
 #include <QTabBar>
 #include <QTimer>
 #include <QToolButton>
@@ -238,6 +240,52 @@ protected:
     }
 };
 
+// TT-06: the logo in grey, faint, centred where the documents go.
+class EmptyEditor : public QWidget {
+public:
+    explicit EmptyEditor(TabGroup* group) : QWidget(group), group_(group) {
+        setObjectName(QStringLiteral("emptyEditor"));
+        setAccessibleName(QCoreApplication::translate("TabGroup", "No open documents"));
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        const int side = std::min({width(), height()}) * 2 / 5;
+        const int size = std::clamp(side, 0, 280);
+        if (size < 48) return;  // too small to say anything
+        const qreal ratio = devicePixelRatioF();
+        const int pixels = qRound(size * ratio);
+        if (logo_.width() != pixels) {
+            QImage image(pixels, pixels, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QSvgRenderer svg(QStringLiteral(":/logo/plumacode.svg"));
+            QPainter painter(&image);
+            svg.render(&painter);
+            painter.end();
+            // Grey, keeping each pixel's alpha: a watermark, not a picture.
+            image = image.convertToFormat(QImage::Format_ARGB32);
+            for (int y = 0; y < image.height(); ++y) {
+                auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+                for (int x = 0; x < image.width(); ++x) {
+                    const int grey = qGray(line[x]);
+                    line[x] = qRgba(grey, grey, grey, qAlpha(line[x]));
+                }
+            }
+            logo_ = image;
+            logo_.setDevicePixelRatio(ratio);
+        }
+        QPainter painter(this);
+        // Fainter over a light background, where grey stands out more.
+        painter.setOpacity(palette().color(QPalette::Window).lightness() > 128 ? 0.12 : 0.16);
+        painter.drawImage(QPoint((width() - size) / 2, (height() - size) / 2), logo_);
+    }
+    void mouseDoubleClickEvent(QMouseEvent*) override { emit group_->emptyDoubleClicked(); }
+
+private:
+    TabGroup* group_;
+    QImage logo_;
+};
+
 }  // namespace
 
 TabGroup::TabGroup(QWidget* parent) : QTabWidget(parent) {
@@ -257,20 +305,39 @@ TabGroup::TabGroup(QWidget* parent) : QTabWidget(parent) {
     tabBar()->installEventFilter(this);
     connect(tabBar(), &QTabBar::currentChanged, this, &TabGroup::scheduleFit);
     connect(tabBar(), &QTabBar::tabMoved, this, &TabGroup::scheduleFit);
+
+    empty_ = new EmptyEditor(this);
+    updateEmpty();
+}
+
+void TabGroup::updateEmpty() {
+    const bool shown = count() == 0;
+    if (shown) {
+        // Over the pages' area, under the bar.
+        if (auto* stack = findChild<QStackedWidget*>(QString(), Qt::FindDirectChildrenOnly))
+            empty_->setGeometry(stack->geometry());
+        else
+            empty_->setGeometry(rect());
+        empty_->raise();
+    }
+    empty_->setVisible(shown);
 }
 
 void TabGroup::resizeEvent(QResizeEvent* event) {
     QTabWidget::resizeEvent(event);
+    updateEmpty();
     fitTabs();
 }
 
 void TabGroup::tabInserted(int index) {
     QTabWidget::tabInserted(index);
+    updateEmpty();
     scheduleFit();
 }
 
 void TabGroup::tabRemoved(int index) {
     QTabWidget::tabRemoved(index);
+    updateEmpty();
     scheduleFit();
 }
 

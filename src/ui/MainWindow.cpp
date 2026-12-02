@@ -1153,7 +1153,9 @@ void MainWindow::createMenus() {
     command(file, "save_all", tr("Save A&ll"), [this] { saveAll(); });
     file->addSeparator();
     command(file, "close_file", tr("&Close Tab"), [this] {
+        // TT-06: with no tabs left, as in VS Code, it closes the window.
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
+        else if (allTabs().isEmpty()) close();
     });
     command(file, "close_folder", tr("Close Fol&der"), [this] { closeFolder(); });
     command(file, "close_window", tr("Close W&indow"), [this] { close(); });
@@ -3208,6 +3210,10 @@ QTabWidget* MainWindow::createGroup() {
     connect(group, &QTabWidget::currentChanged, this, [this, group] {
         if (group == tabs_) currentChanged();
     });
+    connect(group, &TabGroup::emptyDoubleClicked, this, [this, group] {
+        tabs_ = group;
+        newDocument();
+    });
     return group;
 }
 
@@ -3979,11 +3985,8 @@ void MainWindow::discardTab(DocumentTab* tab) {
     group->removeTab(group->indexOf(tab));
     tab->detachView();
     tab->deleteLater();
-    if (documents().isEmpty()) {
-        newDocument();  // the window always keeps a document
-    } else {
-        removeIfEmpty(group);  // G-07
-    }
+    removeIfEmpty(group);  // G-07; the last group stays, empty, with the logo (TT-06)
+    if (group == tabs_ && group->count() == 0) currentChanged();
 }
 
 bool MainWindow::confirmClose(DocumentTab* tab) {
@@ -4000,7 +4003,7 @@ bool MainWindow::confirmClose(DocumentTab* tab) {
 
 bool MainWindow::closeTab(DocumentTab* tab) {
     if (!tab || !confirmClose(tab)) return false;
-    discardTab(tab);  // the window always keeps a document
+    discardTab(tab);
     return true;
 }
 
@@ -4118,7 +4121,10 @@ void MainWindow::updateTabTitles() {
 void MainWindow::updateTitle() {
     DocumentTab* tab = currentDocument();
     if (!tab) {
-        setWindowTitle(QStringLiteral("PlumaCode"));
+        setWindowFilePath(QString());
+        setWindowModified(false);
+        setWindowTitle(folder_.isEmpty() ? QStringLiteral("PlumaCode")
+                                         : plumacode::paths::fileName(folder_) + QStringLiteral(" — PlumaCode"));
         return;
     }
     // macOS shows the file's icon in the title bar; a server's file has none here.

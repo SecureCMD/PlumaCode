@@ -138,10 +138,11 @@ private slots:
         run(w, "move_to_group_2");
         QCOMPARE(w.groupCount(), 1);
         QCOMPARE(w.documents().size(), 1);
-        // The last document of the window: an empty one takes its place.
+        // The last document of the window: the group stays, empty (TT-06).
         QVERIFY(w.closeTab(w.currentDocument()));
-        QCOMPARE(w.documents().size(), 1);
-        QVERIFY(w.currentDocument()->isUntitled());
+        QCOMPARE(w.documents().size(), 0);
+        QCOMPARE(w.groupCount(), 1);
+        QVERIFY(!w.currentDocument());
         // Two files with the same name in different groups show their folders.
         QVERIFY(w.openFile(files_ + QStringLiteral("/one/same.txt")));
         QVERIFY(w.openFile(files_ + QStringLiteral("/two/same.txt")));
