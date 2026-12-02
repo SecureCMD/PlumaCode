@@ -6023,6 +6023,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>Close Tab</source>
         <translation>Cerrar pestaña</translation>
     </message>
+    <message>
+        <source>No open documents</source>
+        <translation>Ningún documento abierto</translation>
+    </message>
 </context>
 <context>
     <name>Theme</name>

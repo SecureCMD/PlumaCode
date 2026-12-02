@@ -299,6 +299,11 @@ qt_add_resources(plumaapp "fonts"
         "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_ToshibaSat_8x16.ttf"
         "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_IBM_BIOS.ttf"
         "${PROJECT_SOURCE_DIR}/resources/fonts/PxPlus_Amstrad_PC.ttf")
+# TT-06: the logo shown faint where the documents go, while there are none.
+qt_add_resources(plumaapp "logo"
+    PREFIX "/logo"
+    BASE "${PROJECT_SOURCE_DIR}/resources/icons"
+    FILES "${PROJECT_SOURCE_DIR}/resources/icons/plumacode.svg")
 qt_add_resources(plumaapp "keymaps"
     PREFIX "/keymaps"
     BASE "${PROJECT_SOURCE_DIR}/resources/keymaps"

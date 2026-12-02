@@ -233,7 +233,7 @@ void TestRecovery::backupsFollowTheDocumentState() {
 
     // The timers alone write the copy, without flush().
     store.setDelays(30, 100);
-    type(w.currentDocument(), "timer");
+    type(w.newDocument(), "timer");  // TT-06: closing the last tab leaves none
     QTRY_COMPARE_WITH_TIMEOUT(countBackups(store.sessionPath()), 1, 2000);
 }
 

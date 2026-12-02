@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **The last tab closes too, as in VS Code:** closing every tab leaves the window empty, with PlumaCode's logo faint in the middle, instead of an untitled document that could not be closed. Double-click there for a new document, or open a file; Close Tab (Cmd/Ctrl+W) in an empty window closes it.
+
 ## 3.4.0
 
 A theme selector that previews every installed theme as you move through it; PlumaCode as the default application for the file types you choose, from a System Integration panel; VS Code themes imported straight from a `.vsix`; and tabs that close with their × again after a theme change.
