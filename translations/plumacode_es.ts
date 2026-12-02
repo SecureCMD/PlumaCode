@@ -6019,6 +6019,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>Tabs that do not fit: %1</source>
         <translation>Pestañas que no caben: %1</translation>
     </message>
+    <message>
+        <source>Close Tab</source>
+        <translation>Cerrar pestaña</translation>
+    </message>
 </context>
 <context>
     <name>Theme</name>
