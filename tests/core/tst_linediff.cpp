@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // DG-01: the changed lines between two versions of a text, as the margin marks them.
 

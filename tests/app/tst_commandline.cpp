@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // MAC-05: the plumacode command. Its arguments, the requests it sends to the PlumaCode that is
 // running, waiting for the files to be closed (-w), one instance at a time, and installing the

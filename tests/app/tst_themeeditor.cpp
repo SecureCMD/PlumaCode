@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // T-01 to T-08: the theme editor. Changes show at once in every window, undo, redo and
 // discard work, a built-in theme is saved as a new file with only what changes (and chosen in
@@ -15,6 +15,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QMouseEvent>
+#include <QLineEdit>
 #include <QTemporaryDir>
 #include <QScrollBar>
 #include <QTest>
@@ -28,8 +29,10 @@
 #include "markdown/MarkdownView.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
+#include "ui/QuickPanel.h"
 #include "ui/StatusBar.h"
 #include "ui/ThemeEditor.h"
+#include "../core/ZipSamples.h"
 
 namespace {
 
@@ -47,9 +50,17 @@ QByteArray readFile(const QString& path) {
 class Window : public MainWindow {
 public:
     QString themeName = QStringLiteral("Night Shift");
+    QString themeFile;
+    QStringList offered;  // T-17: the themes of an extension it was asked to choose from
+    int choice = -1;
 
 protected:
     QString askThemeName(const QString&) override { return themeName; }
+    QString askThemeFile(bool, const QString&) override { return themeFile; }
+    int askThemeChoice(const QStringList& labels) override {
+        offered = labels;
+        return choice;
+    }
     void showError(const QString&, const QString& text) override { qWarning("error: %s", qPrintable(text)); }
 };
 
@@ -242,6 +253,89 @@ private slots:
         const QString broken = dir_.filePath(QStringLiteral("broken.jsonc"));
         QVERIFY(writeFile(broken, "[1, 2"));
         QVERIFY(!w.importTheme(broken));
+    }
+
+    // T-17: View → Import Theme… takes a VS Code extension (.vsix) as it is: its themes, one
+    // chosen, with what they include.
+    void importFromAVsCodeExtension() {
+        const QByteArray package = "{ \"contributes\": { \"themes\": ["
+                                   "{ \"label\": \"Deep Sea\", \"path\": \"./themes/deep.json\" },"
+                                   "{ \"label\": \"Deep Sea: Darker\", \"path\": \"./themes/darker.json\" } ] } }";
+        const QByteArray deep = "{ \"type\": \"dark\", \"colors\": { \"editor.background\": \"#001122\" },"
+                                "  \"tokenColors\": [ { \"scope\": \"comment\", \"settings\": { \"foreground\": \"#445566\" } } ] }";
+        const QByteArray darker = "{ \"include\": \"./deep.json\", \"colors\": { \"editor.background\": \"#000811\" } }";
+        const QString vsix = dir_.filePath(QStringLiteral("deep-sea-%1.vsix").arg(count_));
+        QVERIFY(writeFile(vsix, zipsample::make({{QStringLiteral("extension/package.json"), package},
+                                                  {QStringLiteral("extension/themes/deep.json"), deep},
+                                                  {QStringLiteral("extension/themes/darker.json"), darker},
+                                                  {QStringLiteral("[Content_Types].xml"), "<Types/>"}})));
+        Window w;
+        QAction* import = w.commands().action(QStringLiteral("import_theme"));
+        QVERIFY(import);
+        QCOMPARE(import->text(), QStringLiteral("Import Theme…"));
+        // Cancelled: nothing changes.
+        w.themeFile = vsix;
+        import->trigger();
+        QCOMPARE(w.offered, (QStringList{QStringLiteral("Deep Sea"), QStringLiteral("Deep Sea: Darker")}));
+        QCOMPARE(w.theme().editor.background, plumacode::Rgb(0x0000AA));
+        // The second: its own background, and the comments of the one it includes.
+        w.choice = 1;
+        import->trigger();
+        QCOMPARE(w.theme().editor.background, plumacode::Rgb(0x000811));
+        QCOMPARE(w.theme().style(plumacode::Token::Comment).color, plumacode::Rgb(0x445566));
+        QVERIFY(QFileInfo::exists(config_ + QStringLiteral("/themes/Deep Sea- Darker.jsonc")));
+        // An extension without themes is refused.
+        const QString none = dir_.filePath(QStringLiteral("none.vsix"));
+        QVERIFY(writeFile(none, zipsample::make({{QStringLiteral("extension/package.json"), "{}"}})));
+        QVERIFY(!w.importTheme(none));
+    }
+
+    // T-18: View → Select Theme…: the built-in themes and those in the themes folder, each shown
+    // as it is highlighted, chosen with Enter, the one in use back with Esc.
+    void selector() {
+        QVERIFY(writeFile(config_ + QStringLiteral("/themes/sea.jsonc"),
+                          "{ \"name\": \"Sea\", \"dark\": true, \"editor\": { \"background\": \"#001122\" } }"));
+        QVERIFY(writeFile(config_ + QStringLiteral("/themes/broken.jsonc"), "[1, 2"));
+        Window w;
+        Window other;
+        QAction* select = w.commands().action(QStringLiteral("select_theme"));
+        QVERIFY(select);
+        select->trigger();
+        QuickPanel* panel = w.themeSelector();
+        QVERIFY(panel && panel->isOpen());
+        QStringList names;
+        for (const QuickPanel::Item& item : panel->shown()) names << item.text;
+        QCOMPARE(names, (QStringList{QStringLiteral("System"), QStringLiteral("Light"), QStringLiteral("Dark"),
+                                     QStringLiteral("DOS"), QStringLiteral("Sea")}));  // not the broken one
+        QCOMPARE(panel->currentRow(), 3);  // the one in use
+        QCOMPARE(panel->shown()[3].detail, QStringLiteral("in use"));
+        // Shown as it is highlighted, in every window.
+        panel->setCurrentRow(4);
+        QCOMPARE(w.theme().editor.background, plumacode::Rgb(0x001122));
+        QCOMPARE(other.theme().editor.background, plumacode::Rgb(0x001122));
+        panel->setCurrentRow(2);
+        QVERIFY(w.theme().dark);
+        // Esc: the one in use again, the settings as they were.
+        QTest::keyClick(panel->field(), Qt::Key_Escape);
+        QVERIFY(!panel->isOpen());
+        QTRY_COMPARE(other.theme().editor.background, plumacode::Rgb(0x0000AA));
+        QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"dos\""));
+        // Enter: chosen in the settings.
+        select->trigger();
+        panel->setCurrentRow(4);
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        QVERIFY(!panel->isOpen());
+        QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"themes/sea.jsonc\""));
+        QTest::qWait(20);  // the closing's deferred work: it must not bring the old one back
+        QCOMPARE(w.theme().editor.background, plumacode::Rgb(0x001122));
+        QTRY_COMPARE(other.theme().editor.background, plumacode::Rgb(0x001122));  // when it reads the settings
+        // Typed: filtered; a built-in one by name.
+        select->trigger();
+        QCOMPARE(panel->shown()[panel->currentRow()].text, QStringLiteral("Sea"));
+        QTest::keyClicks(panel->field(), QStringLiteral("light"));
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"light\""));
+        QVERIFY(!w.theme().dark);
     }
 
     // T-11: a value the file's variant for this appearance sets is changed in that variant.

@@ -26,7 +26,8 @@ From the [releases](https://github.com/SecureCMD/PlumaCode/releases):
 - **Markdown live preview:** edit Markdown directly on the rendered document, switch to
   source with one keystroke. The file is never reformatted.
 - **OS integration:** "Open with", Finder toolbar button and context menu on macOS, Explorer
-  context menu on Windows, `.desktop` integration on Linux.
+  context menu on Windows, `.desktop` integration on Linux; make PlumaCode the default
+  application for the file types you tick, from the app.
 - **Accessible:** everything works from the keyboard, and screen readers (VoiceOver, NVDA,
   Orca) read the editor, its caret and selections, the panels and the dialogs.
 
@@ -39,15 +40,18 @@ and the IBM VGA font everywhere. The fonts are a selection of VileR's
 PlumaCode: `"fontFamily"` in the settings chooses another one (`"Px437 IBM EGA 8x14"`,
 `"Px437 IBM BIOS"`…; the list is in the settings file). They are drawn at whole multiples of their
 pixel size, where they stay sharp, and the zoom goes one multiple at a time. `"theme": "system"`
-(or `"light"`, `"dark"`) and `"fontFamily": ""` go back to a modern look. The Markdown preview
+(or `"light"`, `"dark"`) and `"fontFamily": ""` go back to a modern look; **View → Select Theme…** goes through every theme there is
+(the built-in ones and yours), showing each as you reach it, and Enter chooses it. The Markdown preview
 keeps its proportional fonts.
 
 **View → Theme Editor…** (Cmd/Ctrl+K, Cmd/Ctrl+T) changes the colours and fonts while you see
 them: every part of the theme is in a list (the editor, the syntax colours, the window, the
 fonts, the Markdown preview), each with a colour picker that has the 16 VGA colours, the
 theme's own and a screen colour picker. Changes show at once in every window; **What Is
-This?** and a click on anything finds what colours it. **Import…** also takes VS Code colour themes (`.json`) and TextMate or Sublime Text themes
-(`.tmTheme`), converted. **Save Theme…** writes your own theme
+This?** and a click on anything finds what colours it. **View → Import Theme…** (or **Import…**
+in the editor) also takes VS Code colour themes: the theme's `.json` (with the themes it
+includes) or the whole extension, `.vsix`, choosing among its themes; and TextMate or Sublime
+Text themes (`.tmTheme`), converted. **Save Theme…** writes your own theme
 in `themes/` next to the settings, with only what you changed, and chooses it; a theme of your
 own is changed in place, keeping your comments. Closing without saving goes back to the theme
 you had. A theme file starts from a built-in one with `"base": "dos"` (or `"light"`, `"dark"`). It can
@@ -509,14 +513,30 @@ from Server**). `"remote"` in the settings sets another `ssh` or another folder 
 The helper reads and writes files, searches, and runs the server's `git` for the repository
 window; it runs no other program.
 
+## Default application for file types
+
+**System Integration…** (in the PlumaCode menu on macOS, in File elsewhere) opens a panel in
+the window with the file types PlumaCode can open, in groups (text, Markdown, data and
+configuration, web, code, shell and build, dotfiles). Tick one and PlumaCode opens those files
+when you double-click them; untick it and they go back to the application they had. A group's
+tick does all of it. **Check Again** reads what the system has, if it was changed elsewhere.
+
+- **macOS:** by each extension's type in LaunchServices; extensions of the same type (`.yml`
+  and `.yaml`) change together. Only the app in its bundle (`PlumaCode.app`) can do it.
+- **Windows:** in your user's registry. If you chose another application for a type in
+  Windows itself, only Windows can change that: its "Open with" window asks, choose PlumaCode
+  with "Always".
+- **Linux:** in `~/.config/mimeapps.list`, as `xdg-mime` does, by MIME type. It needs
+  `plumacode.desktop` installed (the `.deb` installs it).
+
 ## macOS
 
 - **Finder:** on the startup disk, right click on files or folders → **Open in PlumaCode**;
   right click on the background of a folder → **New File…** (asks for the name, `.txt` by default, and opens it; a
   `.md` file opens in the live preview). macOS keeps the extension off until you turn it on:
-  **PlumaCode → Finder Integration…** does it, and explains how to add the toolbar button.
-  PlumaCode also appears in **Open With** for text and source files, without becoming their
-  default application.
+  **PlumaCode → System Integration…** does it, and explains how to add the toolbar button.
+  On the first start a bar in the window offers it. PlumaCode also appears in **Open With** for
+  text and source files, without becoming their default application unless you choose it.
 - **Terminal:** **PlumaCode → Install 'plumacode' Command…** links `/usr/local/bin/plumacode`.
   `plumacode file`, `plumacode .` (the current folder), `plumacode -n` (a new window) and
   `plumacode -w file` (waits until the tab is closed: `git config --global core.editor
@@ -666,7 +686,7 @@ for macOS next to it; commit the results.
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, first results in under a second with 50 000 files, and a window with that folder never stalls |
 | `tst_bench2` | The 2.0's targets: a new window with 10 000 files painted in < 150 ms, memory per window and per view, a theme change in 4 windows of 8 groups in < 100 ms, typing with 100 MB in 4 groups within 16 ms |
-| `tst_themeimport` | VS Code and TextMate themes converted to PlumaCode themes: the editor's colours, the syntax categories by scope, the window's colours |
+| `tst_themeimport` | VS Code and TextMate themes converted to PlumaCode themes: the editor's colours, the syntax categories by scope, the window's colours; themes that include others; a VS Code extension's themes; zip archives |
 | `tst_linediff` | The changed lines between two versions of a text: added, modified, deleted, several changes, too different, 10 MB quickly |
 | `tst_changemarks` | The change marks: against the saved file and against git (libgit2 and the system's git), `git add` moves them, untracked files have none, every view shows them, Next/Previous Change, a git that cannot run, the size limit |
 | `tst_themeeditor` | The theme editor: changes in every window at once, undo, redo, discard, saving a built-in theme as a new file with only the changes (and choosing it), changing a theme of your own in place with its comments, What Is This?, closing without saving |
@@ -681,7 +701,8 @@ for macOS next to it; commit the results.
 | `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
 | `tst_urlscheme` | `plumacode://` URLs from the Finder extension are checked (paths, limits, actions); New File numbers taken names and never writes over a file; folders open with the side bar |
-| `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the dialog that turns it on |
+| `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the view that turns it on |
+| `tst_systemintegration` | The file types offered are those the packages declare; Linux's `mimeapps.list` read and written; the System Integration panel's ticks; the first start's offer in the window |
 | `tst_commandline` | The `plumacode` command: options, requests to the running PlumaCode, one instance at a time, `-w` waits until the tab is closed, installing the link |
 | `finder_extension_bundle` | The app carries the Finder extension, signed with its sandbox (macOS) |
 | `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents, each into the window of its folder |

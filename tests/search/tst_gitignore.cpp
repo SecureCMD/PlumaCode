@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // .gitignore syntax (B-03, B-05): globs as git's wildmatch and the rules of gitignore(5),
 // with the examples of git's documentation.

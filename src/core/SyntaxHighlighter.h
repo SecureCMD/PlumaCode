@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Syntax highlighting with Lexilla outside Scintilla (e.g. code blocks in the Markdown view),
 // and the mapping from Lexilla styles to theme token kinds shared by every view.

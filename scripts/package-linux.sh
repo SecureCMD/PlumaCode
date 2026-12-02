@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 SecureCMD
+# Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 #
 # Builds the Linux packages (LIN-01) for x86_64.
 #

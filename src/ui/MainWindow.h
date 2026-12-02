@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 
 #pragma once
 
@@ -46,6 +46,7 @@ class FunctionKeyBar;
 class MenuBarExtras;
 class QFileSystemWatcher;
 class QMimeData;
+class SystemIntegrationPanel;
 class ThemeEditor;
 class QKeyEvent;
 class QMenuBar;
@@ -275,7 +276,18 @@ public:
     // use with it. While it is open every window shows its theme (setThemePreview()).
     ThemeEditor* themeEditor();
     void editTheme();
+    // T-18: View → Select Theme…: the themes there are (the built-in ones and those in the
+    // settings' themes folder), each shown as the arrows reach it; Enter chooses it in the
+    // settings, Esc goes back to the one in use.
+    void showThemeSelector();
+    QuickPanel* themeSelector() const { return themesPanel_; }
     QDockWidget* themeEditorPanel() const { return themeDock_; }
+    // SYS-01: the System Integration panel, shown (made the first time).
+    SystemIntegrationPanel* showSystemIntegration();
+    QDockWidget* systemIntegrationPanel() const { return systemDock_; }
+    // MAC-08: the first start's offer of Finder and the file types, in the window's bar.
+    void offerSystemIntegration();
+    InfoBar* windowMessage() const { return windowBar_; }
     static void setThemePreview(const std::optional<plumacode::Theme>& theme);
     // T-12: copies a theme file into themes/ next to the settings and chooses it.
     bool importTheme(const QString& path);
@@ -410,6 +422,8 @@ protected:
     virtual QString askThemeName(const QString& suggested);
     // T-12: a theme file to export to (`save`) or import ("" if cancelled).
     virtual QString askThemeFile(bool save, const QString& name);
+    // T-17: which of a VS Code extension's themes to import (-1 if cancelled).
+    virtual int askThemeChoice(const QStringList& labels);
 
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -469,11 +483,18 @@ private:
     QPointer<GitRepository> repository_;
     QPointer<QuickPanel> branchPanel_;
     QuickPanel* keysPanel_ = nullptr;
+    QuickPanel* themesPanel_ = nullptr;
+    QStringList themeValues_;
+    bool themeSelectorPreviewing_ = false;  // T-18: the "theme" setting of each item of themesPanel_
     QWidget* startScreen_ = nullptr;
     static QString recentText(const QString& path);
     QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
     QList<QPointer<QAction>> keysActions_;
     QList<MainWindow*> allWindows() const;
+    // Every MainWindow of the application (allWindows() is the manager's, the visible ones).
+    static QList<MainWindow*> appWindows();
+    static void showAppMenuOf(MainWindow* active);
+    QList<QAction*> appMenuActions_;  // MAC-09: those in macOS's application menu
     QList<MainWindow*> otherWindows() const;
     QuickPanel* moveToWindowPanel_ = nullptr;
     QList<std::pair<QPointer<DocumentTab>, QPointer<DocumentTab>>> comparisons_;  // G-13
@@ -483,6 +504,9 @@ private:
     std::pair<MainWindow*, DocumentTab*> tabFromOtherWindow(const QMimeData* mime) const;
     ThemeEditor* themeEditor_ = nullptr;
     QDockWidget* themeDock_ = nullptr;
+    SystemIntegrationPanel* systemPanel_ = nullptr;
+    QDockWidget* systemDock_ = nullptr;
+    InfoBar* windowBar_ = nullptr;
     bool whatIsThis_ = false;
     static std::optional<plumacode::Theme>& themePreview();
     void saveTheme();

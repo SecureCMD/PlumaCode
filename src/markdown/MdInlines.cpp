@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Port of the commonmark.js inline algorithm (BSD-2-Clause reference implementation of the
 // CommonMark spec), reimplemented on top of the flat Tree with exact source positions.

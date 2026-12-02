@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // G-01: the window's groups of tabs, laid out as a tree of splitters, as in VS Code. Each leaf
 // is a group (a QTabWidget); each splitter divides its space in columns or in rows. Splitting

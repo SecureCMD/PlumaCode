@@ -97,12 +97,13 @@ else()
 endif()
 
 # plumacodecs: the hex editor's tools with libraries of their own: HX-28, compressing and decoding
-# bytes, with the zlib libgit2 bundles and liblzma; HX-24, disassembling, with Capstone.
+# bytes, with the zlib libgit2 bundles and liblzma (and T-17, reading .vsix archives); HX-24,
+# disassembling, with Capstone.
 include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
 include("${PROJECT_SOURCE_DIR}/cmake/Xz.cmake")
 # HX-24: and the disassembler, with Capstone.
 include("${PROJECT_SOURCE_DIR}/cmake/Capstone.cmake")
-qt_add_library(plumacodecs STATIC core/HexCodecs.cpp core/HexCodecs.h core/HexDisasm.cpp core/HexDisasm.h)
+qt_add_library(plumacodecs STATIC core/HexCodecs.cpp core/HexCodecs.h core/HexDisasm.cpp core/HexDisasm.h core/Zip.cpp core/Zip.h)
 target_link_libraries(plumacodecs PUBLIC plumacore PRIVATE plumacode_libgit2 liblzma capstone_static)
 target_include_directories(plumacodecs SYSTEM PRIVATE "${libgit2_SOURCE_DIR}/deps/zlib" "${xz_SOURCE_DIR}/src/liblzma/api"
                                                       "${capstone_SOURCE_DIR}/include")
@@ -149,6 +150,8 @@ endif()
 qt_add_library(plumaapp STATIC
     app/CommandLine.cpp
     app/CommandLine.h
+    app/FileAssociations.cpp
+    app/FileAssociations.h
     app/FileOpenHandler.cpp
     app/FileOpenHandler.h
     app/FinderIntegration.cpp
@@ -216,8 +219,10 @@ qt_add_library(plumaapp STATIC
     ui/FindBar.cpp
     ui/FindInFilesPanel.cpp
     ui/FindInFilesPanel.h
-    ui/FinderIntegrationDialog.cpp
-    ui/FinderIntegrationDialog.h
+    ui/FinderIntegrationView.cpp
+    ui/FinderIntegrationView.h
+    ui/SystemIntegrationPanel.cpp
+    ui/SystemIntegrationPanel.h
     ui/FindBar.h
     ui/DosFileDialog.cpp
     ui/DosFileDialog.h
@@ -302,11 +307,17 @@ qt_add_resources(plumaapp "keymaps"
 # MAC-06: window tabs and the Window menu (Objective-C++ on macOS).
 if(APPLE)
     enable_language(OBJCXX)
-    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm macos/MacClock.h macos/MacClock.mm)
-    set_source_files_properties(macos/MacWindows.mm macos/MacClock.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(plumaapp PRIVATE "-framework AppKit")
+    target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm macos/MacClock.h macos/MacClock.mm
+                                    macos/FileAssociationsMac.mm)
+    set_source_files_properties(macos/MacWindows.mm macos/MacClock.mm macos/FileAssociationsMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(plumaapp PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers")
 else()
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
+endif()
+# SYS-01: the default application of file types, on Windows in the registry.
+if(WIN32)
+    target_sources(plumaapp PRIVATE app/FileAssociationsWin.cpp)
+    target_link_libraries(plumaapp PRIVATE shlwapi shell32)
 endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumacodecs plumamd PRIVATE Qt6::Svg)

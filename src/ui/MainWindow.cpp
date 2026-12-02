@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 
 #include "ui/MainWindow.h"
 
@@ -23,6 +23,7 @@
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressDialog>
@@ -48,6 +49,7 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QPointer>
+#include <QScrollArea>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyleHints>
@@ -61,6 +63,7 @@
 #include "app/GitBase.h"
 #include "core/LineDiff.h"
 #include "core/ThemeImport.h"
+#include "core/Zip.h"
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
 #include "git/GitRepository.h"
@@ -81,7 +84,6 @@
 #include "ui/DosFileDialog.h"
 #include "ui/FindBar.h"
 #include "ui/FindInFilesPanel.h"
-#include "ui/FinderIntegrationDialog.h"
 #include "ui/FunctionKeyBar.h"
 #include "ui/MenuBarExtras.h"
 #include "ui/GoToLineBar.h"
@@ -96,6 +98,7 @@
 #include "ui/SideBar.h"
 #include "ui/LineBlame.h"
 #include "ui/StatusBar.h"
+#include "ui/SystemIntegrationPanel.h"
 #include "ui/TabGroup.h"
 #include "ui/ThemeEditor.h"
 
@@ -252,6 +255,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // K-09: a menu bar inside the window too, as on Windows and Linux, above everything else.
     frameLayout->addWidget(windowMenuBar());
 #endif
+    // MAC-08: messages for the whole window (not a document's), as the first start's offer.
+    windowBar_ = new InfoBar(frame);
+    frameLayout->addWidget(windowBar_);
     frameLayout->addWidget(body_, 1);
     // K-06: the function keys, at the bottom.
     functionKeys_ = new FunctionKeyBar(frame);
@@ -347,8 +353,9 @@ void MainWindow::resolveTheme() {
         forcedColorScheme_ = true;
     }
     theme_ = s.resolveTheme(systemIsDark(), settings_->folder());
-    if (const std::optional<plumacode::Theme>& preview = themePreview()) theme_ = *preview;  // T-03
-    if (s.theme == Choice::File || s.theme == Choice::Dos) {
+    const std::optional<plumacode::Theme>& preview = themePreview();
+    if (preview) theme_ = *preview;  // T-03
+    if (preview || s.theme == Choice::File || s.theme == Choice::Dos) {
         hints->setColorScheme(theme_.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
         forcedColorScheme_ = true;
     }
@@ -1154,22 +1161,35 @@ void MainWindow::createMenus() {
     // On macOS this goes to the application menu ("PlumaCode → Settings…", Cmd+,).
     command(file, "edit_settings", tr("Se&ttings…"), [this] { openSettings(); })->setMenuRole(QAction::PreferencesRole);
     // C-05: on macOS next to Settings…, in the application menu.
-    command(file, "default_settings", tr("Default Settin&gs"), [this] { openDefaultSettings(); })
+    QAction* defaultSettings = command(file, "default_settings", tr("Default Settin&gs"), [this] { openDefaultSettings(); });
+    defaultSettings
 #ifdef Q_OS_MACOS
         ->setMenuRole(QAction::ApplicationSpecificRole);
 #else
         ->setMenuRole(QAction::NoRole);
 #endif
     command(file, "edit_keybindings", tr("&Key Bindings…"), [this] { openKeybindings(); })->setMenuRole(QAction::NoRole);
+    // SYS-01: the file types PlumaCode opens, and on macOS Finder (MAC-02, MAC-03), in the
+    // application menu there.
+    QAction* systemIntegration = command(file, "system_integration", tr("S&ystem Integration…"), [this] { showSystemIntegration(); });
+    systemIntegration
 #ifdef Q_OS_MACOS
-    // MAC-02, MAC-03: in the application menu.
-    command(file, "finder_integration", tr("Finder Integration…"), [this] {
-        FinderIntegrationDialog dialog(this);
-        dialog.exec();
-    })->setMenuRole(QAction::ApplicationSpecificRole);
-    // MAC-05.
-    command(file, "install_command", tr("Install 'plumacode' Command…"), [this] { installCommand(); })
         ->setMenuRole(QAction::ApplicationSpecificRole);
+#else
+        ->setMenuRole(QAction::NoRole);
+#endif
+#ifdef Q_OS_MACOS
+    // MAC-05.
+    QAction* installCommand = command(file, "install_command", tr("Install 'plumacode' Command…"), [this] { this->installCommand(); });
+    installCommand->setMenuRole(QAction::ApplicationSpecificRole);
+    // MAC-09: Qt puts every window's into the one application menu; only the active window's
+    // are shown (showAppMenuOf()).
+    appMenuActions_ = {defaultSettings, systemIntegration, installCommand};
+    for (MainWindow* other : appWindows())
+        if (other != this) {
+            for (QAction* action : appMenuActions_) action->setVisible(false);
+            break;
+        }
 #endif
     command(file, "exit", tr("&Quit"), [this] {
         if (manager_) emit quitRequested();
@@ -1547,8 +1567,15 @@ void MainWindow::createMenus() {
     command(view, "compare_with", tr("&Compare With…"), [this] {
         if (const QStringList paths = askOpenPaths(); !paths.isEmpty()) compareWith(paths.first());
     });
+    // T-18: every theme there is, shown as one goes through them.
+    command(view, "select_theme", tr("Select Theme…"), [this] { showThemeSelector(); });
     // T-01: the theme editor, at the right of the window.
     command(view, "edit_theme", tr("T&heme Editor…"), [this] { editTheme(); });
+    // T-17: a theme of PlumaCode, VS Code (.json, or the extension, .vsix) or TextMate.
+    command(view, "import_theme", tr("Import Theme…"), [this] {
+        const QString path = askThemeFile(false, {});
+        if (!path.isEmpty()) importTheme(path);
+    });
     command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
     command(view, "prev_zone", tr("Pre&vious Zone"), [this] { focusZone(-1); });
     command(view, "show_open_documents", tr("Open &Documents…"), [this] { showOpenDocuments(); });
@@ -1928,6 +1955,116 @@ void MainWindow::setThemePreview(const std::optional<plumacode::Theme>& theme) {
         if (auto* window = qobject_cast<MainWindow*>(w)) window->applySettings();
 }
 
+void MainWindow::showThemeSelector() {
+    using Choice = plumacode::Settings::ThemeChoice;
+    if (!themesPanel_) {
+        themesPanel_ = new QuickPanel(this);
+        // The theme of an item, from its value of the setting as the settings would read it.
+        auto themeOf = [this](int id) -> std::optional<plumacode::Theme> {
+            if (id < 0 || id >= themeValues_.size()) return std::nullopt;
+            const QByteArray json = QJsonDocument(QJsonObject{{QStringLiteral("theme"), themeValues_[id]}}).toJson();
+            QStringList problems;
+            std::optional<plumacode::Settings> s = plumacode::Settings::fromJsonc(json, settings_->settings(), &problems);
+            if (!s) return std::nullopt;
+            return s->resolveTheme(systemIsDark(), settings_->folder());
+        };
+        connect(themesPanel_, &QuickPanel::highlighted, this, [this, themeOf](int id) {
+            if (!themeSelectorPreviewing_) return;
+            if (std::optional<plumacode::Theme> theme = themeOf(id)) setThemePreview(*theme);
+        });
+        // Esc or a click elsewhere: back to the theme in use. After an Enter, accepted() comes
+        // next and the preview goes once the setting is written, without showing the old one.
+        connect(themesPanel_, &QuickPanel::closed, this, [this] {
+            QTimer::singleShot(0, this, [this] {
+                if (themeSelectorPreviewing_) {
+                    themeSelectorPreviewing_ = false;
+                    setThemePreview(std::nullopt);
+                }
+            });
+        });
+        connect(themesPanel_, &QuickPanel::accepted, this, [this](int id) {
+            if (id < 0 || id >= themeValues_.size()) return;
+            QString error;
+            if (!settings_->setValue({QStringLiteral("theme")}, themeValues_[id], &error)) {
+                showError(tr("Select Theme"), error);
+                return;
+            }
+            settings_->reload();
+            themeSelectorPreviewing_ = false;
+            setThemePreview(std::nullopt);
+        });
+    }
+    const plumacode::Settings& s = settings_->settings();
+    const QDir folder(settings_->folder());
+    QList<QuickPanel::Item> items;
+    themeValues_.clear();
+    int current = -1;
+    auto add = [&](const QString& name, const QString& detail, const QString& value, bool inUse) {
+        if (inUse) current = int(items.size());
+        items.append({name, inUse ? tr("in use") : detail, int(themeValues_.size()), 0, 0});
+        themeValues_.append(value);
+    };
+    add(tr("System"), tr("light or dark, as the system"), QStringLiteral("system"), s.theme == Choice::System);
+    add(tr("Light"), tr("built in"), QStringLiteral("light"), s.theme == Choice::Light);
+    add(tr("Dark"), tr("built in"), QStringLiteral("dark"), s.theme == Choice::Dark);
+    add(tr("DOS"), tr("built in"), QStringLiteral("dos"), s.theme == Choice::Dos);
+    // Those imported or saved (the settings' themes folder), and the one in use if elsewhere.
+    QStringList files;
+    for (const QFileInfo& info : QDir(folder.filePath(QStringLiteral("themes")))
+                                     .entryInfoList({QStringLiteral("*.jsonc"), QStringLiteral("*.json")}, QDir::Files, QDir::Name))
+        files << info.absoluteFilePath();
+    const QString inUseFile = s.theme == Choice::File ? QFileInfo(folder.absoluteFilePath(QDir::fromNativeSeparators(s.themeFile))).absoluteFilePath() : QString();
+    if (!inUseFile.isEmpty() && !files.contains(inUseFile)) files << inUseFile;
+    for (const QString& path : files) {
+        const std::optional<plumacode::Theme> theme = plumacode::Theme::load(path, nullptr, systemIsDark());
+        if (!theme) continue;
+        add(theme->name.isEmpty() ? QFileInfo(path).completeBaseName() : theme->name, plumacode::paths::fileName(path),
+            folder.relativeFilePath(path), path == inUseFile);
+    }
+    themeSelectorPreviewing_ = false;
+    themesPanel_->open(items, tr("Theme"));
+    if (current >= 0) themesPanel_->setCurrentRow(current);
+    themeSelectorPreviewing_ = true;  // from here on, what is highlighted is shown
+}
+
+// SYS-01: a panel at the right, as the theme editor.
+SystemIntegrationPanel* MainWindow::showSystemIntegration() {
+    if (!systemPanel_) {
+        systemDock_ = new QDockWidget(tr("System Integration"), this);
+        systemDock_->setObjectName(QStringLiteral("systemIntegration"));
+        systemDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+        // In a scroll area: on a short window the list keeps its height and the panel scrolls.
+        auto* scroll = new QScrollArea(systemDock_);
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        systemPanel_ = new SystemIntegrationPanel(scroll);
+        scroll->setWidget(systemPanel_);
+        systemDock_->setWidget(scroll);
+        addDockWidget(Qt::RightDockWidgetArea, systemDock_);
+        // Wide enough to read it and see the list: a narrow dock wrapped every word in its line.
+        const int column = fontMetrics().horizontalAdvance(QLatin1Char('x'));
+        systemDock_->setMinimumWidth(column * 40);
+        systemDock_->show();
+        QTimer::singleShot(0, this, [this, column] {
+            if (systemDock_) resizeDocks({systemDock_}, {qMin(column * 56, width() / 2)}, Qt::Horizontal);
+        });
+    } else {
+        systemPanel_->refresh();
+    }
+    systemDock_->show();
+    systemDock_->raise();
+    windowBar_->dismiss();
+    return systemPanel_;
+}
+
+// MAC-08: on the first start, in the window (a dialog of its own could stay behind it).
+void MainWindow::offerSystemIntegration() {
+    windowBar_->showMessage(tr("PlumaCode can add “Open in PlumaCode” to Finder, and open your text and code files when you "
+                               "double-click them."),
+                            {{tr("Set Up…"), [this] { showSystemIntegration(); }}, {tr("Not Now"), nullptr}});
+}
+
 ThemeEditor* MainWindow::themeEditor() {
     if (themeEditor_) return themeEditor_;
     // D2-3: a panel at the right that can be taken out of the window.
@@ -2009,16 +2146,60 @@ void MainWindow::saveTheme() {
 
 bool MainWindow::importTheme(const QString& path) {
     // Checked, copied into themes/ next to the settings (T-13: converted, if it is a VS Code or
-    // TextMate theme), and chosen.
+    // TextMate theme; T-17: taken out of a VS Code extension), and chosen.
     QString error;
     QFile in(path);
     if (!in.open(QIODevice::ReadOnly)) {
         showError(tr("Import Theme"), tr("%1 could not be read: %2").arg(QDir::toNativeSeparators(path), in.errorString()));
         return false;
     }
-    const QByteArray data = in.readAll();
-    const QString base = QFileInfo(path).completeBaseName();
-    const std::optional<QByteArray> converted = plumacode::themeimport::convert(data, base, &error);
+    QByteArray data = in.readAll();
+    QString base = QFileInfo(path).completeBaseName();
+    QString themePath = path;  // where the theme is, for what it includes
+    plumacode::themeimport::Loader load = [](const QString& file) -> std::optional<QByteArray> {
+        QFile f(file);
+        if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
+        return f.readAll();
+    };
+    // T-17: a VS Code extension (.vsix, a zip): its themes, one of them chosen.
+    QHash<QString, QByteArray> files;
+    if (data.startsWith("PK\x03\x04")) {
+        const auto read = plumacode::zip::read(data, [](const QString& name) {
+            return name.startsWith(QLatin1String("extension/")) &&
+                   (name.endsWith(QLatin1String(".json"), Qt::CaseInsensitive) || name.endsWith(QLatin1String(".jsonc"), Qt::CaseInsensitive) ||
+                    name.endsWith(QLatin1String(".tmTheme"), Qt::CaseInsensitive));
+        }, &error);
+        if (!read) {
+            showError(tr("Import Theme"), tr("%1 cannot be read: %2").arg(QDir::toNativeSeparators(path), error));
+            return false;
+        }
+        files = *read;
+        const QList<plumacode::themeimport::ExtensionTheme> themes =
+            plumacode::themeimport::extensionThemes(files.value(QStringLiteral("extension/package.json")), QStringLiteral("extension"));
+        QList<plumacode::themeimport::ExtensionTheme> found;
+        for (const auto& t : themes)
+            if (files.contains(t.path)) found.append(t);
+        if (found.isEmpty()) {
+            showError(tr("Import Theme"), tr("%1 has no colour themes.").arg(QDir::toNativeSeparators(path)));
+            return false;
+        }
+        int chosen = 0;
+        if (found.size() > 1) {
+            QStringList labels;
+            for (const auto& t : found) labels << t.label;
+            chosen = askThemeChoice(labels);
+            if (chosen < 0 || chosen >= found.size()) return false;
+        }
+        data = files.value(found[chosen].path);
+        base = found[chosen].label;
+        base.replace(QRegularExpression(QStringLiteral(R"([\\/:*?"<>|])")), QStringLiteral("-"));
+        themePath = found[chosen].path;
+        load = [files](const QString& file) -> std::optional<QByteArray> {
+            if (const auto it = files.constFind(file); it != files.cend()) return *it;
+            return std::nullopt;
+        };
+    }
+    const std::optional<QByteArray> converted = plumacode::themeimport::convert(data, base, &error, themePath, load);
     if (!converted && !error.isEmpty()) {
         showError(tr("Import Theme"), tr("%1 is not a theme: %2").arg(QDir::toNativeSeparators(path), error));
         return false;
@@ -2056,9 +2237,16 @@ bool MainWindow::importTheme(const QString& path) {
 }
 
 QString MainWindow::askThemeFile(bool save, const QString& name) {
-    const QString filter = tr("Themes (*.jsonc *.json *.tmTheme)");
-    return save ? QFileDialog::getSaveFileName(this, tr("Export Theme"), name + QStringLiteral(".jsonc"), filter)
-                : QFileDialog::getOpenFileName(this, tr("Import Theme"), QString(), filter);
+    if (save)
+        return QFileDialog::getSaveFileName(this, tr("Export Theme"), name + QStringLiteral(".jsonc"), tr("Themes (*.jsonc *.json)"));
+    return QFileDialog::getOpenFileName(this, tr("Import Theme"), QString(),
+                                        tr("Themes and VS Code extensions (*.jsonc *.json *.tmTheme *.vsix)"));
+}
+
+int MainWindow::askThemeChoice(const QStringList& labels) {
+    bool ok = false;
+    const QString label = QInputDialog::getItem(this, tr("Import Theme"), tr("The extension has several themes. Which one?"), labels, 0, false, &ok);
+    return ok ? int(labels.indexOf(label)) : -1;
 }
 
 QString MainWindow::askThemeName(const QString& suggested) {
@@ -4540,7 +4728,25 @@ void MainWindow::showEvent(QShowEvent* event) {
 void MainWindow::changeEvent(QEvent* event) {
     QMainWindow::changeEvent(event);
     // Each window has its own menu bar: macOS's window list goes to the active one's menu.
-    if (event->type() == QEvent::ActivationChange && isActiveWindow()) mac::setWindowsMenu(windowMenu_);
+    if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
+        mac::setWindowsMenu(windowMenu_);
+        showAppMenuOf(this);
+    }
+}
+
+QList<MainWindow*> MainWindow::appWindows() {
+    QList<MainWindow*> list;
+    for (QWidget* w : QApplication::topLevelWidgets())
+        if (auto* window = qobject_cast<MainWindow*>(w)) list.append(window);
+    return list;
+}
+
+// MAC-09: the application menu of macOS shows the items of every window's menu bar at once
+// (Default Settings, System Integration… and Install Command, once per window): the active
+// window's only, so that they also act on it.
+void MainWindow::showAppMenuOf(MainWindow* active) {
+    for (MainWindow* window : appWindows())
+        for (QAction* action : window->appMenuActions_) action->setVisible(window == active);
 }
 
 QString MainWindow::askNewFile(const QString& dir) {

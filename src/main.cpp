@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 
 #include <QApplication>
 #include <QLocale>
@@ -32,7 +32,6 @@
 #include "fs/Paths.h"
 #include "remote/Connection.h"
 #include "ui/DocumentTab.h"
-#include "ui/FinderIntegrationDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/RemoteDialogs.h"
 
@@ -234,17 +233,16 @@ int main(int argc, char* argv[]) {
     }
 
 #ifdef Q_OS_MACOS
-    // MAC-02, MAC-03: macOS keeps the Finder extension off until the user turns it on. Offer it
-    // once, a moment after the first start.
+    // MAC-02, MAC-03: macOS keeps the Finder extension off until the user turns it on. Offered
+    // once, a moment after the first start, in the window (MAC-08: a dialog could stay behind
+    // it), with the file types PlumaCode can open (SYS-01).
     if (!clean && !QSettings().value(QStringLiteral("finder/offered")).toBool()) {
         QTimer::singleShot(1500, &window, [&windows] {
             const finder::State state = finder::state();
             if (state == finder::State::Missing) return;
             QSettings().setValue(QStringLiteral("finder/offered"), true);
             if (state == finder::State::Enabled) return;
-            auto* dialog = new FinderIntegrationDialog(windows.activeWindow());
-            dialog->setAttribute(Qt::WA_DeleteOnClose);
-            dialog->show();
+            if (MainWindow* active = windows.activeWindow()) active->offerSystemIntegration();
         });
     }
 #endif

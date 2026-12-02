@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(PlumaCode
-    VERSION 3.3.0
+    VERSION 3.4.0
     DESCRIPTION "A fast, minimal, open source code editor"
     HOMEPAGE_URL "https://github.com/SecureCMD/PlumaCode"
     LANGUAGES CXX)
@@ -57,7 +57,7 @@ endif()
 # depends on the distribution's Qt (6.8 or later: Debian 13, Ubuntu 25.04).
 if(UNIX AND NOT APPLE)
     set(CPACK_PACKAGE_NAME "plumacode")
-    set(CPACK_PACKAGE_VENDOR "SecureCMD")
+    set(CPACK_PACKAGE_VENDOR "SECURE CODE METADYNAMICS SL")
     set(CPACK_PACKAGE_CONTACT "PlumaCode <https://github.com/SecureCMD/PlumaCode>")
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${PROJECT_DESCRIPTION}")
     set(CPACK_PACKAGE_INSTALL_DIRECTORY "PlumaCode")

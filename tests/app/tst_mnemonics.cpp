@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // K-02: the letters marked with "&" (Alt+letter, or the letter alone in an open menu) choose
 // one item each: no two items of a menu, nor two menus of the menu bar, nor two controls of a

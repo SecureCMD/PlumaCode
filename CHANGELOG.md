@@ -2,6 +2,17 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 3.4.0
+
+A theme selector that previews every installed theme as you move through it; PlumaCode as the default application for the file types you choose, from a System Integration panel; VS Code themes imported straight from a `.vsix`; and tabs that close with their × again after a theme change.
+
+- **Theme selector:** View → Select Theme… lists every theme there is: System, Light, Dark, DOS and those you imported or saved. Each one shows in every window as you move to it; Enter chooses it, Esc goes back to the one you had.
+- **macOS application menu without repeats:** with more than one window open, Default Settings, System Integration… and Install 'plumacode' Command… showed once per window. Now they show once, and act on the window you are in.
+- **Tabs close with their × again:** after changing the theme (from DOS to another, or back), the tabs that were already open had their × on the old side and a click on it did nothing. Now every tab has an ×, on the right side for the theme, drawn always (on macOS the system's own showed only under the mouse).
+- **PlumaCode as the default application, from the app:** File → System Integration… (PlumaCode → System Integration… on macOS) lists the file types in groups; tick the ones PlumaCode should open when you double-click them, untick to give them back. On macOS, Windows (Windows itself asks when you had chosen another application there) and Linux.
+- **The first start's Finder offer is in the window:** a bar at the top of the window instead of a dialog of its own, which could stay behind it. Finder's settings are in the System Integration panel.
+- **VS Code themes, easier:** View → Import Theme… takes a VS Code extension as it is (`.vsix`), asking which of its themes, as well as a theme's `.json`; themes that build on another (`"include"`) or keep their colours in another file come out complete.
+
 ## 3.3.0
 
 The blame of the caret's line in the status bar, as in VS Code; settings as in VS Code, with the defaults beside yours and a warning for settings left commented out; and a commit's files open in the editor with a double-click.

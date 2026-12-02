@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 
 #include "ui/TabGroup.h"
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QDragMoveEvent>
 #include <QDropEvent>
@@ -12,6 +13,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QStyleHints>
 #include <QStyleOptionTab>
 #include <QTabBar>
 #include <QTimer>
@@ -22,16 +24,131 @@
 
 namespace {
 
+// TT-04: the close button of a tab, always drawn: macOS's style draws its own only under the
+// mouse, so nothing on the tabs said that they close (only Cmd+W). An ×, in the colour of the
+// tab's name (the theme's, or the style's), on a faint square under the mouse.
+class TabCloseButton : public QAbstractButton {
+public:
+    TabCloseButton(QTabBar* bar, const TabGroup* group) : QAbstractButton(bar), bar_(bar), group_(group) {
+        setFocusPolicy(Qt::NoFocus);
+        setCursor(Qt::ArrowCursor);
+        setAttribute(Qt::WA_Hover);
+        setToolTip(QCoreApplication::translate("TabGroup", "Close Tab"));
+        resize(sizeHint());
+        connect(this, &QAbstractButton::clicked, this, [this] {
+            for (int i = 0; i < bar_->count(); ++i)
+                for (QTabBar::ButtonPosition side : {QTabBar::LeftSide, QTabBar::RightSide})
+                    if (bar_->tabButton(i, side) == this) {
+                        emit bar_->tabCloseRequested(i);
+                        return;
+                    }
+        });
+    }
+
+    QSize sizeHint() const override {
+        const int w = std::max(14, style()->pixelMetric(QStyle::PM_TabCloseIndicatorWidth, nullptr, this));
+        const int h = std::max(14, style()->pixelMetric(QStyle::PM_TabCloseIndicatorHeight, nullptr, this));
+        return {w, h};
+    }
+
+protected:
+    bool event(QEvent* e) override {
+        if (e->type() == QEvent::HoverEnter || e->type() == QEvent::HoverLeave) update();
+        return QAbstractButton::event(e);
+    }
+
+    void paintEvent(QPaintEvent*) override {
+        bool current = false;
+        for (int i = 0; i < bar_->count(); ++i)
+            if (bar_->tabButton(i, QTabBar::LeftSide) == this || bar_->tabButton(i, QTabBar::RightSide) == this)
+                current = i == bar_->currentIndex();
+        QColor colour = group_->tabTextColour(current);
+        // Without a theme's colours, by the appearance: macOS's style draws the tabs' names in
+        // the system's colours, not the palette's (which can still be the light one in the dark).
+        if (!colour.isValid())
+            colour = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark ? QColor(0xD8, 0xD8, 0xD8) : QColor(0x30, 0x30, 0x30);
+        // Opaque pixels only (no alpha, no antialiasing): over the tabs that are not current,
+        // macOS's style leaves the bar transparent, and translucent pixels did not show.
+        const QColor base = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark ? QColor(0x28, 0x28, 0x28) : QColor(0xF0, 0xF0, 0xF0);
+        auto mix = [](const QColor& a, const QColor& b, qreal t) {
+            return QColor::fromRgbF(a.redF() * (1 - t) + b.redF() * t, a.greenF() * (1 - t) + b.greenF() * t,
+                                    a.blueF() * (1 - t) + b.blueF() * t);
+        };
+        QPainter p(this);
+        const QRectF box = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        if (underMouse()) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(mix(base, colour, isDown() ? 0.35 : 0.2));
+            p.drawRoundedRect(box, 2, 2);
+        }
+        p.setPen(QPen(colour, 1.5, Qt::SolidLine, Qt::FlatCap));
+        const qreal inset = std::min(box.width(), box.height()) * 0.3;
+        const QRectF x = box.adjusted(inset, inset, -inset, -inset);
+        p.drawLine(x.topLeft(), x.bottomRight());
+        p.drawLine(x.topRight(), x.bottomLeft());
+    }
+
+private:
+    QTabBar* bar_;
+    const TabGroup* group_;
+};
+
 // QTabBar, with the width each tab wants (the whole name) in view.
 class FitTabBar : public QTabBar {
 public:
-    using QTabBar::QTabBar;
+    FitTabBar(TabGroup* group) : QTabBar(group), group_(group) {}
     using QTabBar::tabSizeHint;
     // With whole names and no scroll buttons Qt would ask for the room of every tab, and the
     // window would grow to give it: the group decides which tabs fit instead.
     QSize minimumSizeHint() const override { return {kMinimumWidth, QTabBar::minimumSizeHint().height()}; }
 
     static constexpr int kMinimumWidth = 80;
+
+    // TT-04: Qt's close buttons replaced by ones always drawn (those of tabs inserted, and
+    // those made for the tabs there were when the tabs became closable).
+    // TT-05: and on the side the style puts them now. A theme changes it (DOS's style sheet puts
+    // them at the right, macOS's style at the left): Qt's own close buttons on the old side were
+    // not found by Qt any more, and a click on them closed nothing.
+    void replaceCloseButtons() {
+        if (!tabsClosable()) return;
+        const auto side = ButtonPosition(style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, this));
+        const ButtonPosition other = side == LeftSide ? RightSide : LeftSide;
+        for (int index = 0; index < count(); ++index) {
+            QWidget* close = tabButton(index, side);
+            if (!close) {
+                close = tabButton(index, other);
+                if (!close) continue;
+                setTabButton(index, other, nullptr);
+            } else if (dynamic_cast<TabCloseButton*>(close)) {
+                continue;
+            } else {
+                setTabButton(index, side, nullptr);
+            }
+            if (!dynamic_cast<TabCloseButton*>(close)) {
+                close->hide();  // until deleted it would lie over the new one (setTabButton() lowers it)
+                close->deleteLater();
+                close = new TabCloseButton(this, group_);
+            }
+            setTabButton(index, side, close);
+            close->show();
+            close->raise();
+        }
+    }
+
+protected:
+    bool event(QEvent* e) override {
+        const bool done = QTabBar::event(e);
+        if (e->type() == QEvent::StyleChange) replaceCloseButtons();
+        return done;
+    }
+
+    void tabInserted(int index) override {
+        QTabBar::tabInserted(index);
+        replaceCloseButtons();
+    }
+
+private:
+    TabGroup* group_;
 };
 
 // A chevron pointing down, in `colour`.
@@ -168,6 +285,7 @@ void TabGroup::scheduleFit() {
 
 void TabGroup::fitTabs() {
     if (fitting_) return;
+    static_cast<FitTabBar*>(tabBar())->replaceCloseButtons();
     fitting_ = true;
     auto* bar = static_cast<FitTabBar*>(tabBar());
     const int n = count();
@@ -250,6 +368,7 @@ void TabGroup::setTabTextColours(const QColor& text, const QColor& current) {
     text_ = text;
     currentText_ = current;
     if (button_->isVisible()) updateButton();
+    for (QAbstractButton* close : tabBar()->findChildren<QAbstractButton*>(Qt::FindDirectChildrenOnly)) close->update();
 }
 
 // Right after the last tab shown, as tall as the bar.

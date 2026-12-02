@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // The exit check of phase 3 (U-08): Sublime Text's most used keys, pressed as a user would on
 // each system, do what they do in Sublime. Each case types Sublime's own keys (not the

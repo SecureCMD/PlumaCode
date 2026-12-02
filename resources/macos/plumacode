@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 SecureCMD
+# Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 #
 # The plumacode command (MAC-05): opens files and folders in PlumaCode, in the window that is
 # open, starting PlumaCode if needed. `plumacode --help` lists the options. Installed as a link

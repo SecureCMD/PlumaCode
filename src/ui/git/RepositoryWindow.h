@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-01: a git repository's own window, laid out as Tower's: a tool bar at the top, the side
 // bar with the branches at the left (GitSideBar), the working copy's changed files in the middle

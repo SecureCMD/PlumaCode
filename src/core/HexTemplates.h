@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-16: structure templates, as 010 Editor's and ImHex's: a file's bytes read as the parts of
 // its format, in a tree. PNG (chunks, the image header), ZIP (the end record, the central

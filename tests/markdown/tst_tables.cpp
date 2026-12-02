@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Tables edited in their cells: the text functions (MdTable), the grid layout (caret, clicks,
 // wrapping, widths, the options line), the keys and the table menu. States are written as text

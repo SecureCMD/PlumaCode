@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 SecureCMD
+# Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 #
 # Prints the notes of one version from CHANGELOG.md (its "## <version>" section) followed by
 # the list of downloads, for the GitHub release. Usage: scripts/release-notes.sh 0.3.0

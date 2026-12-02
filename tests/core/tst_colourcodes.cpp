@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // E-09: colour codes (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) found in text, blended with a background
 // when they have alpha, and the text colour that reads on each.

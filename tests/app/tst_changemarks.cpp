@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // DG-01 to DG-14: the change marks in the margin. Outside git, against the file as saved; in
 // a repository, against the index, with libgit2 or the system's git; none for a file git does

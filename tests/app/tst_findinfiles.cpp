@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // B-05: Find in Files. The "Where" filters, the matches (line, column, long lines, CRLF,
 // UTF-8), binary and large files skipped, the match limit and cancelling; the panel under the

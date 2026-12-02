@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HX-16, HX-30: what the structure templates share: a bounds-checked reader and a builder of
 // fields. Only for HexTemplates*.cpp.

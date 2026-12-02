@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // Themes of other editors for tst_themeimport (apart: moc does not read raw strings with XML).
 
@@ -37,3 +37,35 @@ inline constexpr char kTmTheme[] = R"(<?xml version="1.0" encoding="UTF-8"?>
       <key>settings</key><dict><key>foreground</key><string>#0000C0</string></dict></dict>
   </array>
 </dict></plist>)";
+
+// T-17: themes that include others, and a VS Code extension's package.json.
+inline constexpr const char* kIncludedBase = R"({
+                "type": "dark",
+                "colors": { "editor.background": "#101010", "editor.foreground": "#EEEEEE" },
+                "tokenColors": [
+                    { "scope": "comment", "settings": { "foreground": "#111111" } },
+                    { "scope": "string", "settings": { "foreground": "#222222" } }
+                ]
+            })";
+inline constexpr const char* kIncludedRules = R"(<?xml version="1.0"?><plist version="1.0"><dict>
+                <key>settings</key><array>
+                    <dict><key>settings</key><dict><key>background</key><string>#FFFFFF</string></dict></dict>
+                    <dict><key>scope</key><string>constant.numeric</string>
+                          <key>settings</key><dict><key>foreground</key><string>#333333</string></dict></dict>
+                </array></dict></plist>)";
+inline constexpr const char* kIncludeLoop = R"({ "include": "./loop.json" })";
+inline constexpr const char* kIncluding = R"({
+            "include": "./base.json",
+            "colors": { "editor.background": "#202020" },
+            "tokenColors": [ { "scope": "comment", "settings": { "foreground": "#AAAAAA" } } ]
+        })";
+inline constexpr const char* kRulesElsewhere = R"({ "type": "light", "colors": {}, "tokenColors": "./rules.tmTheme" })";
+inline constexpr const char* kIncludeMissing = R"({ "include": "./gone.json" })";
+inline constexpr const char* kExtensionPackage = R"({
+            "name": "pack",
+            "contributes": { "themes": [
+                { "label": "Night", "uiTheme": "vs-dark", "path": "./themes/night.json" },
+                { "id": "Day", "path": "themes/day.json" },
+                { "label": "no path" }
+            ] }
+        })";

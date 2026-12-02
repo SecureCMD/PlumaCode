@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-01..GT-08: the repository window with a repository made for the test: its side bar, the
 // changed files, a file's changes (numbers, colours, words), switching branches (also when

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 
 #pragma once
 
@@ -59,6 +59,9 @@ public:
 
 signals:
     void accepted(int id);
+    // T-18: the item the arrows or the filter moved to (as one moves, the theme selector shows
+    // the theme). Before accepted(), closed() comes.
+    void highlighted(int id);
     void closed();
 
 protected:

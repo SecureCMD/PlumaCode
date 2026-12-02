@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // HTML rendering of a Tree, byte-compatible with the reference renderers (commonmark.js /
 // cmark-gfm). Used to check the parser against the CommonMark and GFM spec examples, and later

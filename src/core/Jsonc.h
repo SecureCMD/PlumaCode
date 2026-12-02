@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // JSON with comments (JSONC), the format of PlumaCode's settings and themes: // and /* */
 // comments and trailing commas are allowed. They are removed and the rest is parsed by Qt.

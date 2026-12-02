@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 SecureCMD
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
 //
 // GT-30: the history as Tower shows it: one row per commit with the graph of branches at the
 // left, its branch and tag labels, the subject, the author, the date and the short hash. It
