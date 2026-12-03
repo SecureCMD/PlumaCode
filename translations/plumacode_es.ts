@@ -852,14 +852,6 @@
         <translation>Separados por comas: &quot;*.cpp&quot; busca solo en esos archivos, &quot;-*.min.js&quot; deja fuera archivos y &quot;-build/&quot; deja fuera carpetas.</translation>
     </message>
     <message>
-        <source>Find</source>
-        <translation>Buscar</translation>
-    </message>
-    <message>
-        <source>Close (Esc)</source>
-        <translation>Cerrar (Esc)</translation>
-    </message>
-    <message>
         <source>Open a folder to find in its files.</source>
         <translation>Abre una carpeta para buscar en sus archivos.</translation>
     </message>
@@ -900,12 +892,52 @@
         <translation>Dónde</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>Cerrar</translation>
-    </message>
-    <message>
         <source>Results</source>
         <translation>Resultados</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Reemplazar</translation>
+    </message>
+    <message>
+        <source>Replace With</source>
+        <translation>Reemplazar por</translation>
+    </message>
+    <message>
+        <source>With a regular expression, $1 to $99 are its groups and $0 the whole match.</source>
+        <translation>Con una expresión regular, $1 a $99 son sus grupos y $0 la coincidencia entera.</translation>
+    </message>
+    <message>
+        <source>Replace All</source>
+        <translation>Reemplazar todo</translation>
+    </message>
+    <message>
+        <source>Replace every match in every file (Cmd/Ctrl+Alt+Enter)</source>
+        <translation>Reemplazar todas las coincidencias en todos los archivos (Cmd/Ctrl+Alt+Intro)</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Replace in This File</source>
+        <translation>Reemplazar en este archivo</translation>
+    </message>
+    <message>
+        <source>Nothing to replace: find first.</source>
+        <translation>Nada que reemplazar: busca primero.</translation>
+    </message>
+    <message>
+        <source>Replace %1 in %2 with “%3”?</source>
+        <translation>¿Reemplazar %1 en %2 por «%3»?</translation>
+    </message>
+    <message>
+        <source>Replaced %1 in %2.</source>
+        <translation>Reemplazadas %1 en %2.</translation>
+    </message>
+    <message>
+        <source>%1 could not be changed.</source>
+        <translation>%1 no se pudieron cambiar.</translation>
     </message>
 </context>
 <context>
@@ -4669,6 +4701,22 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Select Theme…</source>
         <translation>Elegir tema…</translation>
+    </message>
+    <message>
+        <source>Explorer</source>
+        <translation>Explorador</translation>
+    </message>
+    <message>
+        <source>The folder&apos;s files (Cmd/Ctrl+Shift+E)</source>
+        <translation>Los archivos de la carpeta (Cmd/Ctrl+Mayús+E)</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Find and replace in the folder&apos;s files (Cmd/Ctrl+Shift+F)</source>
+        <translation>Buscar y reemplazar en los archivos de la carpeta (Cmd/Ctrl+Mayús+F)</translation>
     </message>
 </context>
 <context>

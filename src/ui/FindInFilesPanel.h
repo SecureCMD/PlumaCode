@@ -8,6 +8,8 @@
 #include <QWidget>
 
 #include <functional>
+#include <optional>
+#include <utility>
 
 #include "core/TextSearch.h"
 #include "search/FindInFiles.h"
@@ -18,9 +20,10 @@ class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
 
-// B-05: find in every file of the open folder. A panel under the documents with what to find,
-// where ("*.cpp, -build/") and the options, and the results grouped by file as they come.
-// A click on a result (or Enter, or F4 for the next one) opens the file there.
+// B-05: find in every file of the open folder: what to find, where ("*.cpp, -build/") and the
+// options, and the results grouped by file as they come. A click on a result (or Enter, or F4
+// for the next one) opens the file there. B-21: a view of the side bar, as VS Code's Search.
+// B-22: and replace: every match (after asking), those of one file, or one.
 class FindInFilesPanel : public QWidget {
     Q_OBJECT
 
@@ -45,6 +48,22 @@ public:
 
     // Opens the next (1) or previous (-1) result. False if there are none.
     bool showResult(int step);
+
+    // B-22: replaces in `path` (absolute) what `search` finds with `replace`: every match, or
+    // with `at` only the one at that line (1-based) and byte column. Returns how many it
+    // replaced, or -1 if it could not change the file. The window does it (an open document
+    // is changed in its editor, with undo; another file on disk).
+    using Replacer = std::function<int(const QString& path, const plumacode::TextSearch& search, const QString& replace,
+                                       std::optional<std::pair<int, qsizetype>> at)>;
+    void setReplacer(Replacer replacer) { replacer_ = std::move(replacer); }
+    QLineEdit* replaceField() const { return replace_; }
+    // Replace All: asks in the view first (askToReplace), then replaceAll() does it.
+    void askToReplace();
+    bool isAskingToReplace() const;
+    int replaceAll();
+    // Those of one result's file (a file's row or a match's), or only that match's.
+    int replaceInFile(QTreeWidgetItem* item);
+    int replaceMatch(QTreeWidgetItem* match);
 
     QLineEdit* findField() const { return find_; }
     QLineEdit* whereField() const { return where_; }
@@ -77,6 +96,16 @@ private:
     QToolButton* regex_ = nullptr;
     QToolButton* matchCase_ = nullptr;
     QToolButton* wholeWord_ = nullptr;
+    QLineEdit* replace_ = nullptr;
+    QToolButton* replaceAllButton_ = nullptr;
+    QWidget* confirm_ = nullptr;
+    QLabel* confirmText_ = nullptr;
+    Replacer replacer_;
+    // What the results are of (the search that found them): replacing uses it, not the fields.
+    QString searchedPattern_;
+    plumacode::SearchOptions searchedOptions_;
+    QString note_;  // said before the next search's count ("Replaced 3 matches.")
+    int replaceItems(const QList<QTreeWidgetItem*>& files, QTreeWidgetItem* onlyMatch);
     QLabel* status_ = nullptr;
     QTreeWidget* results_ = nullptr;
     QString searchedRoot_;
