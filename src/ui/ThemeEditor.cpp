@@ -218,6 +218,10 @@ void ThemeEditor::buildEntries() {
     PC_COLOUR(editor, tr("Added lines"), (QStringList{"editor", "diffAdded"}), editor.diffAdded);
     PC_COLOUR(editor, tr("Modified lines"), (QStringList{"editor", "diffModified"}), editor.diffModified);
     PC_COLOUR(editor, tr("Deleted lines"), (QStringList{"editor", "diffDeleted"}), editor.diffDeleted);
+    // E-30: unset in most themes (the text, faint): shown as that until changed.
+    entries_.append({editor, tr("Spaces and tabs"), QStringList{"editor", "whitespace"}, K::Colour,
+                     [](const Theme& t) { return QVariant::fromValue<Rgb>(t.editor.whitespaceColor()); },
+                     [](Theme& t, const QVariant& v) { t.editor.whitespace = v.value<Rgb>(); }});
 
     const QString syntax = tr("Syntax");
     const QString tokenNames[plumacode::kTokenKinds] = {tr("Default"),  tr("Comments"),     tr("Keywords"), tr("Strings"),

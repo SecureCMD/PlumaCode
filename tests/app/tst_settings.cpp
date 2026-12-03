@@ -120,6 +120,30 @@ private slots:
         QVERIFY(!d.markdown.remoteImagesAlways);
     }
 
+    // E-30: "renderWhitespace", and View → Show Whitespace for the window.
+    void renderWhitespace() {
+        QCOMPARE(Settings::defaults().renderWhitespace, Settings::Whitespace::None);
+        const auto leading = parse(R"({"renderWhitespace": "leading"})");
+        QVERIFY(leading);
+        QCOMPARE(leading->renderWhitespace, Settings::Whitespace::Leading);
+
+        MainWindow w;
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(tab);
+        QCOMPARE(tab->editor()->send(SCI_GETVIEWWS), sptr_t(SCWS_INVISIBLE));
+        QCOMPARE(tab->editor()->send(SCI_GETTABDRAWMODE), sptr_t(SCTD_STRIKEOUT));
+        QAction* toggle = w.commands().action(QStringLiteral("toggle_whitespace"));
+        QVERIFY(toggle && toggle->isCheckable() && !toggle->isChecked());
+        toggle->trigger();
+        QVERIFY(toggle->isChecked());
+        QCOMPARE(tab->editor()->send(SCI_GETVIEWWS), sptr_t(SCWS_VISIBLEALWAYS));
+        // A document opened afterwards shows them too.
+        DocumentTab* other = w.newDocument();
+        QCOMPARE(other->editor()->send(SCI_GETVIEWWS), sptr_t(SCWS_VISIBLEALWAYS));
+        toggle->trigger();
+        QCOMPARE(tab->editor()->send(SCI_GETVIEWWS), sptr_t(SCWS_INVISIBLE));
+    }
+
     // MB-01, MB-03: the menu bar's items; an unknown one is reported and left out.
     void menuBarItems() {
         QCOMPARE(Settings::defaults().menuBarItems, QStringList{QStringLiteral("clock")});  // on by default

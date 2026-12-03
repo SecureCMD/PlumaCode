@@ -78,6 +78,9 @@ public:
     QString fontFamily() const { return fontFamily_; }
     // E-08: long lines wrap at the edge of the view, at a word if it can; the text does not change.
     void setWordWrap(bool on);
+    // E-30: SCWS_INVISIBLE, SCWS_VISIBLEALWAYS or SCWS_VISIBLEONLYININDENT.
+    void setWhitespaceMode(int mode);
+    int whitespaceMode() const;
     bool wordWrap() const;
 
     void setLanguage(const Language& language);
