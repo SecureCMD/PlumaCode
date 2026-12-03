@@ -157,12 +157,15 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     const QJsonValue theme = r.take("theme");
     if (!theme.isUndefined()) {
         const QString name = theme.toString();
-        if (!theme.isString() || name.isEmpty()) r.problem("theme", QCoreApplication::translate("Settings", "must be \"dos\", \"system\", \"light\", \"dark\" or the path to a theme file"));
+        if (!theme.isString() || name.isEmpty()) r.problem("theme", QCoreApplication::translate("Settings", "must be \"dos\", \"system\", \"light\", \"dark\", a theme that comes with PlumaCode (\"dracula\"…) or the path to a theme file"));
         else if (name == QLatin1String("system")) s.theme = ThemeChoice::System;
         else if (name == QLatin1String("light")) s.theme = ThemeChoice::Light;
         else if (name == QLatin1String("dark")) s.theme = ThemeChoice::Dark;
         else if (name == QLatin1String("dos")) s.theme = ThemeChoice::Dos;
-        else {
+        else if (const std::optional<Theme::Bundled> bundled = Theme::findBundled(name)) {
+            s.theme = ThemeChoice::Bundled;
+            s.themeFile = bundled->id;
+        } else {
             s.theme = ThemeChoice::File;
             s.themeFile = name;
         }
@@ -359,6 +362,7 @@ Theme Settings::resolveTheme(bool systemDark, const QString& settingsDir, QStrin
     case ThemeChoice::Dark: theme = Theme::builtin(true); break;
     case ThemeChoice::Dos: theme = Theme::dos(); break;
     case ThemeChoice::System: theme = Theme::builtin(systemDark); break;
+    case ThemeChoice::Bundled: theme = Theme::bundled(themeFile).value_or(Theme::builtin(systemDark)); break;
     case ThemeChoice::File: {
         const QString path = QDir(settingsDir).absoluteFilePath(QDir::fromNativeSeparators(themeFile));
         QString error;

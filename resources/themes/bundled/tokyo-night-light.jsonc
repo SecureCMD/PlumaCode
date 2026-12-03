@@ -1,0 +1,71 @@
+// Tokyo Night Light: imported from VS Code by PlumaCode. What it does not set comes from the built-in light theme.
+// From Tokyo Night 1.1.2 (https://github.com/tokyo-night/tokyo-night-vscode-theme), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Tokyo Night Light",
+    "base": "light",
+    "dark": false,
+    "editor": {
+        "background": "#E6E7ED",
+        "foreground": "#343B59",
+        "caret": "#363C4D",
+        "selection": "#ACB0BF",
+        "currentLine": "#DCDEE3",
+        "lineNumber": "#9DA0AB",
+        "diffAdded": "#71B6BD",
+        "diffModified": "#637DBF",
+        "diffDeleted": "#A8626A",
+        "lineNumberBackground": "#E6E7ED",
+    },
+    "ui": {
+        "background": "#D6D8DF",
+        "text": "#363C4D",
+        "highlight": "#E6E7ED",
+        "highlightText": "#363C4D",
+        "panel": "#D6D8DF",
+        "panelText": "#363C4D",
+        "field": "#E6E7ED",
+        "fieldText": "#363C4D",
+        "button": "#2959AA",
+        "buttonText": "#FFFFFF",
+        "activeTab": "#DADCE3",
+        "activeTabText": "#363C4D",
+        "statusBar": "#D6D8DF",
+        "statusBarText": "#363C4D",
+        "menu": "#D6D8DF",
+        "menuText": "#363C4D",
+        "border": "#C1C2C7",
+        "activeBorder": "#707280",
+        "scrollBarHandle": "#909296",
+    },
+    "syntax": {
+        "comment": {
+            "bold": false,
+            "italic": true,
+        },
+        "keyword": {
+            "bold": false,
+            "italic": true,
+        },
+        "string": {
+            "bold": false,
+            "italic": true,
+        },
+        "operator": {
+            "color": "#6C6E75",
+        },
+        "number": {
+            "color": "#965027",
+        },
+        "emphasis": {
+            "color": "#343B58",
+            "bold": false,
+            "italic": true,
+        },
+        "link": {
+            "color": "#33635C",
+        },
+        "preprocessor": {
+            "color": "#33635C",
+        },
+    },
+}

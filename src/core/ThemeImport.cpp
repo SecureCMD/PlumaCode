@@ -252,8 +252,9 @@ std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name
     auto c = [&colors](const char* key) { return colour(colors.value(QLatin1String(key)).toString()); };
     const QString background = c("editor.background");
     const QString type = root.value(QLatin1String("type")).toString();
-    const bool dark = type == QLatin1String("dark") || type == QLatin1String("hc") ||
-                      (type.isEmpty() && !background.isEmpty() && isDark(background));
+    // The editor's background says it best: some themes declare the wrong "type" (Tokyo Night
+    // Light says "dark"; VS Code goes by the extension's package.json instead).
+    const bool dark = !background.isEmpty() ? isDark(background) : type == QLatin1String("dark") || type == QLatin1String("hc");
     Builder b(name.isEmpty() ? root.value(QLatin1String("name")).toString() : name);
     const QList<std::pair<const char*, const char*>> editor = {
         {"editor.background", "background"},           {"editor.foreground", "foreground"},

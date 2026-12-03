@@ -203,6 +203,21 @@ private slots:
         QCOMPARE(e->send(SCI_GETCARETLINEVISIBLE), sptr_t(0));
     }
 
+    void grabThemes() {  // TEMPORARY
+        if (!qEnvironmentVariableIsSet("GRABDIR")) QSKIP("no");
+        const QString file = QDir::temp().filePath(QStringLiteral("sample.cpp"));
+        QVERIFY(writeFile(file, "// A sample\n#include <vector>\n\nint sum(const std::vector<int>& v) {\n    int total = 0;  /* running */\n    for (int x : v) {\n        if (x > 0) total += x * 2;\n    }\n    return total + std::string(\"done\").size();\n}\n"));
+        MainWindow w;
+        QVERIFY(w.openFile(file));
+        w.resize(760, 300);
+        w.show();
+        for (const QString id : qEnvironmentVariable("GRABTHEMES").split(u',')) {
+            w.settings()->setValue({QStringLiteral("theme")}, id);
+            QTest::qWait(500);
+            w.grab().save(qEnvironmentVariable("GRABDIR") + u'/' + id + QStringLiteral(".png"));
+        }
+    }
+
     // MB-01, MB-03: the menu bar's items; an unknown one is reported and left out.
     void menuBarItems() {
         QCOMPARE(Settings::defaults().menuBarItems, QStringList{QStringLiteral("clock")});  // on by default
@@ -252,7 +267,7 @@ private slots:
                                      << "\"markdown.attachmentsFolder\" must name a folder";
         QTest::newRow("tab size") << QByteArray(R"({"tabSize": 2.5})") << "\"tabSize\" must be a whole number from 1 to 16";
         QTest::newRow("bool") << QByteArray(R"({"indentUsingSpaces": "yes"})") << "\"indentUsingSpaces\" must be true or false";
-        QTest::newRow("theme") << QByteArray(R"({"theme": 3})") << "\"theme\" must be \"dos\", \"system\", \"light\", \"dark\" or the path to a theme file";
+        QTest::newRow("theme") << QByteArray(R"({"theme": 3})") << "\"theme\" must be \"dos\", \"system\", \"light\", \"dark\", a theme that comes with PlumaCode (\"dracula\"…) or the path to a theme file";
         QTest::newRow("typo") << QByteArray(R"({"fontsize": 14})") << "\"fontsize\" is not a setting";
         QTest::newRow("choice") << QByteArray(R"({"markdown": {"defaultMode": "wysiwyg"}})")
                                 << "\"markdown.defaultMode\" must be \"preview\" or \"source\"";
@@ -318,6 +333,13 @@ private slots:
         // What the file leaves out comes from the built-in dark theme.
         QCOMPARE(theme.editor.foreground, plumacode::Theme::builtin(true).editor.foreground);
         QCOMPARE(theme.markdown.maxWidth, 640.0);  // the setting wins over the theme
+
+        // T-20: a theme that comes with PlumaCode, by id or name.
+        s = *parse(R"({"theme": "Tokyo Night"})");
+        QCOMPARE(s.theme, Settings::ThemeChoice::Bundled);
+        QCOMPARE(s.themeFile, QStringLiteral("tokyo-night"));
+        QCOMPARE(s.resolveTheme(false, dir.path(), &problems).name, QStringLiteral("Tokyo Night"));
+        QVERIFY(problems.isEmpty());
 
         s = *parse(R"({"theme": "missing.jsonc"})");
         const plumacode::Theme fallback = s.resolveTheme(true, dir.path(), &problems);

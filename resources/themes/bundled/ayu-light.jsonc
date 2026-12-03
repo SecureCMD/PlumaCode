@@ -1,0 +1,70 @@
+// Ayu Light: imported from VS Code by PlumaCode. What it does not set comes from the built-in light theme.
+// From Ayu 1.6.0 (https://github.com/ayu-theme/vscode-ayu), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Ayu Light",
+    "base": "light",
+    "dark": false,
+    "editor": {
+        "background": "#FCFCFC",
+        "foreground": "#020A12",
+        "caret": "#F29718",
+        "selection": "#035BD6",
+        "currentLine": "#021A3C",
+        "lineNumber": "#021A3C",
+        "diffAdded": "#6CBF43",
+        "diffModified": "#478ACC",
+        "diffDeleted": "#FF7383",
+        "lineNumberBackground": "#FCFCFC",
+    },
+    "ui": {
+        "background": "#F8F9FA",
+        "highlight": "#6B7D8F",
+        "highlightText": "#020A12",
+        "panel": "#FAFAFA",
+        "field": "#FCFCFC",
+        "fieldText": "#020A12",
+        "button": "#F29718",
+        "buttonText": "#7E4B01",
+        "activeTab": "#FCFCFC",
+        "activeTabText": "#020A12",
+        "statusBar": "#EBEEF0",
+        "statusBarText": "#021A3C",
+        "menu": "#FFFFFF",
+        "menuText": "#021A3C",
+        "border": "#6B7D8F",
+        "activeBorder": "#F29718",
+        "scrollBarHandle": "#021A3C",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#ADAEB1",
+            "bold": false,
+            "italic": true,
+        },
+        "string": {
+            "color": "#86B300",
+        },
+        "number": {
+            "color": "#A37ACC",
+        },
+        "keyword": {
+            "color": "#FA8532",
+        },
+        "operator": {
+            "color": "#F2A191",
+        },
+        "heading": {
+            "color": "#86B300",
+            "bold": true,
+            "italic": false,
+        },
+        "link": {
+            "color": "#55B4D4",
+        },
+        "emphasis": {
+            "color": "#F07171",
+            "bold": false,
+            "italic": true,
+        },
+    },
+}

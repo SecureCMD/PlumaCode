@@ -1,0 +1,75 @@
+// Catppuccin Mocha: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From Catppuccin 3.19.0 (https://github.com/catppuccin/vscode), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Catppuccin Mocha",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#1E1E2E",
+        "foreground": "#CDD6F4",
+        "caret": "#F5E0DC",
+        "selection": "#9399B2",
+        "currentLine": "#CDD6F4",
+        "lineNumber": "#7F849C",
+        "lineNumberBackground": "#1E1E2E",
+        "diffAdded": "#A6E3A1",
+        "diffModified": "#F9E2AF",
+        "diffDeleted": "#F38BA8",
+    },
+    "ui": {
+        "background": "#181825",
+        "text": "#CDD6F4",
+        "highlight": "#313244",
+        "highlightText": "#CDD6F4",
+        "panel": "#181825",
+        "panelText": "#CDD6F4",
+        "field": "#313244",
+        "fieldText": "#CDD6F4",
+        "button": "#CBA6F7",
+        "buttonText": "#11111B",
+        "activeTab": "#1E1E2E",
+        "activeTabText": "#CBA6F7",
+        "statusBar": "#11111B",
+        "statusBarText": "#CDD6F4",
+        "menu": "#1E1E2E",
+        "menuText": "#CDD6F4",
+        "border": "#585B70",
+        "activeBorder": "#CBA6F7",
+        "scrollBarHandle": "#585B70",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#9399B2",
+            "bold": false,
+            "italic": true,
+        },
+        "string": {
+            "color": "#A6E3A1",
+        },
+        "number": {
+            "color": "#FAB387",
+        },
+        "keyword": {
+            "color": "#FAB387",
+        },
+        "operator": {
+            "color": "#CBA6F7",
+            "bold": false,
+            "italic": false,
+        },
+        "preprocessor": {
+            "color": "#F9E2AF",
+        },
+        "heading": {
+            "color": "#F9E2AF",
+        },
+        "emphasis": {
+            "color": "#F38BA8",
+            "bold": true,
+            "italic": false,
+        },
+        "link": {
+            "color": "#89B4FA",
+        },
+    },
+}

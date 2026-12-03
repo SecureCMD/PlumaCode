@@ -18,7 +18,8 @@ namespace plumacode {
 // settings.jsonc on top. Each key is checked on its own: a wrong value is reported and keeps
 // the default, so a mistake never takes the other settings with it.
 struct Settings {
-    enum class ThemeChoice { System, Light, Dark, Dos, File };
+    // T-20: Bundled, one of Theme::bundledThemes(), its id in themeFile.
+    enum class ThemeChoice { System, Light, Dark, Dos, File, Bundled };
     ThemeChoice theme = ThemeChoice::System;
     QString themeFile;  // with ThemeChoice::File, as written (relative to the settings folder)
 
