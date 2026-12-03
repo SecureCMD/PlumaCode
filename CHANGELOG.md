@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.5.0
+
+Requests from people who tried PlumaCode: thinner letters on macOS, spaces and tabs you can see, bracket pairs in colour, and twenty-one popular VS Code themes included; Find over the document and Search in the side bar with Replace, as in VS Code; every setting in the default settings; and the last tab closes too.
 
 - **Thinner letters on macOS, as in VS Code:** text is no longer drawn with macOS's font smoothing, which made every letter look bolder than in other editors with the same font and size (about 13% more ink). `"fontSmoothing": true` brings it back; it applies when PlumaCode starts again.
 - **See spaces and tabs:** View → Show Whitespace draws each space as a faint dot and each tab as a line, as in VS Code. `"renderWhitespace"` shows them by default: `"all"`, or `"leading"` for the indentation only. The colour is the theme's, from `editorWhitespace.foreground` for imported VS Code themes, or the text faded otherwise; the theme editor has it under Editor → Spaces and tabs.
