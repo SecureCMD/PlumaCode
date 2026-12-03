@@ -18,7 +18,8 @@ namespace plumacode {
 // settings.jsonc on top. Each key is checked on its own: a wrong value is reported and keeps
 // the default, so a mistake never takes the other settings with it.
 struct Settings {
-    enum class ThemeChoice { System, Light, Dark, Dos, File };
+    // T-20: Bundled, one of Theme::bundledThemes(), its id in themeFile.
+    enum class ThemeChoice { System, Light, Dark, Dos, File, Bundled };
     ThemeChoice theme = ThemeChoice::System;
     QString themeFile;  // with ThemeChoice::File, as written (relative to the settings folder)
 
@@ -28,12 +29,36 @@ struct Settings {
 
     QString fontFamily;  // empty: the system's fixed-width font
     double fontSize = 13;
+    // F-10: macOS's font smoothing, which thickens the strokes. Off: thin, as in VS Code.
+    // Applies when PlumaCode starts.
+    bool fontSmoothing = false;
 
     int tabSize = 4;
     bool indentUsingSpaces = true;
     bool detectIndentation = true;
     bool autoCloseBrackets = true;
+    bool bracketPairColorization = true;  // E-31: brackets coloured by pair, as in VS Code
     bool wordWrap = false;  // E-08: long lines wrap at the window's edge
+    // E-30: spaces drawn as a faint dot and tabs as a line: nowhere, everywhere, or only in
+    // the indentation (as Scintilla can; VS Code's "boundary" and "trailing" are near that).
+    enum class Whitespace { None, All, Leading };
+    Whitespace renderWhitespace = Whitespace::None;
+    // C-06: how the code editor looks, as VS Code's editor.* settings of the same names.
+    struct Display {
+        bool lineNumbers = true;
+        bool renderLineHighlight = true;  // the caret's line, in the theme's currentLine
+        bool indentGuides = true;
+        bool folding = true;              // the arrows to fold blocks
+        bool matchBrackets = true;        // E-06: the bracket at the caret and its pair, underlined
+        bool colorDecorators = true;      // E-09: colour codes on their colour
+        bool scrollBeyondLastLine = true;
+        QList<int> rulers;                // columns with a vertical line
+        enum class Cursor { Line, Block };
+        Cursor cursorStyle = Cursor::Line;
+        int cursorWidth = 1;              // pixels, for the line
+        bool cursorBlinking = true;
+        bool operator==(const Display&) const = default;
+    } display;
     int hexBytesPerRow = 16;  // HX-01: 0 fits as many as the width allows, in eights
     bool hexInspector = true;  // HX-11: the data inspector beside the hex view
     bool hexMinimap = true;    // HX-20: the entropy map beside it
@@ -90,6 +115,8 @@ struct Settings {
     // The built-in defaults.
     static const Settings& defaults();
     static QByteArray defaultsJsonc();
+    // C-06: every key the settings may have ("markdown.fontSize" for the sections' own).
+    static QStringList knownKeys();
 
     // `jsonc` on top of `base`. nullopt if it is not a JSON object (with the error and its
     // line in `problems`); otherwise the settings, and one entry in `problems` for each key

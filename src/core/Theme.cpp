@@ -67,11 +67,12 @@ public:
         if (s.contains(QLatin1StringView("italic"))) out.italic = s.value(QLatin1StringView("italic")).toBool();
     }
 
-private:
     void fail(const QString& message) {
         if (ok_ && error_) *error_ = message;
         ok_ = false;
     }
+
+private:
     QString* error_;
     bool ok_ = true;
 };
@@ -100,6 +101,63 @@ const Theme& Theme::dos() {
         return loaded ? *loaded : base;
     }();
     return theme;
+}
+
+Rgb Theme::Editor::whitespaceColor() const {
+    if (whitespace) return *whitespace;
+    // The text, faint: a quarter of the way from the background.
+    auto mix = [this](int shift) {
+        const int b = int((background >> shift) & 0xFF), f = int((foreground >> shift) & 0xFF);
+        return Rgb((b + (f - b) * 28 / 100) & 0xFF) << shift;
+    };
+    return mix(16) | mix(8) | mix(0);
+}
+
+std::vector<Rgb> Theme::Editor::bracketColors(bool dark) const {
+    if (!brackets.empty()) return brackets;
+    // VS Code's editorBracketHighlight.foreground1..3.
+    return dark ? std::vector<Rgb>{0xFFD700, 0xDA70D6, 0x179FFF} : std::vector<Rgb>{0x0431FA, 0x319331, 0x7B3814};
+}
+
+const QList<Theme::Bundled>& Theme::bundledThemes() {
+    static const QList<Bundled> themes = {
+        {QStringLiteral("one-dark-pro"), QStringLiteral("One Dark Pro"), true},
+        {QStringLiteral("dracula"), QStringLiteral("Dracula"), true},
+        {QStringLiteral("github-dark"), QStringLiteral("GitHub Dark"), true},
+        {QStringLiteral("github-light"), QStringLiteral("GitHub Light"), false},
+        {QStringLiteral("monokai"), QStringLiteral("Monokai"), true},
+        {QStringLiteral("tokyo-night"), QStringLiteral("Tokyo Night"), true},
+        {QStringLiteral("tokyo-night-storm"), QStringLiteral("Tokyo Night Storm"), true},
+        {QStringLiteral("tokyo-night-light"), QStringLiteral("Tokyo Night Light"), false},
+        {QStringLiteral("catppuccin-mocha"), QStringLiteral("Catppuccin Mocha"), true},
+        {QStringLiteral("catppuccin-latte"), QStringLiteral("Catppuccin Latte"), false},
+        {QStringLiteral("night-owl"), QStringLiteral("Night Owl"), true},
+        {QStringLiteral("night-owl-light"), QStringLiteral("Night Owl Light"), false},
+        {QStringLiteral("nord"), QStringLiteral("Nord"), true},
+        {QStringLiteral("gruvbox-dark"), QStringLiteral("Gruvbox Dark"), true},
+        {QStringLiteral("gruvbox-light"), QStringLiteral("Gruvbox Light"), false},
+        {QStringLiteral("ayu-dark"), QStringLiteral("Ayu Dark"), true},
+        {QStringLiteral("ayu-mirage"), QStringLiteral("Ayu Mirage"), true},
+        {QStringLiteral("ayu-light"), QStringLiteral("Ayu Light"), false},
+        {QStringLiteral("solarized-dark"), QStringLiteral("Solarized Dark"), true},
+        {QStringLiteral("solarized-light"), QStringLiteral("Solarized Light"), false},
+        {QStringLiteral("cobalt2"), QStringLiteral("Cobalt2"), true},
+    };
+    return themes;
+}
+
+std::optional<Theme::Bundled> Theme::findBundled(const QString& idOrName) {
+    for (const Bundled& b : bundledThemes())
+        if (b.id.compare(idOrName, Qt::CaseInsensitive) == 0 || b.name.compare(idOrName, Qt::CaseInsensitive) == 0) return b;
+    return std::nullopt;
+}
+
+std::optional<Theme> Theme::bundled(const QString& id) {
+    const std::optional<Bundled> found = findBundled(id);
+    if (!found) return std::nullopt;
+    QFile file(QStringLiteral(":/themes/bundled/%1.jsonc").arg(found->id));
+    if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
+    return Theme::fromJsonc(file.readAll());
 }
 
 const Theme& Theme::builtin(bool dark) {
@@ -161,6 +219,24 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
     r.string(editor, "fontFamily", theme.editor.fontFamily);
     r.number(editor, "fontSize", theme.editor.fontSize, 0, 72);
     r.color(editor, "lineNumberBackground", theme.editor.lineNumberBackground);
+    if (editor.contains(QLatin1StringView("whitespace"))) {
+        Rgb whitespace = 0;
+        r.color(editor, "whitespace", whitespace);
+        theme.editor.whitespace = whitespace;
+    }
+    if (const QJsonValue brackets = editor.value(QLatin1StringView("brackets")); brackets.isArray()) {
+        std::vector<Rgb> colours;
+        for (const QJsonValue& v : brackets.toArray()) {
+            if (const auto c = parseColor(v.toString())) colours.push_back(*c);
+            else r.fail(QStringLiteral("\"brackets\" must be a list of colours (#RRGGBB)"));
+        }
+        theme.editor.brackets = colours;
+    }
+    if (editor.contains(QLatin1StringView("unmatchedBracket"))) {
+        Rgb unmatched = 0;
+        r.color(editor, "unmatchedBracket", unmatched);
+        theme.editor.unmatchedBracket = unmatched;
+    }
 
     const QJsonObject syntax = root.value(QLatin1StringView("syntax")).toObject();
     static const char* const kTokens[kTokenKinds] = {"default",  "comment",      "keyword", "string",   "number",

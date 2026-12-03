@@ -1,0 +1,71 @@
+// Ayu Mirage: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From Ayu 1.6.0 (https://github.com/ayu-theme/vscode-ayu), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Ayu Mirage",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#242936",
+        "foreground": "#CCCAC2",
+        "caret": "#FFCC66",
+        "selection": "#2B4768",
+        "currentLine": "#1A1F29",
+        "lineNumber": "#4B5362",
+        "diffAdded": "#87D96C",
+        "diffModified": "#80BFFF",
+        "diffDeleted": "#F27983",
+        "lineNumberBackground": "#242936",
+        "whitespace": "#4B5362",
+    },
+    "ui": {
+        "background": "#1F2430",
+        "highlight": "#637599",
+        "highlightText": "#FEFAEC",
+        "panel": "#282E3B",
+        "field": "#242936",
+        "fieldText": "#FEFAEC",
+        "button": "#FFCC66",
+        "buttonText": "#735923",
+        "activeTab": "#242936",
+        "activeTabText": "#FEFAEC",
+        "statusBar": "#181C26",
+        "statusBarText": "#D3E3FC",
+        "menu": "#1C212C",
+        "menuText": "#D3E3FC",
+        "border": "#171B24",
+        "activeBorder": "#FFCC66",
+        "scrollBarHandle": "#D3E3FC",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#6E7C8F",
+            "bold": false,
+            "italic": true,
+        },
+        "string": {
+            "color": "#D5FF80",
+        },
+        "number": {
+            "color": "#DFBFFF",
+        },
+        "keyword": {
+            "color": "#FFA659",
+        },
+        "operator": {
+            "color": "#F29E74",
+        },
+        "heading": {
+            "color": "#D5FF80",
+            "bold": true,
+            "italic": false,
+        },
+        "link": {
+            "color": "#5CCFE6",
+        },
+        "emphasis": {
+            "color": "#F28779",
+            "bold": false,
+            "italic": true,
+        },
+    },
+}

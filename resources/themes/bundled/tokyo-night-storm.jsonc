@@ -1,0 +1,74 @@
+// Tokyo Night Storm: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From Tokyo Night 1.1.2 (https://github.com/tokyo-night/tokyo-night-vscode-theme), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Tokyo Night Storm",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#24283B",
+        "foreground": "#A9B1D6",
+        "caret": "#C0CAF5",
+        "selection": "#373D5A",
+        "currentLine": "#292E42",
+        "lineNumber": "#3B4261",
+        "diffAdded": "#164846",
+        "diffModified": "#3D547A",
+        "diffDeleted": "#823C41",
+        "lineNumberBackground": "#24283B",
+        "whitespace": "#3B4261",
+        "brackets": ["#698CD6","#68B3DE","#9A7ECC","#25AAC2","#80A856","#CFA25F"],
+        "unmatchedBracket": "#DB4B4B",
+    },
+    "ui": {
+        "background": "#1F2335",
+        "text": "#8089B3",
+        "highlight": "#2C324A",
+        "highlightText": "#A9B1D6",
+        "panel": "#1F2335",
+        "panelText": "#8089B3",
+        "field": "#1B1E2E",
+        "fieldText": "#A9B1D6",
+        "button": "#3D59A1",
+        "buttonText": "#FFFFFF",
+        "activeTab": "#1F2335",
+        "activeTabText": "#A9B1D6",
+        "statusBar": "#1F2335",
+        "statusBarText": "#8089B3",
+        "menu": "#1F2335",
+        "menuText": "#8089B3",
+        "border": "#1B1E2E",
+        "activeBorder": "#545C7E",
+        "scrollBarHandle": "#9CACFF",
+    },
+    "syntax": {
+        "comment": {
+            "bold": false,
+            "italic": true,
+        },
+        "keyword": {
+            "bold": false,
+            "italic": true,
+        },
+        "string": {
+            "bold": false,
+            "italic": true,
+        },
+        "operator": {
+            "color": "#6F7BB0",
+        },
+        "number": {
+            "color": "#FF9E64",
+        },
+        "emphasis": {
+            "color": "#C0CAF5",
+            "bold": false,
+            "italic": true,
+        },
+        "link": {
+            "color": "#73DACA",
+        },
+        "preprocessor": {
+            "color": "#73DACA",
+        },
+    },
+}

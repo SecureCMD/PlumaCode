@@ -1007,6 +1007,8 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     editor_->setAppearance(theme, theme.editor.fontFamily.isEmpty() ? settings.fontFamily : theme.editor.fontFamily,
                            theme.editor.fontSize > 0 ? theme.editor.fontSize : settings.fontSize);
     editor_->setAutoCloseBrackets(settings.autoCloseBrackets);
+    editor_->setBracketPairColours(settings.bracketPairColorization);
+    editor_->setDisplay(settings.display);
     editor_->setZoom(zoom);
     // DG-01, DG-07, DG-14: the change marks (the document's; a view shows them in its margin).
     editor_->setChangeMarginVisible(settings.gutterDiff);

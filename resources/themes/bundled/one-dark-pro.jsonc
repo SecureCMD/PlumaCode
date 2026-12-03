@@ -1,0 +1,67 @@
+// One Dark Pro: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From One Dark Pro 3.20.7 (https://github.com/Binaryify/OneDark-Pro), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "One Dark Pro",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#282C34",
+        "foreground": "#ABB2BF",
+        "caret": "#528BFF",
+        "selection": "#404859",
+        "currentLine": "#2C313C",
+        "lineNumber": "#495162",
+        "diffAdded": "#109868",
+        "diffModified": "#948B60",
+        "diffDeleted": "#9A353D",
+        "lineNumberBackground": "#282C34",
+        "whitespace": "#40444B",
+        "brackets": ["#D19A66","#C678DD","#56B6C2"],
+    },
+    "ui": {
+        "background": "#21252B",
+        "text": "#ABB2BF",
+        "highlight": "#2C313A",
+        "highlightText": "#D7DAE0",
+        "panel": "#21252B",
+        "field": "#1D1F23",
+        "fieldText": "#ABB2BF",
+        "button": "#404754",
+        "activeTab": "#282C34",
+        "activeTabText": "#DCDCDC",
+        "statusBar": "#21252B",
+        "statusBarText": "#9DA5B4",
+        "menuText": "#ABB2BF",
+        "border": "#3E4452",
+        "activeBorder": "#3E4452",
+        "scrollBarHandle": "#4E5666",
+    },
+    "syntax": {
+        "keyword": {
+            "color": "#D19A66",
+        },
+        "operator": {
+            "color": "#C678DD",
+        },
+        "string": {
+            "color": "#98C379",
+        },
+        "number": {
+            "color": "#D19A66",
+        },
+        "heading": {
+            "color": "#E06C75",
+        },
+        "emphasis": {
+            "color": "#D19A66",
+        },
+        "link": {
+            "color": "#C678DD",
+        },
+        "comment": {
+            "color": "#7F848E",
+            "bold": false,
+            "italic": true,
+        },
+    },
+}

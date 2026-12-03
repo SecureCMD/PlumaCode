@@ -12,6 +12,7 @@
 
 #include <array>
 #include <optional>
+#include <vector>
 
 #include "core/SyntaxHighlighter.h"
 
@@ -44,6 +45,15 @@ struct Theme {
         Rgb diffAdded = 0x2EA043;
         Rgb diffModified = 0x1F6FEB;
         Rgb diffDeleted = 0xF85149;
+        // E-30: the dots and lines of spaces and tabs; unset, the text faded into the background.
+        std::optional<Rgb> whitespace;
+        Rgb whitespaceColor() const;
+        // E-31: the colours of bracket pairs by depth, in turn; unset, VS Code's. And of a
+        // bracket without a pair.
+        std::vector<Rgb> brackets;
+        std::optional<Rgb> unmatchedBracket;
+        std::vector<Rgb> bracketColors(bool dark) const;
+        Rgb unmatchedBracketColor() const { return unmatchedBracket.value_or(0xFF1212); }
         // T-02: a theme may choose the editor's font; empty (0): the settings' "fontFamily"
         // ("fontSize").
         QString fontFamily;
@@ -125,6 +135,18 @@ struct Theme {
                                           const Theme* base = nullptr, std::optional<bool> systemDark = std::nullopt);
     static std::optional<Theme> load(const QString& path, QString* error = nullptr,
                                      std::optional<bool> systemDark = std::nullopt);
+
+    // T-20: popular VS Code themes that come with PlumaCode, converted (resources/themes/bundled),
+    // chosen with "theme": "<id>" (or the name). Their order is the selector's.
+    struct Bundled {
+        QString id;    // "dracula"
+        QString name;  // "Dracula"
+        bool dark = true;
+    };
+    static const QList<Bundled>& bundledThemes();
+    // The bundled theme with that id or name (case aside), if there is one.
+    static std::optional<Bundled> findBundled(const QString& idOrName);
+    static std::optional<Theme> bundled(const QString& id);
 };
 
 // MD-18: whether a theme's Markdown preview is dark (its background is).

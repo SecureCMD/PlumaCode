@@ -44,6 +44,13 @@ pixel size, where they stay sharp, and the zoom goes one multiple at a time. `"t
 (the built-in ones and yours), showing each as you reach it, and Enter chooses it. The Markdown preview
 keeps its proportional fonts.
 
+Twenty-one popular VS Code themes come with PlumaCode, ready in **View → Select Theme…** without
+downloading anything: One Dark Pro, Dracula, GitHub Dark and Light, Monokai, Tokyo Night (and
+Storm and Light), Catppuccin Mocha and Latte, Night Owl (and Light), Nord, Gruvbox Dark and Light,
+Ayu Dark, Mirage and Light, Solarized Dark and Light, and Cobalt2. In the settings they go by
+name or id: `"theme": "dracula"`. They are MIT-licensed; their licences are in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
 **View → Theme Editor…** (Cmd/Ctrl+K, Cmd/Ctrl+T) changes the colours and fonts while you see
 them: every part of the theme is in a list (the editor, the syntax colours, the window, the
 fonts, the Markdown preview), each with a colour picker that has the 16 VGA colours, the
@@ -166,7 +173,16 @@ ignores are left out.
 what `.gitignore` ignores, binary files and files over 50 MB) and lists the matches by file as
 they come. **Where** narrows it: `*.cpp, *.h` searches only those files, `-*.min.js` leaves
 files out and `-build/` leaves folders out. A click on a result opens the file there; F4 and
-Shift+F4 go to the next and previous result.
+Shift+F4 go to the next and previous result. As in VS Code, it is a view of the side bar,
+**Search**, beside **Explorer** (the header switches them), and Find in the document (Cmd/Ctrl+F)
+opens over the document instead, so the two are never confused.
+
+**Replace in files:** with something in **Replace**, **Replace All** (Cmd/Ctrl+Alt+Enter) asks in
+the view and then changes every match (`$1`… are a regular expression's groups); a result's
+context menu replaces one match or those of its file. An open document is changed in its
+editor, as one step to undo, and saved if it had nothing unsaved; other files are changed on
+disk with only the matches touched (their line endings stay). On a server, only open
+documents are changed.
 
 **View → Word Wrap** (Alt+Z, Option+Z on macOS) wraps long lines at the edge of the window
 instead of letting them go on to the right; the file does not change. It applies to every

@@ -1,0 +1,71 @@
+// Gruvbox Dark: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From Gruvbox Theme 1.29.2 (https://github.com/jdinhlife/vscode-theme-gruvbox), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Gruvbox Dark",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#282828",
+        "foreground": "#EBDBB2",
+        "caret": "#EBDBB2",
+        "selection": "#384539",
+        "currentLine": "#302E2D",
+        "lineNumber": "#665C54",
+        "diffAdded": "#B8BB26",
+        "diffModified": "#83A598",
+        "diffDeleted": "#FB4934",
+        "lineNumberBackground": "#282828",
+        "whitespace": "#383634",
+        "brackets": ["#B16286","#458588","#689D6A","#98971A","#D79921","#D65D0E"],
+        "unmatchedBracket": "#CC241D",
+    },
+    "ui": {
+        "background": "#282828",
+        "text": "#D5C4A1",
+        "highlight": "#3C3836",
+        "highlightText": "#8EC07C",
+        "panel": "#282828",
+        "field": "#282828",
+        "fieldText": "#EBDBB2",
+        "button": "#458588",
+        "buttonText": "#EBDBB2",
+        "activeTab": "#3C3836",
+        "activeTabText": "#EBDBB2",
+        "statusBar": "#282828",
+        "statusBarText": "#EBDBB2",
+        "border": "#3C3836",
+        "activeBorder": "#3C3836",
+        "scrollBarHandle": "#504945",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#928374",
+            "bold": false,
+            "italic": true,
+        },
+        "preprocessor": {
+            "color": "#FE8019",
+        },
+        "keyword": {
+            "color": "#FB4934",
+        },
+        "string": {
+            "color": "#B8BB26",
+        },
+        "operator": {
+            "color": "#8EC07C",
+        },
+        "link": {
+            "color": "#D3869B",
+        },
+        "emphasis": {
+            "bold": true,
+            "italic": false,
+        },
+        "heading": {
+            "color": "#FE8019",
+            "bold": true,
+            "italic": false,
+        },
+    },
+}

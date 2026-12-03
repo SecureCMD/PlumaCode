@@ -120,6 +120,89 @@ private slots:
         QVERIFY(!d.markdown.remoteImagesAlways);
     }
 
+    // F-10: macOS's font smoothing, off by default (thin letters, as in VS Code).
+    void fontSmoothing() {
+        QVERIFY(!Settings::defaults().fontSmoothing);
+        const auto on = parse(R"({"fontSmoothing": true})");
+        QVERIFY(on && on->fontSmoothing);
+        QStringList problems;
+        const auto wrong = parse(R"({"fontSmoothing": "yes"})", &problems);
+        QVERIFY(wrong && !wrong->fontSmoothing);
+        QCOMPARE(problems.size(), 1);
+    }
+
+    // E-30: "renderWhitespace", and View → Show Whitespace for the window.
+    void renderWhitespace() {
+        QCOMPARE(Settings::defaults().renderWhitespace, Settings::Whitespace::None);
+        const auto leading = parse(R"({"renderWhitespace": "leading"})");
+        QVERIFY(leading);
+        QCOMPARE(leading->renderWhitespace, Settings::Whitespace::Leading);
+
+        MainWindow w;
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(tab);
+        QCOMPARE(tab->editor()->send(SCI_GETVIEWWS), sptr_t(SCWS_INVISIBLE));
+        QCOMPARE(tab->editor()->send(SCI_GETTABDRAWMODE), sptr_t(SCTD_STRIKEOUT));
+        QAction* toggle = w.commands().action(QStringLiteral("toggle_whitespace"));
+        QVERIFY(toggle && toggle->isCheckable() && !toggle->isChecked());
+        toggle->trigger();
+        QVERIFY(toggle->isChecked());
+        QCOMPARE(tab->editor()->send(SCI_GETVIEWWS), sptr_t(SCWS_VISIBLEALWAYS));
+        // A document opened afterwards shows them too.
+        DocumentTab* other = w.newDocument();
+        QCOMPARE(other->editor()->send(SCI_GETVIEWWS), sptr_t(SCWS_VISIBLEALWAYS));
+        toggle->trigger();
+        QCOMPARE(tab->editor()->send(SCI_GETVIEWWS), sptr_t(SCWS_INVISIBLE));
+    }
+
+    // C-06: every setting PlumaCode reads is in the default settings, and nothing else is.
+    void everySettingIsDocumented() {
+        const QJsonObject defaults = plumacode::parseJsonc(Settings::defaultsJsonc()).object();
+        QStringList documented;
+        for (auto it = defaults.begin(); it != defaults.end(); ++it) {
+            documented << it.key();
+            if (it.value().isObject())
+                for (const QString& key : it.value().toObject().keys()) documented << it.key() + u'.' + key;
+        }
+        QStringList known = Settings::knownKeys();
+        known.sort();
+        documented.sort();
+        QCOMPARE(known, documented);
+    }
+
+    // C-06: the editor's look.
+    void displaySettings() {
+        const Settings::Display d = Settings::defaults().display;
+        QVERIFY(d.lineNumbers && d.renderLineHighlight && d.indentGuides && d.folding && d.matchBrackets && d.colorDecorators);
+        QVERIFY(d.scrollBeyondLastLine && d.rulers.isEmpty() && d.cursorBlinking);
+        QStringList problems;
+        const auto s = parse(R"({"lineNumbers": false, "rulers": [80, 120], "cursorStyle": "block", "cursorWidth": 2,
+                                 "scrollBeyondLastLine": false, "indentGuides": false})", &problems);
+        QVERIFY2(s && problems.isEmpty(), qPrintable(problems.join(u'\n')));
+        QVERIFY(!s->display.lineNumbers && !s->display.indentGuides && !s->display.scrollBeyondLastLine);
+        QCOMPARE(s->display.rulers, (QList<int>{80, 120}));
+        QCOMPARE(s->display.cursorStyle, Settings::Display::Cursor::Block);
+        parse(R"({"rulers": [0, "x"]})", &problems);
+        QCOMPARE(problems.size(), 1);
+
+        MainWindow w;
+        EditorView* e = w.currentDocument()->editor();
+        QVERIFY(e->send(SCI_GETMARGINWIDTHN, 0) > 0);
+        QCOMPARE(e->send(SCI_GETINDENTATIONGUIDES), sptr_t(SC_IV_LOOKBOTH));
+        QVERIFY(writeFile(path_, R"({"lineNumbers": false, "indentGuides": false, "folding": false, "rulers": [80],
+                                     "cursorStyle": "block", "cursorBlinking": false, "scrollBeyondLastLine": false,
+                                     "renderLineHighlight": false})"));
+        w.settings()->reload();
+        QCOMPARE(e->send(SCI_GETMARGINWIDTHN, 0), sptr_t(0));
+        QCOMPARE(e->send(SCI_GETMARGINWIDTHN, 2), sptr_t(0));
+        QCOMPARE(e->send(SCI_GETINDENTATIONGUIDES), sptr_t(SC_IV_NONE));
+        QCOMPARE(e->send(SCI_GETEDGEMODE), sptr_t(EDGE_MULTILINE));
+        QCOMPARE(e->send(SCI_GETCARETSTYLE) & CARETSTYLE_INS_MASK, sptr_t(CARETSTYLE_BLOCK));
+        QCOMPARE(e->send(SCI_GETCARETPERIOD), sptr_t(0));
+        QCOMPARE(e->send(SCI_GETENDATLASTLINE), sptr_t(1));
+        QCOMPARE(e->send(SCI_GETCARETLINEVISIBLE), sptr_t(0));
+    }
+
     // MB-01, MB-03: the menu bar's items; an unknown one is reported and left out.
     void menuBarItems() {
         QCOMPARE(Settings::defaults().menuBarItems, QStringList{QStringLiteral("clock")});  // on by default
@@ -169,7 +252,7 @@ private slots:
                                      << "\"markdown.attachmentsFolder\" must name a folder";
         QTest::newRow("tab size") << QByteArray(R"({"tabSize": 2.5})") << "\"tabSize\" must be a whole number from 1 to 16";
         QTest::newRow("bool") << QByteArray(R"({"indentUsingSpaces": "yes"})") << "\"indentUsingSpaces\" must be true or false";
-        QTest::newRow("theme") << QByteArray(R"({"theme": 3})") << "\"theme\" must be \"dos\", \"system\", \"light\", \"dark\" or the path to a theme file";
+        QTest::newRow("theme") << QByteArray(R"({"theme": 3})") << "\"theme\" must be \"dos\", \"system\", \"light\", \"dark\", a theme that comes with PlumaCode (\"dracula\"…) or the path to a theme file";
         QTest::newRow("typo") << QByteArray(R"({"fontsize": 14})") << "\"fontsize\" is not a setting";
         QTest::newRow("choice") << QByteArray(R"({"markdown": {"defaultMode": "wysiwyg"}})")
                                 << "\"markdown.defaultMode\" must be \"preview\" or \"source\"";
@@ -235,6 +318,13 @@ private slots:
         // What the file leaves out comes from the built-in dark theme.
         QCOMPARE(theme.editor.foreground, plumacode::Theme::builtin(true).editor.foreground);
         QCOMPARE(theme.markdown.maxWidth, 640.0);  // the setting wins over the theme
+
+        // T-20: a theme that comes with PlumaCode, by id or name.
+        s = *parse(R"({"theme": "Tokyo Night"})");
+        QCOMPARE(s.theme, Settings::ThemeChoice::Bundled);
+        QCOMPARE(s.themeFile, QStringLiteral("tokyo-night"));
+        QCOMPARE(s.resolveTheme(false, dir.path(), &problems).name, QStringLiteral("Tokyo Night"));
+        QVERIFY(problems.isEmpty());
 
         s = *parse(R"({"theme": "missing.jsonc"})");
         const plumacode::Theme fallback = s.resolveTheme(true, dir.path(), &problems);

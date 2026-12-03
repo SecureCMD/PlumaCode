@@ -1,0 +1,68 @@
+// Dracula: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From Dracula 2.25.1 (https://github.com/dracula/visual-studio-code), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Dracula",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#282A36",
+        "foreground": "#F8F8F2",
+        "selection": "#44475A",
+        "lineNumber": "#6272A4",
+        "diffAdded": "#3C9259",
+        "diffModified": "#5A8A9A",
+        "diffDeleted": "#944046",
+        "lineNumberBackground": "#282A36",
+        "whitespace": "#3E404A",
+        "brackets": ["#F8F8F2","#FF79C6","#8BE9FD","#50FA7B","#BD93F9","#FFB86C"],
+        "unmatchedBracket": "#FF5555",
+    },
+    "ui": {
+        "background": "#21222C",
+        "highlight": "#44475A",
+        "highlightText": "#F8F8F2",
+        "panel": "#21222C",
+        "field": "#282A36",
+        "fieldText": "#F8F8F2",
+        "button": "#44475A",
+        "buttonText": "#F8F8F2",
+        "activeTab": "#282A36",
+        "activeTabText": "#F8F8F2",
+        "statusBar": "#191A21",
+        "statusBarText": "#F8F8F2",
+        "border": "#BD93F9",
+        "activeBorder": "#6272A4",
+    },
+    "syntax": {
+        "emphasis": {
+            "color": "#FFB86C",
+            "bold": true,
+            "italic": false,
+        },
+        "heading": {
+            "color": "#BD93F9",
+            "bold": true,
+            "italic": false,
+        },
+        "link": {
+            "color": "#8BE9FD",
+        },
+        "string": {
+            "color": "#FF79C6",
+        },
+        "keyword": {
+            "color": "#BD93F9",
+            "bold": false,
+            "italic": true,
+        },
+        "comment": {
+            "color": "#6272A4",
+        },
+        "operator": {
+            "color": "#50FA7B",
+        },
+        "preprocessor": {
+            "color": "#6272A4",
+        },
+    },
+}

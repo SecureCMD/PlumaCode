@@ -31,6 +31,26 @@ QString colour(const QString& value) {
     return ok && v.size() == 6 ? QStringLiteral("#") + v.toUpper() : QString();
 }
 
+// A colour with its transparency (#RGBA, #RRGGBBAA) laid over `background` (#RRGGBB), as it
+// shows: for the faint ones (white space, E-30), which are mostly transparency.
+QString blended(const QString& value, const QString& background) {
+    QString v = value.trimmed();
+    if (!v.startsWith(u'#')) return {};
+    v = v.mid(1);
+    if (v.size() == 4) v = QString(v[0]) + v[0] + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+    if (v.size() != 8 || background.size() != 7) return colour(value);
+    bool ok = false;
+    const uint rgba = v.toUInt(&ok, 16);
+    const uint under = background.mid(1).toUInt(nullptr, 16);
+    if (!ok) return {};
+    const int alpha = int(rgba & 0xFF);
+    auto channel = [&](int shift) {
+        const int f = int((rgba >> (shift + 8)) & 0xFF), b = int((under >> shift) & 0xFF);
+        return (b * (255 - alpha) + f * alpha + 127) / 255;
+    };
+    return QStringLiteral("#%1%2%3").arg(channel(16), 2, 16, QLatin1Char('0')).arg(channel(8), 2, 16, QLatin1Char('0')).arg(channel(0), 2, 16, QLatin1Char('0')).toUpper();
+}
+
 // The PlumaCode syntax category of a TextMate scope, or "".
 QString category(const QString& scope) {
     static const QList<std::pair<const char*, const char*>> prefixes = {
@@ -232,8 +252,9 @@ std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name
     auto c = [&colors](const char* key) { return colour(colors.value(QLatin1String(key)).toString()); };
     const QString background = c("editor.background");
     const QString type = root.value(QLatin1String("type")).toString();
-    const bool dark = type == QLatin1String("dark") || type == QLatin1String("hc") ||
-                      (type.isEmpty() && !background.isEmpty() && isDark(background));
+    // The editor's background says it best: some themes declare the wrong "type" (Tokyo Night
+    // Light says "dark"; VS Code goes by the extension's package.json instead).
+    const bool dark = !background.isEmpty() ? isDark(background) : type == QLatin1String("dark") || type == QLatin1String("hc");
     Builder b(name.isEmpty() ? root.value(QLatin1String("name")).toString() : name);
     const QList<std::pair<const char*, const char*>> editor = {
         {"editor.background", "background"},           {"editor.foreground", "foreground"},
@@ -242,8 +263,26 @@ std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name
         {"editorGutter.background", "lineNumberBackground"}, {"editorGutter.addedBackground", "diffAdded"},
         {"editorGutter.modifiedBackground", "diffModified"}, {"editorGutter.deletedBackground", "diffDeleted"},
     };
-    for (const auto& [from, to] : editor) b.set({QStringLiteral("editor"), QString::fromLatin1(to)}, c(from));
+    // Colours with transparency (a selection, the current line: #RRGGBBAA) as they show over the
+    // editor, not opaque: Catppuccin Latte's current line came out dark on its light editor.
+    for (const auto& [from, to] : editor) {
+        const QString value = colors.value(QLatin1String(from)).toString();
+        b.set({QStringLiteral("editor"), QString::fromLatin1(to)},
+              background.isEmpty() || QLatin1String(from) == QLatin1String("editor.background") ? c(from) : blended(value, background));
+    }
     if (c("editorGutter.background").isEmpty()) b.set({QStringLiteral("editor"), QStringLiteral("lineNumberBackground")}, background);
+    // E-30: the dots and lines of white space, as they show over the editor.
+    if (const QString whitespace = colors.value(QLatin1String("editorWhitespace.foreground")).toString(); !whitespace.isEmpty() && !background.isEmpty())
+        b.set({QStringLiteral("editor"), QStringLiteral("whitespace")}, blended(whitespace, background));
+    // E-31: the bracket pairs' colours, as many as the theme gives in a row (VS Code has six).
+    QJsonArray brackets;
+    for (int i = 1; i <= 6; ++i) {
+        const QString value = c(QStringLiteral("editorBracketHighlight.foreground%1").arg(i).toLatin1().constData());
+        if (value.isEmpty()) break;
+        brackets.append(value);
+    }
+    if (!brackets.isEmpty()) b.set({QStringLiteral("editor"), QStringLiteral("brackets")}, brackets);
+    b.set({QStringLiteral("editor"), QStringLiteral("unmatchedBracket")}, c("editorBracketHighlight.unexpectedBracket.foreground"));
     // The window, when the theme colours it.
     const QList<std::pair<const char*, const char*>> ui = {
         {"sideBar.background", "background"},     {"sideBar.foreground", "text"},
