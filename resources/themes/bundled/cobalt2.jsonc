@@ -11,10 +11,11 @@
         "selection": "#0050A4",
         "currentLine": "#1F4662",
         "lineNumber": "#AAAAAA",
-        "lineNumberBackground": "#122738",
+        "lineNumberBackground": "#162F42",
         "diffAdded": "#3C9F4A",
         "diffModified": "#26506D",
         "diffDeleted": "#A22929",
+        "whitespace": "#637684",
     },
     "ui": {
         "background": "#15232D",

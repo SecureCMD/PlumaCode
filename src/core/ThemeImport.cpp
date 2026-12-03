@@ -263,7 +263,13 @@ std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name
         {"editorGutter.background", "lineNumberBackground"}, {"editorGutter.addedBackground", "diffAdded"},
         {"editorGutter.modifiedBackground", "diffModified"}, {"editorGutter.deletedBackground", "diffDeleted"},
     };
-    for (const auto& [from, to] : editor) b.set({QStringLiteral("editor"), QString::fromLatin1(to)}, c(from));
+    // Colours with transparency (a selection, the current line: #RRGGBBAA) as they show over the
+    // editor, not opaque: Catppuccin Latte's current line came out dark on its light editor.
+    for (const auto& [from, to] : editor) {
+        const QString value = colors.value(QLatin1String(from)).toString();
+        b.set({QStringLiteral("editor"), QString::fromLatin1(to)},
+              background.isEmpty() || QLatin1String(from) == QLatin1String("editor.background") ? c(from) : blended(value, background));
+    }
     if (c("editorGutter.background").isEmpty()) b.set({QStringLiteral("editor"), QStringLiteral("lineNumberBackground")}, background);
     // E-30: the dots and lines of white space, as they show over the editor.
     if (const QString whitespace = colors.value(QLatin1String("editorWhitespace.foreground")).toString(); !whitespace.isEmpty() && !background.isEmpty())

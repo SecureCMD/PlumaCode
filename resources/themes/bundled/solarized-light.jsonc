@@ -11,6 +11,7 @@
         "selection": "#EEE8D5",
         "currentLine": "#EEE8D5",
         "lineNumberBackground": "#FDF6E3",
+        "whitespace": "#AAB2AC",
     },
     "ui": {
         "background": "#EEE8D5",
