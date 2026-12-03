@@ -78,6 +78,9 @@ private slots:
         // R-22: a folder or file on a server, kept as it is (cleaned).
         o = cli::parse({QStringLiteral("ssh://me@dev:2222/home/me/./project/")}, cwd);
         QCOMPARE(o.request.paths, QStringList{QStringLiteral("ssh://me@dev:2222/home/me/project")});
+        // R-30: in a WSL distribution, as the plumacode command there gives them, or Windows' share.
+        o = cli::parse({QStringLiteral("wsl://Ubuntu/home/me/./project"), QStringLiteral("//wsl.localhost/Ubuntu/home/me/a.txt")}, cwd);
+        QCOMPARE(o.request.paths, (QStringList{QStringLiteral("wsl://Ubuntu/home/me/project"), QStringLiteral("wsl://Ubuntu/home/me/a.txt")}));
         QVERIFY(cli::usage().contains(QStringLiteral("--wait")));
     }
 

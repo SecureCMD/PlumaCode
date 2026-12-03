@@ -66,6 +66,8 @@ qt_add_library(plumacore STATIC
     remote/RemotePath.h
     remote/SshConfig.cpp
     remote/SshConfig.h
+    remote/Wsl.cpp
+    remote/Wsl.h
     search/FileIndexer.cpp
     search/FindInFiles.cpp
     search/FindInFiles.h
