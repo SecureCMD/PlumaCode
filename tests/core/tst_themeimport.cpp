@@ -5,6 +5,7 @@
 // of VS Code extensions (.vsix, zip archives).
 
 #include <QHash>
+#include <QDir>
 #include <QTest>
 
 #include "core/Theme.h"
@@ -73,6 +74,53 @@ private slots:
         // Unset: VS Code's.
         QCOMPARE(Theme().editor.bracketColors(true).front(), plumacode::Rgb(0xFFD700));
         QVERIFY(!Theme::fromJsonc(R"({ "editor": { "brackets": ["#12"] } })", &error));
+    }
+
+    void convertSpec() {  // TEMPORARY harness (T-20): not committed
+        const QString spec = qEnvironmentVariable("THEMES_SPEC"), out = qEnvironmentVariable("THEMES_OUT");
+        if (spec.isEmpty()) QSKIP("no spec");
+        QFile f(spec);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        for (const QByteArray& line : f.readAll().split('\n')) {
+            if (line.trimmed().isEmpty()) continue;
+            const QList<QByteArray> parts = line.split('\t');
+            const QString id = QString::fromUtf8(parts[0]), name = QString::fromUtf8(parts[1]), path = QString::fromUtf8(parts[2]);
+            QFile in(path);
+            QVERIFY2(in.open(QIODevice::ReadOnly), qPrintable(path));
+            QString error;
+            const auto load = [](const QString& p) -> std::optional<QByteArray> {
+                QFile g(p);
+                if (!g.open(QIODevice::ReadOnly)) return std::nullopt;
+                return g.readAll();
+            };
+            const auto text = plumacode::themeimport::convert(in.readAll(), name, &error, path, load);
+            QVERIFY2(text, qPrintable(id + QStringLiteral(": ") + error));
+            QVERIFY2(Theme::fromJsonc(*text, &error), qPrintable(id + QStringLiteral(": ") + error));
+            QFile o(out + QStringLiteral("/") + id + QStringLiteral(".jsonc"));
+            QVERIFY(o.open(QIODevice::WriteOnly));
+            o.write(*text);
+        }
+    }
+
+    // T-20: every theme that comes with PlumaCode loads, with its name and kind; and its
+    // resource is listed (a file left out of the list, or a name wrong, fails here).
+    void bundledThemes() {
+        QStringList ids;
+        for (const Theme::Bundled& b : Theme::bundledThemes()) {
+            const std::optional<Theme> theme = Theme::bundled(b.id);
+            QVERIFY2(theme, qPrintable(b.id));
+            QCOMPARE(theme->name, b.name);
+            QCOMPARE(theme->dark, b.dark);
+            QVERIFY2(theme->editor.background != theme->editor.foreground, qPrintable(b.id));
+            ids << b.id + QStringLiteral(".jsonc");
+        }
+        QStringList files = QDir(QStringLiteral(":/themes/bundled")).entryList(QDir::Files);
+        files.sort();
+        ids.sort();
+        QCOMPARE(files, ids);
+        QVERIFY(Theme::findBundled(QStringLiteral("Tokyo Night")));
+        QCOMPARE(Theme::findBundled(QStringLiteral("DRACULA"))->id, QStringLiteral("dracula"));
+        QVERIFY(!Theme::findBundled(QStringLiteral("themes/dracula.jsonc")));
     }
 
     void tmTheme() {

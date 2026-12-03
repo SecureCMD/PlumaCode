@@ -382,7 +382,7 @@ void MainWindow::resolveTheme() {
     theme_ = s.resolveTheme(systemIsDark(), settings_->folder());
     const std::optional<plumacode::Theme>& preview = themePreview();
     if (preview) theme_ = *preview;  // T-03
-    if (preview || s.theme == Choice::File || s.theme == Choice::Dos) {
+    if (preview || s.theme == Choice::File || s.theme == Choice::Dos || s.theme == Choice::Bundled) {
         hints->setColorScheme(theme_.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
         forcedColorScheme_ = true;
     }
@@ -2191,6 +2191,9 @@ void MainWindow::showThemeSelector() {
     add(tr("Light"), tr("built in"), QStringLiteral("light"), s.theme == Choice::Light);
     add(tr("Dark"), tr("built in"), QStringLiteral("dark"), s.theme == Choice::Dark);
     add(tr("DOS"), tr("built in"), QStringLiteral("dos"), s.theme == Choice::Dos);
+    // T-20: the popular ones that come with PlumaCode.
+    for (const plumacode::Theme::Bundled& b : plumacode::Theme::bundledThemes())
+        add(b.name, b.dark ? tr("dark, built in") : tr("light, built in"), b.id, s.theme == Choice::Bundled && s.themeFile == b.id);
     // Those imported or saved (the settings' themes folder), and the one in use if elsewhere.
     QStringList files;
     for (const QFileInfo& info : QDir(folder.filePath(QStringLiteral("themes")))

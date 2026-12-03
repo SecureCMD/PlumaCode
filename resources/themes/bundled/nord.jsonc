@@ -1,0 +1,64 @@
+// Nord: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From Nord 0.19.0 (https://github.com/nordtheme/visual-studio-code), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Nord",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#2E3440",
+        "foreground": "#D8DEE9",
+        "caret": "#D8DEE9",
+        "selection": "#434C5E",
+        "currentLine": "#3B4252",
+        "lineNumber": "#4C566A",
+        "lineNumberBackground": "#2E3440",
+        "diffAdded": "#A3BE8C",
+        "diffModified": "#EBCB8B",
+        "diffDeleted": "#BF616A",
+    },
+    "ui": {
+        "background": "#2E3440",
+        "text": "#D8DEE9",
+        "highlight": "#88C0D0",
+        "highlightText": "#2E3440",
+        "panel": "#2E3440",
+        "field": "#3B4252",
+        "fieldText": "#D8DEE9",
+        "button": "#88C0D0",
+        "buttonText": "#2E3440",
+        "activeTab": "#3B4252",
+        "activeTabText": "#D8DEE9",
+        "statusBar": "#3B4252",
+        "statusBarText": "#D8DEE9",
+        "border": "#3B4252",
+        "activeBorder": "#3B4252",
+        "scrollBarHandle": "#434C5E",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#616E88",
+        },
+        "number": {
+            "color": "#B48EAD",
+        },
+        "keyword": {
+            "color": "#81A1C1",
+        },
+        "operator": {
+            "color": "#81A1C1",
+        },
+        "emphasis": {
+            "bold": true,
+            "italic": false,
+        },
+        "preprocessor": {
+            "color": "#5E81AC",
+        },
+        "string": {
+            "color": "#A3BE8C",
+        },
+        "heading": {
+            "color": "#88C0D0",
+        },
+    },
+}

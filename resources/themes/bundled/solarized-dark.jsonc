@@ -1,0 +1,56 @@
+// Solarized Dark: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From Monokai and Solarized (from Visual Studio Code) 1.149.0 (https://github.com/microsoft/vscode), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Solarized Dark",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#002B36",
+        "foreground": "#839496",
+        "caret": "#D30102",
+        "selection": "#274642",
+        "currentLine": "#073642",
+        "lineNumberBackground": "#002B36",
+    },
+    "ui": {
+        "background": "#00212B",
+        "highlight": "#005A6F",
+        "panel": "#00212B",
+        "field": "#003847",
+        "fieldText": "#93A1A1",
+        "button": "#2AA198",
+        "activeTab": "#002B37",
+        "activeTabText": "#D6DBDB",
+        "statusBar": "#00212B",
+        "statusBarText": "#93A1A1",
+        "border": "#2B2B4A",
+        "activeBorder": "#2AA198",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#586E75",
+            "bold": false,
+            "italic": true,
+        },
+        "string": {
+            "color": "#2AA198",
+        },
+        "number": {
+            "color": "#D33682",
+        },
+        "keyword": {
+            "color": "#859900",
+        },
+        "preprocessor": {
+            "color": "#B58900",
+        },
+        "emphasis": {
+            "color": "#D33682",
+        },
+        "heading": {
+            "color": "#268BD2",
+            "bold": true,
+            "italic": false,
+        },
+    },
+}

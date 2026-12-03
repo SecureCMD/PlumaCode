@@ -1,0 +1,56 @@
+// Solarized Light: imported from VS Code by PlumaCode. What it does not set comes from the built-in light theme.
+// From Monokai and Solarized (from Visual Studio Code) 1.149.0 (https://github.com/microsoft/vscode), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Solarized Light",
+    "base": "light",
+    "dark": false,
+    "editor": {
+        "background": "#FDF6E3",
+        "foreground": "#657B83",
+        "caret": "#657B83",
+        "selection": "#EEE8D5",
+        "currentLine": "#EEE8D5",
+        "lineNumberBackground": "#FDF6E3",
+    },
+    "ui": {
+        "background": "#EEE8D5",
+        "highlight": "#DFCA88",
+        "highlightText": "#6C6C6C",
+        "panel": "#EEE8D5",
+        "field": "#DDD6C1",
+        "fieldText": "#586E75",
+        "button": "#AC9D57",
+        "activeTab": "#FDF6E3",
+        "statusBar": "#EEE8D5",
+        "statusBarText": "#586E75",
+        "border": "#DDD6C1",
+        "activeBorder": "#B49471",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#93A1A1",
+            "bold": false,
+            "italic": true,
+        },
+        "string": {
+            "color": "#2AA198",
+        },
+        "number": {
+            "color": "#D33682",
+        },
+        "keyword": {
+            "color": "#859900",
+        },
+        "preprocessor": {
+            "color": "#B58900",
+        },
+        "emphasis": {
+            "color": "#D33682",
+        },
+        "heading": {
+            "color": "#268BD2",
+            "bold": true,
+            "italic": false,
+        },
+    },
+}
