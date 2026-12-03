@@ -2,6 +2,11 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Filters on the search results, one after another, as `grep -v | grep -v`:** under Find in Files' Where, **Filter results** takes a text and leaves out the matches whose line has it (`"autocomplete", true`, as written); the next filter works on what is left. `+text` keeps only those lines, `path:components/autocomplete` looks at the files' paths, `/regex/` takes a regular expression. Each shows how many it left out, turns off with a click and goes with its ×; a result's menu makes one from its line, file or folder. They stay for the next searches, and Replace All changes only what they leave.
+- **Find in Files' counts in Spanish:** "3 matches in 2 files" was not translated.
+
 ## 3.5.0
 
 Requests from people who tried PlumaCode: thinner letters on macOS, spaces and tabs you can see, bracket pairs in colour, and twenty-one popular VS Code themes included; Find over the document and Search in the side bar with Replace, as in VS Code; every setting in the default settings; and the last tab closes too.
