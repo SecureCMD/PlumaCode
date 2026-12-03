@@ -574,7 +574,11 @@ private:
     QList<QAction*> hexActions_;  // HX-11..HX-15: only for a document in hex
     QAction* wordWrapAction_ = nullptr;
     void applyWordWrap();
-    bool forcedColorScheme_ = false;  // the theme set the light/dark appearance, not the system
+    // The light/dark appearance is the application's, shared by every window: whether a theme
+    // set it (not the system), and whether a window is setting it now, when the appearance's
+    // changes are its own and not the system's (T-19).
+    static inline bool forcedColorScheme_ = false;
+    static inline bool resolvingTheme_ = false;
     QPointer<InfoBar> settingsMessage_;  // where the settings problems are shown
     QHash<QString, bool> markdownSource_;  // file -> shown as source (MD-06)
     QDockWidget* outline_ = nullptr;
