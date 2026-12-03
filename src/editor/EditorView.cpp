@@ -216,6 +216,8 @@ void EditorView::applyDefaults() {
     // piece shows that the line goes on (there is no line break in the file).
     send(SCI_SETWRAPINDENTMODE, SC_WRAPINDENT_SAME);
     send(SCI_SETWRAPVISUALFLAGS, SC_WRAPVISUALFLAG_END);
+    // E-30: when shown, a tab is a line across its width ("—"), as in VS Code.
+    send(SCI_SETTABDRAWMODE, SCTD_STRIKEOUT);
 
     // Margins: 0 = line numbers, 1 = the change marks (DG-01), 2 = folding (E-07).
     send(SCI_SETMARGINTYPEN, 0, SC_MARGIN_NUMBER);
@@ -283,6 +285,9 @@ void EditorView::applyStyles() {
     send(SCI_SETCARETFORE, bgr(e.caret));
     send(SCI_SETCARETLINEBACK, bgr(e.currentLine));
     send(SCI_SETSELBACK, 1, bgr(e.selection));
+    // E-30: the dots of spaces and lines of tabs, faint; dots a little bigger with the font.
+    send(SCI_SETELEMENTCOLOUR, SC_ELEMENT_WHITE_SPACE, bgr(e.whitespaceColor()) | (sptr_t(0xFF) << 24));
+    send(SCI_SETWHITESPACESIZE, std::max(1, int(std::lround(baseFontSize() / 7))));
     // Find matches (B-01): the selection colour, lighter, with an outline.
     send(SCI_INDICSETSTYLE, kFindIndicator, INDIC_ROUNDBOX);
     send(SCI_INDICSETFORE, kFindIndicator, bgr(e.selection));
@@ -367,6 +372,15 @@ double EditorView::baseFontSize() const {
 
 int EditorView::zoom() const {
     return int(send(SCI_GETZOOM));
+}
+
+void EditorView::setWhitespaceMode(int mode) {
+    if (mode == whitespaceMode()) return;
+    send(SCI_SETVIEWWS, mode);
+}
+
+int EditorView::whitespaceMode() const {
+    return int(send(SCI_GETVIEWWS));
 }
 
 void EditorView::setWordWrap(bool on) {

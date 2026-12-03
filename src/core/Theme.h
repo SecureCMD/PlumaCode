@@ -44,6 +44,9 @@ struct Theme {
         Rgb diffAdded = 0x2EA043;
         Rgb diffModified = 0x1F6FEB;
         Rgb diffDeleted = 0xF85149;
+        // E-30: the dots and lines of spaces and tabs; unset, the text faded into the background.
+        std::optional<Rgb> whitespace;
+        Rgb whitespaceColor() const;
         // T-02: a theme may choose the editor's font; empty (0): the settings' "fontFamily"
         // ("fontSize").
         QString fontFamily;

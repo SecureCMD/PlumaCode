@@ -31,6 +31,26 @@ QString colour(const QString& value) {
     return ok && v.size() == 6 ? QStringLiteral("#") + v.toUpper() : QString();
 }
 
+// A colour with its transparency (#RGBA, #RRGGBBAA) laid over `background` (#RRGGBB), as it
+// shows: for the faint ones (white space, E-30), which are mostly transparency.
+QString blended(const QString& value, const QString& background) {
+    QString v = value.trimmed();
+    if (!v.startsWith(u'#')) return {};
+    v = v.mid(1);
+    if (v.size() == 4) v = QString(v[0]) + v[0] + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+    if (v.size() != 8 || background.size() != 7) return colour(value);
+    bool ok = false;
+    const uint rgba = v.toUInt(&ok, 16);
+    const uint under = background.mid(1).toUInt(nullptr, 16);
+    if (!ok) return {};
+    const int alpha = int(rgba & 0xFF);
+    auto channel = [&](int shift) {
+        const int f = int((rgba >> (shift + 8)) & 0xFF), b = int((under >> shift) & 0xFF);
+        return (b * (255 - alpha) + f * alpha + 127) / 255;
+    };
+    return QStringLiteral("#%1%2%3").arg(channel(16), 2, 16, QLatin1Char('0')).arg(channel(8), 2, 16, QLatin1Char('0')).arg(channel(0), 2, 16, QLatin1Char('0')).toUpper();
+}
+
 // The PlumaCode syntax category of a TextMate scope, or "".
 QString category(const QString& scope) {
     static const QList<std::pair<const char*, const char*>> prefixes = {
@@ -244,6 +264,9 @@ std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name
     };
     for (const auto& [from, to] : editor) b.set({QStringLiteral("editor"), QString::fromLatin1(to)}, c(from));
     if (c("editorGutter.background").isEmpty()) b.set({QStringLiteral("editor"), QStringLiteral("lineNumberBackground")}, background);
+    // E-30: the dots and lines of white space, as they show over the editor.
+    if (const QString whitespace = colors.value(QLatin1String("editorWhitespace.foreground")).toString(); !whitespace.isEmpty() && !background.isEmpty())
+        b.set({QStringLiteral("editor"), QStringLiteral("whitespace")}, blended(whitespace, background));
     // The window, when the theme colours it.
     const QList<std::pair<const char*, const char*>> ui = {
         {"sideBar.background", "background"},     {"sideBar.foreground", "text"},
