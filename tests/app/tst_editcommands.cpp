@@ -126,6 +126,55 @@ private slots:
         QVERIFY(!tab.isModified());  // back at the save point
     }
 
+    // E-31: brackets coloured by depth, a pair in one colour; those in strings and comments
+    // are not counted, one without a pair is red; far down a long file the depth is still right.
+    void bracketPairColours() {
+        constexpr int kIndicator = INDICATOR_CONTAINER + 4;
+        EditorView e;
+        e.resize(600, 400);
+        e.setLanguage(language("a.cpp"));
+        plumacode::Theme theme = plumacode::Theme::builtin(true);
+        theme.editor.brackets = {0x111111, 0x222222, 0x333333};
+        theme.editor.unmatchedBracket = 0xFF0000;
+        e.setAppearance(theme, QString(), 13);
+        const QByteArray text = "f(a[{b}], \"(\") // )\n}\n";
+        e.setContent(text);
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        auto colourAt = [&e](qsizetype at) -> int {
+            if (!e.send(SCI_INDICATORVALUEAT, kIndicator, at) || !e.send(SCI_INDICATORALLONFOR, at)) return -1;
+            const int bgr = int(e.send(SCI_INDICATORVALUEAT, kIndicator, at) & 0xFFFFFF);
+            return ((bgr & 0xFF) << 16) | (bgr & 0xFF00) | ((bgr >> 16) & 0xFF);
+        };
+        QTRY_COMPARE(colourAt(text.indexOf('(')), 0x111111);
+        QCOMPARE(colourAt(text.indexOf('[')), 0x222222);
+        QCOMPARE(colourAt(text.indexOf('{')), 0x333333);
+        QCOMPARE(colourAt(text.indexOf('}')), 0x333333);
+        QCOMPARE(colourAt(text.indexOf(']')), 0x222222);
+        QCOMPARE(colourAt(text.indexOf(')')), 0x111111);
+        QCOMPARE(colourAt(text.indexOf("\"(") + 1), -1);  // in a string
+        QCOMPARE(colourAt(text.indexOf("// )") + 3), -1);   // in a comment
+        QCOMPARE(colourAt(text.lastIndexOf('}')), 0xFF0000);  // no pair
+
+        // Far down: the depth from the lines above, which are not on screen.
+        QByteArray longText = "{\n";
+        for (int i = 0; i < 2000; ++i) longText += "  call(x);\n";
+        longText += "  last(y);\n}\n";
+        e.setContent(longText);
+        e.send(SCI_GOTOLINE, 2001);
+        e.send(SCI_SCROLLCARET);
+        const qsizetype last = longText.indexOf("last(") + 4;
+        QTRY_COMPARE(colourAt(last), 0x222222);
+        QCOMPARE(colourAt(longText.lastIndexOf('}')), 0x111111);
+        // An edit above changes it: one bracket more opened at the start.
+        e.send(SCI_INSERTTEXT, 0, reinterpret_cast<sptr_t>("("));
+        QTRY_COMPARE(colourAt(last + 1), 0x333333);
+
+        // Off: no colours.
+        e.setBracketPairColours(false);
+        QCOMPARE(colourAt(last + 1), -1);
+    }
+
     // E-03
     void enterKeepsTheIndentation() {
         EditorView e;

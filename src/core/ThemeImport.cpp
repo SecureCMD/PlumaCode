@@ -244,6 +244,15 @@ std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name
     };
     for (const auto& [from, to] : editor) b.set({QStringLiteral("editor"), QString::fromLatin1(to)}, c(from));
     if (c("editorGutter.background").isEmpty()) b.set({QStringLiteral("editor"), QStringLiteral("lineNumberBackground")}, background);
+    // E-31: the bracket pairs' colours, as many as the theme gives in a row (VS Code has six).
+    QJsonArray brackets;
+    for (int i = 1; i <= 6; ++i) {
+        const QString value = c(QStringLiteral("editorBracketHighlight.foreground%1").arg(i).toLatin1().constData());
+        if (value.isEmpty()) break;
+        brackets.append(value);
+    }
+    if (!brackets.isEmpty()) b.set({QStringLiteral("editor"), QStringLiteral("brackets")}, brackets);
+    b.set({QStringLiteral("editor"), QStringLiteral("unmatchedBracket")}, c("editorBracketHighlight.unexpectedBracket.foreground"));
     // The window, when the theme colours it.
     const QList<std::pair<const char*, const char*>> ui = {
         {"sideBar.background", "background"},     {"sideBar.foreground", "text"},

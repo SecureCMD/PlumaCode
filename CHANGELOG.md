@@ -4,6 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Bracket pairs in colour, as in VS Code:** `()`, `[]` and `{}` take a colour by how deep they are, so a bracket and its pair always share one and nested blocks are told apart; a bracket without a pair is red, and those in strings and comments do not count. On by default (`"bracketPairColorization"`); themes set the colours (`"brackets"` in their `"editor"` section, from `editorBracketHighlight.foreground1…6` for imported VS Code themes).
 - **The last tab closes too, as in VS Code:** closing every tab leaves the window empty, with PlumaCode's logo faint in the middle, instead of an untitled document that could not be closed. Double-click there for a new document, or open a file; Close Tab (Cmd/Ctrl+W) in an empty window closes it.
 
 ## 3.4.0
