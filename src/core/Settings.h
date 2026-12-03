@@ -36,6 +36,7 @@ struct Settings {
     bool indentUsingSpaces = true;
     bool detectIndentation = true;
     bool autoCloseBrackets = true;
+    bool bracketPairColorization = true;  // E-31: brackets coloured by pair, as in VS Code
     bool wordWrap = false;  // E-08: long lines wrap at the window's edge
     // E-30: spaces drawn as a faint dot and tabs as a line: nowhere, everywhere, or only in
     // the indentation (as Scintilla can; VS Code's "boundary" and "trailing" are near that).

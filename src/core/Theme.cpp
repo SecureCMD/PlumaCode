@@ -67,11 +67,12 @@ public:
         if (s.contains(QLatin1StringView("italic"))) out.italic = s.value(QLatin1StringView("italic")).toBool();
     }
 
-private:
     void fail(const QString& message) {
         if (ok_ && error_) *error_ = message;
         ok_ = false;
     }
+
+private:
     QString* error_;
     bool ok_ = true;
 };
@@ -110,6 +111,12 @@ Rgb Theme::Editor::whitespaceColor() const {
         return Rgb((b + (f - b) * 28 / 100) & 0xFF) << shift;
     };
     return mix(16) | mix(8) | mix(0);
+}
+
+std::vector<Rgb> Theme::Editor::bracketColors(bool dark) const {
+    if (!brackets.empty()) return brackets;
+    // VS Code's editorBracketHighlight.foreground1..3.
+    return dark ? std::vector<Rgb>{0xFFD700, 0xDA70D6, 0x179FFF} : std::vector<Rgb>{0x0431FA, 0x319331, 0x7B3814};
 }
 
 const Theme& Theme::builtin(bool dark) {
@@ -175,6 +182,19 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
         Rgb whitespace = 0;
         r.color(editor, "whitespace", whitespace);
         theme.editor.whitespace = whitespace;
+    }
+    if (const QJsonValue brackets = editor.value(QLatin1StringView("brackets")); brackets.isArray()) {
+        std::vector<Rgb> colours;
+        for (const QJsonValue& v : brackets.toArray()) {
+            if (const auto c = parseColor(v.toString())) colours.push_back(*c);
+            else r.fail(QStringLiteral("\"brackets\" must be a list of colours (#RRGGBB)"));
+        }
+        theme.editor.brackets = colours;
+    }
+    if (editor.contains(QLatin1StringView("unmatchedBracket"))) {
+        Rgb unmatched = 0;
+        r.color(editor, "unmatchedBracket", unmatched);
+        theme.editor.unmatchedBracket = unmatched;
     }
 
     const QJsonObject syntax = root.value(QLatin1StringView("syntax")).toObject();

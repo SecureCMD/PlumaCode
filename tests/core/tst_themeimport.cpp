@@ -58,6 +58,23 @@ private slots:
         QCOMPARE(plain.editor.whitespaceColor(), plumacode::Rgb(0x474747));
     }
 
+    // E-31: the bracket pairs' colours, and the one of a bracket without a pair.
+    void brackets() {
+        const QByteArray json = R"({ "type": "dark", "colors": { "editor.background": "#000000",
+            "editorBracketHighlight.foreground1": "#111111", "editorBracketHighlight.foreground2": "#222222",
+            "editorBracketHighlight.unexpectedBracket.foreground": "#FF0000" } })";
+        QString error;
+        const auto text = plumacode::themeimport::convert(json, QStringLiteral("Pairs"), &error);
+        QVERIFY2(text, qPrintable(error));
+        const auto theme = Theme::fromJsonc(*text, &error);
+        QVERIFY2(theme, qPrintable(error + QString::fromUtf8(*text)));
+        QCOMPARE(theme->editor.bracketColors(true), (std::vector<plumacode::Rgb>{0x111111, 0x222222}));
+        QCOMPARE(theme->editor.unmatchedBracketColor(), plumacode::Rgb(0xFF0000));
+        // Unset: VS Code's.
+        QCOMPARE(Theme().editor.bracketColors(true).front(), plumacode::Rgb(0xFFD700));
+        QVERIFY(!Theme::fromJsonc(R"({ "editor": { "brackets": ["#12"] } })", &error));
+    }
+
     void tmTheme() {
         const QByteArray xml = kTmTheme;
         QString error;
