@@ -75,6 +75,16 @@ FindInFilesPanel QToolButton:hover, InfoBar QToolButton:hover { color: ${fieldTe
 QPushButton:pressed, QPushButton:default:focus, FindBar QToolButton:checked,
 FindInFilesPanel QToolButton:checked { background: ${highlight}; color: ${highlightText}; }
 
+/* B-23: the filters on the results, a list on the panel: no buttons' background. */
+FindInFilesPanel QPushButton#resultFilter, FindInFilesPanel QToolButton#removeResultFilter,
+FindInFilesPanel QToolButton#clearResultFilters {
+    background: transparent; color: ${panelText}; padding: 1px 4px;
+}
+FindInFilesPanel QPushButton#resultFilter:hover, FindInFilesPanel QToolButton#removeResultFilter:hover,
+FindInFilesPanel QToolButton#clearResultFilters:hover {
+    background: ${field}; color: ${fieldText};
+}
+
 QStatusBar { background: ${statusBar}; color: ${statusBarText}; border: none; }
 QStatusBar::item { border: none; }
 QStatusBar QLabel, QStatusBar QToolButton { color: ${statusBarText}; }
