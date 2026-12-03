@@ -472,10 +472,12 @@ void FindInFilesPanel::showFilters() {
         h->setContentsMargins(0, 0, 0, 0);
         h->setSpacing(2);
         auto* button = new QPushButton(row);
+        button->setObjectName(QStringLiteral("resultFilter"));
         button->setFlat(true);
         button->setFocusPolicy(Qt::NoFocus);
         button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);  // a long one is cut, not the view widened
-        button->setStyleSheet(QStringLiteral("text-align: left"));  // the filters read as a list
+        // A list, not a row of buttons: on the panel, its text to the left (ui/Chrome.cpp colours it).
+        button->setStyleSheet(QStringLiteral("QPushButton { text-align: left; border: none; padding: 1px 4px; }"));
         QFont font = button->font();
         font.setStrikeOut(!f.enabled);
         button->setFont(font);
@@ -489,6 +491,7 @@ void FindInFilesPanel::showFilters() {
         left->setContentsMargins(4, 0, 4, 0);
         h->addWidget(left);
         auto* remove = new QToolButton(row);
+        remove->setObjectName(QStringLiteral("removeResultFilter"));
         remove->setText(QStringLiteral("×"));
         remove->setAutoRaise(true);
         remove->setFocusPolicy(Qt::NoFocus);
@@ -502,6 +505,7 @@ void FindInFilesPanel::showFilters() {
     }
     if (filters_.size() > 1) {
         auto* clear = new QToolButton(filterList_);
+        clear->setObjectName(QStringLiteral("clearResultFilters"));
         clear->setText(tr("Clear Filters"));
         clear->setAutoRaise(true);
         clear->setFocusPolicy(Qt::NoFocus);
