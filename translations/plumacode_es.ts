@@ -4670,6 +4670,14 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Select Theme…</source>
         <translation>Elegir tema…</translation>
     </message>
+    <message>
+        <source>dark, built in</source>
+        <translation>oscuro, incluido</translation>
+    </message>
+    <message>
+        <source>light, built in</source>
+        <translation>claro, incluido</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -5743,10 +5751,6 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <translation>debe indicar una carpeta</translation>
     </message>
     <message>
-        <source>must be &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; or the path to a theme file</source>
-        <translation>debe ser &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; o la ruta de un archivo de tema</translation>
-    </message>
-    <message>
         <source>must be true, false or &quot;auto&quot;</source>
         <translation>debe ser true, false o &quot;auto&quot;</translation>
     </message>
@@ -5765,6 +5769,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>must be 1, 2, 4 or 8</source>
         <translation>debe ser 1, 2, 4 u 8</translation>
+    </message>
+    <message>
+        <source>must be &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot;, a theme that comes with PlumaCode (&quot;dracula&quot;…) or the path to a theme file</source>
+        <translation>debe ser &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot;, un tema de los que trae PlumaCode (&quot;dracula&quot;…) o la ruta de un archivo de tema</translation>
     </message>
 </context>
 <context>

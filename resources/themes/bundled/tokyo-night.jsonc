@@ -1,0 +1,71 @@
+// Tokyo Night: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From Tokyo Night 1.1.2 (https://github.com/tokyo-night/tokyo-night-vscode-theme), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Tokyo Night",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#1A1B26",
+        "foreground": "#A9B1D6",
+        "caret": "#C0CAF5",
+        "selection": "#515C7E",
+        "currentLine": "#1E202E",
+        "lineNumber": "#363B54",
+        "diffAdded": "#164846",
+        "diffModified": "#394B70",
+        "diffDeleted": "#823C41",
+        "lineNumberBackground": "#1A1B26",
+    },
+    "ui": {
+        "background": "#16161E",
+        "text": "#787C99",
+        "highlight": "#202330",
+        "highlightText": "#A9B1D6",
+        "panel": "#16161E",
+        "panelText": "#787C99",
+        "field": "#14141B",
+        "fieldText": "#A9B1D6",
+        "button": "#3D59A1",
+        "buttonText": "#FFFFFF",
+        "activeTab": "#16161E",
+        "activeTabText": "#A9B1D6",
+        "statusBar": "#16161E",
+        "statusBarText": "#787C99",
+        "menu": "#16161E",
+        "menuText": "#787C99",
+        "border": "#101014",
+        "activeBorder": "#545C7E",
+        "scrollBarHandle": "#868BC4",
+    },
+    "syntax": {
+        "comment": {
+            "bold": false,
+            "italic": true,
+        },
+        "keyword": {
+            "bold": false,
+            "italic": true,
+        },
+        "string": {
+            "bold": false,
+            "italic": true,
+        },
+        "operator": {
+            "color": "#5A638C",
+        },
+        "number": {
+            "color": "#FF9E64",
+        },
+        "emphasis": {
+            "color": "#C0CAF5",
+            "bold": false,
+            "italic": true,
+        },
+        "link": {
+            "color": "#73DACA",
+        },
+        "preprocessor": {
+            "color": "#73DACA",
+        },
+    },
+}
