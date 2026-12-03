@@ -727,6 +727,10 @@ bool EditorView::typeBracket(QKeyEvent* event) {
 }
 
 void EditorView::highlightBraces() {
+    if (!display_.matchBrackets) {  // C-06
+        send(SCI_BRACEHIGHLIGHT, -1, -1);
+        return;
+    }
     const sptr_t caret = send(SCI_GETCURRENTPOS);
     auto isBrace = [this](sptr_t p) {
         const char c = char(send(SCI_GETCHARAT, p));
