@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "core/TextSearch.h"
+#include "core/Settings.h"
 #include "core/Theme.h"
 #include "editor/TextTarget.h"
 
@@ -78,6 +79,9 @@ public:
     QString fontFamily() const { return fontFamily_; }
     // E-08: long lines wrap at the edge of the view, at a word if it can; the text does not change.
     void setWordWrap(bool on);
+    // C-06: the settings of how the editor looks (line numbers, guides, rulers, caret…).
+    void setDisplay(const plumacode::Settings::Display& display);
+    const plumacode::Settings::Display& display() const { return display_; }
     bool wordWrap() const;
 
     void setLanguage(const Language& language);
@@ -191,6 +195,7 @@ private:
     QString fontFamily_;
     double fontSize_ = 13;
     bool autoClose_ = true;
+    plumacode::Settings::Display display_;
     // addNextOccurrence(): the selections it left, and whether they match whole words only.
     std::vector<std::pair<sptr_t, sptr_t>> occurrenceSelections_;
     bool occurrenceWholeWord_ = false;
