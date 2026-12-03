@@ -94,6 +94,7 @@ private slots:
     void unsavedChangesAreShown();
     void closingAsksAboutUnsavedChanges();
     void closingTheLastTabLeavesNoTabs();
+    void findBarFloatsOverTheDocument();
     void windowCloseCanBeCancelled();
     void binaryFilesOpenInHex();
     void missingFileStartsANewDocumentThere();
@@ -254,6 +255,32 @@ void TestMainWindow::closingTheLastTabLeavesNoTabs() {
     QSignalSpy closed(&w, &MainWindow::closed);
     w.commands().action(QStringLiteral("close_file"))->trigger();
     QCOMPARE(closed.count(), 1);
+}
+
+// B-20: the find bar floats over the current document, at the top right of its group, not
+// under the documents; with two groups it goes with the current one.
+void TestMainWindow::findBarFloatsOverTheDocument() {
+    ScriptedWindow w;
+    QVERIFY(w.openFile(file(QStringLiteral("a.txt"))));
+    w.resize(900, 420);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.commands().action(QStringLiteral("show_find"))->trigger();
+    QWidget* bar = w.findChild<QWidget*>(QStringLiteral("findInDocument"));
+    QVERIFY(bar && bar->isVisible());
+    auto inGroup = [&](QTabWidget* group) {
+        const QRect barRect(bar->mapTo(&w, QPoint(0, 0)), bar->size());
+        const QRect groupRect(group->mapTo(&w, QPoint(0, 0)), group->size());
+        return groupRect.contains(barRect) && barRect.right() > groupRect.center().x();
+    };
+    QTRY_VERIFY(inGroup(w.tabs()));
+    QVERIFY(bar->height() < w.tabs()->height() / 2);  // over the text, not a band under it
+    w.commands().action(QStringLiteral("split_right"))->trigger();
+    QCOMPARE(w.groupCount(), 2);
+    QTRY_VERIFY(inGroup(w.tabs()));
+    QVERIFY(w.tabs() == w.group(1));
+    w.resize(1000, 420);
+    QTRY_VERIFY(inGroup(w.tabs()));
 }
 
 void TestMainWindow::windowCloseCanBeCancelled() {
