@@ -359,6 +359,91 @@ private slots:
 
     }
 
+    // B-23: filters on the results, one after another as `grep -v | grep -v`; Replace All
+    // changes only what they leave.
+    void filtersOnTheResults() {
+        QVERIFY(QDir().mkpath(root_ + QStringLiteral("/src/components/autocomplete")));
+        QVERIFY(writeFile(root_ + QStringLiteral("/src/app.ts"),
+                          "set(\"autocomplete\", true)\nimport A from \"components/autocomplete\"\nautocomplete: false\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/src/components/autocomplete/index.ts"), "export const autocomplete = 1\n"));
+        MainWindow w;
+        w.resize(1000, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFolder(root_));
+        w.commands().action(QStringLiteral("show_find_in_files"))->trigger();
+        FindInFilesPanel* panel = w.findInFilesPanel();
+        panel->findField()->setText(QStringLiteral("autocomplete"));
+        QVERIFY(panel->search());
+        QTRY_VERIFY2(!panel->isSearching() && panel->matchCount() == 4, qPrintable(panel->status()));
+        QCOMPARE(panel->visibleCount(), 4);
+
+        // Typed in the filter field, Enter: one stage, then the next on what is left.
+        QTest::keyClicks(panel->filterField(), QStringLiteral("\"autocomplete\", true"));
+        QTest::keyClick(panel->filterField(), Qt::Key_Return);
+        QVERIFY(panel->filterField()->text().isEmpty());
+        QCOMPARE(panel->filters().size(), 1);
+        QCOMPARE(panel->visibleCount(), 3);
+        QCOMPARE(panel->leftOutBy(0), 1);
+        QVERIFY(panel->addFilter(QStringLiteral("components/autocomplete")));
+        QCOMPARE(panel->visibleCount(), 2);
+        QCOMPARE(panel->leftOutBy(1), 1);
+        QVERIFY2(panel->status().contains(QStringLiteral("(2 filtered out)")), qPrintable(panel->status()));
+        // A path: the folder's file goes, and its row.
+        QVERIFY(panel->addFilter(QStringLiteral("path:src/components/")));
+        QCOMPARE(panel->visibleCount(), 1);
+        QTreeWidget* results = panel->results();
+        int shownFiles = 0;
+        for (int i = 0; i < results->topLevelItemCount(); ++i) shownFiles += results->topLevelItem(i)->isHidden() ? 0 : 1;
+        QCOMPARE(shownFiles, 1);
+        // Off, it lets everything through again; on, it filters again.
+        panel->setFilterEnabled(0, false);
+        QCOMPARE(panel->visibleCount(), 2);
+        panel->setFilterEnabled(0, true);
+        QCOMPARE(panel->visibleCount(), 1);
+        // Edited from its menu: in the field, Enter changes it in its place; Esc leaves it.
+        panel->editFilter(1);
+        QCOMPARE(panel->filterField()->text(), QStringLiteral("components/autocomplete"));
+        panel->filterField()->setText(QStringLiteral("import A"));
+        QTest::keyClick(panel->filterField(), Qt::Key_Return);
+        QCOMPARE(panel->editingFilter(), -1);
+        QCOMPARE(panel->filters().size(), 3);
+        QCOMPARE(panel->filters()[1].text, QStringLiteral("import A"));
+        QCOMPARE(panel->visibleCount(), 1);
+        QVERIFY(panel->filterField()->text().isEmpty());
+        panel->editFilter(1);
+        panel->filterField()->setText(QStringLiteral("something else"));
+        QTest::keyClick(panel->filterField(), Qt::Key_Escape);
+        QCOMPARE(panel->filters()[1].text, QStringLiteral("import A"));
+        QVERIFY(panel->isVisible() && panel->filterField()->text().isEmpty());
+        QVERIFY(!panel->addFilter(QStringLiteral("/(/")));  // not valid: said, not added
+        QVERIFY(panel->status().startsWith(QStringLiteral("Invalid filter")));
+        QCOMPARE(panel->filters().size(), 3);
+
+        // Next result goes only through what is shown.
+        QVERIFY(panel->showResult(1));
+        QCOMPARE(results->currentItem()->text(0), QStringLiteral("autocomplete: false"));
+        QVERIFY(panel->showResult(1));  // the only one: itself again
+        QCOMPARE(results->currentItem()->text(0), QStringLiteral("autocomplete: false"));
+
+        // Replace All: only the line left.
+        panel->replaceField()->setText(QStringLiteral("suggest"));
+        panel->askToReplace();
+        QVERIFY(panel->isAskingToReplace());
+        QCOMPARE(panel->replaceAll(), 1);
+        QCOMPARE(readFile(root_ + QStringLiteral("/src/app.ts")),
+                 QByteArray("set(\"autocomplete\", true)\nimport A from \"components/autocomplete\"\nsuggest: false\n"));
+        QCOMPARE(readFile(root_ + QStringLiteral("/src/components/autocomplete/index.ts")),
+                 QByteArray("export const autocomplete = 1\n"));
+        // The filters stay for the next search.
+        QTRY_VERIFY(!panel->isSearching());
+        QCOMPARE(panel->filters().size(), 3);
+        QCOMPARE(panel->matchCount(), 3);
+        QCOMPARE(panel->visibleCount(), 0);
+        panel->clearFilters();
+        QCOMPARE(panel->visibleCount(), 3);
+    }
+
     // Roadmap: the first results in under a second with 50 000 files.
     void fiftyThousandFiles() {
         const int folders = 500;

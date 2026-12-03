@@ -549,7 +549,7 @@ private:
     void showSidePage(QWidget* page);
     // B-22: Find in Files' Replace (FindInFilesPanel::Replacer).
     int replaceInFile(const QString& path, const plumacode::TextSearch& search, const QString& replace,
-                      std::optional<std::pair<int, qsizetype>> at);
+                      const std::optional<QList<std::pair<int, qsizetype>>>& at);
     plumacode::FileIndexer* indexer_ = nullptr;
     QString folder_;
     int sideBarWidth_ = 220;  // while it is hidden

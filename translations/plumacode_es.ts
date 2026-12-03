@@ -872,10 +872,6 @@
         <translation>Buscando…</translation>
     </message>
     <message>
-        <source>Searching… %1 in %2</source>
-        <translation>Buscando… %1 en %2</translation>
-    </message>
-    <message>
         <source>No results in %1</source>
         <translation>Sin resultados en %1</translation>
     </message>
@@ -938,6 +934,126 @@
     <message>
         <source>%1 could not be changed.</source>
         <translation>%1 no se pudieron cambiar.</translation>
+    </message>
+    <message>
+        <source>Filter results: text, +text, path:folder/</source>
+        <translation>Filtrar resultados: texto, +texto, path:carpeta/</translation>
+    </message>
+    <message>
+        <source>Filter Results</source>
+        <translation>Filtrar resultados</translation>
+    </message>
+    <message>
+        <source>Enter adds a filter on the results, applied to what the previous ones left:
+text  leaves out the lines with it (as written: case, quotes, spaces)
++text  keeps only the lines with it
+path:folder/  the same with the files&apos; paths
+/regex/  a regular expression (/regex/i: any case)</source>
+        <translation>Enter añade un filtro a los resultados, aplicado a lo que dejaron los anteriores:
+texto  quita las líneas que lo tienen (tal cual: mayúsculas, comillas, espacios)
++texto  deja solo las líneas que lo tienen
+path:carpeta/  lo mismo con la ruta de los archivos
+/regex/  una expresión regular (/regex/i: sin distinguir mayúsculas)</translation>
+    </message>
+    <message>
+        <source>Filter Out This File</source>
+        <translation>Quitar este archivo</translation>
+    </message>
+    <message>
+        <source>Filter Out This Folder</source>
+        <translation>Quitar esta carpeta</translation>
+    </message>
+    <message>
+        <source>(%1 filtered out)</source>
+        <translation>(%1 quitadas por los filtros)</translation>
+    </message>
+    <message>
+        <source>Searching… %1</source>
+        <translation>Buscando… %1</translation>
+    </message>
+    <message>
+        <source>Invalid filter: %1</source>
+        <translation>Filtro no válido: %1</translation>
+    </message>
+    <message>
+        <source>Keeps only the files whose path has %1</source>
+        <translation>Deja solo los archivos cuya ruta tiene %1</translation>
+    </message>
+    <message>
+        <source>Keeps only the lines with %1</source>
+        <translation>Deja solo las líneas con %1</translation>
+    </message>
+    <message>
+        <source>Leaves out the files whose path has %1</source>
+        <translation>Quita los archivos cuya ruta tiene %1</translation>
+    </message>
+    <message>
+        <source>Leaves out the lines with %1</source>
+        <translation>Quita las líneas con %1</translation>
+    </message>
+    <message>
+        <source>Click to turn it off.</source>
+        <translation>Clic para desactivarlo.</translation>
+    </message>
+    <message>
+        <source>Off: click to turn it on.</source>
+        <translation>Desactivado: clic para activarlo.</translation>
+    </message>
+    <message>
+        <source>Remove Filter</source>
+        <translation>Quitar el filtro</translation>
+    </message>
+    <message>
+        <source>Clear Filters</source>
+        <translation>Quitar los filtros</translation>
+    </message>
+    <message>
+        <source>The %1 filtered out stay as they are.</source>
+        <translation>Las %1 quitadas por los filtros se quedan como están.</translation>
+    </message>
+    <message>
+        <source>1 match</source>
+        <translation>1 coincidencia</translation>
+    </message>
+    <message>
+        <source>%1 matches</source>
+        <translation>%1 coincidencias</translation>
+    </message>
+    <message>
+        <source>1 file</source>
+        <translation>1 archivo</translation>
+    </message>
+    <message>
+        <source>%1 files</source>
+        <translation>%1 archivos</translation>
+    </message>
+    <message>
+        <source>1 filtered out</source>
+        <translation>1 quitada</translation>
+    </message>
+    <message>
+        <source>%1 filtered out</source>
+        <translation>%1 quitadas</translation>
+    </message>
+    <message>
+        <source>Filter Out Lines Like This</source>
+        <translation>Quitar las líneas como esta</translation>
+    </message>
+    <message>
+        <source>Right-click to edit it.</source>
+        <translation>Clic derecho para editarlo.</translation>
+    </message>
+    <message>
+        <source>Edit Filter</source>
+        <translation>Editar el filtro</translation>
+    </message>
+    <message>
+        <source>Turn Off</source>
+        <translation>Desactivar</translation>
+    </message>
+    <message>
+        <source>Turn On</source>
+        <translation>Activar</translation>
     </message>
 </context>
 <context>
