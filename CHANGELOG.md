@@ -4,6 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Search in the side bar, with Replace, as in VS Code:** Find in Files (Cmd/Ctrl+Shift+F) is now the side bar's Search view, beside Explorer, instead of a panel under the documents. It replaces too: Replace All (Cmd/Ctrl+Alt+Enter, after asking in the view), or one match or one file's from a result's menu, with `$1`… for a regular expression's groups. Open documents change in their editor (one undo step); other files on disk, keeping their line endings.
 - **No more crash in the theme selector:** with the theme set to System and more than one window open, going through the themes in View → Select Theme… could make PlumaCode quit on macOS.
 - **The last tab closes too, as in VS Code:** closing every tab leaves the window empty, with PlumaCode's logo faint in the middle, instead of an untitled document that could not be closed. Double-click there for a new document, or open a file; Close Tab (Cmd/Ctrl+W) in an empty window closes it.
 

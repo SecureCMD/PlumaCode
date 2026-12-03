@@ -30,6 +30,8 @@ class QTimer;
 class QAction;
 class QMenu;
 class QTabWidget;
+class QToolButton;
+class QStackedWidget;
 class QDockWidget;
 class QTreeWidget;
 class QUrl;
@@ -531,6 +533,17 @@ private:
     QSplitter* docSplit_ = nullptr;  // the documents and the Find in Files panel
     FindInFilesPanel* findInFiles_ = nullptr;
     SideBar* sideBar_ = nullptr;
+    // B-21: the side bar's views, as VS Code's: the folder (sideBar_) and Search (findInFiles_),
+    // in a stack under a header that switches them.
+    QWidget* sidePanel_ = nullptr;
+    QStackedWidget* sideStack_ = nullptr;
+    QToolButton* explorerButton_ = nullptr;
+    QToolButton* searchButton_ = nullptr;
+    QWidget* sidePanel();
+    void showSidePage(QWidget* page);
+    // B-22: Find in Files' Replace (FindInFilesPanel::Replacer).
+    int replaceInFile(const QString& path, const plumacode::TextSearch& search, const QString& replace,
+                      std::optional<std::pair<int, qsizetype>> at);
     plumacode::FileIndexer* indexer_ = nullptr;
     QString folder_;
     int sideBarWidth_ = 220;  // while it is hidden
