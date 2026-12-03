@@ -8,6 +8,8 @@
 #include <QDir>
 #include <QTest>
 
+#include <cmath>
+
 #include "core/Theme.h"
 #include "core/ThemeImport.h"
 #include "core/Zip.h"
@@ -99,6 +101,20 @@ private slots:
             QCOMPARE(theme->name, b.name);
             QCOMPARE(theme->dark, b.dark);
             QVERIFY2(theme->editor.background != theme->editor.foreground, qPrintable(b.id));
+            // Every text of the window reads on its background: a colour the theme does not give is
+            // not the DOS theme's (black on Monokai's dark panels).
+            auto lum = [](plumacode::Rgb c) {
+                return (0.299 * ((c >> 16) & 0xFF) + 0.587 * ((c >> 8) & 0xFF) + 0.114 * (c & 0xFF)) / 255.0;
+            };
+            const Theme::Ui& u = theme->ui;
+            const std::pair<const char*, std::pair<plumacode::Rgb, plumacode::Rgb>> pairs[] = {
+                {"text", {u.text, u.background}},          {"panelText", {u.panelText, u.panel}},
+                {"fieldText", {u.fieldText, u.field}},     {"menuText", {u.menuText, u.menu}},
+                {"statusBarText", {u.statusBarText, u.statusBar}}, {"activeTabText", {u.activeTabText, u.activeTab}},
+            };
+            for (const auto& [name, colours] : pairs)
+                QVERIFY2(std::abs(lum(colours.first) - lum(colours.second)) >= 0.3,
+                         qPrintable(b.id + u' ' + QString::fromLatin1(name)));
             ids << b.id + QStringLiteral(".jsonc");
         }
         QStringList files = QDir(QStringLiteral(":/themes/bundled")).entryList(QDir::Files);
