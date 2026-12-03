@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "core/TextSearch.h"
+#include "core/Settings.h"
 #include "core/Theme.h"
 #include "editor/TextTarget.h"
 
@@ -85,6 +86,9 @@ public:
     // E-31: brackets coloured by pair, as VS Code's bracket pair colorization.
     void setBracketPairColours(bool on);
     bool bracketPairColours() const { return bracketColours_; }
+    // C-06: the settings of how the editor looks (line numbers, guides, rulers, caret…).
+    void setDisplay(const plumacode::Settings::Display& display);
+    const plumacode::Settings::Display& display() const { return display_; }
     bool wordWrap() const;
 
     void setLanguage(const Language& language);
@@ -208,6 +212,7 @@ private:
     static constexpr sptr_t kBracketStep = sptr_t(64) << 10;
     std::vector<std::string> bracketStates_;
     sptr_t bracketDocument_ = 0;
+    plumacode::Settings::Display display_;
     // addNextOccurrence(): the selections it left, and whether they match whole words only.
     std::vector<std::pair<sptr_t, sptr_t>> occurrenceSelections_;
     bool occurrenceWholeWord_ = false;

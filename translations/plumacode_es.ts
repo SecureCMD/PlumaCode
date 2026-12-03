@@ -5770,6 +5770,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>must be 1, 2, 4 or 8</source>
         <translation>debe ser 1, 2, 4 u 8</translation>
     </message>
+    <message>
+        <source>must be a list of columns [80, 120]</source>
+        <translation>debe ser una lista de columnas [80, 120]</translation>
+    </message>
 </context>
 <context>
     <name>SettingsStore</name>
