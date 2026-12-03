@@ -16,6 +16,9 @@ namespace plumacode {
 
 namespace {
 
+// C-06: while set, every key the readers ask for, present or not (Settings::knownKeys()).
+thread_local QStringList* recordedKeys = nullptr;
+
 // Reads keys of one JSON object, reporting the ones that are wrong or unknown.
 class Reader {
 public:
@@ -84,6 +87,7 @@ public:
 
     QJsonValue take(const char* key) {
         const QString k = QString::fromLatin1(key);
+        if (recordedKeys) recordedKeys->append(prefix_ + k);
         const QJsonValue v = object_.value(k);
         object_.remove(k);
         return v;
@@ -114,6 +118,16 @@ private:
 };
 
 }  // namespace
+
+QStringList Settings::knownKeys() {
+    QStringList keys;
+    recordedKeys = &keys;
+    // With the sections present, so that their keys are asked for too.
+    fromJsonc(R"({"markdown": {}, "remote": {}})", Settings{}, nullptr);
+    recordedKeys = nullptr;
+    keys.removeDuplicates();
+    return keys;
+}
 
 QByteArray Settings::defaultsJsonc() {
     QFile file(QStringLiteral(":/settings/default-settings.jsonc"));
@@ -164,6 +178,29 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
         whitespace >= 0)
         s.renderWhitespace = Settings::Whitespace(whitespace);
     r.boolean("bracketPairColorization", s.bracketPairColorization);
+    // C-06: the editor's look.
+    r.boolean("lineNumbers", s.display.lineNumbers);
+    r.boolean("renderLineHighlight", s.display.renderLineHighlight);
+    r.boolean("indentGuides", s.display.indentGuides);
+    r.boolean("folding", s.display.folding);
+    r.boolean("matchBrackets", s.display.matchBrackets);
+    r.boolean("colorDecorators", s.display.colorDecorators);
+    r.boolean("scrollBeyondLastLine", s.display.scrollBeyondLastLine);
+    if (const QJsonValue rulers = r.take("rulers"); !rulers.isUndefined()) {
+        QList<int> columns;
+        bool ok = rulers.isArray();
+        for (const QJsonValue& v : rulers.toArray()) {
+            const double d = v.toDouble(-1);
+            if (!v.isDouble() || d != int(d) || d < 1 || d > 1000) ok = false;
+            else columns << int(d);
+        }
+        if (ok) s.display.rulers = columns;
+        else r.problem("rulers", QCoreApplication::translate("Settings", "must be a list of columns [80, 120]"));
+    }
+    if (const int cursor = r.choice("cursorStyle", {QStringLiteral("line"), QStringLiteral("block")}); cursor >= 0)
+        s.display.cursorStyle = Settings::Display::Cursor(cursor);
+    r.integer("cursorWidth", s.display.cursorWidth, 1, 3);
+    r.boolean("cursorBlinking", s.display.cursorBlinking);
     r.integer("hexBytesPerRow", s.hexBytesPerRow, 0, 64);
     r.boolean("hexInspector", s.hexInspector);
     r.boolean("hexMinimap", s.hexMinimap);

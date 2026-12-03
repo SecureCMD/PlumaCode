@@ -155,6 +155,54 @@ private slots:
         QCOMPARE(tab->editor()->send(SCI_GETVIEWWS), sptr_t(SCWS_INVISIBLE));
     }
 
+    // C-06: every setting PlumaCode reads is in the default settings, and nothing else is.
+    void everySettingIsDocumented() {
+        const QJsonObject defaults = plumacode::parseJsonc(Settings::defaultsJsonc()).object();
+        QStringList documented;
+        for (auto it = defaults.begin(); it != defaults.end(); ++it) {
+            documented << it.key();
+            if (it.value().isObject())
+                for (const QString& key : it.value().toObject().keys()) documented << it.key() + u'.' + key;
+        }
+        QStringList known = Settings::knownKeys();
+        known.sort();
+        documented.sort();
+        QCOMPARE(known, documented);
+    }
+
+    // C-06: the editor's look.
+    void displaySettings() {
+        const Settings::Display d = Settings::defaults().display;
+        QVERIFY(d.lineNumbers && d.renderLineHighlight && d.indentGuides && d.folding && d.matchBrackets && d.colorDecorators);
+        QVERIFY(d.scrollBeyondLastLine && d.rulers.isEmpty() && d.cursorBlinking);
+        QStringList problems;
+        const auto s = parse(R"({"lineNumbers": false, "rulers": [80, 120], "cursorStyle": "block", "cursorWidth": 2,
+                                 "scrollBeyondLastLine": false, "indentGuides": false})", &problems);
+        QVERIFY2(s && problems.isEmpty(), qPrintable(problems.join(u'\n')));
+        QVERIFY(!s->display.lineNumbers && !s->display.indentGuides && !s->display.scrollBeyondLastLine);
+        QCOMPARE(s->display.rulers, (QList<int>{80, 120}));
+        QCOMPARE(s->display.cursorStyle, Settings::Display::Cursor::Block);
+        parse(R"({"rulers": [0, "x"]})", &problems);
+        QCOMPARE(problems.size(), 1);
+
+        MainWindow w;
+        EditorView* e = w.currentDocument()->editor();
+        QVERIFY(e->send(SCI_GETMARGINWIDTHN, 0) > 0);
+        QCOMPARE(e->send(SCI_GETINDENTATIONGUIDES), sptr_t(SC_IV_LOOKBOTH));
+        QVERIFY(writeFile(path_, R"({"lineNumbers": false, "indentGuides": false, "folding": false, "rulers": [80],
+                                     "cursorStyle": "block", "cursorBlinking": false, "scrollBeyondLastLine": false,
+                                     "renderLineHighlight": false})"));
+        w.settings()->reload();
+        QCOMPARE(e->send(SCI_GETMARGINWIDTHN, 0), sptr_t(0));
+        QCOMPARE(e->send(SCI_GETMARGINWIDTHN, 2), sptr_t(0));
+        QCOMPARE(e->send(SCI_GETINDENTATIONGUIDES), sptr_t(SC_IV_NONE));
+        QCOMPARE(e->send(SCI_GETEDGEMODE), sptr_t(EDGE_MULTILINE));
+        QCOMPARE(e->send(SCI_GETCARETSTYLE) & CARETSTYLE_INS_MASK, sptr_t(CARETSTYLE_BLOCK));
+        QCOMPARE(e->send(SCI_GETCARETPERIOD), sptr_t(0));
+        QCOMPARE(e->send(SCI_GETENDATLASTLINE), sptr_t(1));
+        QCOMPARE(e->send(SCI_GETCARETLINEVISIBLE), sptr_t(0));
+    }
+
     // MB-01, MB-03: the menu bar's items; an unknown one is reported and left out.
     void menuBarItems() {
         QCOMPARE(Settings::defaults().menuBarItems, QStringList{QStringLiteral("clock")});  // on by default

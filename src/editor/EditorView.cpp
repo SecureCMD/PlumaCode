@@ -9,6 +9,7 @@
 #include <SciLexer.h>
 #include <Scintilla.h>
 
+#include <QApplication>
 #include <QFontDatabase>
 #include <QKeyEvent>
 
@@ -217,7 +218,7 @@ void EditorView::applyDefaults() {
 #endif
     send(SCI_SETSCROLLWIDTHTRACKING, 1);
     send(SCI_SETSCROLLWIDTH, 1);
-    send(SCI_SETENDATLASTLINE, 0);
+    send(SCI_SETENDATLASTLINE, 0);  // C-06: "scrollBeyondLastLine" (setDisplay)
     send(SCI_SETCARETLINEVISIBLEALWAYS, 1);
     // E-08: the rest of a wrapped line keeps its indentation, and an arrow at the end of each
     // piece shows that the line goes on (there is no line break in the file).
@@ -292,7 +293,12 @@ void EditorView::applyStyles() {
     send(SCI_STYLESETFORE, STYLE_LINENUMBER, bgr(e.lineNumber));
     send(SCI_STYLESETBACK, STYLE_LINENUMBER, bgr(e.lineNumberBackground));
     send(SCI_SETCARETFORE, bgr(e.caret));
-    send(SCI_SETCARETLINEBACK, bgr(e.currentLine));
+    if (display_.renderLineHighlight) send(SCI_SETCARETLINEBACK, bgr(e.currentLine));
+    else send(SCI_SETCARETLINEVISIBLE, 0);
+    // C-06: the rulers, in the line numbers' colour.
+    send(SCI_MULTIEDGECLEARALL);
+    send(SCI_SETEDGEMODE, display_.rulers.isEmpty() ? EDGE_NONE : EDGE_MULTILINE);
+    for (const int column : display_.rulers) send(SCI_MULTIEDGEADDLINE, column, bgr(e.lineNumber));
     send(SCI_SETSELBACK, 1, bgr(e.selection));
     // E-30: the dots of spaces and lines of tabs, faint; dots a little bigger with the font.
     send(SCI_SETELEMENTCOLOUR, SC_ELEMENT_WHITE_SPACE, bgr(e.whitespaceColor()) | (sptr_t(0xFF) << 24));
@@ -391,6 +397,19 @@ void EditorView::setWhitespaceMode(int mode) {
 
 int EditorView::whitespaceMode() const {
     return int(send(SCI_GETVIEWWS));
+}
+
+void EditorView::setDisplay(const plumacode::Settings::Display& display) {
+    if (display == display_) return;
+    display_ = display;
+    send(SCI_SETINDENTATIONGUIDES, display.indentGuides ? SC_IV_LOOKBOTH : SC_IV_NONE);
+    send(SCI_SETENDATLASTLINE, display.scrollBeyondLastLine ? 0 : 1);
+    send(SCI_SETCARETSTYLE, display.cursorStyle == plumacode::Settings::Display::Cursor::Block ? CARETSTYLE_BLOCK : CARETSTYLE_LINE);
+    send(SCI_SETCARETWIDTH, display.cursorWidth);
+    send(SCI_SETCARETPERIOD, display.cursorBlinking ? std::max(1, QApplication::cursorFlashTime() / 2) : 0);
+    applyStyles();  // the line highlight and the rulers have the theme's colours
+    highlightBraces();
+    showColourCodes();
 }
 
 void EditorView::setWordWrap(bool on) {
@@ -532,9 +551,9 @@ void EditorView::updateLineNumberMargin() {
     QByteArray sample = "_" + QByteArray::number(qMax(lines, 99LL));
     const auto width = send(SCI_TEXTWIDTH, STYLE_LINENUMBER,
                             reinterpret_cast<sptr_t>(sample.constData()));
-    send(SCI_SETMARGINWIDTHN, 0, width + 8);
+    send(SCI_SETMARGINWIDTHN, 0, display_.lineNumbers ? width + 8 : 0);
     // The folding margin: as wide as a line is high (every document folds, E-07).
-    send(SCI_SETMARGINWIDTHN, kFoldMargin, send(SCI_TEXTHEIGHT, 0));
+    send(SCI_SETMARGINWIDTHN, kFoldMargin, display_.folding ? send(SCI_TEXTHEIGHT, 0) : 0);
     // The change marks: a narrow bar, a fifth of a line's height (DG-01).
     send(SCI_SETMARGINWIDTHN, 1, changeMargin_ ? std::max<sptr_t>(4, send(SCI_TEXTHEIGHT, 0) / 5) : 0);
 }
@@ -817,6 +836,13 @@ void EditorView::showColourCodes() {
     // The lines on screen (and a few more), at most 256 KB of them: what is not on screen gets
     // its colours when it is.
     const sptr_t length = send(SCI_GETLENGTH);
+    if (!display_.colorDecorators) {  // C-06: off, none anywhere
+        for (const int indicator : {kColourIndicator, kColourTextIndicator}) {
+            send(SCI_SETINDICATORCURRENT, indicator);
+            send(SCI_INDICATORCLEARRANGE, 0, length);
+        }
+        return;
+    }
     const sptr_t firstShown = send(SCI_GETFIRSTVISIBLELINE);
     const sptr_t firstLine = std::max<sptr_t>(0, send(SCI_DOCLINEFROMVISIBLE, firstShown) - 2);
     const sptr_t lastLine = send(SCI_DOCLINEFROMVISIBLE, firstShown + send(SCI_LINESONSCREEN)) + 2;
