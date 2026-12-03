@@ -1,0 +1,67 @@
+name: WSL
+
+# R-30: folders in WSL, against a real distribution on Windows: PlumaCode reaches it through
+# wsl.exe with the agent built for Linux (tst_wsl), and the plumacode command for WSL gives
+# its paths as wsl://NAME/path. Only for pull requests labeled `ci:wsl` (or by hand): it
+# installs a distribution on a hosted Windows runner, which costs minutes.
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wsl-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  agents:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci:wsl')
+    uses: ./.github/workflows/build-agents.yml
+
+  wsl:
+    name: WSL (Windows, Ubuntu 24.04)
+    needs: agents
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: "6.8.3"
+          arch: win64_msvc2022_64
+          modules: qt5compat
+          cache: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agents
+          path: build/agents
+      - name: The plumacode command inside WSL
+        shell: wsl-bash {0}
+        run: |
+          set -e
+          mkdir -p /tmp/pc/bin
+          cp resources/windows/plumacode /tmp/pc/bin/plumacode
+          printf '#!/bin/sh\nfor a; do echo "[$a]"; done\n' > /tmp/pc/PlumaCode.exe
+          chmod +x /tmp/pc/bin/plumacode /tmp/pc/PlumaCode.exe
+          cd /tmp
+          out="$(/tmp/pc/bin/plumacode -w . a.txt)"
+          echo "$out"
+          echo "$out" | grep -qx "\[--cli\]"
+          echo "$out" | grep -qx "\[wsl://$WSL_DISTRO_NAME/tmp/.\]"
+          echo "$out" | grep -qx "\[wsl://$WSL_DISTRO_NAME/tmp/a.txt\]"
+      - name: Configure
+        run: cmake --preset windows-msvc
+      - name: Build
+        run: cmake --build --preset windows-msvc --target tst_wsl
+      - name: A folder in WSL, through wsl.exe
+        env:
+          PLUMACODE_TEST_WSL: "1"
+          PLUMACODE_TEST_AGENTS: ${{ github.workspace }}\build\agents
+        run: ctest --preset windows-msvc -R "^tst_wsl$" --output-on-failure -V
