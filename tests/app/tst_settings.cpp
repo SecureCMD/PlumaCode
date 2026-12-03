@@ -203,21 +203,6 @@ private slots:
         QCOMPARE(e->send(SCI_GETCARETLINEVISIBLE), sptr_t(0));
     }
 
-    void grabThemes() {  // TEMPORARY
-        if (!qEnvironmentVariableIsSet("GRABDIR")) QSKIP("no");
-        const QString file = QDir::temp().filePath(QStringLiteral("sample.cpp"));
-        QVERIFY(writeFile(file, "// A sample\n#include <vector>\n\nint sum(const std::vector<int>& v) {\n    int total = 0;  /* running */\n    for (int x : v) {\n        if (x > 0) total += x * 2;\n    }\n    return total + std::string(\"done\").size();\n}\n"));
-        MainWindow w;
-        QVERIFY(w.openFile(file));
-        w.resize(760, 300);
-        w.show();
-        for (const QString id : qEnvironmentVariable("GRABTHEMES").split(u',')) {
-            w.settings()->setValue({QStringLiteral("theme")}, id);
-            QTest::qWait(500);
-            w.grab().save(qEnvironmentVariable("GRABDIR") + u'/' + id + QStringLiteral(".png"));
-        }
-    }
-
     // MB-01, MB-03: the menu bar's items; an unknown one is reported and left out.
     void menuBarItems() {
         QCOMPARE(Settings::defaults().menuBarItems, QStringList{QStringLiteral("clock")});  // on by default

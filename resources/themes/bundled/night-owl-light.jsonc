@@ -15,6 +15,7 @@
         "diffModified": "#6FBEF6",
         "diffDeleted": "#F76E6E",
         "lineNumberBackground": "#FBFBFB",
+        "whitespace": "#D9D9D9",
     },
     "ui": {
         "background": "#F0F0F0",

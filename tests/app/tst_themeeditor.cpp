@@ -370,8 +370,9 @@ private slots:
         w.commands().action(QStringLiteral("select_theme"))->trigger();
         QuickPanel* panel = w.themeSelector();
         QVERIFY(panel && panel->isOpen());
+        const int sea = 4 + int(plumacode::Theme::bundledThemes().size());  // after the built-in ones (T-20)
         for (int round = 0; round < 3; ++round)
-            for (int row : {4, 1, 2, 3, 0, 4}) {
+            for (int row : {sea, 1, 2, 3, 0, 5, sea}) {
                 panel->setCurrentRow(row);
                 QCoreApplication::processEvents();
             }

@@ -11,6 +11,8 @@
         "selection": "#274642",
         "currentLine": "#073642",
         "lineNumberBackground": "#002B36",
+        "whitespace": "#4A666C",
+        "brackets": ["#CDCDCD","#B58900","#D33682"],
     },
     "ui": {
         "background": "#00212B",

@@ -8,10 +8,11 @@
         "background": "#272822",
         "foreground": "#F8F8F2",
         "caret": "#F8F8F0",
-        "selection": "#878B91",
+        "selection": "#575A5A",
         "currentLine": "#3E3D32",
         "lineNumber": "#90908A",
         "lineNumberBackground": "#272822",
+        "whitespace": "#464741",
     },
     "ui": {
         "background": "#1E1F1C",

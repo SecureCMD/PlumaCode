@@ -59,6 +59,19 @@ private slots:
         QCOMPARE(plain.editor.whitespaceColor(), plumacode::Rgb(0x474747));
     }
 
+    // Editor colours with transparency show as they would over the editor, not opaque.
+    void transparentColours() {
+        const QByteArray json = R"({ "type": "light", "colors": { "editor.background": "#FFFFFF",
+            "editor.lineHighlightBackground": "#00000020", "editor.selectionBackground": "#4C4F6930" } })";
+        QString error;
+        const auto text = plumacode::themeimport::convert(json, QStringLiteral("Glass"), &error);
+        QVERIFY2(text, qPrintable(error));
+        const auto theme = Theme::fromJsonc(*text, &error);
+        QVERIFY2(theme, qPrintable(error));
+        QCOMPARE(theme->editor.currentLine, plumacode::Rgb(0xDFDFDF));
+        QCOMPARE(theme->editor.selection, plumacode::Rgb(0xDDDEE3));
+    }
+
     // E-31: the bracket pairs' colours, and the one of a bracket without a pair.
     void brackets() {
         const QByteArray json = R"({ "type": "dark", "colors": { "editor.background": "#000000",
@@ -74,32 +87,6 @@ private slots:
         // Unset: VS Code's.
         QCOMPARE(Theme().editor.bracketColors(true).front(), plumacode::Rgb(0xFFD700));
         QVERIFY(!Theme::fromJsonc(R"({ "editor": { "brackets": ["#12"] } })", &error));
-    }
-
-    void convertSpec() {  // TEMPORARY harness (T-20): not committed
-        const QString spec = qEnvironmentVariable("THEMES_SPEC"), out = qEnvironmentVariable("THEMES_OUT");
-        if (spec.isEmpty()) QSKIP("no spec");
-        QFile f(spec);
-        QVERIFY(f.open(QIODevice::ReadOnly));
-        for (const QByteArray& line : f.readAll().split('\n')) {
-            if (line.trimmed().isEmpty()) continue;
-            const QList<QByteArray> parts = line.split('\t');
-            const QString id = QString::fromUtf8(parts[0]), name = QString::fromUtf8(parts[1]), path = QString::fromUtf8(parts[2]);
-            QFile in(path);
-            QVERIFY2(in.open(QIODevice::ReadOnly), qPrintable(path));
-            QString error;
-            const auto load = [](const QString& p) -> std::optional<QByteArray> {
-                QFile g(p);
-                if (!g.open(QIODevice::ReadOnly)) return std::nullopt;
-                return g.readAll();
-            };
-            const auto text = plumacode::themeimport::convert(in.readAll(), name, &error, path, load);
-            QVERIFY2(text, qPrintable(id + QStringLiteral(": ") + error));
-            QVERIFY2(Theme::fromJsonc(*text, &error), qPrintable(id + QStringLiteral(": ") + error));
-            QFile o(out + QStringLiteral("/") + id + QStringLiteral(".jsonc"));
-            QVERIFY(o.open(QIODevice::WriteOnly));
-            o.write(*text);
-        }
     }
 
     // T-20: every theme that comes with PlumaCode loads, with its name and kind; and its
