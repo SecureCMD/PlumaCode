@@ -166,7 +166,16 @@ ignores are left out.
 what `.gitignore` ignores, binary files and files over 50 MB) and lists the matches by file as
 they come. **Where** narrows it: `*.cpp, *.h` searches only those files, `-*.min.js` leaves
 files out and `-build/` leaves folders out. A click on a result opens the file there; F4 and
-Shift+F4 go to the next and previous result.
+Shift+F4 go to the next and previous result. As in VS Code, it is a view of the side bar,
+**Search**, beside **Explorer** (the header switches them), and Find in the document (Cmd/Ctrl+F)
+opens over the document instead, so the two are never confused.
+
+**Replace in files:** with something in **Replace**, **Replace All** (Cmd/Ctrl+Alt+Enter) asks in
+the view and then changes every match (`$1`… are a regular expression's groups); a result's
+context menu replaces one match or those of its file. An open document is changed in its
+editor, as one step to undo, and saved if it had nothing unsaved; other files are changed on
+disk with only the matches touched (their line endings stay). On a server, only open
+documents are changed.
 
 **View → Word Wrap** (Alt+Z, Option+Z on macOS) wraps long lines at the edge of the window
 instead of letting them go on to the right; the file does not change. It applies to every
