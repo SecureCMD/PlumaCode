@@ -189,7 +189,8 @@ matches whose line has that text go; the next filter works on what is left. `+te
 the lines with it, `path:components/` does the same with the files' paths, `/regex/` (or
 `/regex/i`) takes a regular expression; a text is matched as written, quotes and spaces
 included (`"autocomplete", true`). Each filter shows how many it left out; a click turns it off
-and on, × removes it. A result's context menu makes one from its line, its file or its folder.
+and on, × removes it, and its context menu edits it (in the field: Enter keeps the change, Esc
+leaves it). A result's context menu makes one at once from its line, its file or its folder.
 They stay for the next searches until removed, and Replace All changes only what they leave.
 
 **View → Word Wrap** (Alt+Z, Option+Z on macOS) wraps long lines at the edge of the window

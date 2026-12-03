@@ -401,6 +401,21 @@ private slots:
         QCOMPARE(panel->visibleCount(), 2);
         panel->setFilterEnabled(0, true);
         QCOMPARE(panel->visibleCount(), 1);
+        // Edited from its menu: in the field, Enter changes it in its place; Esc leaves it.
+        panel->editFilter(1);
+        QCOMPARE(panel->filterField()->text(), QStringLiteral("components/autocomplete"));
+        panel->filterField()->setText(QStringLiteral("import A"));
+        QTest::keyClick(panel->filterField(), Qt::Key_Return);
+        QCOMPARE(panel->editingFilter(), -1);
+        QCOMPARE(panel->filters().size(), 3);
+        QCOMPARE(panel->filters()[1].text, QStringLiteral("import A"));
+        QCOMPARE(panel->visibleCount(), 1);
+        QVERIFY(panel->filterField()->text().isEmpty());
+        panel->editFilter(1);
+        panel->filterField()->setText(QStringLiteral("something else"));
+        QTest::keyClick(panel->filterField(), Qt::Key_Escape);
+        QCOMPARE(panel->filters()[1].text, QStringLiteral("import A"));
+        QVERIFY(panel->isVisible() && panel->filterField()->text().isEmpty());
         QVERIFY(!panel->addFilter(QStringLiteral("/(/")));  // not valid: said, not added
         QVERIFY(panel->status().startsWith(QStringLiteral("Invalid filter")));
         QCOMPARE(panel->filters().size(), 3);

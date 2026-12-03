@@ -232,12 +232,14 @@ FindInFilesPanel::FindInFilesPanel(QWidget* parent) : QWidget(parent) {
         QTreeWidgetItem* file = item->parent() ? item->parent() : item;
         const QString path = file->data(0, kPathRole).toString();
         if (item->parent()) {
-            const QString line = item->text(0).trimmed();
-            menu.addAction(tr("Filter Out Lines Like This…"), this, [this, line] {
-                filterField_->setText(line);
-                filterField_->setFocus();
-                filterField_->selectAll();
-            });
+            // The line as it is (without the "…" of a long one's cut), at once.
+            QString line = item->text(0);
+            if (line.startsWith(u'…')) line.remove(0, 1);
+            if (line.endsWith(u'…')) line.chop(1);
+            plumacode::ResultFilter filter;
+            filter.text = line.trimmed();
+            if (!filter.text.isEmpty())
+                menu.addAction(tr("Filter Out Lines Like This"), this, [this, filter] { addFilter(filter); });
         }
         menu.addAction(tr("Filter Out This File"), this, [this, path] { addFilter(QStringLiteral("path:") + path); });
         const qsizetype slash = path.lastIndexOf(u'/');
@@ -429,7 +431,57 @@ bool FindInFilesPanel::addFilter(const QString& text) {
         if (!error.isEmpty()) setStatus(tr("Invalid filter: %1").arg(error));
         return false;
     }
-    filters_.append(*filter);
+    addFilter(*filter);
+    return true;
+}
+
+void FindInFilesPanel::addFilter(const plumacode::ResultFilter& filter) {
+    filters_.append(filter);
+    showFilters();
+    applyFilters();
+}
+
+void FindInFilesPanel::editFilter(int index) {
+    if (index < 0 || index >= filters_.size()) return;
+    editing_ = index;
+    filterField_->setText(filters_[index].written());
+    filterField_->setFocus();
+    filterField_->selectAll();
+    showFilters();  // the one being edited, marked
+}
+
+void FindInFilesPanel::cancelEdit() {
+    if (editing_ < 0) return;
+    editing_ = -1;
+    filterField_->clear();
+    showFilters();
+}
+
+// Enter in the filter field: a new filter, or the one being edited changed in its place
+// (emptied, removed).
+bool FindInFilesPanel::commitFilter() {
+    const QString text = filterField_->text();
+    if (editing_ < 0) {
+        if (!addFilter(text)) return false;
+        filterField_->clear();
+        return true;
+    }
+    const int index = editing_;
+    if (text.trimmed().isEmpty()) {
+        editing_ = -1;
+        removeFilter(index);
+        return true;
+    }
+    QString error;
+    std::optional<plumacode::ResultFilter> filter = plumacode::ResultFilter::parse(text, &error);
+    if (!filter) {
+        if (!error.isEmpty()) setStatus(tr("Invalid filter: %1").arg(error));
+        return false;
+    }
+    filter->enabled = filters_[index].enabled;
+    filters_[index] = *filter;
+    editing_ = -1;
+    filterField_->clear();
     showFilters();
     applyFilters();
     return true;
@@ -437,6 +489,10 @@ bool FindInFilesPanel::addFilter(const QString& text) {
 
 void FindInFilesPanel::removeFilter(int index) {
     if (index < 0 || index >= filters_.size()) return;
+    if (editing_ >= 0) {  // what was being edited is gone or has moved
+        editing_ = -1;
+        filterField_->clear();
+    }
     filters_.removeAt(index);
     showFilters();
     applyFilters();
@@ -451,6 +507,10 @@ void FindInFilesPanel::setFilterEnabled(int index, bool enabled) {
 
 void FindInFilesPanel::clearFilters() {
     if (filters_.isEmpty()) return;
+    if (editing_ >= 0) {
+        editing_ = -1;
+        filterField_->clear();
+    }
     filters_.clear();
     showFilters();
     applyFilters();
@@ -483,9 +543,26 @@ void FindInFilesPanel::showFilters() {
         button->setFont(font);
         const QString what = f.keep ? (f.onPath ? tr("Keeps only the files whose path has %1") : tr("Keeps only the lines with %1"))
                                     : (f.onPath ? tr("Leaves out the files whose path has %1") : tr("Leaves out the lines with %1"));
-        button->setToolTip(what.arg(f.text) + u'\n' + (f.enabled ? tr("Click to turn it off.") : tr("Off: click to turn it on.")));
+        button->setToolTip(what.arg(f.text) + u'\n' + (f.enabled ? tr("Click to turn it off.") : tr("Off: click to turn it on.")) +
+                           u'\n' + tr("Right-click to edit it."));
         button->setAccessibleName(what.arg(f.text));
         connect(button, &QPushButton::clicked, this, [this, i] { setFilterEnabled(i, !filters_[i].enabled); });
+        // Its menu: edit it (in the filter field), turn it off or on, remove it.
+        button->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(button, &QPushButton::customContextMenuRequested, this, [this, i, button](const QPoint& pos) {
+            if (i >= filters_.size()) return;
+            QMenu menu(this);
+            menu.addAction(tr("Edit Filter"), this, [this, i] { editFilter(i); });
+            menu.addAction(filters_[i].enabled ? tr("Turn Off") : tr("Turn On"), this,
+                           [this, i] { setFilterEnabled(i, !filters_[i].enabled); });
+            menu.addAction(tr("Remove Filter"), this, [this, i] { removeFilter(i); });
+            menu.exec(button->mapToGlobal(pos));
+        });
+        if (i == editing_) {  // being edited in the field
+            QFont edited = button->font();
+            edited.setItalic(true);
+            button->setFont(edited);
+        }
         h->addWidget(button, 1);
         auto* left = new QLabel(row);
         left->setContentsMargins(4, 0, 4, 0);
@@ -635,7 +712,8 @@ bool FindInFilesPanel::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::KeyPress) {
         const auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_Escape) {
-            close();
+            if (watched == filterField_ && editing_ >= 0) cancelEdit();  // B-23: the edit, not the view
+            else close();
             return true;
         }
         if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
@@ -645,9 +723,8 @@ bool FindInFilesPanel::eventFilter(QObject* watched, QEvent* event) {
                 return true;
             }
             if (watched == results_) activate(results_->currentItem());
-            else if (watched == filterField_) {
-                if (addFilter(filterField_->text())) filterField_->clear();
-            } else search();
+            else if (watched == filterField_) commitFilter();
+            else search();
             return true;
         }
     }

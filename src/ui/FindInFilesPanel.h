@@ -82,6 +82,12 @@ public:
     // stay for the next searches until removed. addFilter() takes one as ResultFilter::parse()
     // does; false (with the reason in the status) if it says nothing or is not valid.
     bool addFilter(const QString& filter);
+    void addFilter(const plumacode::ResultFilter& filter);
+    // Puts the filter at `index` in the filter field: Enter changes it there (empty, removes
+    // it), Esc leaves it as it was. Its menu (right-click) does it.
+    void editFilter(int index);
+    void cancelEdit();
+    int editingFilter() const { return editing_; }
     void removeFilter(int index);
     void setFilterEnabled(int index, bool enabled);
     void clearFilters();
@@ -111,6 +117,7 @@ private:
     int filterFile(QTreeWidgetItem* file);
     void showFilters();
     void updateFilterCounts();
+    bool commitFilter();
 
     QString root_;
     std::function<QStringList()> files_;
@@ -148,6 +155,7 @@ private:
     QList<int> removed_;  // per filter
     int visible_ = 0;
     int visibleFiles_ = 0;
+    int editing_ = -1;  // the filter being edited in the field
     bool listing_ = false;
     bool waiting_ = false;  // a search waits for the folder's files
 };
