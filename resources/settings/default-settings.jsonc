@@ -30,6 +30,11 @@
     // Typing (, [, {, " , ' or ` also types the closing one, or wraps the selection in them.
     "autoCloseBrackets": true,
 
+    // (), [] and {} coloured by how deep they are, so that each bracket has its pair's colour;
+    // a bracket without a pair is red. As VS Code's bracket pair colorization; the colours are
+    // the theme's ("brackets" in its "editor" section).
+    "bracketPairColorization": true,
+
     // Long lines wrap at the edge of the window instead of going on to the right; the file
     // does not change. View > Word Wrap (Alt+Z) turns it on or off for a window.
     "wordWrap": false,

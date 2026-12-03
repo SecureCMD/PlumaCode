@@ -12,6 +12,7 @@
 
 #include <array>
 #include <optional>
+#include <vector>
 
 #include "core/SyntaxHighlighter.h"
 
@@ -44,6 +45,12 @@ struct Theme {
         Rgb diffAdded = 0x2EA043;
         Rgb diffModified = 0x1F6FEB;
         Rgb diffDeleted = 0xF85149;
+        // E-31: the colours of bracket pairs by depth, in turn; unset, VS Code's. And of a
+        // bracket without a pair.
+        std::vector<Rgb> brackets;
+        std::optional<Rgb> unmatchedBracket;
+        std::vector<Rgb> bracketColors(bool dark) const;
+        Rgb unmatchedBracketColor() const { return unmatchedBracket.value_or(0xFF1212); }
         // T-02: a theme may choose the editor's font; empty (0): the settings' "fontFamily"
         // ("fontSize").
         QString fontFamily;

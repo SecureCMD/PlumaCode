@@ -33,6 +33,7 @@ struct Settings {
     bool indentUsingSpaces = true;
     bool detectIndentation = true;
     bool autoCloseBrackets = true;
+    bool bracketPairColorization = true;  // E-31: brackets coloured by pair, as in VS Code
     bool wordWrap = false;  // E-08: long lines wrap at the window's edge
     int hexBytesPerRow = 16;  // HX-01: 0 fits as many as the width allows, in eights
     bool hexInspector = true;  // HX-11: the data inspector beside the hex view
