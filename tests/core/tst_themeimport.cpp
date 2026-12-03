@@ -40,6 +40,24 @@ private slots:
         QCOMPARE(theme->name, QStringLiteral("Midnight"));
     }
 
+    // E-30: the white space's colour, transparent in VS Code, as it shows over the editor; and
+    // unset, the text faint over the background.
+    void whitespace() {
+        const QByteArray json = R"({ "type": "dark", "colors": { "editor.background": "#000000",
+                                     "editor.foreground": "#FFFFFF", "editorWhitespace.foreground": "#FFFFFF40" } })";
+        QString error;
+        const auto text = plumacode::themeimport::convert(json, QStringLiteral("Faint"), &error);
+        QVERIFY2(text, qPrintable(error));
+        const auto theme = Theme::fromJsonc(*text, &error);
+        QVERIFY2(theme, qPrintable(error));
+        QCOMPARE(theme->editor.whitespaceColor(), plumacode::Rgb(0x404040));
+        Theme plain;
+        plain.editor.background = 0x000000;
+        plain.editor.foreground = 0xFFFFFF;
+        QVERIFY(!plain.editor.whitespace);
+        QCOMPARE(plain.editor.whitespaceColor(), plumacode::Rgb(0x474747));
+    }
+
     void tmTheme() {
         const QByteArray xml = kTmTheme;
         QString error;
