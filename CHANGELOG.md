@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.6.0
+
+Filters on the search results, one after another as `grep -v | grep -v`, and readable panels in the included VS Code themes (Monokai, One Dark Pro, Dracula… had black text on dark panels).
 
 - **Filters on the search results, one after another, as `grep -v | grep -v`:** under Find in Files' Where, **Filter results** takes a text and leaves out the matches whose line has it (`"autocomplete", true`, as written); the next filter works on what is left. `+text` keeps only those lines, `path:components/autocomplete` looks at the files' paths, `/regex/` takes a regular expression. Each shows how many it left out, turns off with a click, goes with its × and is edited from its menu; a result's menu makes one at once from its line, file or folder. They stay for the next searches, and Replace All changes only what they leave.
 - **Find in Files' counts in Spanish:** "3 matches in 2 files" was not translated.
