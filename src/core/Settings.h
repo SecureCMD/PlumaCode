@@ -28,6 +28,9 @@ struct Settings {
 
     QString fontFamily;  // empty: the system's fixed-width font
     double fontSize = 13;
+    // F-10: macOS's font smoothing, which thickens the strokes. Off: thin, as in VS Code.
+    // Applies when PlumaCode starts.
+    bool fontSmoothing = false;
 
     int tabSize = 4;
     bool indentUsingSpaces = true;

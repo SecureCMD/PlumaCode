@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QFile>
 #include <QFileInfo>
 #include <QMenu>
 #include <QIcon>
@@ -17,6 +18,10 @@
 
 #include <memory>
 #include <thread>
+
+#ifdef Q_OS_MACOS
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 
 #include "app/CommandLine.h"
 #include "app/Language.h"
@@ -29,6 +34,7 @@
 #include "app/SingleInstance.h"
 #include "app/StartupBench.h"
 #include "app/WindowManager.h"
+#include "core/Settings.h"
 #include "fs/Paths.h"
 #include "remote/Connection.h"
 #include "ui/DocumentTab.h"
@@ -46,6 +52,30 @@ bool hasArgument(int argc, char* argv[], const char* name) {
 
 }  // namespace
 
+#ifdef Q_OS_MACOS
+// F-10: Qt draws text with macOS's font smoothing, whose stem darkening makes letters look
+// bolder than in VS Code or a browser. CoreGraphics leaves it out when the application's own
+// "AppleFontSmoothing" preference is 0, read when it draws its first text: set before
+// QApplication. With "fontSmoothing": true the preference goes, and the user's (or the
+// system's) applies again.
+static void applyFontSmoothing() {
+    QFile file(SettingsStore::userPath());
+    bool smoothing = plumacode::Settings::defaults().fontSmoothing;
+    if (file.open(QIODevice::ReadOnly))
+        if (const auto settings = plumacode::Settings::fromJsonc(file.readAll(), plumacode::Settings::defaults(), nullptr))
+            smoothing = settings->fontSmoothing;
+    const CFStringRef key = CFSTR("AppleFontSmoothing");
+    if (smoothing) {
+        CFPreferencesSetAppValue(key, nullptr, kCFPreferencesCurrentApplication);
+    } else {
+        const int zero = 0;
+        const CFNumberRef value = CFNumberCreate(nullptr, kCFNumberIntType, &zero);
+        CFPreferencesSetAppValue(key, value, kCFPreferencesCurrentApplication);
+        CFRelease(value);
+    }
+}
+#endif
+
 int main(int argc, char* argv[]) {
     // Created before QApplication so its clock covers Qt's own initialization.
     // MAC-05: `plumacode file` (the terminal command) runs this first, without a window.
@@ -56,6 +86,9 @@ int main(int argc, char* argv[]) {
     std::unique_ptr<StartupBench> bench;
     if (hasArgument(argc, argv, "--bench-startup")) bench = std::make_unique<StartupBench>();
 
+#ifdef Q_OS_MACOS
+    applyFontSmoothing();
+#endif
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("PlumaCode"));
     QApplication::setOrganizationName(QStringLiteral("PlumaCode"));

@@ -20,6 +20,10 @@
     // whole steps.
     "fontFamily": "Px437 IBM VGA 8x16",
     "fontSize": 13,
+    // macOS only: the system's font smoothing, which makes the strokes of every letter thicker.
+    // false: thinner letters, as in VS Code and browsers. Takes effect when PlumaCode starts
+    // again.
+    "fontSmoothing": false,
 
     // Indentation of new files, and of files whose indentation cannot be detected.
     "tabSize": 4,
