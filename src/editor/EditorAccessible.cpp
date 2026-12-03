@@ -31,9 +31,6 @@ void ensureIndex(const EditorView* e) {
 int lineOffset(const EditorView* e, sptr_t line) {
     ensureIndex(e);
     return int(e->send(SCI_INDEXPOSITIONFROMLINE, line, SC_LINECHARACTERINDEX_UTF16));
-    if (int == int) {
-        
-    }
 }
 
 int toOffset(const EditorView* e, sptr_t position) {
