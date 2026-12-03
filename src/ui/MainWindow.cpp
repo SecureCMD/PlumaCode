@@ -32,6 +32,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QScrollBar>
+#include <QSet>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTabBar>
@@ -58,6 +59,7 @@
 #include <QTreeWidget>
 #include <QUrl>
 
+#include <algorithm>
 #include <tuple>
 
 #include "app/CommandLine.h"
@@ -465,7 +467,9 @@ FindInFilesPanel* MainWindow::findInFilesPanel() {
         findInFiles_ = new FindInFilesPanel(sideStack_);
         sideStack_->addWidget(findInFiles_);
         findInFiles_->setReplacer([this](const QString& path, const plumacode::TextSearch& search, const QString& replace,
-                                         std::optional<std::pair<int, qsizetype>> at) { return replaceInFile(path, search, replace, at); });
+                                         const std::optional<QList<std::pair<int, qsizetype>>>& at) {
+            return replaceInFile(path, search, replace, at);
+        });
         findInFiles_->setSource(folder_, [this] { return indexer_->files(); });
         findInFiles_->setFolderFilter(folderFilter());
         // Listing, or about to (the index starts once the side bar has the folder's first entries).
@@ -485,28 +489,35 @@ FindInFilesPanel* MainWindow::findInFilesPanel() {
 
 namespace {
 
-// The replacements of `search` in `text`: all, or with `at` only the match at that line
-// (1-based) and byte column.
+// The replacements of `search` in `text`: all, or with `at` only the matches at those lines
+// (1-based) and byte columns.
 QList<std::pair<plumacode::TextRange, QByteArray>> replacementsIn(QByteArrayView text, const plumacode::TextSearch& search,
                                                                   const QString& replace,
-                                                                  std::optional<std::pair<int, qsizetype>> at) {
+                                                                  const std::optional<QList<std::pair<int, qsizetype>>>& at) {
     QList<std::pair<plumacode::TextRange, QByteArray>> all = search.replacements(text, replace);
     if (!at) return all;
+    // Only those at these lines and columns: their offsets, in one pass over the lines.
+    QList<std::pair<int, qsizetype>> wanted = *at;
+    std::sort(wanted.begin(), wanted.end());
+    QSet<qsizetype> starts;
     qsizetype lineStart = 0;
-    for (int line = 1; line < at->first && lineStart >= 0; ++line) {
-        lineStart = text.indexOf('\n', lineStart);
-        if (lineStart >= 0) ++lineStart;
+    int line = 1;
+    for (const auto& [atLine, column] : wanted) {
+        for (; line < atLine && lineStart >= 0; ++line) {
+            lineStart = text.indexOf('\n', lineStart);
+            if (lineStart >= 0) ++lineStart;
+        }
+        if (lineStart < 0) break;
+        starts.insert(lineStart + column);
     }
-    if (lineStart < 0) return {};
-    const qsizetype start = lineStart + at->second;
-    all.removeIf([start](const auto& edit) { return edit.first.start != start; });
+    all.removeIf([&starts](const auto& edit) { return !starts.contains(edit.first.start); });
     return all;
 }
 
 }  // namespace
 
 int MainWindow::replaceInFile(const QString& path, const plumacode::TextSearch& search, const QString& replace,
-                              std::optional<std::pair<int, qsizetype>> at) {
+                              const std::optional<QList<std::pair<int, qsizetype>>>& at) {
     // Open in a window: changed there, as one step to undo. Saved if it had nothing unsaved, so
     // that the file says what the editor does (Find in Files reads the files); otherwise its
     // own unsaved changes are not written for it.

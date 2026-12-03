@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QList>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -13,17 +14,21 @@
 
 #include "core/TextSearch.h"
 #include "search/FindInFiles.h"
+#include "search/ResultFilter.h"
 
 class QLabel;
 class QLineEdit;
+class QPushButton;
 class QToolButton;
+class QVBoxLayout;
 class QTreeWidget;
 class QTreeWidgetItem;
 
 // B-05: find in every file of the open folder: what to find, where ("*.cpp, -build/") and the
 // options, and the results grouped by file as they come. A click on a result (or Enter, or F4
 // for the next one) opens the file there. B-21: a view of the side bar, as VS Code's Search.
-// B-22: and replace: every match (after asking), those of one file, or one.
+// B-22: and replace: every match (after asking), those of one file, or one. B-23: filters on
+// the results, one after another as `grep -v | grep -v`; replacing changes only what they show.
 class FindInFilesPanel : public QWidget {
     Q_OBJECT
 
@@ -50,11 +55,11 @@ public:
     bool showResult(int step);
 
     // B-22: replaces in `path` (absolute) what `search` finds with `replace`: every match, or
-    // with `at` only the one at that line (1-based) and byte column. Returns how many it
+    // with `at` only those at these lines (1-based) and byte columns. Returns how many it
     // replaced, or -1 if it could not change the file. The window does it (an open document
     // is changed in its editor, with undo; another file on disk).
     using Replacer = std::function<int(const QString& path, const plumacode::TextSearch& search, const QString& replace,
-                                       std::optional<std::pair<int, qsizetype>> at)>;
+                                       const std::optional<QList<std::pair<int, qsizetype>>>& at)>;
     void setReplacer(Replacer replacer) { replacer_ = std::move(replacer); }
     QLineEdit* replaceField() const { return replace_; }
     // Replace All: asks in the view first (askToReplace), then replaceAll() does it.
@@ -73,6 +78,20 @@ public:
     QString status() const;
     int matchCount() const { return matches_; }
 
+    // B-23: the filters on the results, applied in order to what the previous ones left. They
+    // stay for the next searches until removed. addFilter() takes one as ResultFilter::parse()
+    // does; false (with the reason in the status) if it says nothing or is not valid.
+    bool addFilter(const QString& filter);
+    void removeFilter(int index);
+    void setFilterEnabled(int index, bool enabled);
+    void clearFilters();
+    const QList<plumacode::ResultFilter>& filters() const { return filters_; }
+    // How many matches the filter at `index` left out of what reached it.
+    int leftOutBy(int index) const { return index >= 0 && index < removed_.size() ? removed_[index] : 0; }
+    QLineEdit* filterField() const { return filterField_; }
+    // The matches the filters leave, of matchCount().
+    int visibleCount() const { return visible_; }
+
 signals:
     // `column` and `bytes`: the match in the line, in UTF-8 bytes.
     void openRequested(const QString& path, int line, qsizetype column, qsizetype bytes);
@@ -86,6 +105,12 @@ private:
     void finished(int searched, int matches, bool complete);
     void activate(QTreeWidgetItem* item);
     void setStatus(const QString& text);
+    void updateStatus();
+    QString countText() const;
+    void applyFilters();
+    int filterFile(QTreeWidgetItem* file);
+    void showFilters();
+    void updateFilterCounts();
 
     QString root_;
     std::function<QStringList()> files_;
@@ -111,6 +136,18 @@ private:
     QString searchedRoot_;
     int matches_ = 0;
     int fileCount_ = 0;
+    int searchedFiles_ = 0;
+    bool complete_ = true;
+    bool counting_ = false;  // the status says the results' count
+    QLineEdit* filterField_ = nullptr;
+    QWidget* filterList_ = nullptr;
+    QVBoxLayout* filterRows_ = nullptr;
+    QList<QPushButton*> filterButtons_;
+    QList<QLabel*> filterCounts_;  // how many each left out
+    QList<plumacode::ResultFilter> filters_;
+    QList<int> removed_;  // per filter
+    int visible_ = 0;
+    int visibleFiles_ = 0;
     bool listing_ = false;
     bool waiting_ = false;  // a search waits for the folder's files
 };

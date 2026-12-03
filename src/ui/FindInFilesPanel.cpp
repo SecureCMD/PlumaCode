@@ -14,6 +14,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
+#include <QPushButton>
 #include <QStyledItemDelegate>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -30,6 +31,13 @@ constexpr int kColumnRole = Qt::UserRole + 4;
 constexpr int kBytesRole = Qt::UserRole + 5;
 constexpr int kStartRole = Qt::UserRole + 6;
 constexpr int kLengthRole = Qt::UserRole + 7;
+
+// The texts count() is given, for lupdate (they were not translated).
+[[maybe_unused]] constexpr const char* kCountTexts[] = {
+    QT_TRANSLATE_NOOP("FindInFilesPanel", "1 match"),        QT_TRANSLATE_NOOP("FindInFilesPanel", "%1 matches"),
+    QT_TRANSLATE_NOOP("FindInFilesPanel", "1 file"),         QT_TRANSLATE_NOOP("FindInFilesPanel", "%1 files"),
+    QT_TRANSLATE_NOOP("FindInFilesPanel", "1 filtered out"), QT_TRANSLATE_NOOP("FindInFilesPanel", "%1 filtered out"),
+};
 
 // "1 match", "3 matches": the English text, without a translation loaded.
 QString count(int n, const char* one, const char* many) {
@@ -147,6 +155,24 @@ FindInFilesPanel::FindInFilesPanel(QWidget* parent) : QWidget(parent) {
     where_->installEventFilter(this);
     layout->addWidget(where_);
 
+    // B-23: filters on the results, one after another, as `grep -v | grep -v`.
+    filterField_ = new QLineEdit(this);
+    filterField_->setPlaceholderText(tr("Filter results: text, +text, path:folder/"));
+    filterField_->setAccessibleName(tr("Filter Results"));
+    filterField_->setToolTip(tr("Enter adds a filter on the results, applied to what the previous ones left:\n"
+                                "text  leaves out the lines with it (as written: case, quotes, spaces)\n"
+                                "+text  keeps only the lines with it\n"
+                                "path:folder/  the same with the files' paths\n"
+                                "/regex/  a regular expression (/regex/i: any case)"));
+    filterField_->installEventFilter(this);
+    layout->addWidget(filterField_);
+    filterList_ = new QWidget(this);
+    filterRows_ = new QVBoxLayout(filterList_);
+    filterRows_->setContentsMargins(0, 0, 0, 0);
+    filterRows_->setSpacing(0);
+    filterList_->hide();
+    layout->addWidget(filterList_);
+
     // Replace All asks here, in the view, before it changes the files.
     confirm_ = new QWidget(this);
     auto* confirmColumn = new QVBoxLayout(confirm_);
@@ -195,10 +221,29 @@ FindInFilesPanel::FindInFilesPanel(QWidget* parent) : QWidget(parent) {
     results_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(results_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         QTreeWidgetItem* item = results_->itemAt(pos);
-        if (!item || !replacer_) return;
+        if (!item) return;
         QMenu menu(this);
-        if (item->parent()) menu.addAction(tr("Replace"), this, [this, item] { replaceMatch(item); });
-        menu.addAction(tr("Replace in This File"), this, [this, item] { replaceInFile(item); });
+        if (replacer_) {
+            if (item->parent()) menu.addAction(tr("Replace"), this, [this, item] { replaceMatch(item); });
+            menu.addAction(tr("Replace in This File"), this, [this, item] { replaceInFile(item); });
+            menu.addSeparator();
+        }
+        // B-23: a filter from a result.
+        QTreeWidgetItem* file = item->parent() ? item->parent() : item;
+        const QString path = file->data(0, kPathRole).toString();
+        if (item->parent()) {
+            const QString line = item->text(0).trimmed();
+            menu.addAction(tr("Filter Out Lines Like This…"), this, [this, line] {
+                filterField_->setText(line);
+                filterField_->setFocus();
+                filterField_->selectAll();
+            });
+        }
+        menu.addAction(tr("Filter Out This File"), this, [this, path] { addFilter(QStringLiteral("path:") + path); });
+        const qsizetype slash = path.lastIndexOf(u'/');
+        if (slash > 0)
+            menu.addAction(tr("Filter Out This Folder"), this,
+                           [this, path, slash] { addFilter(QStringLiteral("path:") + path.left(slash + 1)); });
         menu.exec(results_->viewport()->mapToGlobal(pos));
     });
     layout->addWidget(results_, 1);
@@ -254,6 +299,7 @@ bool FindInFilesPanel::search() {
     request.files = files_ && !remote ? files_() : QStringList();
     request.filter = filter_;
     waiting_ = !remote && request.files.isEmpty() && listing_;
+    counting_ = false;
     if (waiting_) {
         results_->clear();
         setStatus(tr("Listing the folder's files…"));
@@ -265,6 +311,10 @@ bool FindInFilesPanel::search() {
     results_->clear();
     matches_ = 0;
     fileCount_ = 0;
+    visible_ = 0;
+    visibleFiles_ = 0;
+    removed_.fill(0, filters_.size());
+    updateFilterCounts();
     QString error;
     if (!finder_->start(request, &error)) {
         setStatus(error.isEmpty() ? tr("Nothing to find.") : tr("Invalid: %1").arg(error));
@@ -274,6 +324,8 @@ bool FindInFilesPanel::search() {
     searchedPattern_ = request.pattern;
     searchedOptions_ = request.options;
     confirm_->hide();
+    complete_ = true;
+    counting_ = true;
     setStatus(tr("Searching…"));
     return true;
 }
@@ -284,7 +336,6 @@ void FindInFilesPanel::addResults(const QList<plumacode::FileMatches>& files) {
     bold.setBold(true);
     for (const plumacode::FileMatches& file : files) {
         auto* item = new QTreeWidgetItem;
-        item->setText(0, QStringLiteral("%1  (%2)").arg(file.path).arg(file.matches.size()));
         item->setFont(0, bold);
         item->setData(0, kOrderRole, file.order);
         item->setData(0, kPathRole, file.path);
@@ -310,27 +361,176 @@ void FindInFilesPanel::addResults(const QList<plumacode::FileMatches>& files) {
         item->setExpanded(true);
         matches_ += int(file.matches.size());
         ++fileCount_;
+        visible_ += filterFile(item);
     }
-    setStatus(tr("Searching… %1 in %2").arg(count(matches_, "1 match", "%1 matches"), count(fileCount_, "1 file", "%1 files")));
+    if (!filters_.isEmpty()) updateFilterCounts();
+    updateStatus();
     if (first && results_->topLevelItemCount() > 0) results_->scrollToTop();
 }
 
 void FindInFilesPanel::finished(int searched, int matches, bool complete) {
     Q_UNUSED(matches);
-    QString text;
-    if (matches_ == 0) text = tr("No results in %1").arg(count(searched, "1 file", "%1 files"));
-    else text = tr("%1 in %2").arg(count(matches_, "1 match", "%1 matches"), count(fileCount_, "1 file", "%1 files"));
-    if (!complete && matches_ > 0) text += tr(" (stopped)");
-    if (!note_.isEmpty()) text = note_ + u' ' + text;
+    searchedFiles_ = searched;
+    complete_ = complete;
+    updateStatus();
+    if (!note_.isEmpty()) setStatus(note_ + u' ' + status());
     note_.clear();
+}
+
+QString FindInFilesPanel::countText() const {
+    QString text = tr("%1 in %2").arg(count(visible_, "1 match", "%1 matches"), count(visibleFiles_, "1 file", "%1 files"));
+    if (visible_ < matches_) text += u' ' + tr("(%1 filtered out)").arg(matches_ - visible_);
+    return text;
+}
+
+void FindInFilesPanel::updateStatus() {
+    if (!counting_) return;
+    if (isSearching()) {
+        setStatus(matches_ == 0 ? tr("Searching…") : tr("Searching… %1").arg(countText()));
+        return;
+    }
+    QString text = matches_ == 0 ? tr("No results in %1").arg(count(searchedFiles_, "1 file", "%1 files")) : countText();
+    if (!complete_ && matches_ > 0) text += tr(" (stopped)");
     setStatus(text);
+}
+
+// The file's matches the filters leave out, hidden, and the file if none is left. Returns how
+// many are left; counts what each filter left out.
+int FindInFilesPanel::filterFile(QTreeWidgetItem* file) {
+    const QString path = file->data(0, kPathRole).toString();
+    int shown = 0;
+    for (int m = 0; m < file->childCount(); ++m) {
+        QTreeWidgetItem* match = file->child(m);
+        const int stage = plumacode::stageRemoving(filters_, match->text(0), path);
+        match->setHidden(stage >= 0);
+        if (stage >= 0) ++removed_[stage];
+        else ++shown;
+    }
+    file->setHidden(shown == 0);
+    file->setText(0, QStringLiteral("%1  (%2)").arg(path).arg(shown));
+    if (shown > 0) ++visibleFiles_;
+    return shown;
+}
+
+void FindInFilesPanel::applyFilters() {
+    removed_.fill(0, filters_.size());
+    visible_ = 0;
+    visibleFiles_ = 0;
+    for (int i = 0; i < results_->topLevelItemCount(); ++i) visible_ += filterFile(results_->topLevelItem(i));
+    updateFilterCounts();
+    updateStatus();
+    confirm_->hide();  // what it would replace has changed
+}
+
+bool FindInFilesPanel::addFilter(const QString& text) {
+    QString error;
+    std::optional<plumacode::ResultFilter> filter = plumacode::ResultFilter::parse(text, &error);
+    if (!filter) {
+        if (!error.isEmpty()) setStatus(tr("Invalid filter: %1").arg(error));
+        return false;
+    }
+    filters_.append(*filter);
+    showFilters();
+    applyFilters();
+    return true;
+}
+
+void FindInFilesPanel::removeFilter(int index) {
+    if (index < 0 || index >= filters_.size()) return;
+    filters_.removeAt(index);
+    showFilters();
+    applyFilters();
+}
+
+void FindInFilesPanel::setFilterEnabled(int index, bool enabled) {
+    if (index < 0 || index >= filters_.size() || filters_[index].enabled == enabled) return;
+    filters_[index].enabled = enabled;
+    showFilters();
+    applyFilters();
+}
+
+void FindInFilesPanel::clearFilters() {
+    if (filters_.isEmpty()) return;
+    filters_.clear();
+    showFilters();
+    applyFilters();
+}
+
+// One row per filter, in their order: the filter (a click turns it off and on), how many it
+// left out, and × to remove it; then Clear Filters.
+void FindInFilesPanel::showFilters() {
+    while (QLayoutItem* row = filterRows_->takeAt(0)) {
+        if (row->widget()) row->widget()->deleteLater();
+        delete row;
+    }
+    filterButtons_.clear();
+    filterCounts_.clear();
+    for (int i = 0; i < filters_.size(); ++i) {
+        const plumacode::ResultFilter& f = filters_[i];
+        auto* row = new QWidget(filterList_);
+        auto* h = new QHBoxLayout(row);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->setSpacing(2);
+        auto* button = new QPushButton(row);
+        button->setFlat(true);
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);  // a long one is cut, not the view widened
+        button->setStyleSheet(QStringLiteral("text-align: left"));  // the filters read as a list
+        QFont font = button->font();
+        font.setStrikeOut(!f.enabled);
+        button->setFont(font);
+        const QString what = f.keep ? (f.onPath ? tr("Keeps only the files whose path has %1") : tr("Keeps only the lines with %1"))
+                                    : (f.onPath ? tr("Leaves out the files whose path has %1") : tr("Leaves out the lines with %1"));
+        button->setToolTip(what.arg(f.text) + u'\n' + (f.enabled ? tr("Click to turn it off.") : tr("Off: click to turn it on.")));
+        button->setAccessibleName(what.arg(f.text));
+        connect(button, &QPushButton::clicked, this, [this, i] { setFilterEnabled(i, !filters_[i].enabled); });
+        h->addWidget(button, 1);
+        auto* left = new QLabel(row);
+        left->setContentsMargins(4, 0, 4, 0);
+        h->addWidget(left);
+        auto* remove = new QToolButton(row);
+        remove->setText(QStringLiteral("×"));
+        remove->setAutoRaise(true);
+        remove->setFocusPolicy(Qt::NoFocus);
+        remove->setToolTip(tr("Remove Filter"));
+        remove->setAccessibleName(tr("Remove Filter"));
+        connect(remove, &QToolButton::clicked, this, [this, i] { removeFilter(i); });
+        h->addWidget(remove);
+        filterRows_->addWidget(row);
+        filterButtons_.append(button);
+        filterCounts_.append(left);
+    }
+    if (filters_.size() > 1) {
+        auto* clear = new QToolButton(filterList_);
+        clear->setText(tr("Clear Filters"));
+        clear->setAutoRaise(true);
+        clear->setFocusPolicy(Qt::NoFocus);
+        connect(clear, &QToolButton::clicked, this, &FindInFilesPanel::clearFilters);
+        filterRows_->addWidget(clear, 0, Qt::AlignRight);
+    }
+    filterList_->setVisible(!filters_.isEmpty());
+    updateFilterCounts();
+}
+
+void FindInFilesPanel::updateFilterCounts() {
+    for (int i = 0; i < filterButtons_.size() && i < filters_.size(); ++i) {
+        const plumacode::ResultFilter& f = filters_[i];
+        filterButtons_[i]->setText((f.keep ? QStringLiteral("+ ") : QStringLiteral("− ")) +
+                                   (f.onPath ? QStringLiteral("path:") : QString()) + (f.regex ? f.text : u'“' + f.text + u'”'));
+        // How many it left out, beside it.
+        filterCounts_[i]->setText(f.enabled ? QString::number(leftOutBy(i)) : QString());
+        filterCounts_[i]->setToolTip(count(leftOutBy(i), "1 filtered out", "%1 filtered out"));
+    }
 }
 
 void FindInFilesPanel::activate(QTreeWidgetItem* item) {
     if (!item) return;
-    if (!item->parent()) {  // a file: its first match
-        if (item->childCount() == 0) return;
-        item = item->child(0);
+    if (!item->parent()) {  // a file: its first match the filters leave
+        QTreeWidgetItem* first = nullptr;
+        for (int m = 0; m < item->childCount() && !first; ++m)
+            if (!item->child(m)->isHidden()) first = item->child(m);
+        if (!first) return;
+        item = first;
     }
     results_->setCurrentItem(item);
     const QString path = searchedRoot_ + u'/' + item->parent()->data(0, kPathRole).toString();
@@ -339,12 +539,14 @@ void FindInFilesPanel::activate(QTreeWidgetItem* item) {
 }
 
 void FindInFilesPanel::askToReplace() {
-    if (!replacer_ || isSearching() || matches_ == 0) {
-        if (matches_ == 0 && !isSearching()) setStatus(tr("Nothing to replace: find first."));
+    if (!replacer_ || isSearching() || visible_ == 0) {
+        if (visible_ == 0 && !isSearching()) setStatus(tr("Nothing to replace: find first."));
         return;
     }
     confirmText_->setText(tr("Replace %1 in %2 with “%3”?")
-                              .arg(count(matches_, "1 match", "%1 matches"), count(fileCount_, "1 file", "%1 files"), replace_->text()));
+                              .arg(count(visible_, "1 match", "%1 matches"), count(visibleFiles_, "1 file", "%1 files"), replace_->text()));
+    if (visible_ < matches_)
+        confirmText_->setText(confirmText_->text() + u' ' + tr("The %1 filtered out stay as they are.").arg(matches_ - visible_));
     confirm_->show();
 }
 
@@ -373,10 +575,21 @@ int FindInFilesPanel::replaceItems(const QList<QTreeWidgetItem*>& files, QTreeWi
     plumacode::TextSearch matcher;
     if (!matcher.setPattern(searchedPattern_, searchedOptions_)) return 0;
     int replaced = 0, changedFiles = 0, failed = 0;
+    auto where = [](QTreeWidgetItem* match) {
+        return std::pair{match->data(0, kLineRole).toInt(), qsizetype(match->data(0, kColumnRole).toLongLong())};
+    };
     for (QTreeWidgetItem* file : files) {
+        if (file->isHidden()) continue;  // B-23: what the filters leave out stays
         const QString path = searchedRoot_ + u'/' + file->data(0, kPathRole).toString();
-        std::optional<std::pair<int, qsizetype>> at;
-        if (onlyMatch) at = std::pair{onlyMatch->data(0, kLineRole).toInt(), qsizetype(onlyMatch->data(0, kColumnRole).toLongLong())};
+        std::optional<QList<std::pair<int, qsizetype>>> at;
+        if (onlyMatch) {
+            at = QList{where(onlyMatch)};
+        } else {
+            QList<std::pair<int, qsizetype>> shown;
+            for (int m = 0; m < file->childCount(); ++m)
+                if (!file->child(m)->isHidden()) shown << where(file->child(m));
+            if (shown.size() < file->childCount()) at = shown;  // only those the filters leave
+        }
         const int n = replacer_(path, matcher, replace_->text(), at);
         if (n < 0) ++failed;
         else if (n > 0) {
@@ -403,7 +616,8 @@ bool FindInFilesPanel::showResult(int step) {
     QList<QTreeWidgetItem*> all;
     for (int f = 0; f < results_->topLevelItemCount(); ++f) {
         QTreeWidgetItem* file = results_->topLevelItem(f);
-        for (int m = 0; m < file->childCount(); ++m) all.append(file->child(m));
+        for (int m = 0; m < file->childCount(); ++m)
+            if (!file->child(m)->isHidden()) all.append(file->child(m));
     }
     if (all.isEmpty()) return false;
     const qsizetype current = all.indexOf(results_->currentItem());
@@ -427,7 +641,9 @@ bool FindInFilesPanel::eventFilter(QObject* watched, QEvent* event) {
                 return true;
             }
             if (watched == results_) activate(results_->currentItem());
-            else search();
+            else if (watched == filterField_) {
+                if (addFilter(filterField_->text())) filterField_->clear();
+            } else search();
             return true;
         }
     }

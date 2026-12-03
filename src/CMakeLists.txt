@@ -72,6 +72,8 @@ qt_add_library(plumacore STATIC
     search/FileIndexer.h
     search/GitIgnore.cpp
     search/GitIgnore.h
+    search/ResultFilter.cpp
+    search/ResultFilter.h
 )
 qt_add_resources(plumacore "themes"
     PREFIX "/themes"
