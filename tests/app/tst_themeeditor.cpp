@@ -338,6 +338,37 @@ private slots:
         QVERIFY(!w.theme().dark);
     }
 
+    // T-19: with the theme "system", going through the themes in the selector changed the
+    // window's appearance, the system's answer applied the settings again and that changed it
+    // again, without end (a crash on macOS, out of stack, in 3.4.0).
+    void selectorFromTheSystemTheme() {
+        QVERIFY(writeFile(config_ + QStringLiteral("/themes/sea.jsonc"),
+                          "{ \"name\": \"Sea\", \"dark\": true, \"editor\": { \"background\": \"#001122\" } }"));
+        QVERIFY(writeFile(config_ + QStringLiteral("/settings.jsonc"), R"({ "theme": "system" })"));
+        Window w;
+        w.show();  // macOS tells of the appearance at once only to a running, shown application
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        Window other;  // each window applies the settings when the appearance changes
+        other.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&other));
+        int applied = 0;
+        connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &w, [&applied] { ++applied; });
+        w.commands().action(QStringLiteral("select_theme"))->trigger();
+        QuickPanel* panel = w.themeSelector();
+        QVERIFY(panel && panel->isOpen());
+        for (int round = 0; round < 3; ++round)
+            for (int row : {4, 1, 2, 3, 0, 4}) {
+                panel->setCurrentRow(row);
+                QCoreApplication::processEvents();
+            }
+        QCOMPARE(w.theme().editor.background, plumacode::Rgb(0x001122));
+        QVERIFY2(applied < 200, qPrintable(QString::number(applied)));  // a few per row, not without end
+        QTest::keyClick(panel->field(), Qt::Key_Escape);
+        QTest::qWait(20);
+        QCoreApplication::processEvents();
+        QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"system\""));
+    }
+
     // T-11: a value the file's variant for this appearance sets is changed in that variant.
     void savedIntoTheVariant() {
         const QString file = config_ + QStringLiteral("/themes/both.jsonc");
