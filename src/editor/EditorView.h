@@ -12,9 +12,11 @@
 #include <QString>
 
 #include <utility>
+#include <string>
 #include <vector>
 
 #include "core/TextSearch.h"
+#include "core/Settings.h"
 #include "core/Theme.h"
 #include "editor/TextTarget.h"
 
@@ -78,6 +80,15 @@ public:
     QString fontFamily() const { return fontFamily_; }
     // E-08: long lines wrap at the edge of the view, at a word if it can; the text does not change.
     void setWordWrap(bool on);
+    // E-30: SCWS_INVISIBLE, SCWS_VISIBLEALWAYS or SCWS_VISIBLEONLYININDENT.
+    void setWhitespaceMode(int mode);
+    int whitespaceMode() const;
+    // E-31: brackets coloured by pair, as VS Code's bracket pair colorization.
+    void setBracketPairColours(bool on);
+    bool bracketPairColours() const { return bracketColours_; }
+    // C-06: the settings of how the editor looks (line numbers, guides, rulers, caret…).
+    void setDisplay(const plumacode::Settings::Display& display);
+    const plumacode::Settings::Display& display() const { return display_; }
     bool wordWrap() const;
 
     void setLanguage(const Language& language);
@@ -167,6 +178,10 @@ protected:
     void highlightBraces();
     // E-09: the colour codes (#RGB, #RRGGBB, with alpha too) of the lines on screen, each on its colour.
     void showColourCodes();
+    // E-31: (), [] and {} of the lines on screen coloured by their depth, so that a bracket
+    // and its pair share a colour; those without a pair in red. Brackets in strings and
+    // comments do not count.
+    void colourBracketPairs();
     // The widths of the margins, when the font or the number of lines changes. GT-07: the
     // diff view puts its own line numbers there.
     virtual void updateLineNumberMargin();
@@ -191,6 +206,13 @@ private:
     QString fontFamily_;
     double fontSize_ = 13;
     bool autoClose_ = true;
+    // E-31: the brackets open at every kBracketStep-th position (the first: none), as far as
+    // the document has been read; cut back where it changes.
+    bool bracketColours_ = true;
+    static constexpr sptr_t kBracketStep = sptr_t(64) << 10;
+    std::vector<std::string> bracketStates_;
+    sptr_t bracketDocument_ = 0;
+    plumacode::Settings::Display display_;
     // addNextOccurrence(): the selections it left, and whether they match whole words only.
     std::vector<std::pair<sptr_t, sptr_t>> occurrenceSelections_;
     bool occurrenceWholeWord_ = false;

@@ -305,12 +305,16 @@ private slots:
         QVERIFY(panel && panel->isOpen());
         QStringList names;
         for (const QuickPanel::Item& item : panel->shown()) names << item.text;
-        QCOMPARE(names, (QStringList{QStringLiteral("System"), QStringLiteral("Light"), QStringLiteral("Dark"),
-                                     QStringLiteral("DOS"), QStringLiteral("Sea")}));  // not the broken one
+        // The built-in ones, those that come with PlumaCode (T-20), then the user's.
+        QStringList expected{QStringLiteral("System"), QStringLiteral("Light"), QStringLiteral("Dark"), QStringLiteral("DOS")};
+        for (const plumacode::Theme::Bundled& b : plumacode::Theme::bundledThemes()) expected << b.name;
+        const int sea = int(expected.size());
+        expected << QStringLiteral("Sea");  // not the broken one
+        QCOMPARE(names, expected);
         QCOMPARE(panel->currentRow(), 3);  // the one in use
         QCOMPARE(panel->shown()[3].detail, QStringLiteral("in use"));
         // Shown as it is highlighted, in every window.
-        panel->setCurrentRow(4);
+        panel->setCurrentRow(sea);
         QCOMPARE(w.theme().editor.background, plumacode::Rgb(0x001122));
         QCOMPARE(other.theme().editor.background, plumacode::Rgb(0x001122));
         panel->setCurrentRow(2);
@@ -322,7 +326,7 @@ private slots:
         QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"dos\""));
         // Enter: chosen in the settings.
         select->trigger();
-        panel->setCurrentRow(4);
+        panel->setCurrentRow(sea);
         QTest::keyClick(panel->field(), Qt::Key_Return);
         QVERIFY(!panel->isOpen());
         QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"themes/sea.jsonc\""));
@@ -336,6 +340,16 @@ private slots:
         QTest::keyClick(panel->field(), Qt::Key_Return);
         QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"light\""));
         QVERIFY(!w.theme().dark);
+        // One that comes with PlumaCode, by its name: its id in the settings.
+        select->trigger();
+        QTest::keyClicks(panel->field(), QStringLiteral("dracula"));
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        QVERIFY(readFile(config_ + QStringLiteral("/settings.jsonc")).contains("\"theme\": \"dracula\""));
+        QTRY_COMPARE(w.theme().name, QStringLiteral("Dracula"));
+        QVERIFY(w.theme().dark);
+        select->trigger();
+        QCOMPARE(panel->shown()[panel->currentRow()].text, QStringLiteral("Dracula"));  // in use
+        QTest::keyClick(panel->field(), Qt::Key_Escape);
     }
 
     // T-19: with the theme "system", going through the themes in the selector changed the
@@ -356,8 +370,9 @@ private slots:
         w.commands().action(QStringLiteral("select_theme"))->trigger();
         QuickPanel* panel = w.themeSelector();
         QVERIFY(panel && panel->isOpen());
+        const int sea = 4 + int(plumacode::Theme::bundledThemes().size());  // after the built-in ones (T-20)
         for (int round = 0; round < 3; ++round)
-            for (int row : {4, 1, 2, 3, 0, 4}) {
+            for (int row : {sea, 1, 2, 3, 0, 5, sea}) {
                 panel->setCurrentRow(row);
                 QCoreApplication::processEvents();
             }

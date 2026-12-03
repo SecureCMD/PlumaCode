@@ -1,0 +1,60 @@
+// GitHub Light: imported from VS Code by PlumaCode. What it does not set comes from the built-in light theme.
+// From GitHub Theme 6.4.1 (https://github.com/primer/github-vscode-theme), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "GitHub Light",
+    "base": "light",
+    "dark": false,
+    "editor": {
+        "background": "#FFFFFF",
+        "foreground": "#1F2328",
+        "caret": "#0969DA",
+        "currentLine": "#F4F6F8",
+        "lineNumber": "#8C959F",
+        "diffAdded": "#B7E7C4",
+        "diffModified": "#EEDCAB",
+        "diffDeleted": "#FFCDCD",
+        "lineNumberBackground": "#FFFFFF",
+        "whitespace": "#AFB8C1",
+        "brackets": ["#0969DA","#1A7F37","#9A6700","#CF222E","#BF3989","#8250DF"],
+        "unmatchedBracket": "#656D76",
+    },
+    "ui": {
+        "background": "#F6F8FA",
+        "text": "#1F2328",
+        "highlight": "#AFB8C1",
+        "highlightText": "#1F2328",
+        "panel": "#FFFFFF",
+        "field": "#FFFFFF",
+        "fieldText": "#1F2328",
+        "button": "#1F883D",
+        "buttonText": "#FFFFFF",
+        "activeTab": "#FFFFFF",
+        "activeTabText": "#1F2328",
+        "statusBar": "#FFFFFF",
+        "statusBarText": "#656D76",
+        "border": "#D0D7DE",
+        "activeBorder": "#0969DA",
+        "scrollBarHandle": "#8C959F",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#6E7781",
+        },
+        "string": {
+            "color": "#6E7781",
+        },
+        "keyword": {
+            "color": "#CF222E",
+        },
+        "heading": {
+            "color": "#0550AE",
+            "bold": true,
+            "italic": false,
+        },
+        "emphasis": {
+            "color": "#1F2328",
+            "bold": false,
+            "italic": true,
+        },
+    },
+}

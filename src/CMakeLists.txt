@@ -80,6 +80,12 @@ qt_add_resources(plumacore "themes"
         "${PROJECT_SOURCE_DIR}/resources/themes/light.jsonc"
         "${PROJECT_SOURCE_DIR}/resources/themes/dark.jsonc"
         "${PROJECT_SOURCE_DIR}/resources/themes/dos.jsonc")
+# T-20: popular VS Code themes, converted (their licences in THIRD_PARTY_LICENSES.md).
+file(GLOB bundled_themes CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/resources/themes/bundled/*.jsonc")
+qt_add_resources(plumacore "bundled_themes"
+    PREFIX "/themes"
+    BASE "${PROJECT_SOURCE_DIR}/resources/themes"
+    FILES ${bundled_themes})
 qt_add_resources(plumacore "settings"
     PREFIX "/settings"
     BASE "${PROJECT_SOURCE_DIR}/resources/settings"

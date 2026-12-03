@@ -1,0 +1,65 @@
+// Cobalt2: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From Cobalt2 2.4.3 (https://github.com/wesbos/cobalt2-vscode), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Cobalt2",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#193549",
+        "foreground": "#FFFFFF",
+        "caret": "#FFC600",
+        "selection": "#0050A4",
+        "currentLine": "#1F4662",
+        "lineNumber": "#AAAAAA",
+        "lineNumberBackground": "#162F42",
+        "diffAdded": "#3C9F4A",
+        "diffModified": "#26506D",
+        "diffDeleted": "#A22929",
+        "whitespace": "#637684",
+    },
+    "ui": {
+        "background": "#15232D",
+        "text": "#AAAAAA",
+        "highlight": "#193549",
+        "highlightText": "#AAAAAA",
+        "panel": "#15232D",
+        "field": "#193549",
+        "fieldText": "#FFC600",
+        "button": "#0088FF",
+        "buttonText": "#FFFFFF",
+        "activeTab": "#193549",
+        "activeTabText": "#FFFFFF",
+        "statusBar": "#15232D",
+        "statusBarText": "#AAAAAA",
+        "menu": "#122738",
+        "border": "#FFC600",
+        "activeBorder": "#0D3A58",
+        "scrollBarHandle": "#406179",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#0088FF",
+            "bold": false,
+            "italic": true,
+        },
+        "keyword": {
+            "color": "#FF9D00",
+        },
+        "string": {
+            "color": "#A5FF90",
+        },
+        "heading": {
+            "color": "#FFC600",
+            "bold": true,
+            "italic": false,
+        },
+        "emphasis": {
+            "color": "#9EFFFF",
+            "bold": true,
+            "italic": false,
+        },
+        "link": {
+            "color": "#9EFFFF",
+        },
+    },
+}

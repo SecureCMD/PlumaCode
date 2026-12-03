@@ -1,0 +1,60 @@
+// GitHub Dark: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From GitHub Theme 6.4.1 (https://github.com/primer/github-vscode-theme), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "GitHub Dark",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#0D1117",
+        "foreground": "#E6EDF3",
+        "caret": "#2F81F7",
+        "currentLine": "#171B22",
+        "lineNumber": "#6E7681",
+        "diffAdded": "#1A4A29",
+        "diffModified": "#533D11",
+        "diffDeleted": "#6B2B2B",
+        "lineNumberBackground": "#0D1117",
+        "whitespace": "#484F58",
+        "brackets": ["#79C0FF","#56D364","#E3B341","#FFA198","#FF9BCE","#D2A8FF"],
+        "unmatchedBracket": "#7D8590",
+    },
+    "ui": {
+        "background": "#010409",
+        "text": "#E6EDF3",
+        "highlight": "#6E7681",
+        "highlightText": "#E6EDF3",
+        "panel": "#161B22",
+        "field": "#0D1117",
+        "fieldText": "#E6EDF3",
+        "button": "#238636",
+        "buttonText": "#FFFFFF",
+        "activeTab": "#0D1117",
+        "activeTabText": "#E6EDF3",
+        "statusBar": "#0D1117",
+        "statusBarText": "#7D8590",
+        "border": "#30363D",
+        "activeBorder": "#1F6FEB",
+        "scrollBarHandle": "#8B949E",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#8B949E",
+        },
+        "string": {
+            "color": "#8B949E",
+        },
+        "keyword": {
+            "color": "#FF7B72",
+        },
+        "heading": {
+            "color": "#79C0FF",
+            "bold": true,
+            "italic": false,
+        },
+        "emphasis": {
+            "color": "#E6EDF3",
+            "bold": false,
+            "italic": true,
+        },
+    },
+}
