@@ -49,6 +49,7 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QStyle>
@@ -211,7 +212,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     commands_.applyKeymap(settings_->keymap());
     connect(settings_, &SettingsStore::keymapChanged, this, &MainWindow::applyKeymap);
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
-        // The system switched between light and dark.
+        // The system switched between light and dark. Not the windows' own changes (T-19): each
+        // window would answer the other's, without end.
+        if (resolvingTheme_ || forcedColorScheme_) return;
         if (settings_->settings().theme == plumacode::Settings::ThemeChoice::System) applySettings();
     });
     statusBar_ = new StatusBar(this);
@@ -343,6 +346,7 @@ void MainWindow::resolveTheme() {
     using Choice = plumacode::Settings::ThemeChoice;
     const plumacode::Settings& s = settings_->settings();
     QStyleHints* hints = QGuiApplication::styleHints();
+    const QScopedValueRollback<bool> resolving(resolvingTheme_, true);
     // Back to the system's appearance first, if an earlier theme had set one.
     if (forcedColorScheme_) {
         hints->unsetColorScheme();
