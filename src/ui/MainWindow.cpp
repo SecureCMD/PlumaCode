@@ -78,6 +78,7 @@
 #include "markdown/MdOutline.h"
 #include "remote/Connection.h"
 #include "remote/RemotePath.h"
+#include "remote/Wsl.h"
 #include "fs/Paths.h"
 #include "search/FileIndexer.h"
 #include "editor/PixelFonts.h"
@@ -586,6 +587,8 @@ plumacode::FolderFilter MainWindow::folderFilter() const {
 }
 
 bool MainWindow::openFolder(const QString& path) {
+    // R-30: Windows' share of a WSL distribution ("\\wsl.localhost\Ubuntu\…"): inside it, with its agent.
+    if (const auto wsl = plumacode::remote::fromWslShare(path)) return openFolder(*wsl);
     if (plumacode::paths::isRemote(path)) {
         // Phase 7: the tree says so if it is not there (the server answers later).
         folder_ = plumacode::paths::absolute(path);
@@ -728,6 +731,25 @@ QString MainWindow::askRemoteFolder() {
     ConnectDialog connect(recent, this);
     if (connect.exec() != QDialog::Accepted) return {};
     RemoteFolderDialog folder(connect.destination(), this);
+    return folder.exec() == QDialog::Accepted ? folder.folder() : QString();
+}
+
+// R-30: a folder in a WSL distribution of Windows: which one (if there are several), then its
+// folders, as a server's.
+QString MainWindow::askWslFolder() {
+    const QStringList names = plumacode::remote::wsl::distributions();
+    if (names.isEmpty()) {
+        showError(tr("Open Folder in WSL"),
+                  tr("There is no WSL distribution to open. Install one with “wsl --install” in a terminal."));
+        return {};
+    }
+    QString name = names.first();
+    if (names.size() > 1) {
+        bool ok = false;
+        name = QInputDialog::getItem(this, tr("Open Folder in WSL"), tr("Distribution:"), names, 0, false, &ok);
+        if (!ok) return {};
+    }
+    RemoteFolderDialog folder(plumacode::remote::kWslPrefix.toString() + name, this);
     return folder.exec() == QDialog::Accepted ? folder.folder() : QString();
 }
 
@@ -1307,6 +1329,11 @@ void MainWindow::createMenus() {
         if (const QString path = askOpenFolder(); !path.isEmpty()) openFolderInWindow(path);
     });
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
+    // R-30: only where there is WSL (Windows).
+    if (plumacode::remote::wsl::available())
+        command(file, "open_wsl_folder", tr("Open Folder in WS&L…"), [this] {
+            if (const QString folder = askWslFolder(); !folder.isEmpty()) openFolderInWindow(folder);
+        });
     // WS-02: the same, in a window of their own.
     QMenu* inNewWindow = file->addMenu(tr("O&pen in New Window"));
     command(inNewWindow, "open_file_in_new_window", tr("&File…"), [this] {
@@ -1319,6 +1346,10 @@ void MainWindow::createMenus() {
     command(inNewWindow, "connect_to_server_in_new_window", tr("&Server…"), [this] {
         if (const QString folder = askRemoteFolder(); !folder.isEmpty()) openFolderInNewWindow(folder);
     });
+    if (plumacode::remote::wsl::available())
+        command(inNewWindow, "open_wsl_folder_in_new_window", tr("Folder in &WSL…"), [this] {
+            if (const QString folder = askWslFolder(); !folder.isEmpty()) openFolderInNewWindow(folder);
+        });
     // B-04: also in the status bar's server menu; here they are in the palette too.
     command(file, "reconnect", tr("R&econnect to Server"), [this] {
         if (plumacode::remote::Connection* server = connectionFor(folder_)) server->open();
@@ -3828,6 +3859,7 @@ DocumentTab* MainWindow::findTab(const QString& absolutePath) const {
 }
 
 bool MainWindow::openFile(const QString& path) {
+    if (const auto wsl = plumacode::remote::fromWslShare(path)) return openFile(*wsl);  // R-30
     if (plumacode::paths::isRemote(path)) return openRemoteFile(plumacode::paths::absolute(path));
     const QFileInfo info(path);
     const QString absolute = info.absoluteFilePath();

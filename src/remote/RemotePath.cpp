@@ -6,11 +6,52 @@
 namespace plumacode::remote {
 
 bool isRemote(QStringView path) {
-    return path.startsWith(kScheme);
+    return path.startsWith(kScheme) || path.startsWith(kWslScheme);
+}
+
+bool isWslDistributionName(QStringView name) {
+    if (name.isEmpty() || name.size() > 64) return false;
+    for (const QChar c : name)
+        if (!(c.isLetterOrNumber() && c.unicode() < 0x80) && c != u'.' && c != u'-' && c != u'_') return false;
+    return true;
+}
+
+std::optional<QString> wslDistribution(const QString& destination) {
+    if (!destination.startsWith(kWslPrefix)) return std::nullopt;
+    const QString name = destination.mid(kWslPrefix.size());
+    if (!isWslDistributionName(name)) return std::nullopt;
+    return name;
+}
+
+std::optional<QString> fromWslShare(const QString& path) {
+    QString p = path;
+    p.replace(u'\\', u'/');
+    for (const QLatin1StringView share : {QLatin1StringView("//wsl.localhost/"), QLatin1StringView("//wsl$/")}) {
+        if (!p.startsWith(share, Qt::CaseInsensitive)) continue;
+        const QString rest = p.mid(share.size());
+        const qsizetype slash = rest.indexOf(u'/');
+        const QString name = slash < 0 ? rest : rest.left(slash);
+        if (!isWslDistributionName(name)) return std::nullopt;
+        return kWslScheme.toString() + name + (slash < 0 ? QStringLiteral("/") : rest.mid(slash));
+    }
+    return std::nullopt;
+}
+
+QString displayName(const QString& destination) {
+    if (const auto name = wslDistribution(destination)) return *name + QStringLiteral(" (WSL)");
+    return destination;
 }
 
 std::optional<RemotePath> parse(const QString& path) {
-    if (!isRemote(path)) return std::nullopt;
+    if (path.startsWith(kWslScheme)) {
+        const qsizetype start = kWslScheme.size();
+        const qsizetype slash = path.indexOf(u'/', start);
+        if (slash < 0) return std::nullopt;
+        const QString name = path.mid(start, slash - start);
+        if (!isWslDistributionName(name)) return std::nullopt;
+        return RemotePath{kWslPrefix.toString() + name, path.mid(slash)};
+    }
+    if (!path.startsWith(kScheme)) return std::nullopt;
     const qsizetype start = kScheme.size();
     // An IPv6 destination has "/" nowhere, but ":" everywhere: the path starts at the first "/".
     const qsizetype slash = path.indexOf(u'/', start);
@@ -21,7 +62,9 @@ std::optional<RemotePath> parse(const QString& path) {
 }
 
 QString join(const QString& destination, const QString& serverPath) {
-    return kScheme.toString() + destination + (serverPath.startsWith(u'/') ? serverPath : u'/' + serverPath);
+    const QString path = serverPath.startsWith(u'/') ? serverPath : u'/' + serverPath;
+    if (const auto name = wslDistribution(destination)) return kWslScheme.toString() + *name + path;
+    return kScheme.toString() + destination + path;
 }
 
 std::optional<QStringList> sshArguments(const QString& destination) {

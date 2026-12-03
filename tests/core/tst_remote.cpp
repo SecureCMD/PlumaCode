@@ -26,6 +26,8 @@
 #include "remote/Connection.h"
 #include "remote/RemoteFileSystem.h"
 #include "remote/RemotePath.h"
+#include "fs/Paths.h"
+#include "remote/Wsl.h"
 #include "remote/SshConfig.h"
 #include "search/FileIndexer.h"
 #include "search/FindInFiles.h"
@@ -147,6 +149,90 @@ private slots:
         QVERIFY(!sshArguments(QString()));
         QVERIFY(FileSystem::forPath(QStringLiteral("ssh://dev/x")) == RemoteFileSystem::of(QStringLiteral("dev")));
         QVERIFY(FileSystem::forPath(QStringLiteral("/x")) == FileSystem::local());
+    }
+
+    // R-30: a WSL distribution's files, "wsl://NAME/path", destination "wsl+NAME".
+    void wslPaths() {
+        using namespace plumacode::remote;
+        const auto p = parse(QStringLiteral("wsl://Ubuntu-22.04/home/me/a.txt"));
+        QVERIFY(p);
+        QCOMPARE(p->destination, QStringLiteral("wsl+Ubuntu-22.04"));
+        QCOMPARE(p->path, QStringLiteral("/home/me/a.txt"));
+        QCOMPARE(join(p->destination, p->path), QStringLiteral("wsl://Ubuntu-22.04/home/me/a.txt"));
+        QVERIFY(isRemote(QStringLiteral("wsl://Ubuntu/")));
+        QVERIFY(!parse(QStringLiteral("wsl://Ubuntu")));
+        QVERIFY(!parse(QStringLiteral("wsl://Ub untu/x")));
+        QVERIFY(!parse(QStringLiteral("wsl:///x")));
+        QCOMPARE(*wslDistribution(QStringLiteral("wsl+Debian")), QStringLiteral("Debian"));
+        QVERIFY(!wslDistribution(QStringLiteral("dev")));
+        QVERIFY(!wslDistribution(QStringLiteral("wsl+a;b")));
+        QCOMPARE(displayName(QStringLiteral("wsl+Debian")), QStringLiteral("Debian (WSL)"));
+        QCOMPARE(displayName(QStringLiteral("dev")), QStringLiteral("dev"));
+        QCOMPARE(plumacode::paths::display(QStringLiteral("wsl://Debian/home/me")), QStringLiteral("Debian (WSL):/home/me"));
+        // Windows' share of its files: inside the distribution.
+        QCOMPARE(*fromWslShare(QStringLiteral("\\\\wsl.localhost\\Ubuntu\\home\\me")), QStringLiteral("wsl://Ubuntu/home/me"));
+        QCOMPARE(*fromWslShare(QStringLiteral("//wsl$/Ubuntu/home/me/a.txt")), QStringLiteral("wsl://Ubuntu/home/me/a.txt"));
+        QCOMPARE(*fromWslShare(QStringLiteral("//WSL.LOCALHOST/Ubuntu")), QStringLiteral("wsl://Ubuntu/"));
+        QVERIFY(!fromWslShare(QStringLiteral("//server/share/x")));
+        QVERIFY(!fromWslShare(QStringLiteral("C:/Users/me")));
+        QCOMPARE(plumacode::paths::absolute(QStringLiteral("//wsl.localhost/Ubuntu/home/me/../me/x")),
+                 QStringLiteral("wsl://Ubuntu/home/me/x"));
+        QVERIFY(FileSystem::forPath(QStringLiteral("wsl://Ubuntu/x")) == RemoteFileSystem::of(QStringLiteral("wsl+Ubuntu")));
+
+        // Reached with wsl.exe, as the default user, with no network.
+        Connection::Options o;
+        const auto ssh = Connection::command(QStringLiteral("dev"), o);
+        QVERIFY(ssh && ssh->first == QStringLiteral("ssh") && ssh->second.endsWith(QStringLiteral("sh")));
+        const auto wsl = Connection::command(QStringLiteral("wsl+Ubuntu"), o);
+        QVERIFY(wsl);
+        QCOMPARE(wsl->first, QStringLiteral("wsl.exe"));
+        QCOMPARE(wsl->second, (QStringList{QStringLiteral("-d"), QStringLiteral("Ubuntu"), QStringLiteral("--exec"), QStringLiteral("sh")}));
+        QVERIFY(!Connection::command(QStringLiteral("wsl+"), o));
+    }
+
+    // R-30: `wsl -l -q`: UTF-16 (with or without a BOM) or UTF-8, Docker Desktop's left out.
+    void wslDistributions() {
+        using plumacode::remote::wsl::parseDistributions;
+        const QString names = QStringLiteral("Ubuntu\r\nDebian\r\ndocker-desktop\r\ndocker-desktop-data\r\n\r\n");
+        QByteArray utf16(reinterpret_cast<const char*>(names.utf16()), names.size() * 2);
+        const QStringList expected{QStringLiteral("Ubuntu"), QStringLiteral("Debian")};
+        QCOMPARE(parseDistributions(utf16), expected);
+        QCOMPARE(parseDistributions(QByteArray("\xFF\xFE") + utf16), expected);
+        QCOMPARE(parseDistributions(names.toUtf8()), expected);
+        QVERIFY(parseDistributions(QByteArray()).isEmpty());
+    }
+
+    // R-30: a folder in WSL works as a server's: the agent, installed and run through wsl.exe.
+    void wslConnection() {
+        Connection::Options options = Connection::options();
+        const Connection::Options saved = options;
+        options.wsl = options.ssh;  // the fake one: runs sh here, whatever it is given
+        Connection::setOptions(options);
+        Connection* c = connected(QStringLiteral("wsl+Ubuntu"));
+        QVERIFY(c);
+        QVERIFY(sshCalls().constLast().endsWith(QLatin1String("-d Ubuntu --exec sh")));
+        QVERIFY(writeFile(root_ + QStringLiteral("/in-wsl.txt"), "x"));
+        std::optional<QString> listError;
+        QStringList names;
+        RemoteFileSystem::of(QStringLiteral("wsl+Ubuntu"))->listDirectory(path(QStringLiteral("wsl+Ubuntu")), this,
+                                                                          [&](QList<FileEntry> entries, const QString& error) {
+            for (const FileEntry& e : entries) names << e.name;
+            listError = error;
+        });
+        QVERIFY(wait(listError));
+        QVERIFY2(listError->isEmpty(), qPrintable(*listError));
+        QVERIFY(names.contains(QStringLiteral("in-wsl.txt")));
+        QVERIFY(QFile::remove(root_ + QStringLiteral("/in-wsl.txt")));  // the other tests' "server"
+        QVERIFY(path(QStringLiteral("wsl+Ubuntu")).startsWith(QLatin1String("wsl://Ubuntu/")));
+        c->close();
+
+        options.wsl = tmp_.filePath(QStringLiteral("no-such-wsl"));
+        Connection::setOptions(options);
+        Connection* d = Connection::to(QStringLiteral("wsl+Debian"));
+        d->open();
+        QVERIFY(QTest::qWaitFor([d] { return d->state() == Connection::State::Disconnected; }, kTimeout));
+        QVERIFY2(d->error().contains(QLatin1String("Cannot run WSL")), qPrintable(d->error()));
+        Connection::setOptions(saved);
     }
 
     // R-01: the hosts of ~/.ssh/config, without patterns, following Include.

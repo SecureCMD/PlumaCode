@@ -14,6 +14,7 @@
 #include <cstdio>
 
 #include "fs/Paths.h"
+#include "remote/RemotePath.h"
 
 namespace cli {
 
@@ -79,9 +80,12 @@ Options parse(const QStringList& arguments, const QString& cwd) {
             }
             continue;
         }
-        // R-22: "ssh://host/path" opens a folder or file on a server.
-        options.request.paths.append(plumacode::paths::isRemote(argument) ? plumacode::paths::absolute(argument)
-                                                                         : QDir::cleanPath(QDir(cwd).absoluteFilePath(argument)));
+        // R-22: "ssh://host/path" opens a folder or file on a server; R-30: "wsl://Ubuntu/path" or
+        // Windows' share of its files ("\\wsl.localhost\Ubuntu\…"), one in a WSL distribution.
+        const QString path = plumacode::paths::isRemote(argument) || plumacode::remote::fromWslShare(argument)
+                                 ? argument
+                                 : QDir::cleanPath(QDir(cwd).absoluteFilePath(argument));
+        options.request.paths.append(plumacode::paths::absolute(path));
     }
     return options;
 }
