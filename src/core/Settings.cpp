@@ -163,6 +163,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     if (const int whitespace = r.choice("renderWhitespace", {QStringLiteral("none"), QStringLiteral("all"), QStringLiteral("leading")});
         whitespace >= 0)
         s.renderWhitespace = Settings::Whitespace(whitespace);
+    r.boolean("bracketPairColorization", s.bracketPairColorization);
     r.integer("hexBytesPerRow", s.hexBytesPerRow, 0, 64);
     r.boolean("hexInspector", s.hexInspector);
     r.boolean("hexMinimap", s.hexMinimap);
