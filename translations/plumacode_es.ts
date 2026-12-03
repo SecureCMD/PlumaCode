@@ -956,10 +956,6 @@ path:carpeta/  lo mismo con la ruta de los archivos
 /regex/  una expresión regular (/regex/i: sin distinguir mayúsculas)</translation>
     </message>
     <message>
-        <source>Filter Out Lines Like This…</source>
-        <translation>Quitar las líneas como esta…</translation>
-    </message>
-    <message>
         <source>Filter Out This File</source>
         <translation>Quitar este archivo</translation>
     </message>
@@ -1038,6 +1034,26 @@ path:carpeta/  lo mismo con la ruta de los archivos
     <message>
         <source>%1 filtered out</source>
         <translation>%1 quitadas</translation>
+    </message>
+    <message>
+        <source>Filter Out Lines Like This</source>
+        <translation>Quitar las líneas como esta</translation>
+    </message>
+    <message>
+        <source>Right-click to edit it.</source>
+        <translation>Clic derecho para editarlo.</translation>
+    </message>
+    <message>
+        <source>Edit Filter</source>
+        <translation>Editar el filtro</translation>
+    </message>
+    <message>
+        <source>Turn Off</source>
+        <translation>Desactivar</translation>
+    </message>
+    <message>
+        <source>Turn On</source>
+        <translation>Activar</translation>
     </message>
 </context>
 <context>
