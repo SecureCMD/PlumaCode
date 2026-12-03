@@ -375,6 +375,10 @@ public:
     plumacode::hextools::Display hexDisplay() const;
     void applyHexDisplay();
     bool wordWrap() const;
+    // E-30: View → Show Whitespace, for every document of the window; until the window turns
+    // it on or off, the "renderWhitespace" setting decides.
+    void setShowWhitespace(bool on);
+    bool showWhitespace() const;
 
     // Markdown (MD-06): Cmd/Ctrl+E, remembered for each file while PlumaCode runs.
     bool toggleMarkdownMode();
@@ -574,6 +578,10 @@ private:
     QList<QAction*> hexActions_;  // HX-11..HX-15: only for a document in hex
     QAction* wordWrapAction_ = nullptr;
     void applyWordWrap();
+    std::optional<bool> showWhitespace_;
+    QAction* whitespaceAction_ = nullptr;
+    void applyWhitespace();
+    int whitespaceMode() const;
     bool forcedColorScheme_ = false;  // the theme set the light/dark appearance, not the system
     QPointer<InfoBar> settingsMessage_;  // where the settings problems are shown
     QHash<QString, bool> markdownSource_;  // file -> shown as source (MD-06)

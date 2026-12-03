@@ -4670,6 +4670,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Select Theme…</source>
         <translation>Elegir tema…</translation>
     </message>
+    <message>
+        <source>Show Whitespace</source>
+        <translation>Mostrar espacios en blanco</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -6456,6 +6460,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Scroll bars&apos; width</source>
         <translation>Ancho de las barras de desplazamiento</translation>
+    </message>
+    <message>
+        <source>Spaces and tabs</source>
+        <translation>Espacios y tabuladores</translation>
     </message>
 </context>
 <context>

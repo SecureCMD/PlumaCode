@@ -34,6 +34,10 @@ struct Settings {
     bool detectIndentation = true;
     bool autoCloseBrackets = true;
     bool wordWrap = false;  // E-08: long lines wrap at the window's edge
+    // E-30: spaces drawn as a faint dot and tabs as a line: nowhere, everywhere, or only in
+    // the indentation (as Scintilla can; VS Code's "boundary" and "trailing" are near that).
+    enum class Whitespace { None, All, Leading };
+    Whitespace renderWhitespace = Whitespace::None;
     int hexBytesPerRow = 16;  // HX-01: 0 fits as many as the width allows, in eights
     bool hexInspector = true;  // HX-11: the data inspector beside the hex view
     bool hexMinimap = true;    // HX-20: the entropy map beside it

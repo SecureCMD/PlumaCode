@@ -388,6 +388,7 @@ void MainWindow::applySettings() {
     applyMenuBarExtras();
     for (DocumentTab* tab : allTabs()) tab->applySettings(settings_->settings(), theme_, zoom_);
     applyWordWrap();
+    applyWhitespace();
     for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(hexInspector());
     if (hexInspectorAction_) hexInspectorAction_->setChecked(hexInspector());
     applyHexDisplay();
@@ -712,6 +713,28 @@ void MainWindow::setMarkdownDark(std::optional<bool> dark) {
 
 void MainWindow::toggleMarkdownAppearance() {
     setMarkdownDark(!markdownDark_.value_or(plumacode::markdownIsDark(theme_)));
+}
+
+void MainWindow::setShowWhitespace(bool on) {
+    showWhitespace_ = on;
+    applyWhitespace();
+}
+
+bool MainWindow::showWhitespace() const {
+    return showWhitespace_.value_or(settings_->settings().renderWhitespace != plumacode::Settings::Whitespace::None);
+}
+
+int MainWindow::whitespaceMode() const {
+    if (!showWhitespace()) return SCWS_INVISIBLE;
+    // Turned on in the window with the setting at "none": everywhere.
+    return settings_->settings().renderWhitespace == plumacode::Settings::Whitespace::Leading ? SCWS_VISIBLEONLYININDENT
+                                                                                              : SCWS_VISIBLEALWAYS;
+}
+
+void MainWindow::applyWhitespace() {
+    const int mode = whitespaceMode();
+    for (DocumentTab* tab : allTabs()) tab->editor()->setWhitespaceMode(mode);
+    if (whitespaceAction_) whitespaceAction_->setChecked(showWhitespace());
 }
 
 bool MainWindow::wordWrap() const {
@@ -1638,6 +1661,9 @@ void MainWindow::createMenus() {
     // E-08: long lines wrap at the edge of the window.
     wordWrapAction_ = command(view, "toggle_word_wrap", tr("&Word Wrap"), [this] { setWordWrap(!wordWrap()); });
     wordWrapAction_->setCheckable(true);  // checked once the settings are read
+    // E-30: spaces as dots and tabs as lines.
+    whitespaceAction_ = command(view, "toggle_whitespace", tr("Show Whitespace"), [this] { setShowWhitespace(!showWhitespace()); });
+    whitespaceAction_->setCheckable(true);
     view->addSeparator();
     // U-04: zoom, for every document, until the window closes (the size itself is a setting).
     command(view, "zoom_in", tr("Zoom I&n"), [this] { setZoom(zoom_ + 1); });
@@ -3493,6 +3519,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     if (!tab) return nullptr;
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->setWordWrap(wordWrap());
+    tab->editor()->setWhitespaceMode(whitespaceMode());
     tab->setMarkdownDark(markdownDark_);
     tab->setHexInspectorVisible(hexInspector());
     tab->setHexDisplay(hexDisplay());

@@ -102,6 +102,16 @@ const Theme& Theme::dos() {
     return theme;
 }
 
+Rgb Theme::Editor::whitespaceColor() const {
+    if (whitespace) return *whitespace;
+    // The text, faint: a quarter of the way from the background.
+    auto mix = [this](int shift) {
+        const int b = int((background >> shift) & 0xFF), f = int((foreground >> shift) & 0xFF);
+        return Rgb((b + (f - b) * 28 / 100) & 0xFF) << shift;
+    };
+    return mix(16) | mix(8) | mix(0);
+}
+
 const Theme& Theme::builtin(bool dark) {
     static const Theme light = loadBuiltin(false);
     static const Theme darkTheme = loadBuiltin(true);
@@ -161,6 +171,11 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
     r.string(editor, "fontFamily", theme.editor.fontFamily);
     r.number(editor, "fontSize", theme.editor.fontSize, 0, 72);
     r.color(editor, "lineNumberBackground", theme.editor.lineNumberBackground);
+    if (editor.contains(QLatin1StringView("whitespace"))) {
+        Rgb whitespace = 0;
+        r.color(editor, "whitespace", whitespace);
+        theme.editor.whitespace = whitespace;
+    }
 
     const QJsonObject syntax = root.value(QLatin1StringView("syntax")).toObject();
     static const char* const kTokens[kTokenKinds] = {"default",  "comment",      "keyword", "string",   "number",
