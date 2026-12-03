@@ -1,9 +1,19 @@
 // PlumaCode settings. Copy the ones you want to change to your own settings.jsonc
 // (PlumaCode → Settings…); what you leave out keeps the value below. Changes apply on save.
+// Every setting PlumaCode has is here. What else can be changed lives next to this file:
+// the keys in keybindings.jsonc (File → Key Bindings…), themes in themes/ (View → Theme
+// Editor…), and the settings of one folder in its .plumacode/settings.jsonc, which take the
+// place of these while that folder is open. PLUMACODE_SETTINGS (an environment variable) names
+// another settings file for a run.
 {
     // "dos": the colours of a DOS text screen (blue editor, cyan status bar). "system" follows
     // the light or dark appearance of the system; "light", "dark", or the path to a theme file
     // (.jsonc, relative to this folder). See the built-in themes for keys.
+    // These popular VS Code themes come with PlumaCode too (View → Select Theme… shows them):
+    // "one-dark-pro", "dracula", "github-dark", "github-light", "monokai", "tokyo-night",
+    // "tokyo-night-storm", "tokyo-night-light", "catppuccin-mocha", "catppuccin-latte",
+    // "night-owl", "night-owl-light", "nord", "gruvbox-dark", "gruvbox-light", "ayu-dark",
+    // "ayu-mirage", "ayu-light", "solarized-dark", "solarized-light" and "cobalt2".
     "theme": "dos",
 
     // Language of the interface: "system" (Spanish if the system's is, otherwise English),
@@ -20,6 +30,10 @@
     // whole steps.
     "fontFamily": "Px437 IBM VGA 8x16",
     "fontSize": 13,
+    // macOS only: the system's font smoothing, which makes the strokes of every letter thicker.
+    // false: thinner letters, as in VS Code and browsers. Takes effect when PlumaCode starts
+    // again.
+    "fontSmoothing": false,
 
     // Indentation of new files, and of files whose indentation cannot be detected.
     "tabSize": 4,
@@ -30,9 +44,36 @@
     // Typing (, [, {, " , ' or ` also types the closing one, or wraps the selection in them.
     "autoCloseBrackets": true,
 
+    // (), [] and {} coloured by how deep they are, so that each bracket has its pair's colour;
+    // a bracket without a pair is red. As VS Code's bracket pair colorization; the colours are
+    // the theme's ("brackets" in its "editor" section).
+    "bracketPairColorization": true,
+
+    // How the code editor looks (VS Code's editor.* settings of the same names): the line
+    // numbers; the caret's line highlighted; the indentation guides (dotted lines at each
+    // level); the arrows that fold blocks; the bracket at the caret and its pair underlined; colour
+    // codes (#RRGGBB…) shown on their colour; scrolling past the last line; vertical lines at
+    // these columns ([80, 120]); and the caret: "line" or "block", its width in pixels (1 to 3)
+    // and whether it blinks.
+    "lineNumbers": true,
+    "renderLineHighlight": true,
+    "indentGuides": true,
+    "folding": true,
+    "matchBrackets": true,
+    "colorDecorators": true,
+    "scrollBeyondLastLine": true,
+    "rulers": [],
+    "cursorStyle": "line",
+    "cursorWidth": 1,
+    "cursorBlinking": true,
+
     // Long lines wrap at the edge of the window instead of going on to the right; the file
     // does not change. View > Word Wrap (Alt+Z) turns it on or off for a window.
     "wordWrap": false,
+
+    // Spaces shown as a faint "·" and tabs as a line: "none", "all", or "leading" (only in the
+    // indentation). View → Show Whitespace turns them on or off for a window.
+    "renderWhitespace": "none",
 
     // Closing PlumaCode keeps unsaved changes without asking and brings them back next time,
     // with the open tabs. false: ask to save each modified document when closing.

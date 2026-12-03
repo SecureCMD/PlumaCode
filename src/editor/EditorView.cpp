@@ -9,6 +9,7 @@
 #include <SciLexer.h>
 #include <Scintilla.h>
 
+#include <QApplication>
 #include <QFontDatabase>
 #include <QKeyEvent>
 
@@ -89,6 +90,7 @@ constexpr int kFindIndicator = INDICATOR_CONTAINER;
 constexpr int kBraceIndicator = INDICATOR_CONTAINER + 1;
 constexpr int kColourIndicator = INDICATOR_CONTAINER + 2;      // E-09: a code's colour behind it
 constexpr int kColourTextIndicator = INDICATOR_CONTAINER + 3;  // and black or white text on it
+constexpr int kBracketIndicator = INDICATOR_CONTAINER + 4;     // E-31: a bracket's pair colour
 constexpr int kFoldMargin = 2;
 
 // Scintilla colours are 0xBBGGRR.
@@ -130,6 +132,12 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
     connect(this, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update updated) {
         if (int(updated) & (SC_UPDATE_SELECTION | SC_UPDATE_CONTENT)) highlightBraces();
         if (int(updated) & (SC_UPDATE_CONTENT | SC_UPDATE_V_SCROLL)) showColourCodes();
+        if (int(updated) & (SC_UPDATE_CONTENT | SC_UPDATE_V_SCROLL | SC_UPDATE_H_SCROLL)) colourBracketPairs();
+    });
+    // E-31: what the brackets before a change were stays; after it, read again.
+    connect(this, &ScintillaEditBase::modified, this, [this](Scintilla::ModificationFlags type, Scintilla::Position position, auto...) {
+        if (!(int(type) & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT))) return;
+        if (bracketStates_.size() > size_t(position / kBracketStep + 1)) bracketStates_.resize(size_t(position / kBracketStep + 1));
     });
 }
 
@@ -210,12 +218,14 @@ void EditorView::applyDefaults() {
 #endif
     send(SCI_SETSCROLLWIDTHTRACKING, 1);
     send(SCI_SETSCROLLWIDTH, 1);
-    send(SCI_SETENDATLASTLINE, 0);
+    send(SCI_SETENDATLASTLINE, 0);  // C-06: "scrollBeyondLastLine" (setDisplay)
     send(SCI_SETCARETLINEVISIBLEALWAYS, 1);
     // E-08: the rest of a wrapped line keeps its indentation, and an arrow at the end of each
     // piece shows that the line goes on (there is no line break in the file).
     send(SCI_SETWRAPINDENTMODE, SC_WRAPINDENT_SAME);
     send(SCI_SETWRAPVISUALFLAGS, SC_WRAPVISUALFLAG_END);
+    // E-30: when shown, a tab is a line across its width ("—"), as in VS Code.
+    send(SCI_SETTABDRAWMODE, SCTD_STRIKEOUT);
 
     // Margins: 0 = line numbers, 1 = the change marks (DG-01), 2 = folding (E-07).
     send(SCI_SETMARGINTYPEN, 0, SC_MARGIN_NUMBER);
@@ -257,6 +267,8 @@ void EditorView::applyDefaults() {
     send(SCI_INDICSETFLAGS, kColourIndicator, SC_INDICFLAG_VALUEFORE);
     send(SCI_INDICSETSTYLE, kColourTextIndicator, INDIC_TEXTFORE);
     send(SCI_INDICSETFLAGS, kColourTextIndicator, SC_INDICFLAG_VALUEFORE);
+    send(SCI_INDICSETSTYLE, kBracketIndicator, INDIC_TEXTFORE);
+    send(SCI_INDICSETFLAGS, kBracketIndicator, SC_INDICFLAG_VALUEFORE);
 }
 
 void EditorView::applyStyles() {
@@ -281,8 +293,16 @@ void EditorView::applyStyles() {
     send(SCI_STYLESETFORE, STYLE_LINENUMBER, bgr(e.lineNumber));
     send(SCI_STYLESETBACK, STYLE_LINENUMBER, bgr(e.lineNumberBackground));
     send(SCI_SETCARETFORE, bgr(e.caret));
-    send(SCI_SETCARETLINEBACK, bgr(e.currentLine));
+    if (display_.renderLineHighlight) send(SCI_SETCARETLINEBACK, bgr(e.currentLine));
+    else send(SCI_SETCARETLINEVISIBLE, 0);
+    // C-06: the rulers, in the line numbers' colour.
+    send(SCI_MULTIEDGECLEARALL);
+    send(SCI_SETEDGEMODE, display_.rulers.isEmpty() ? EDGE_NONE : EDGE_MULTILINE);
+    for (const int column : display_.rulers) send(SCI_MULTIEDGEADDLINE, column, bgr(e.lineNumber));
     send(SCI_SETSELBACK, 1, bgr(e.selection));
+    // E-30: the dots of spaces and lines of tabs, faint; dots a little bigger with the font.
+    send(SCI_SETELEMENTCOLOUR, SC_ELEMENT_WHITE_SPACE, bgr(e.whitespaceColor()) | (sptr_t(0xFF) << 24));
+    send(SCI_SETWHITESPACESIZE, std::max(1, int(std::lround(baseFontSize() / 7))));
     // Find matches (B-01): the selection colour, lighter, with an outline.
     send(SCI_INDICSETSTYLE, kFindIndicator, INDIC_ROUNDBOX);
     send(SCI_INDICSETFORE, kFindIndicator, bgr(e.selection));
@@ -344,6 +364,7 @@ void EditorView::setAppearance(const plumacode::Theme& theme, const QString& fon
     fontSize_ = fontSize;
     applyStyles();  // the text keeps its style numbers; only what they look like changes
     showColourCodes();  // codes with alpha blend with the new background
+    colourBracketPairs();  // the theme's colours
 }
 
 void EditorView::setZoom(int points) {
@@ -367,6 +388,28 @@ double EditorView::baseFontSize() const {
 
 int EditorView::zoom() const {
     return int(send(SCI_GETZOOM));
+}
+
+void EditorView::setWhitespaceMode(int mode) {
+    if (mode == whitespaceMode()) return;
+    send(SCI_SETVIEWWS, mode);
+}
+
+int EditorView::whitespaceMode() const {
+    return int(send(SCI_GETVIEWWS));
+}
+
+void EditorView::setDisplay(const plumacode::Settings::Display& display) {
+    if (display == display_) return;
+    display_ = display;
+    send(SCI_SETINDENTATIONGUIDES, display.indentGuides ? SC_IV_LOOKBOTH : SC_IV_NONE);
+    send(SCI_SETENDATLASTLINE, display.scrollBeyondLastLine ? 0 : 1);
+    send(SCI_SETCARETSTYLE, display.cursorStyle == plumacode::Settings::Display::Cursor::Block ? CARETSTYLE_BLOCK : CARETSTYLE_LINE);
+    send(SCI_SETCARETWIDTH, display.cursorWidth);
+    send(SCI_SETCARETPERIOD, display.cursorBlinking ? std::max(1, QApplication::cursorFlashTime() / 2) : 0);
+    applyStyles();  // the line highlight and the rulers have the theme's colours
+    highlightBraces();
+    showColourCodes();
 }
 
 void EditorView::setWordWrap(bool on) {
@@ -508,9 +551,9 @@ void EditorView::updateLineNumberMargin() {
     QByteArray sample = "_" + QByteArray::number(qMax(lines, 99LL));
     const auto width = send(SCI_TEXTWIDTH, STYLE_LINENUMBER,
                             reinterpret_cast<sptr_t>(sample.constData()));
-    send(SCI_SETMARGINWIDTHN, 0, width + 8);
+    send(SCI_SETMARGINWIDTHN, 0, display_.lineNumbers ? width + 8 : 0);
     // The folding margin: as wide as a line is high (every document folds, E-07).
-    send(SCI_SETMARGINWIDTHN, kFoldMargin, send(SCI_TEXTHEIGHT, 0));
+    send(SCI_SETMARGINWIDTHN, kFoldMargin, display_.folding ? send(SCI_TEXTHEIGHT, 0) : 0);
     // The change marks: a narrow bar, a fifth of a line's height (DG-01).
     send(SCI_SETMARGINWIDTHN, 1, changeMargin_ ? std::max<sptr_t>(4, send(SCI_TEXTHEIGHT, 0) / 5) : 0);
 }
@@ -793,6 +836,13 @@ void EditorView::showColourCodes() {
     // The lines on screen (and a few more), at most 256 KB of them: what is not on screen gets
     // its colours when it is.
     const sptr_t length = send(SCI_GETLENGTH);
+    if (!display_.colorDecorators) {  // C-06: off, none anywhere
+        for (const int indicator : {kColourIndicator, kColourTextIndicator}) {
+            send(SCI_SETINDICATORCURRENT, indicator);
+            send(SCI_INDICATORCLEARRANGE, 0, length);
+        }
+        return;
+    }
     const sptr_t firstShown = send(SCI_GETFIRSTVISIBLELINE);
     const sptr_t firstLine = std::max<sptr_t>(0, send(SCI_DOCLINEFROMVISIBLE, firstShown) - 2);
     const sptr_t lastLine = send(SCI_DOCLINEFROMVISIBLE, firstShown + send(SCI_LINESONSCREEN)) + 2;
@@ -818,6 +868,103 @@ void EditorView::showColourCodes() {
         send(SCI_SETINDICATORCURRENT, kColourTextIndicator);
         send(SCI_SETINDICATORVALUE, SC_INDICVALUEBIT | bgr(plumacode::colours::textOn(shown)));
         send(SCI_INDICATORFILLRANGE, at, sptr_t(code.length));
+    }
+}
+
+void EditorView::setBracketPairColours(bool on) {
+    if (on == bracketColours_) return;
+    bracketColours_ = on;
+    if (!on) {
+        send(SCI_SETINDICATORCURRENT, kBracketIndicator);
+        send(SCI_INDICATORCLEARRANGE, 0, send(SCI_GETLENGTH));
+    }
+    colourBracketPairs();
+}
+
+void EditorView::colourBracketPairs() {
+    // The lines on screen, a few more around them.
+    const sptr_t length = send(SCI_GETLENGTH);
+    const sptr_t firstShown = send(SCI_GETFIRSTVISIBLELINE);
+    const sptr_t firstLine = std::max<sptr_t>(0, send(SCI_DOCLINEFROMVISIBLE, firstShown) - 2);
+    const sptr_t lastLine = std::min<sptr_t>(send(SCI_DOCLINEFROMVISIBLE, firstShown + send(SCI_LINESONSCREEN)) + 2,
+                                             send(SCI_GETLINECOUNT) - 1);
+    sptr_t from = send(SCI_POSITIONFROMLINE, firstLine);
+    sptr_t to = send(SCI_GETLINEENDPOSITION, lastLine);
+    // A long line (minified code) only as far as the screen shows it, give or take: wrapped,
+    // from the characters at the corners; otherwise from the columns scrolled to (asking for
+    // the corners would lay the whole line out).
+    constexpr sptr_t kLong = sptr_t(64) << 10, kMargin = 1024;
+    if (to - from > kLong) {
+        if (wordWrap()) {
+            from = std::max<sptr_t>(from, send(SCI_POSITIONFROMPOINT, 0, 0) - kMargin);
+            to = std::min<sptr_t>(to, send(SCI_POSITIONFROMPOINT, width(), height()) + kMargin);
+        } else {
+            const sptr_t column = std::max<sptr_t>(1, send(SCI_TEXTWIDTH, STYLE_DEFAULT, reinterpret_cast<sptr_t>("M")));
+            const sptr_t first = send(SCI_GETXOFFSET) / column, shown = width() / column;
+            from = std::min(send(SCI_GETLINEENDPOSITION, firstLine), from + std::max<sptr_t>(0, first - kMargin));
+            to = std::min(to, send(SCI_POSITIONFROMLINE, lastLine) + first + shown + kMargin);
+        }
+    }
+    to = std::max(from, to);
+    send(SCI_SETINDICATORCURRENT, kBracketIndicator);
+    send(SCI_INDICATORCLEARRANGE, from, to - from);
+    // Only code has brackets that pair (not plain text), and up to a size that reads quickly.
+    constexpr sptr_t kMaxBytes = sptr_t(64) << 20;
+    if (!bracketColours_ || language_.lexer == nullptr || to <= from || length > kMaxBytes) return;
+
+    // Another document (a file loaded, a view of another): read again from its start.
+    if (const sptr_t document = send(SCI_GETDOCPOINTER); document != bracketDocument_) {
+        bracketDocument_ = document;
+        bracketStates_.clear();
+    }
+    if (bracketStates_.empty()) bracketStates_.emplace_back();
+    send(SCI_COLOURISE, send(SCI_GETENDSTYLED), to);  // strings and comments known up to here
+
+    // From the last state known before what is on screen, the text with its styles at once.
+    const size_t state = std::min(bracketStates_.size() - 1, size_t(from / kBracketStep));
+    std::string open = bracketStates_[state];
+    const sptr_t start = sptr_t(state) * kBracketStep;
+    std::string styled(size_t(to - start) * 2 + 2, '\0');
+    Sci_TextRangeFull range{{start, to}, styled.data()};
+    send(SCI_GETSTYLEDTEXTFULL, 0, reinterpret_cast<sptr_t>(&range));
+
+    const plumacode::Theme::Editor& e = theme_.editor;
+    const std::vector<plumacode::Rgb> colours = e.bracketColors(theme_.dark);
+    std::vector<std::pair<sptr_t, plumacode::Rgb>> paint;
+    // Whether a style is a string's or a comment's, once for each style met.
+    std::array<signed char, 256> skipped;
+    skipped.fill(-1);
+    for (sptr_t i = 0, n = to - start; i < n; ++i) {
+        const sptr_t at = start + i;
+        if (at % kBracketStep == 0 && size_t(at / kBracketStep) == bracketStates_.size()) bracketStates_.push_back(open);
+        const char c = styled[size_t(i) * 2];
+        const bool opening = c == '(' || c == '[' || c == '{';
+        if (!opening && c != ')' && c != ']' && c != '}') continue;
+        const int style = int(static_cast<unsigned char>(styled[size_t(i) * 2 + 1]));
+        if (skipped[size_t(style)] < 0) {
+            const plumacode::Token token = plumacode::tokenForStyle(language_.lexer, style);
+            skipped[size_t(style)] = token == plumacode::Token::Comment || token == plumacode::Token::String;
+        }
+        if (skipped[size_t(style)]) continue;
+        if (opening) {
+            if (at >= from) paint.emplace_back(at, colours[open.size() % colours.size()]);
+            open.push_back(c);
+            continue;
+        }
+        const char pair = c == ')' ? '(' : c == ']' ? '[' : '{';
+        const size_t match = open.find_last_of(pair);
+        if (match == std::string::npos) {
+            if (at >= from) paint.emplace_back(at, e.unmatchedBracketColor());
+            continue;
+        }
+        // Brackets left open inside this pair are closed with it.
+        open.resize(match);
+        if (at >= from) paint.emplace_back(at, colours[open.size() % colours.size()]);
+    }
+    send(SCI_SETINDICATORCURRENT, kBracketIndicator);
+    for (const auto& [at, colour] : paint) {
+        send(SCI_SETINDICATORVALUE, SC_INDICVALUEBIT | bgr(colour));
+        send(SCI_INDICATORFILLRANGE, at, 1);
     }
 }
 

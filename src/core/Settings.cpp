@@ -16,6 +16,9 @@ namespace plumacode {
 
 namespace {
 
+// C-06: while set, every key the readers ask for, present or not (Settings::knownKeys()).
+thread_local QStringList* recordedKeys = nullptr;
+
 // Reads keys of one JSON object, reporting the ones that are wrong or unknown.
 class Reader {
 public:
@@ -84,6 +87,7 @@ public:
 
     QJsonValue take(const char* key) {
         const QString k = QString::fromLatin1(key);
+        if (recordedKeys) recordedKeys->append(prefix_ + k);
         const QJsonValue v = object_.value(k);
         object_.remove(k);
         return v;
@@ -115,6 +119,16 @@ private:
 
 }  // namespace
 
+QStringList Settings::knownKeys() {
+    QStringList keys;
+    recordedKeys = &keys;
+    // With the sections present, so that their keys are asked for too.
+    fromJsonc(R"({"markdown": {}, "remote": {}})", Settings{}, nullptr);
+    recordedKeys = nullptr;
+    keys.removeDuplicates();
+    return keys;
+}
+
 QByteArray Settings::defaultsJsonc() {
     QFile file(QStringLiteral(":/settings/default-settings.jsonc"));
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
@@ -143,12 +157,15 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     const QJsonValue theme = r.take("theme");
     if (!theme.isUndefined()) {
         const QString name = theme.toString();
-        if (!theme.isString() || name.isEmpty()) r.problem("theme", QCoreApplication::translate("Settings", "must be \"dos\", \"system\", \"light\", \"dark\" or the path to a theme file"));
+        if (!theme.isString() || name.isEmpty()) r.problem("theme", QCoreApplication::translate("Settings", "must be \"dos\", \"system\", \"light\", \"dark\", a theme that comes with PlumaCode (\"dracula\"…) or the path to a theme file"));
         else if (name == QLatin1String("system")) s.theme = ThemeChoice::System;
         else if (name == QLatin1String("light")) s.theme = ThemeChoice::Light;
         else if (name == QLatin1String("dark")) s.theme = ThemeChoice::Dark;
         else if (name == QLatin1String("dos")) s.theme = ThemeChoice::Dos;
-        else {
+        else if (const std::optional<Theme::Bundled> bundled = Theme::findBundled(name)) {
+            s.theme = ThemeChoice::Bundled;
+            s.themeFile = bundled->id;
+        } else {
             s.theme = ThemeChoice::File;
             s.themeFile = name;
         }
@@ -158,7 +175,35 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
         s.language = Settings::Language(language);
     r.string("fontFamily", s.fontFamily);
     r.number("fontSize", s.fontSize, 6, 72);
+    r.boolean("fontSmoothing", s.fontSmoothing);
     r.integer("tabSize", s.tabSize, 1, 16);
+    if (const int whitespace = r.choice("renderWhitespace", {QStringLiteral("none"), QStringLiteral("all"), QStringLiteral("leading")});
+        whitespace >= 0)
+        s.renderWhitespace = Settings::Whitespace(whitespace);
+    r.boolean("bracketPairColorization", s.bracketPairColorization);
+    // C-06: the editor's look.
+    r.boolean("lineNumbers", s.display.lineNumbers);
+    r.boolean("renderLineHighlight", s.display.renderLineHighlight);
+    r.boolean("indentGuides", s.display.indentGuides);
+    r.boolean("folding", s.display.folding);
+    r.boolean("matchBrackets", s.display.matchBrackets);
+    r.boolean("colorDecorators", s.display.colorDecorators);
+    r.boolean("scrollBeyondLastLine", s.display.scrollBeyondLastLine);
+    if (const QJsonValue rulers = r.take("rulers"); !rulers.isUndefined()) {
+        QList<int> columns;
+        bool ok = rulers.isArray();
+        for (const QJsonValue& v : rulers.toArray()) {
+            const double d = v.toDouble(-1);
+            if (!v.isDouble() || d != int(d) || d < 1 || d > 1000) ok = false;
+            else columns << int(d);
+        }
+        if (ok) s.display.rulers = columns;
+        else r.problem("rulers", QCoreApplication::translate("Settings", "must be a list of columns [80, 120]"));
+    }
+    if (const int cursor = r.choice("cursorStyle", {QStringLiteral("line"), QStringLiteral("block")}); cursor >= 0)
+        s.display.cursorStyle = Settings::Display::Cursor(cursor);
+    r.integer("cursorWidth", s.display.cursorWidth, 1, 3);
+    r.boolean("cursorBlinking", s.display.cursorBlinking);
     r.integer("hexBytesPerRow", s.hexBytesPerRow, 0, 64);
     r.boolean("hexInspector", s.hexInspector);
     r.boolean("hexMinimap", s.hexMinimap);
@@ -317,6 +362,7 @@ Theme Settings::resolveTheme(bool systemDark, const QString& settingsDir, QStrin
     case ThemeChoice::Dark: theme = Theme::builtin(true); break;
     case ThemeChoice::Dos: theme = Theme::dos(); break;
     case ThemeChoice::System: theme = Theme::builtin(systemDark); break;
+    case ThemeChoice::Bundled: theme = Theme::bundled(themeFile).value_or(Theme::builtin(systemDark)); break;
     case ThemeChoice::File: {
         const QString path = QDir(settingsDir).absoluteFilePath(QDir::fromNativeSeparators(themeFile));
         QString error;

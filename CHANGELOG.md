@@ -2,6 +2,21 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 3.5.0
+
+Requests from people who tried PlumaCode: thinner letters on macOS, spaces and tabs you can see, bracket pairs in colour, and twenty-one popular VS Code themes included; Find over the document and Search in the side bar with Replace, as in VS Code; every setting in the default settings; and the last tab closes too.
+
+- **Thinner letters on macOS, as in VS Code:** text is no longer drawn with macOS's font smoothing, which made every letter look bolder than in other editors with the same font and size (about 13% more ink). `"fontSmoothing": true` brings it back; it applies when PlumaCode starts again.
+- **See spaces and tabs:** View → Show Whitespace draws each space as a faint dot and each tab as a line, as in VS Code. `"renderWhitespace"` shows them by default: `"all"`, or `"leading"` for the indentation only. The colour is the theme's, from `editorWhitespace.foreground` for imported VS Code themes, or the text faded otherwise; the theme editor has it under Editor → Spaces and tabs.
+- **Every setting in the default settings, and more of them:** the default settings list everything PlumaCode can be set to, and say where the rest lives (key bindings, themes, a folder's own settings); a test keeps it that way. New settings for how the editor looks, with VS Code's names: `"lineNumbers"`, `"renderLineHighlight"`, `"indentGuides"`, `"folding"`, `"matchBrackets"`, `"colorDecorators"`, `"scrollBeyondLastLine"`, `"rulers"` (`[80, 120]`), `"cursorStyle"` (`"line"`, `"block"`), `"cursorWidth"` and `"cursorBlinking"`.
+- **Find in the document, over the document:** Find (Cmd/Ctrl+F) and Replace open over the top right corner of the document, as VS Code's find widget, instead of a bar under the editors next to Find in Files; with several groups it goes with the one you are in.
+- **Search in the side bar, with Replace, as in VS Code:** Find in Files (Cmd/Ctrl+Shift+F) is now the side bar's Search view, beside Explorer, instead of a panel under the documents. It replaces too: Replace All (Cmd/Ctrl+Alt+Enter, after asking in the view), or one match or one file's from a result's menu, with `$1`… for a regular expression's groups. Open documents change in their editor (one undo step); other files on disk, keeping their line endings.
+- **No more crash in the theme selector:** with the theme set to System and more than one window open, going through the themes in View → Select Theme… could make PlumaCode quit on macOS.
+- **Bracket pairs in colour, as in VS Code:** `()`, `[]` and `{}` take a colour by how deep they are, so a bracket and its pair always share one and nested blocks are told apart; a bracket without a pair is red, and those in strings and comments do not count. On by default (`"bracketPairColorization"`); themes set the colours (`"brackets"` in their `"editor"` section, from `editorBracketHighlight.foreground1…6` for imported VS Code themes).
+- **Popular themes included:** twenty-one well-known VS Code themes come with PlumaCode, ready in View → Select Theme… without downloading anything: One Dark Pro, Dracula, GitHub Dark and Light, Monokai, Tokyo Night (Storm, Light), Catppuccin Mocha and Latte, Night Owl (and Light), Nord, Gruvbox Dark and Light, Ayu Dark, Mirage and Light, Solarized Dark and Light, and Cobalt2. In the settings: `"theme": "dracula"` (the id or the name).
+- **Imported VS Code themes, more faithful:** a theme whose `"type"` says dark but whose editor is light (Tokyo Night Light) is now taken as light, and the editor's colours with transparency (the current line, the selection) show as they would over the editor instead of opaque.
+- **The last tab closes too, as in VS Code:** closing every tab leaves the window empty, with PlumaCode's logo faint in the middle, instead of an untitled document that could not be closed. Double-click there for a new document, or open a file; Close Tab (Cmd/Ctrl+W) in an empty window closes it.
+
 ## 3.4.0
 
 A theme selector that previews every installed theme as you move through it; PlumaCode as the default application for the file types you choose, from a System Integration panel; VS Code themes imported straight from a `.vsix`; and tabs that close with their × again after a theme change.

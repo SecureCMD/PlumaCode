@@ -852,14 +852,6 @@
         <translation>Separados por comas: &quot;*.cpp&quot; busca solo en esos archivos, &quot;-*.min.js&quot; deja fuera archivos y &quot;-build/&quot; deja fuera carpetas.</translation>
     </message>
     <message>
-        <source>Find</source>
-        <translation>Buscar</translation>
-    </message>
-    <message>
-        <source>Close (Esc)</source>
-        <translation>Cerrar (Esc)</translation>
-    </message>
-    <message>
         <source>Open a folder to find in its files.</source>
         <translation>Abre una carpeta para buscar en sus archivos.</translation>
     </message>
@@ -900,12 +892,52 @@
         <translation>Dónde</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>Cerrar</translation>
-    </message>
-    <message>
         <source>Results</source>
         <translation>Resultados</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Reemplazar</translation>
+    </message>
+    <message>
+        <source>Replace With</source>
+        <translation>Reemplazar por</translation>
+    </message>
+    <message>
+        <source>With a regular expression, $1 to $99 are its groups and $0 the whole match.</source>
+        <translation>Con una expresión regular, $1 a $99 son sus grupos y $0 la coincidencia entera.</translation>
+    </message>
+    <message>
+        <source>Replace All</source>
+        <translation>Reemplazar todo</translation>
+    </message>
+    <message>
+        <source>Replace every match in every file (Cmd/Ctrl+Alt+Enter)</source>
+        <translation>Reemplazar todas las coincidencias en todos los archivos (Cmd/Ctrl+Alt+Intro)</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Replace in This File</source>
+        <translation>Reemplazar en este archivo</translation>
+    </message>
+    <message>
+        <source>Nothing to replace: find first.</source>
+        <translation>Nada que reemplazar: busca primero.</translation>
+    </message>
+    <message>
+        <source>Replace %1 in %2 with “%3”?</source>
+        <translation>¿Reemplazar %1 en %2 por «%3»?</translation>
+    </message>
+    <message>
+        <source>Replaced %1 in %2.</source>
+        <translation>Reemplazadas %1 en %2.</translation>
+    </message>
+    <message>
+        <source>%1 could not be changed.</source>
+        <translation>%1 no se pudieron cambiar.</translation>
     </message>
 </context>
 <context>
@@ -4670,6 +4702,34 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Select Theme…</source>
         <translation>Elegir tema…</translation>
     </message>
+    <message>
+        <source>Show Whitespace</source>
+        <translation>Mostrar espacios en blanco</translation>
+    </message>
+    <message>
+        <source>Explorer</source>
+        <translation>Explorador</translation>
+    </message>
+    <message>
+        <source>The folder&apos;s files (Cmd/Ctrl+Shift+E)</source>
+        <translation>Los archivos de la carpeta (Cmd/Ctrl+Mayús+E)</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Find and replace in the folder&apos;s files (Cmd/Ctrl+Shift+F)</source>
+        <translation>Buscar y reemplazar en los archivos de la carpeta (Cmd/Ctrl+Mayús+F)</translation>
+    </message>
+    <message>
+        <source>dark, built in</source>
+        <translation>oscuro, incluido</translation>
+    </message>
+    <message>
+        <source>light, built in</source>
+        <translation>claro, incluido</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -5743,10 +5803,6 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <translation>debe indicar una carpeta</translation>
     </message>
     <message>
-        <source>must be &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; or the path to a theme file</source>
-        <translation>debe ser &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot; o la ruta de un archivo de tema</translation>
-    </message>
-    <message>
         <source>must be true, false or &quot;auto&quot;</source>
         <translation>debe ser true, false o &quot;auto&quot;</translation>
     </message>
@@ -5765,6 +5821,14 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>must be 1, 2, 4 or 8</source>
         <translation>debe ser 1, 2, 4 u 8</translation>
+    </message>
+    <message>
+        <source>must be a list of columns [80, 120]</source>
+        <translation>debe ser una lista de columnas [80, 120]</translation>
+    </message>
+    <message>
+        <source>must be &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot;, a theme that comes with PlumaCode (&quot;dracula&quot;…) or the path to a theme file</source>
+        <translation>debe ser &quot;dos&quot;, &quot;system&quot;, &quot;light&quot;, &quot;dark&quot;, un tema de los que trae PlumaCode (&quot;dracula&quot;…) o la ruta de un archivo de tema</translation>
     </message>
 </context>
 <context>
@@ -6022,6 +6086,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Close Tab</source>
         <translation>Cerrar pestaña</translation>
+    </message>
+    <message>
+        <source>No open documents</source>
+        <translation>Ningún documento abierto</translation>
     </message>
 </context>
 <context>
@@ -6452,6 +6520,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Scroll bars&apos; width</source>
         <translation>Ancho de las barras de desplazamiento</translation>
+    </message>
+    <message>
+        <source>Spaces and tabs</source>
+        <translation>Espacios y tabuladores</translation>
     </message>
 </context>
 <context>

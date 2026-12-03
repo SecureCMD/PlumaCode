@@ -9,9 +9,13 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QTreeWidget>
+
+#include <Scintilla.h>
 #include <QLineEdit>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QApplication>
 #include <QTest>
 
 #include <limits>
@@ -25,6 +29,8 @@
 #include "search/FindInFiles.h"
 #include "ui/DocumentTab.h"
 #include "ui/FindInFilesPanel.h"
+#include "ui/SideBar.h"
+#include "editor/EditorView.h"
 #include "ui/MainWindow.h"
 #include "ui/QuickPanel.h"
 
@@ -36,6 +42,11 @@ using plumacode::PathFilter;
 Q_DECLARE_METATYPE(QList<plumacode::FileMatches>)
 
 namespace {
+
+QByteArray readFile(const QString& path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
 
 bool writeFile(const QString& path, const QByteArray& bytes) {
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -273,18 +284,79 @@ private slots:
         w.commands().action(QStringLiteral("prev_result"))->trigger();
         QCOMPARE(QFileInfo(w.currentDocument()->path()).fileName(), QStringLiteral("run.cpp"));
         QCOMPARE(w.currentDocument()->caretLine(), 2);
-        // The selection becomes what to find; Esc closes the panel.
+        // The selection becomes what to find; Esc goes back to the document, the view stays in
+        // the side bar (B-21).
         w.commands().action(QStringLiteral("show_find_in_files"))->trigger();
         QCOMPARE(panel->findField()->text(), QStringLiteral("run"));
         QTRY_VERIFY(panel->findField()->hasFocus() || !w.isActiveWindow());
         QTest::keyClick(panel->findField(), Qt::Key_Escape);
-        QVERIFY(panel->isHidden());
+        QVERIFY(panel->isVisible());
+        QTRY_VERIFY(w.currentDocument()->hasFocus() || w.currentDocument()->isAncestorOf(QApplication::focusWidget()) || !w.isActiveWindow());
         // An invalid expression says so.
         panel->open();
         panel->setOptions({true, false, false});
         panel->findField()->setText(QStringLiteral("("));
         QVERIFY(!panel->search());
         QVERIFY(panel->status().startsWith(QStringLiteral("Invalid")));
+    }
+
+    // B-21: Find in Files is a view of the side bar, beside the folder's; B-22: Replace, in an
+    // open document (with undo) and on disk, every match after asking, one file, or one match.
+    void searchViewAndReplace() {
+        QVERIFY(writeFile(root_ + QStringLiteral("/a.txt"), "old one\nold two\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/b.txt"), "keep\r\nold three\r\n"));
+        QVERIFY(writeFile(root_ + QStringLiteral("/c.txt"), "old four old five\n"));
+        MainWindow w;
+        w.resize(1000, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFolder(root_));
+        QVERIFY(w.openFile(root_ + QStringLiteral("/a.txt")));
+        DocumentTab* a = w.currentDocument();
+        QTRY_VERIFY(!a->isLoading());
+
+        w.commands().action(QStringLiteral("show_find_in_files"))->trigger();
+        FindInFilesPanel* panel = w.findInFilesPanel();
+        QWidget* side = w.findChild<QWidget*>(QStringLiteral("sidePanel"));
+        QVERIFY(side && side->isVisible() && side->isAncestorOf(panel) && panel->isVisible());
+        QVERIFY(!w.sideBar()->isVisible());  // the folder's view is behind
+        w.commands().action(QStringLiteral("reveal_in_side_bar"))->trigger();
+        QVERIFY(w.sideBar()->isVisible() && !panel->isVisible());
+        w.commands().action(QStringLiteral("show_find_in_files"))->trigger();
+        QVERIFY(panel->isVisible());
+
+        panel->setOptions({true, false, false});
+        panel->findField()->setText(QStringLiteral("old (\\w+)"));
+        panel->replaceField()->setText(QStringLiteral("new-$1"));
+        QVERIFY(panel->search());
+        QTRY_VERIFY2(!panel->isSearching() && panel->matchCount() == 5, qPrintable(panel->status()));
+        // Asks first.
+        QTest::keyClick(panel->findField(), Qt::Key_Return, Qt::ControlModifier | Qt::AltModifier);
+        QVERIFY(panel->isAskingToReplace());
+
+        // One match: the second of c.txt.
+        QTreeWidget* results = panel->results();
+        QTreeWidgetItem* c = nullptr;
+        for (int i = 0; i < results->topLevelItemCount(); ++i)
+            if (results->topLevelItem(i)->text(0).startsWith(QStringLiteral("c.txt"))) c = results->topLevelItem(i);
+        QVERIFY(c && c->childCount() == 2);
+        QCOMPARE(panel->replaceMatch(c->child(1)), 1);
+        QCOMPARE(readFile(root_ + QStringLiteral("/c.txt")), QByteArray("old four new-five\n"));
+        QTRY_VERIFY(!panel->isSearching() && panel->matchCount() == 4);
+        QVERIFY(panel->status().startsWith(QStringLiteral("Replaced 1 match")));
+
+        // The rest: the open document in its editor, the others on disk (CRLF kept).
+        QCOMPARE(panel->replaceAll(), 4);
+        QCOMPARE(QByteArray(a->textTarget()->text()), QByteArray("new-one\nnew-two\n"));
+        QVERIFY(!a->isModified());  // it had nothing unsaved: saved with the change
+        QCOMPARE(readFile(root_ + QStringLiteral("/a.txt")), QByteArray("new-one\nnew-two\n"));
+        QCOMPARE(readFile(root_ + QStringLiteral("/b.txt")), QByteArray("keep\r\nnew-three\r\n"));
+        QCOMPARE(readFile(root_ + QStringLiteral("/c.txt")), QByteArray("new-four new-five\n"));
+        QTRY_VERIFY(!panel->isSearching());
+        QCOMPARE(panel->matchCount(), 0);
+        a->editor()->send(SCI_UNDO);  // one step, in the editor
+        QCOMPARE(QByteArray(a->textTarget()->text()), QByteArray("old one\nold two\n"));
+
     }
 
     // Roadmap: the first results in under a second with 50 000 files.

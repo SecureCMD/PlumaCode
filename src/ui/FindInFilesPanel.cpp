@@ -12,6 +12,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <QToolButton>
@@ -104,41 +105,76 @@ FindInFilesPanel::FindInFilesPanel(QWidget* parent) : QWidget(parent) {
     connect(finder_, &plumacode::FindInFiles::finished, this, &FindInFilesPanel::finished);
     connect(finder_, &plumacode::FindInFiles::failed, this, &FindInFilesPanel::setStatus);
 
+    // B-21: a view of the side bar, as VS Code's Search: the fields one under another.
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(6, 4, 6, 0);
+    layout->setContentsMargins(6, 6, 6, 0);
     layout->setSpacing(4);
-    auto* row = new QHBoxLayout;
-    row->setSpacing(4);
-    regex_ = toggle(this, QStringLiteral(".*"), tr("Regular Expression"));
-    matchCase_ = toggle(this, QStringLiteral("Aa"), tr("Match Case"));
-    wholeWord_ = toggle(this, QStringLiteral("“ab”"), tr("Whole Word"));
-    for (QToolButton* b : {regex_, matchCase_, wholeWord_}) row->addWidget(b);
+    auto* findRow = new QHBoxLayout;
+    findRow->setSpacing(2);
     find_ = new QLineEdit(this);
     find_->setPlaceholderText(tr("Find in files"));
     find_->setAccessibleName(tr("Find in files"));
     find_->installEventFilter(this);
-    row->addWidget(find_, 3);
+    findRow->addWidget(find_, 1);
+    regex_ = toggle(this, QStringLiteral(".*"), tr("Regular Expression"));
+    matchCase_ = toggle(this, QStringLiteral("Aa"), tr("Match Case"));
+    wholeWord_ = toggle(this, QStringLiteral("“ab”"), tr("Whole Word"));
+    for (QToolButton* b : {regex_, matchCase_, wholeWord_}) findRow->addWidget(b);
+    layout->addLayout(findRow);
+
+    // B-22: what the matches become.
+    auto* replaceRow = new QHBoxLayout;
+    replaceRow->setSpacing(2);
+    replace_ = new QLineEdit(this);
+    replace_->setPlaceholderText(tr("Replace"));
+    replace_->setAccessibleName(tr("Replace With"));
+    replace_->setToolTip(tr("With a regular expression, $1 to $99 are its groups and $0 the whole match."));
+    replace_->installEventFilter(this);
+    replaceRow->addWidget(replace_, 1);
+    replaceAllButton_ = new QToolButton(this);
+    replaceAllButton_->setText(tr("Replace All"));
+    replaceAllButton_->setToolTip(tr("Replace every match in every file (Cmd/Ctrl+Alt+Enter)"));
+    replaceAllButton_->setFocusPolicy(Qt::NoFocus);
+    connect(replaceAllButton_, &QToolButton::clicked, this, [this] { askToReplace(); });
+    replaceRow->addWidget(replaceAllButton_);
+    layout->addLayout(replaceRow);
+
     where_ = new QLineEdit(this);
     where_->setPlaceholderText(tr("Where: *.cpp, -build/"));
     where_->setAccessibleName(tr("Where"));
     where_->setToolTip(tr("Comma-separated: \"*.cpp\" searches only those files, \"-*.min.js\" leaves files out, "
                           "\"-build/\" leaves folders out."));
     where_->installEventFilter(this);
-    row->addWidget(where_, 2);
-    auto* findButton = new QToolButton(this);
-    findButton->setText(tr("Find"));
-    findButton->setFocusPolicy(Qt::NoFocus);
-    connect(findButton, &QToolButton::clicked, this, &FindInFilesPanel::search);
-    row->addWidget(findButton);
-    auto* closeButton = new QToolButton(this);
-    closeButton->setText(QStringLiteral("✕"));
-    closeButton->setToolTip(tr("Close (Esc)"));
-    closeButton->setAccessibleName(tr("Close"));
-    closeButton->setAutoRaise(true);
-    closeButton->setFocusPolicy(Qt::NoFocus);
-    connect(closeButton, &QToolButton::clicked, this, &FindInFilesPanel::close);
-    row->addWidget(closeButton);
-    layout->addLayout(row);
+    layout->addWidget(where_);
+
+    // Replace All asks here, in the view, before it changes the files.
+    confirm_ = new QWidget(this);
+    auto* confirmColumn = new QVBoxLayout(confirm_);
+    confirmColumn->setContentsMargins(4, 2, 0, 2);
+    confirmColumn->setSpacing(4);
+    confirmText_ = new QLabel(confirm_);
+    confirmText_->setWordWrap(true);
+    confirmColumn->addWidget(confirmText_);
+    auto* confirmRow = new QHBoxLayout;
+    confirmRow->setSpacing(4);
+    confirmRow->addStretch();
+    auto* yes = new QToolButton(confirm_);
+    yes->setText(tr("Replace"));
+    auto* no = new QToolButton(confirm_);
+    no->setText(tr("Cancel"));
+    confirmRow->addWidget(yes);
+    confirmRow->addWidget(no);
+    confirmColumn->addLayout(confirmRow);
+    connect(yes, &QToolButton::clicked, this, [this] {
+        confirm_->hide();
+        replaceAll();
+    });
+    connect(no, &QToolButton::clicked, this, [this] {
+        confirm_->hide();
+        find_->setFocus();
+    });
+    confirm_->hide();
+    layout->addWidget(confirm_);
 
     status_ = new QLabel(this);
     status_->setContentsMargins(4, 0, 4, 0);
@@ -155,6 +191,16 @@ FindInFilesPanel::FindInFilesPanel(QWidget* parent) : QWidget(parent) {
     code.setPointSizeF(results_->font().pointSizeF());
     results_->setFont(code);
     results_->installEventFilter(this);
+    // B-22: a file's or a match's own replace.
+    results_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(results_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        QTreeWidgetItem* item = results_->itemAt(pos);
+        if (!item || !replacer_) return;
+        QMenu menu(this);
+        if (item->parent()) menu.addAction(tr("Replace"), this, [this, item] { replaceMatch(item); });
+        menu.addAction(tr("Replace in This File"), this, [this, item] { replaceInFile(item); });
+        menu.exec(results_->viewport()->mapToGlobal(pos));
+    });
     layout->addWidget(results_, 1);
     connect(results_, &QTreeWidget::itemClicked, this, &FindInFilesPanel::activate);
     setMinimumHeight(120);
@@ -173,8 +219,8 @@ void FindInFilesPanel::open(const QString& text) {
 }
 
 void FindInFilesPanel::close() {
-    finder_->cancel();
-    hide();
+    // B-21: a view of the side bar stays; the focus goes back to the document.
+    if (confirm_) confirm_->hide();
     emit closed();
 }
 
@@ -225,6 +271,9 @@ bool FindInFilesPanel::search() {
         return false;
     }
     searchedRoot_ = root_;
+    searchedPattern_ = request.pattern;
+    searchedOptions_ = request.options;
+    confirm_->hide();
     setStatus(tr("Searching…"));
     return true;
 }
@@ -272,6 +321,8 @@ void FindInFilesPanel::finished(int searched, int matches, bool complete) {
     if (matches_ == 0) text = tr("No results in %1").arg(count(searched, "1 file", "%1 files"));
     else text = tr("%1 in %2").arg(count(matches_, "1 match", "%1 matches"), count(fileCount_, "1 file", "%1 files"));
     if (!complete && matches_ > 0) text += tr(" (stopped)");
+    if (!note_.isEmpty()) text = note_ + u' ' + text;
+    note_.clear();
     setStatus(text);
 }
 
@@ -285,6 +336,61 @@ void FindInFilesPanel::activate(QTreeWidgetItem* item) {
     const QString path = searchedRoot_ + u'/' + item->parent()->data(0, kPathRole).toString();
     emit openRequested(path, item->data(0, kLineRole).toInt(), item->data(0, kColumnRole).toLongLong(),
                        item->data(0, kBytesRole).toLongLong());
+}
+
+void FindInFilesPanel::askToReplace() {
+    if (!replacer_ || isSearching() || matches_ == 0) {
+        if (matches_ == 0 && !isSearching()) setStatus(tr("Nothing to replace: find first."));
+        return;
+    }
+    confirmText_->setText(tr("Replace %1 in %2 with “%3”?")
+                              .arg(count(matches_, "1 match", "%1 matches"), count(fileCount_, "1 file", "%1 files"), replace_->text()));
+    confirm_->show();
+}
+
+bool FindInFilesPanel::isAskingToReplace() const {
+    return confirm_ && !confirm_->isHidden();
+}
+
+int FindInFilesPanel::replaceAll() {
+    QList<QTreeWidgetItem*> files;
+    for (int i = 0; i < results_->topLevelItemCount(); ++i) files << results_->topLevelItem(i);
+    return replaceItems(files, nullptr);
+}
+
+int FindInFilesPanel::replaceInFile(QTreeWidgetItem* item) {
+    if (!item) return 0;
+    return replaceItems({item->parent() ? item->parent() : item}, nullptr);
+}
+
+int FindInFilesPanel::replaceMatch(QTreeWidgetItem* match) {
+    if (!match || !match->parent()) return 0;
+    return replaceItems({match->parent()}, match);
+}
+
+int FindInFilesPanel::replaceItems(const QList<QTreeWidgetItem*>& files, QTreeWidgetItem* onlyMatch) {
+    if (!replacer_ || files.isEmpty() || isSearching()) return 0;
+    plumacode::TextSearch matcher;
+    if (!matcher.setPattern(searchedPattern_, searchedOptions_)) return 0;
+    int replaced = 0, changedFiles = 0, failed = 0;
+    for (QTreeWidgetItem* file : files) {
+        const QString path = searchedRoot_ + u'/' + file->data(0, kPathRole).toString();
+        std::optional<std::pair<int, qsizetype>> at;
+        if (onlyMatch) at = std::pair{onlyMatch->data(0, kLineRole).toInt(), qsizetype(onlyMatch->data(0, kColumnRole).toLongLong())};
+        const int n = replacer_(path, matcher, replace_->text(), at);
+        if (n < 0) ++failed;
+        else if (n > 0) {
+            replaced += n;
+            ++changedFiles;
+        }
+    }
+    note_ = tr("Replaced %1 in %2.").arg(count(replaced, "1 match", "%1 matches"), count(changedFiles, "1 file", "%1 files"));
+    if (failed > 0) note_ += u' ' + tr("%1 could not be changed.").arg(count(failed, "1 file", "%1 files"));
+    // The results again, without what was replaced.
+    find_->setText(searchedPattern_);
+    setOptions(searchedOptions_);
+    search();
+    return replaced;
 }
 
 void FindInFilesPanel::filesListed() {
@@ -315,6 +421,11 @@ bool FindInFilesPanel::eventFilter(QObject* watched, QEvent* event) {
             return true;
         }
         if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+            // B-22: Cmd/Ctrl+Alt+Enter, as VS Code's Replace All.
+            if ((key->modifiers() & Qt::ControlModifier) && (key->modifiers() & Qt::AltModifier)) {
+                askToReplace();
+                return true;
+            }
             if (watched == results_) activate(results_->currentItem());
             else search();
             return true;

@@ -5,6 +5,7 @@
 // of VS Code extensions (.vsix, zip archives).
 
 #include <QHash>
+#include <QDir>
 #include <QTest>
 
 #include "core/Theme.h"
@@ -38,6 +39,75 @@ private slots:
         QVERIFY(theme->ui.styled);
         QCOMPARE(theme->ui.statusBar, plumacode::Rgb(0x334455));
         QCOMPARE(theme->name, QStringLiteral("Midnight"));
+    }
+
+    // E-30: the white space's colour, transparent in VS Code, as it shows over the editor; and
+    // unset, the text faint over the background.
+    void whitespace() {
+        const QByteArray json = R"({ "type": "dark", "colors": { "editor.background": "#000000",
+                                     "editor.foreground": "#FFFFFF", "editorWhitespace.foreground": "#FFFFFF40" } })";
+        QString error;
+        const auto text = plumacode::themeimport::convert(json, QStringLiteral("Faint"), &error);
+        QVERIFY2(text, qPrintable(error));
+        const auto theme = Theme::fromJsonc(*text, &error);
+        QVERIFY2(theme, qPrintable(error));
+        QCOMPARE(theme->editor.whitespaceColor(), plumacode::Rgb(0x404040));
+        Theme plain;
+        plain.editor.background = 0x000000;
+        plain.editor.foreground = 0xFFFFFF;
+        QVERIFY(!plain.editor.whitespace);
+        QCOMPARE(plain.editor.whitespaceColor(), plumacode::Rgb(0x474747));
+    }
+
+    // Editor colours with transparency show as they would over the editor, not opaque.
+    void transparentColours() {
+        const QByteArray json = R"({ "type": "light", "colors": { "editor.background": "#FFFFFF",
+            "editor.lineHighlightBackground": "#00000020", "editor.selectionBackground": "#4C4F6930" } })";
+        QString error;
+        const auto text = plumacode::themeimport::convert(json, QStringLiteral("Glass"), &error);
+        QVERIFY2(text, qPrintable(error));
+        const auto theme = Theme::fromJsonc(*text, &error);
+        QVERIFY2(theme, qPrintable(error));
+        QCOMPARE(theme->editor.currentLine, plumacode::Rgb(0xDFDFDF));
+        QCOMPARE(theme->editor.selection, plumacode::Rgb(0xDDDEE3));
+    }
+
+    // E-31: the bracket pairs' colours, and the one of a bracket without a pair.
+    void brackets() {
+        const QByteArray json = R"({ "type": "dark", "colors": { "editor.background": "#000000",
+            "editorBracketHighlight.foreground1": "#111111", "editorBracketHighlight.foreground2": "#222222",
+            "editorBracketHighlight.unexpectedBracket.foreground": "#FF0000" } })";
+        QString error;
+        const auto text = plumacode::themeimport::convert(json, QStringLiteral("Pairs"), &error);
+        QVERIFY2(text, qPrintable(error));
+        const auto theme = Theme::fromJsonc(*text, &error);
+        QVERIFY2(theme, qPrintable(error + QString::fromUtf8(*text)));
+        QCOMPARE(theme->editor.bracketColors(true), (std::vector<plumacode::Rgb>{0x111111, 0x222222}));
+        QCOMPARE(theme->editor.unmatchedBracketColor(), plumacode::Rgb(0xFF0000));
+        // Unset: VS Code's.
+        QCOMPARE(Theme().editor.bracketColors(true).front(), plumacode::Rgb(0xFFD700));
+        QVERIFY(!Theme::fromJsonc(R"({ "editor": { "brackets": ["#12"] } })", &error));
+    }
+
+    // T-20: every theme that comes with PlumaCode loads, with its name and kind; and its
+    // resource is listed (a file left out of the list, or a name wrong, fails here).
+    void bundledThemes() {
+        QStringList ids;
+        for (const Theme::Bundled& b : Theme::bundledThemes()) {
+            const std::optional<Theme> theme = Theme::bundled(b.id);
+            QVERIFY2(theme, qPrintable(b.id));
+            QCOMPARE(theme->name, b.name);
+            QCOMPARE(theme->dark, b.dark);
+            QVERIFY2(theme->editor.background != theme->editor.foreground, qPrintable(b.id));
+            ids << b.id + QStringLiteral(".jsonc");
+        }
+        QStringList files = QDir(QStringLiteral(":/themes/bundled")).entryList(QDir::Files);
+        files.sort();
+        ids.sort();
+        QCOMPARE(files, ids);
+        QVERIFY(Theme::findBundled(QStringLiteral("Tokyo Night")));
+        QCOMPARE(Theme::findBundled(QStringLiteral("DRACULA"))->id, QStringLiteral("dracula"));
+        QVERIFY(!Theme::findBundled(QStringLiteral("themes/dracula.jsonc")));
     }
 
     void tmTheme() {

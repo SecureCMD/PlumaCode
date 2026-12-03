@@ -49,6 +49,7 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QStyle>
@@ -83,6 +84,7 @@
 #include "ui/DocumentTab.h"
 #include "ui/DosFileDialog.h"
 #include "ui/FindBar.h"
+#include "shared/Search.h"
 #include "ui/FindInFilesPanel.h"
 #include "ui/FunctionKeyBar.h"
 #include "ui/MenuBarExtras.h"
@@ -103,6 +105,28 @@
 #include "ui/ThemeEditor.h"
 
 namespace {
+
+// Calls `changed` when a widget is shown, moves, changes size or its contents' size.
+class GeometryWatcher : public QObject {
+public:
+    GeometryWatcher(QObject* parent, std::function<void()> changed) : QObject(parent), changed_(std::move(changed)) {}
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        switch (event->type()) {
+        case QEvent::Show:
+        case QEvent::Move:
+        case QEvent::Resize:
+        case QEvent::LayoutRequest: changed_(); break;
+        default: break;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    std::function<void()> changed_;
+};
+
 
 // G-04: a tab being dragged, by the window it comes from.
 const QString kTabMime = QStringLiteral("application/x-plumacode-tab");
@@ -211,7 +235,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     commands_.applyKeymap(settings_->keymap());
     connect(settings_, &SettingsStore::keymapChanged, this, &MainWindow::applyKeymap);
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
-        // The system switched between light and dark.
+        // The system switched between light and dark. Not the windows' own changes (T-19): each
+        // window would answer the other's, without end.
+        if (resolvingTheme_ || forcedColorScheme_) return;
         if (settings_->settings().theme == plumacode::Settings::ThemeChoice::System) applySettings();
     });
     statusBar_ = new StatusBar(this);
@@ -343,6 +369,7 @@ void MainWindow::resolveTheme() {
     using Choice = plumacode::Settings::ThemeChoice;
     const plumacode::Settings& s = settings_->settings();
     QStyleHints* hints = QGuiApplication::styleHints();
+    const QScopedValueRollback<bool> resolving(resolvingTheme_, true);
     // Back to the system's appearance first, if an earlier theme had set one.
     if (forcedColorScheme_) {
         hints->unsetColorScheme();
@@ -355,7 +382,7 @@ void MainWindow::resolveTheme() {
     theme_ = s.resolveTheme(systemIsDark(), settings_->folder());
     const std::optional<plumacode::Theme>& preview = themePreview();
     if (preview) theme_ = *preview;  // T-03
-    if (preview || s.theme == Choice::File || s.theme == Choice::Dos) {
+    if (preview || s.theme == Choice::File || s.theme == Choice::Dos || s.theme == Choice::Bundled) {
         hints->setColorScheme(theme_.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
         forcedColorScheme_ = true;
     }
@@ -367,6 +394,11 @@ void MainWindow::applyChrome() {
     const QString sheet = chrome::styleSheet(theme_.ui);
     if (grid_)
         for (QTabWidget* group : grid_->groups()) styleGroup(group);
+    if (findBar_ && findBar_->property("plain").toBool() == theme_.ui.styled) {
+        findBar_->setProperty("plain", !theme_.ui.styled);  // B-20: its own background, or the theme's
+        findBar_->style()->unpolish(findBar_);
+        findBar_->style()->polish(findBar_);
+    }
     if (sheet == styleSheet()) return;
     pixelfonts::ensureLoaded(theme_.ui.fontFamily);
     setStyleSheet(sheet);
@@ -388,6 +420,7 @@ void MainWindow::applySettings() {
     applyMenuBarExtras();
     for (DocumentTab* tab : allTabs()) tab->applySettings(settings_->settings(), theme_, zoom_);
     applyWordWrap();
+    applyWhitespace();
     for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(hexInspector());
     if (hexInspectorAction_) hexInspectorAction_->setChecked(hexInspector());
     applyHexDisplay();
@@ -427,16 +460,16 @@ void MainWindow::applyRemoteSettings() {
 
 FindInFilesPanel* MainWindow::findInFilesPanel() {
     if (!findInFiles_) {
-        findInFiles_ = new FindInFilesPanel(docSplit_);
-        docSplit_->addWidget(findInFiles_);
-        docSplit_->setStretchFactor(0, 3);
-        docSplit_->setStretchFactor(1, 1);
-        const int total = std::max(docSplit_->height(), 400);
-        docSplit_->setSizes({total * 2 / 3, total / 3});
-        findInFiles_->hide();
+        // B-21: a view of the side bar, as VS Code's Search.
+        sidePanel();
+        findInFiles_ = new FindInFilesPanel(sideStack_);
+        sideStack_->addWidget(findInFiles_);
+        findInFiles_->setReplacer([this](const QString& path, const plumacode::TextSearch& search, const QString& replace,
+                                         std::optional<std::pair<int, qsizetype>> at) { return replaceInFile(path, search, replace, at); });
         findInFiles_->setSource(folder_, [this] { return indexer_->files(); });
         findInFiles_->setFolderFilter(folderFilter());
-        findInFiles_->setListing(indexer_->isScanning());
+        // Listing, or about to (the index starts once the side bar has the folder's first entries).
+        findInFiles_->setListing(indexer_->isScanning() || (!folder_.isEmpty() && indexer_->root() != folder_));
         connect(indexer_, &plumacode::FileIndexer::listed, findInFiles_, [this] {
             findInFiles_->setListing(indexer_->isScanning());
             findInFiles_->filesListed();
@@ -448,6 +481,69 @@ FindInFilesPanel* MainWindow::findInFilesPanel() {
         });
     }
     return findInFiles_;
+}
+
+namespace {
+
+// The replacements of `search` in `text`: all, or with `at` only the match at that line
+// (1-based) and byte column.
+QList<std::pair<plumacode::TextRange, QByteArray>> replacementsIn(QByteArrayView text, const plumacode::TextSearch& search,
+                                                                  const QString& replace,
+                                                                  std::optional<std::pair<int, qsizetype>> at) {
+    QList<std::pair<plumacode::TextRange, QByteArray>> all = search.replacements(text, replace);
+    if (!at) return all;
+    qsizetype lineStart = 0;
+    for (int line = 1; line < at->first && lineStart >= 0; ++line) {
+        lineStart = text.indexOf('\n', lineStart);
+        if (lineStart >= 0) ++lineStart;
+    }
+    if (lineStart < 0) return {};
+    const qsizetype start = lineStart + at->second;
+    all.removeIf([start](const auto& edit) { return edit.first.start != start; });
+    return all;
+}
+
+}  // namespace
+
+int MainWindow::replaceInFile(const QString& path, const plumacode::TextSearch& search, const QString& replace,
+                              std::optional<std::pair<int, qsizetype>> at) {
+    // Open in a window: changed there, as one step to undo. Saved if it had nothing unsaved, so
+    // that the file says what the editor does (Find in Files reads the files); otherwise its
+    // own unsaved changes are not written for it.
+    for (MainWindow* window : appWindows())
+        for (DocumentTab* tab : window->documents()) {
+            if (tab->path() != path) continue;
+            TextTarget* target = tab->textTarget();
+            if (!target || tab->isLoading() || target->isReadOnly()) return -1;
+            const bool wasSaved = !tab->isModified();
+            const auto edits = replacementsIn(target->text(), search, replace, at);
+            if (edits.isEmpty()) return 0;
+            target->replace(edits);
+            if (wasSaved && tab->save(path) != DocumentTab::SaveResult::Ok) return -1;
+            return int(edits.size());
+        }
+    // On a server, only open documents are changed.
+    if (plumacode::paths::isRemote(path)) return -1;
+    // On disk: the bytes that were searched, with only the matches changed.
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return -1;
+    const QByteArray bytes = file.readAll();
+    file.close();
+    if (plumacode::shared::looksBinary(std::string_view(bytes.constData(), size_t(bytes.size())))) return -1;
+    const auto edits = replacementsIn(bytes, search, replace, at);
+    if (edits.isEmpty()) return 0;
+    QByteArray out;
+    out.reserve(bytes.size());
+    qsizetype done = 0;
+    for (const auto& [range, text] : edits) {
+        out.append(bytes.constData() + done, range.start - done);
+        out.append(text);
+        done = range.end;
+    }
+    out.append(bytes.constData() + done, bytes.size() - done);
+    QSaveFile save(path);
+    if (!save.open(QIODevice::WriteOnly) || save.write(out) != out.size() || !save.commit()) return -1;
+    return int(edits.size());
 }
 
 bool MainWindow::openAt(const QString& path, int line, qsizetype column, qsizetype bytes) {
@@ -492,12 +588,10 @@ bool MainWindow::openFolder(const QString& path) {
         folder_ = QDir::cleanPath(info.absoluteFilePath());
     }
     if (!sideBar_) {
-        sideBar_ = new SideBar(body_);
+        sidePanel();
+        sideBar_ = new SideBar(sideStack_);
         sideBar_->setFilter(folderFilter());
-        body_->insertWidget(0, sideBar_);
-        body_->setStretchFactor(0, 0);
-        body_->setStretchFactor(1, 1);
-        body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
+        sideStack_->insertWidget(0, sideBar_);
         connect(sideBar_, &SideBar::fileActivated, this, [this](const QString& file) { openFile(file); });
         sideBar_->tree()->installEventFilter(this);  // K-05: Esc goes back to the document
         connect(sideBar_, &SideBar::openInNewWindowRequested, this, [this](const QString& path, bool folder) {
@@ -512,7 +606,7 @@ bool MainWindow::openFolder(const QString& path) {
         });
     }
     sideBar_->setRoot(folder_);
-    sideBar_->show();
+    showSidePage(sideBar_);
     // The index is listed once the tree has its first folder: both read the disk, and the
     // folder's first entries should not wait behind tens of thousands of files.
     indexer_->setRoot(QString());
@@ -633,24 +727,83 @@ void MainWindow::closeFolder() {
     updateTemplateFolders();
     indexer_->setRoot(QString());
     if (findInFiles_) findInFiles_->setSource(QString(), {});
-    if (sideBar_) {
-        sideBar_->setRoot(QString());
-        sideBar_->hide();
-    }
+    if (sideBar_) sideBar_->setRoot(QString());
+    // The folder's view goes with it; Search stays, saying there is no folder.
+    if (sidePanel_ && sideStack_->currentWidget() == sideBar_) sidePanel_->hide();
+    if (explorerButton_) explorerButton_->setEnabled(false);
     updateTitle();
 }
 
 bool MainWindow::isSideBarVisible() const {
-    return sideBar_ && !sideBar_->isHidden();
+    return sidePanel_ && !sidePanel_->isHidden();
 }
 
 void MainWindow::setSideBarVisible(bool visible) {
-    if (!sideBar_ || folder_.isEmpty() || visible == isSideBarVisible()) return;  // nothing to show without a folder
+    if (!sidePanel_ || visible == isSideBarVisible()) return;
+    // Nothing to show without a folder, unless Search is the view.
+    if (visible && folder_.isEmpty() && sideStack_->currentWidget() != findInFiles_) return;
     if (!visible && body_->sizes().value(0) > 0) sideBarWidth_ = body_->sizes().value(0);
-    sideBar_->setVisible(visible);
+    sidePanel_->setVisible(visible);
     if (visible) body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
-    if (!visible && sideBar_->isAncestorOf(QApplication::focusWidget()))
+    if (!visible && sidePanel_->isAncestorOf(QApplication::focusWidget()))
         if (DocumentTab* tab = currentDocument()) tab->setFocus();
+}
+
+QWidget* MainWindow::sidePanel() {
+    if (sidePanel_) return sidePanel_;
+    sidePanel_ = new QWidget(body_);
+    sidePanel_->setObjectName(QStringLiteral("sidePanel"));
+    auto* layout = new QVBoxLayout(sidePanel_);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    auto* header = new QWidget(sidePanel_);
+    header->setObjectName(QStringLiteral("sidePanelHeader"));
+    header->setAttribute(Qt::WA_StyledBackground);
+    auto* row = new QHBoxLayout(header);
+    row->setContentsMargins(4, 2, 4, 2);
+    row->setSpacing(2);
+    auto view = [header, row](const QString& text, const QString& tip) {
+        auto* button = new QToolButton(header);
+        button->setText(text);
+        button->setToolTip(tip);
+        button->setCheckable(true);
+        button->setAutoRaise(true);
+        button->setFocusPolicy(Qt::NoFocus);
+        row->addWidget(button);
+        return button;
+    };
+    explorerButton_ = view(tr("Explorer"), tr("The folder's files (Cmd/Ctrl+Shift+E)"));
+    searchButton_ = view(tr("Search"), tr("Find and replace in the folder's files (Cmd/Ctrl+Shift+F)"));
+    row->addStretch();
+    connect(explorerButton_, &QToolButton::clicked, this, [this] {
+        if (sideBar_ && !folder_.isEmpty()) showSidePage(sideBar_);
+        else explorerButton_->setChecked(false);
+    });
+    connect(searchButton_, &QToolButton::clicked, this, [this] {
+        showSidePage(findInFilesPanel());
+        findInFiles_->open();
+    });
+    sideStack_ = new QStackedWidget(sidePanel_);
+    layout->addWidget(header);
+    layout->addWidget(sideStack_, 1);
+    body_->insertWidget(0, sidePanel_);
+    body_->setStretchFactor(0, 0);
+    body_->setStretchFactor(1, 1);
+    sidePanel_->hide();
+    return sidePanel_;
+}
+
+void MainWindow::showSidePage(QWidget* page) {
+    sidePanel();
+    if (!page) return;
+    sideStack_->setCurrentWidget(page);
+    explorerButton_->setChecked(page == sideBar_);
+    explorerButton_->setEnabled(sideBar_ && !folder_.isEmpty());
+    searchButton_->setChecked(page == findInFiles_);
+    if (sidePanel_->isHidden()) {
+        sidePanel_->show();
+        body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
+    }
 }
 
 MainWindow::Workspace MainWindow::workspace() const {
@@ -663,7 +816,7 @@ MainWindow::Workspace MainWindow::workspace() const {
     w.hexInspector = hexInspector_;
     w.hexDisplay = hexDisplay_;
     if (sideBar_) {
-        w.sideBar = !sideBar_->isHidden();
+        w.sideBar = isSideBarVisible();
         w.sideBarWidth = w.sideBar ? body_->sizes().value(0) : sideBarWidth_;
     }
     return w;
@@ -712,6 +865,28 @@ void MainWindow::setMarkdownDark(std::optional<bool> dark) {
 
 void MainWindow::toggleMarkdownAppearance() {
     setMarkdownDark(!markdownDark_.value_or(plumacode::markdownIsDark(theme_)));
+}
+
+void MainWindow::setShowWhitespace(bool on) {
+    showWhitespace_ = on;
+    applyWhitespace();
+}
+
+bool MainWindow::showWhitespace() const {
+    return showWhitespace_.value_or(settings_->settings().renderWhitespace != plumacode::Settings::Whitespace::None);
+}
+
+int MainWindow::whitespaceMode() const {
+    if (!showWhitespace()) return SCWS_INVISIBLE;
+    // Turned on in the window with the setting at "none": everywhere.
+    return settings_->settings().renderWhitespace == plumacode::Settings::Whitespace::Leading ? SCWS_VISIBLEONLYININDENT
+                                                                                              : SCWS_VISIBLEALWAYS;
+}
+
+void MainWindow::applyWhitespace() {
+    const int mode = whitespaceMode();
+    for (DocumentTab* tab : allTabs()) tab->editor()->setWhitespaceMode(mode);
+    if (whitespaceAction_) whitespaceAction_->setChecked(showWhitespace());
 }
 
 bool MainWindow::wordWrap() const {
@@ -1153,7 +1328,9 @@ void MainWindow::createMenus() {
     command(file, "save_all", tr("Save A&ll"), [this] { saveAll(); });
     file->addSeparator();
     command(file, "close_file", tr("&Close Tab"), [this] {
+        // TT-06: with no tabs left, as in VS Code, it closes the window.
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
+        else if (allTabs().isEmpty()) close();
     });
     command(file, "close_folder", tr("Close Fol&der"), [this] { closeFolder(); });
     command(file, "close_window", tr("Close W&indow"), [this] { close(); });
@@ -1533,7 +1710,8 @@ void MainWindow::createMenus() {
             const QByteArrayView bytes = target->text().sliced(sel.start, sel.end - sel.start);
             if (!bytes.isEmpty() && !bytes.contains('\n')) text = QString::fromUtf8(bytes);
         }
-        findInFilesPanel()->open(text);
+        showSidePage(findInFilesPanel());
+        findInFiles_->open(text);
     });
     // DG-04: from change to change (the marks in the margin).
     command(find, "next_change", tr("Next &Change"), [this] { goToChange(true); });
@@ -1599,7 +1777,7 @@ void MainWindow::createMenus() {
     command(view, "show_recent_documents_back", tr("Recent Documents, Least Recent First…"), [this] { showRecentDocuments(-1); });
     command(view, "focus_side_bar", tr("Focus Side Bar"), [this] {
         if (!sideBar_ || folder_.isEmpty()) return;
-        setSideBarVisible(true);
+        showSidePage(sideBar_);
         QTreeView* tree = sideBar_->tree();
         if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
         tree->setFocus();
@@ -1608,7 +1786,7 @@ void MainWindow::createMenus() {
     // it, and the keys in the tree (arrows, Return), even when there is no file to show.
     command(view, "reveal_in_side_bar", tr("Reveal in Side Bar"), [this] {
         if (!sideBar_ || folder_.isEmpty()) return;
-        setSideBarVisible(true);
+        showSidePage(sideBar_);
         DocumentTab* tab = currentDocument();
         if (tab && !tab->isUntitled()) sideBar_->reveal(tab->path());
         QTreeView* tree = sideBar_->tree();
@@ -1636,6 +1814,9 @@ void MainWindow::createMenus() {
     // E-08: long lines wrap at the edge of the window.
     wordWrapAction_ = command(view, "toggle_word_wrap", tr("&Word Wrap"), [this] { setWordWrap(!wordWrap()); });
     wordWrapAction_->setCheckable(true);  // checked once the settings are read
+    // E-30: spaces as dots and tabs as lines.
+    whitespaceAction_ = command(view, "toggle_whitespace", tr("Show Whitespace"), [this] { setShowWhitespace(!showWhitespace()); });
+    whitespaceAction_->setCheckable(true);
     view->addSeparator();
     // U-04: zoom, for every document, until the window closes (the size itself is a setting).
     command(view, "zoom_in", tr("Zoom I&n"), [this] { setZoom(zoom_ + 1); });
@@ -1775,9 +1956,9 @@ QMenu* MainWindow::mirrorMenu(QMenu* source, QWidget* parent) {
 
 MainWindow::Zone MainWindow::zoneOf(const QWidget* w) const {
     if (!w) return Zone::Editors;
-    if (sideBar_ && sideBar_->isAncestorOf(w)) return Zone::SideBar;
+    if (sidePanel_ && sidePanel_->isAncestorOf(w)) return Zone::SideBar;
     if (statusBar_->isAncestorOf(w) || w == statusBar_) return Zone::StatusBar;
-    for (QWidget* panel : {static_cast<QWidget*>(findInFiles_), static_cast<QWidget*>(findBar_), static_cast<QWidget*>(goToLineBar_)})
+    for (QWidget* panel : {static_cast<QWidget*>(findBar_), static_cast<QWidget*>(goToLineBar_)})
         if (panel && (panel == w || panel->isAncestorOf(w))) return Zone::Panel;
     return Zone::Editors;
 }
@@ -1786,8 +1967,7 @@ QList<MainWindow::Zone> MainWindow::zones() const {
     QList<Zone> list;
     if (isSideBarVisible()) list << Zone::SideBar;
     list << Zone::Editors;
-    if ((findInFiles_ && findInFiles_->isVisible()) || (findBar_ && findBar_->isVisible()) ||
-        (goToLineBar_ && goToLineBar_->isVisible()))
+    if ((findBar_ && findBar_->isVisible()) || (goToLineBar_ && goToLineBar_->isVisible()))
         list << Zone::Panel;
     if (statusBar_->isVisible()) list << Zone::StatusBar;
     return list;
@@ -1811,6 +1991,10 @@ void MainWindow::focusZone(int step) {
     const Zone target = list[(at + step + list.size()) % list.size()];
     switch (target) {
     case Zone::SideBar: {
+        if (findInFiles_ && sideStack_->currentWidget() == findInFiles_) {
+            findInFiles_->findField()->setFocus();
+            break;
+        }
         QTreeView* tree = sideBar_->tree();
         if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
         tree->setFocus();
@@ -1820,8 +2004,7 @@ void MainWindow::focusZone(int step) {
         focusGroup(step > 0 ? 0 : int(groups.size()) - 1);
         break;
     case Zone::Panel:
-        if (findInFiles_ && findInFiles_->isVisible()) findInFiles_->setFocus();
-        else if (findBar_ && findBar_->isVisible()) findBar_->setFocus();
+        if (findBar_ && findBar_->isVisible()) findBar_->setFocus();
         else if (goToLineBar_) goToLineBar_->setFocus();
         break;
     case Zone::StatusBar:
@@ -2008,6 +2191,9 @@ void MainWindow::showThemeSelector() {
     add(tr("Light"), tr("built in"), QStringLiteral("light"), s.theme == Choice::Light);
     add(tr("Dark"), tr("built in"), QStringLiteral("dark"), s.theme == Choice::Dark);
     add(tr("DOS"), tr("built in"), QStringLiteral("dos"), s.theme == Choice::Dos);
+    // T-20: the popular ones that come with PlumaCode.
+    for (const plumacode::Theme::Bundled& b : plumacode::Theme::bundledThemes())
+        add(b.name, b.dark ? tr("dark, built in") : tr("light, built in"), b.id, s.theme == Choice::Bundled && s.themeFile == b.id);
     // Those imported or saved (the settings' themes folder), and the one in use if elsewhere.
     QStringList files;
     for (const QFileInfo& info : QDir(folder.filePath(QStringLiteral("themes")))
@@ -3202,11 +3388,20 @@ QTabWidget* MainWindow::createGroup() {
     group->setMovable(true);
     styleGroup(group);
     group->tabBar()->installEventFilter(this);  // a click makes it current; a middle click closes a tab
+    // B-20: the find bar floats over the current group's documents: it follows them.
+    if (QWidget* pages = group->findChild<QStackedWidget*>(QString(), Qt::FindDirectChildrenOnly))
+        pages->installEventFilter(new GeometryWatcher(group, [this, group] {
+            if (group == tabs_) placeFindBar();
+        }));
     connect(group, &QTabWidget::tabCloseRequested, this, [this, group](int index) {
         closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
     });
     connect(group, &QTabWidget::currentChanged, this, [this, group] {
         if (group == tabs_) currentChanged();
+    });
+    connect(group, &TabGroup::emptyDoubleClicked, this, [this, group] {
+        tabs_ = group;
+        newDocument();
     });
     return group;
 }
@@ -3487,6 +3682,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     if (!tab) return nullptr;
     tab->applySettings(settings_->settings(), theme_, zoom_);
     tab->setWordWrap(wordWrap());
+    tab->editor()->setWhitespaceMode(whitespaceMode());
     tab->setMarkdownDark(markdownDark_);
     tab->setHexInspectorVisible(hexInspector());
     tab->setHexDisplay(hexDisplay());
@@ -3979,11 +4175,8 @@ void MainWindow::discardTab(DocumentTab* tab) {
     group->removeTab(group->indexOf(tab));
     tab->detachView();
     tab->deleteLater();
-    if (documents().isEmpty()) {
-        newDocument();  // the window always keeps a document
-    } else {
-        removeIfEmpty(group);  // G-07
-    }
+    removeIfEmpty(group);  // G-07; the last group stays, empty, with the logo (TT-06)
+    if (group == tabs_ && group->count() == 0) currentChanged();
 }
 
 bool MainWindow::confirmClose(DocumentTab* tab) {
@@ -4000,7 +4193,7 @@ bool MainWindow::confirmClose(DocumentTab* tab) {
 
 bool MainWindow::closeTab(DocumentTab* tab) {
     if (!tab || !confirmClose(tab)) return false;
-    discardTab(tab);  // the window always keeps a document
+    discardTab(tab);
     return true;
 }
 
@@ -4025,12 +4218,30 @@ QList<DocumentTab*> MainWindow::allTabs() const {
 
 FindBar* MainWindow::findBar() {
     if (!findBar_) {
-        findBar_ = new FindBar(this);
-        central_->addWidget(findBar_);
+        // B-20: over the document, at the top right of its group, as VS Code's find widget,
+        // so that it is told apart from Find in Files at once.
+        findBar_ = new FindBar(centralWidget());
+        findBar_->setObjectName(QStringLiteral("findInDocument"));
+        findBar_->setProperty("plain", !theme_.ui.styled);
+        findBar_->installEventFilter(new GeometryWatcher(findBar_, [this] { placeFindBar(); }));
         DocumentTab* tab = currentDocument();
         findBar_->setTarget(tab ? tab->textTarget() : nullptr);
     }
     return findBar_;
+}
+
+void MainWindow::placeFindBar() {
+    if (!findBar_ || findBar_->isHidden() || !tabs_ || placingFindBar_) return;
+    const QScopedValueRollback<bool> placing(placingFindBar_, true);
+    QWidget* pages = tabs_->findChild<QStackedWidget*>(QString(), Qt::FindDirectChildrenOnly);
+    if (!pages) pages = tabs_;
+    const QRect area(pages->mapTo(centralWidget(), QPoint(0, 0)), pages->size());
+    // Clear of the vertical scroll bar, as wide as it needs within the group.
+    const int scrollBar = style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 6;
+    const int width = std::max(120, std::min(area.width() - scrollBar - 8, std::max(440, findBar_->sizeHint().width())));
+    const int height = findBar_->sizeHint().height();
+    findBar_->setGeometry(area.right() - scrollBar - width, area.top() + 2, width, height);
+    findBar_->raise();
 }
 
 GoToLineBar* MainWindow::goToLineBar() {
@@ -4085,7 +4296,10 @@ void MainWindow::currentChanged() {
     statusBar_->setDocument(tab);
     lineBlame_->setDocument(tab);
     TextTarget* target = tab ? tab->textTarget() : nullptr;
-    if (findBar_) findBar_->setTarget(target);
+    if (findBar_) {
+        findBar_->setTarget(target);
+        placeFindBar();  // over the current group
+    }
     if (goToLineBar_) goToLineBar_->setTarget(target);
     if (outline_ && !outline_->isHidden()) refreshOutline();
     if (tab && !(findBar_ && findBar_->isVisible())) tab->setFocus();
@@ -4118,7 +4332,10 @@ void MainWindow::updateTabTitles() {
 void MainWindow::updateTitle() {
     DocumentTab* tab = currentDocument();
     if (!tab) {
-        setWindowTitle(QStringLiteral("PlumaCode"));
+        setWindowFilePath(QString());
+        setWindowModified(false);
+        setWindowTitle(folder_.isEmpty() ? QStringLiteral("PlumaCode")
+                                         : plumacode::paths::fileName(folder_) + QStringLiteral(" — PlumaCode"));
         return;
     }
     // macOS shows the file's icon in the title bar; a server's file has none here.

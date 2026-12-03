@@ -30,6 +30,8 @@ class QTimer;
 class QAction;
 class QMenu;
 class QTabWidget;
+class QToolButton;
+class QStackedWidget;
 class QDockWidget;
 class QTreeWidget;
 class QUrl;
@@ -241,6 +243,8 @@ public:
     QWidget* editorViewport() const;
     // Created the first time they are used, to keep them out of startup (NF-01).
     FindBar* findBar();
+    void placeFindBar();
+    bool placingFindBar_ = false;
     GoToLineBar* goToLineBar();
     // B-05: Find in Files (Cmd/Ctrl+Shift+F), under the documents.
     FindInFilesPanel* findInFilesPanel();
@@ -375,6 +379,10 @@ public:
     plumacode::hextools::Display hexDisplay() const;
     void applyHexDisplay();
     bool wordWrap() const;
+    // E-30: View → Show Whitespace, for every document of the window; until the window turns
+    // it on or off, the "renderWhitespace" setting decides.
+    void setShowWhitespace(bool on);
+    bool showWhitespace() const;
 
     // Markdown (MD-06): Cmd/Ctrl+E, remembered for each file while PlumaCode runs.
     bool toggleMarkdownMode();
@@ -531,6 +539,17 @@ private:
     QSplitter* docSplit_ = nullptr;  // the documents and the Find in Files panel
     FindInFilesPanel* findInFiles_ = nullptr;
     SideBar* sideBar_ = nullptr;
+    // B-21: the side bar's views, as VS Code's: the folder (sideBar_) and Search (findInFiles_),
+    // in a stack under a header that switches them.
+    QWidget* sidePanel_ = nullptr;
+    QStackedWidget* sideStack_ = nullptr;
+    QToolButton* explorerButton_ = nullptr;
+    QToolButton* searchButton_ = nullptr;
+    QWidget* sidePanel();
+    void showSidePage(QWidget* page);
+    // B-22: Find in Files' Replace (FindInFilesPanel::Replacer).
+    int replaceInFile(const QString& path, const plumacode::TextSearch& search, const QString& replace,
+                      std::optional<std::pair<int, qsizetype>> at);
     plumacode::FileIndexer* indexer_ = nullptr;
     QString folder_;
     int sideBarWidth_ = 220;  // while it is hidden
@@ -574,7 +593,15 @@ private:
     QList<QAction*> hexActions_;  // HX-11..HX-15: only for a document in hex
     QAction* wordWrapAction_ = nullptr;
     void applyWordWrap();
-    bool forcedColorScheme_ = false;  // the theme set the light/dark appearance, not the system
+    std::optional<bool> showWhitespace_;
+    QAction* whitespaceAction_ = nullptr;
+    void applyWhitespace();
+    int whitespaceMode() const;
+    // The light/dark appearance is the application's, shared by every window: whether a theme
+    // set it (not the system), and whether a window is setting it now, when the appearance's
+    // changes are its own and not the system's (T-19).
+    static inline bool forcedColorScheme_ = false;
+    static inline bool resolvingTheme_ = false;
     QPointer<InfoBar> settingsMessage_;  // where the settings problems are shown
     QHash<QString, bool> markdownSource_;  // file -> shown as source (MD-06)
     QDockWidget* outline_ = nullptr;

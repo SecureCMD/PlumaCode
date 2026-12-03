@@ -9,6 +9,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QScopeGuard>
+#include <QSignalSpy>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
@@ -21,6 +22,7 @@
 #include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
 #include "ui/StatusBar.h"
+#include "ui/TabGroup.h"
 
 namespace {
 
@@ -91,7 +93,8 @@ private slots:
     void sameNamesShowTheirFolder();
     void unsavedChangesAreShown();
     void closingAsksAboutUnsavedChanges();
-    void closingTheLastTabLeavesAnEmptyDocument();
+    void closingTheLastTabLeavesNoTabs();
+    void findBarFloatsOverTheDocument();
     void windowCloseCanBeCancelled();
     void binaryFilesOpenInHex();
     void missingFileStartsANewDocumentThere();
@@ -216,12 +219,68 @@ void TestMainWindow::closingAsksAboutUnsavedChanges() {
     QCOMPARE(readFile(path), QByteArray("1text\n"));
 }
 
-void TestMainWindow::closingTheLastTabLeavesAnEmptyDocument() {
+// TT-06: as in VS Code, the last tab closes too; the window stays, empty, with the logo, until
+// a document comes (a double click there makes a new one); Close Tab then closes the window.
+void TestMainWindow::closingTheLastTabLeavesNoTabs() {
+    ScriptedWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QVERIFY(w.openFile(file(QStringLiteral("a.txt"))));
+    for (DocumentTab* tab : w.documents())
+        QVERIFY(w.closeTab(tab));  // the untitled one of the start too
+    QCOMPARE(w.tabs()->count(), 0);
+    QVERIFY(!w.currentDocument());
+    QCOMPARE(w.windowTitle(), QStringLiteral("PlumaCode"));
+    auto* group = qobject_cast<TabGroup*>(w.tabs());
+    QVERIFY(group);
+    QWidget* empty = group->emptyView();
+    QVERIFY(empty->isVisible());
+    QVERIFY(empty->width() > 100 && empty->height() > 100);
+
+    // A double click there: a new document, and the logo goes.
+    QTest::mouseDClick(empty, Qt::LeftButton, Qt::NoModifier, empty->rect().center());
+    QCOMPARE(w.tabs()->count(), 1);
+    QVERIFY(w.currentDocument() && w.currentDocument()->isUntitled());
+    QVERIFY(!empty->isVisible());
+
+    // A file opened in the empty window takes a tab of its own.
+    QVERIFY(w.closeTab(w.currentDocument()));
+    QVERIFY(empty->isVisible());
+    QVERIFY(w.openFile(file(QStringLiteral("a.txt"))));
+    QCOMPARE(w.tabs()->count(), 1);
+    QVERIFY(!empty->isVisible());
+
+    // Close Tab with no tabs closes the window.
+    QVERIFY(w.closeTab(w.currentDocument()));
+    QSignalSpy closed(&w, &MainWindow::closed);
+    w.commands().action(QStringLiteral("close_file"))->trigger();
+    QCOMPARE(closed.count(), 1);
+}
+
+// B-20: the find bar floats over the current document, at the top right of its group, not
+// under the documents; with two groups it goes with the current one.
+void TestMainWindow::findBarFloatsOverTheDocument() {
     ScriptedWindow w;
     QVERIFY(w.openFile(file(QStringLiteral("a.txt"))));
-    QVERIFY(w.closeTab(w.currentDocument()));
-    QCOMPARE(w.tabs()->count(), 1);
-    QVERIFY(w.currentDocument()->isPristine());
+    w.resize(900, 420);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.commands().action(QStringLiteral("show_find"))->trigger();
+    QWidget* bar = w.findChild<QWidget*>(QStringLiteral("findInDocument"));
+    QVERIFY(bar && bar->isVisible());
+    auto inGroup = [&](QTabWidget* group) {
+        const QRect barRect(bar->mapTo(&w, QPoint(0, 0)), bar->size());
+        const QRect groupRect(group->mapTo(&w, QPoint(0, 0)), group->size());
+        return groupRect.contains(barRect) && barRect.right() > groupRect.center().x();
+    };
+    QTRY_VERIFY(inGroup(w.tabs()));
+    QVERIFY(bar->height() < w.tabs()->height() / 2);  // over the text, not a band under it
+    w.commands().action(QStringLiteral("split_right"))->trigger();
+    QCOMPARE(w.groupCount(), 2);
+    QTRY_VERIFY(inGroup(w.tabs()));
+    QVERIFY(w.tabs() == w.group(1));
+    w.resize(1000, 420);
+    QTRY_VERIFY(inGroup(w.tabs()));
 }
 
 void TestMainWindow::windowCloseCanBeCancelled() {

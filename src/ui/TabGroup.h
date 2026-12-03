@@ -55,6 +55,13 @@ public:
     // Where a tab dropped on the bar at `pos` (the bar's coordinates) goes.
     int dropIndexAt(const QPoint& pos) const;
 
+    // TT-06: with no tabs, the group shows PlumaCode's logo, faint, as VS Code does; a double
+    // click there asks for a new document.
+    QWidget* emptyView() const { return empty_; }
+
+signals:
+    void emptyDoubleClicked();
+
 protected:
     void resizeEvent(QResizeEvent* event) override;
     void tabInserted(int index) override;
@@ -66,6 +73,7 @@ private:
     void fillList();
     void listRowMoved();
     void updateButton();
+    void updateEmpty();
     void placeButton();
     QWidget* listTab(const QListWidgetItem* item) const;
 
@@ -75,6 +83,7 @@ private:
     QColor text_;
     QColor currentText_;
     int first_ = 0;  // the first tab shown, kept while the current one stays in view
+    QWidget* empty_ = nullptr;  // the logo shown while the group has no tabs
     bool fitting_ = false;
     bool fitPending_ = false;
 };
