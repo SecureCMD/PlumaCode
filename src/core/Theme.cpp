@@ -102,6 +102,47 @@ const Theme& Theme::dos() {
     return theme;
 }
 
+const QList<Theme::Bundled>& Theme::bundledThemes() {
+    static const QList<Bundled> themes = {
+        {QStringLiteral("one-dark-pro"), QStringLiteral("One Dark Pro"), true},
+        {QStringLiteral("dracula"), QStringLiteral("Dracula"), true},
+        {QStringLiteral("github-dark"), QStringLiteral("GitHub Dark"), true},
+        {QStringLiteral("github-light"), QStringLiteral("GitHub Light"), false},
+        {QStringLiteral("monokai"), QStringLiteral("Monokai"), true},
+        {QStringLiteral("tokyo-night"), QStringLiteral("Tokyo Night"), true},
+        {QStringLiteral("tokyo-night-storm"), QStringLiteral("Tokyo Night Storm"), true},
+        {QStringLiteral("tokyo-night-light"), QStringLiteral("Tokyo Night Light"), false},
+        {QStringLiteral("catppuccin-mocha"), QStringLiteral("Catppuccin Mocha"), true},
+        {QStringLiteral("catppuccin-latte"), QStringLiteral("Catppuccin Latte"), false},
+        {QStringLiteral("night-owl"), QStringLiteral("Night Owl"), true},
+        {QStringLiteral("night-owl-light"), QStringLiteral("Night Owl Light"), false},
+        {QStringLiteral("nord"), QStringLiteral("Nord"), true},
+        {QStringLiteral("gruvbox-dark"), QStringLiteral("Gruvbox Dark"), true},
+        {QStringLiteral("gruvbox-light"), QStringLiteral("Gruvbox Light"), false},
+        {QStringLiteral("ayu-dark"), QStringLiteral("Ayu Dark"), true},
+        {QStringLiteral("ayu-mirage"), QStringLiteral("Ayu Mirage"), true},
+        {QStringLiteral("ayu-light"), QStringLiteral("Ayu Light"), false},
+        {QStringLiteral("solarized-dark"), QStringLiteral("Solarized Dark"), true},
+        {QStringLiteral("solarized-light"), QStringLiteral("Solarized Light"), false},
+        {QStringLiteral("cobalt2"), QStringLiteral("Cobalt2"), true},
+    };
+    return themes;
+}
+
+std::optional<Theme::Bundled> Theme::findBundled(const QString& idOrName) {
+    for (const Bundled& b : bundledThemes())
+        if (b.id.compare(idOrName, Qt::CaseInsensitive) == 0 || b.name.compare(idOrName, Qt::CaseInsensitive) == 0) return b;
+    return std::nullopt;
+}
+
+std::optional<Theme> Theme::bundled(const QString& id) {
+    const std::optional<Bundled> found = findBundled(id);
+    if (!found) return std::nullopt;
+    QFile file(QStringLiteral(":/themes/bundled/%1.jsonc").arg(found->id));
+    if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
+    return Theme::fromJsonc(file.readAll());
+}
+
 const Theme& Theme::builtin(bool dark) {
     static const Theme light = loadBuiltin(false);
     static const Theme darkTheme = loadBuiltin(true);

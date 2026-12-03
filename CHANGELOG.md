@@ -4,6 +4,8 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Popular themes included:** twenty-one well-known VS Code themes come with PlumaCode, ready in View → Select Theme… without downloading anything: One Dark Pro, Dracula, GitHub Dark and Light, Monokai, Tokyo Night (Storm, Light), Catppuccin Mocha and Latte, Night Owl (and Light), Nord, Gruvbox Dark and Light, Ayu Dark, Mirage and Light, Solarized Dark and Light, and Cobalt2. In the settings: `"theme": "dracula"` (the id or the name).
+- **Imported VS Code themes, more faithful:** a theme whose `"type"` says dark but whose editor is light (Tokyo Night Light) is now taken as light.
 - **The last tab closes too, as in VS Code:** closing every tab leaves the window empty, with PlumaCode's logo faint in the middle, instead of an untitled document that could not be closed. Double-click there for a new document, or open a file; Close Tab (Cmd/Ctrl+W) in an empty window closes it.
 
 ## 3.4.0

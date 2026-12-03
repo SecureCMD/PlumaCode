@@ -1,0 +1,75 @@
+// Night Owl Light: imported from VS Code by PlumaCode. What it does not set comes from the built-in light theme.
+// From Night Owl 2.1.1 (https://github.com/sdras/night-owl-vscode-theme), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Night Owl Light",
+    "base": "light",
+    "dark": false,
+    "editor": {
+        "background": "#FBFBFB",
+        "foreground": "#403F53",
+        "caret": "#90A7B2",
+        "selection": "#E0E0E0",
+        "currentLine": "#F0F0F0",
+        "lineNumber": "#90A7B2",
+        "diffAdded": "#49D0C5",
+        "diffModified": "#6FBEF6",
+        "diffDeleted": "#F76E6E",
+        "lineNumberBackground": "#FBFBFB",
+    },
+    "ui": {
+        "background": "#F0F0F0",
+        "text": "#403F53",
+        "highlight": "#D3E8F8",
+        "highlightText": "#403F53",
+        "panel": "#F0F0F0",
+        "field": "#F0F0F0",
+        "fieldText": "#403F53",
+        "button": "#2AA298",
+        "buttonText": "#F0F0F0",
+        "activeTab": "#F6F6F6",
+        "activeTabText": "#403F53",
+        "statusBar": "#F0F0F0",
+        "statusBarText": "#403F53",
+        "border": "#D9D9D9",
+        "activeBorder": "#93A1A1",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#989FB1",
+            "bold": false,
+            "italic": true,
+        },
+        "string": {
+            "color": "#4876D6",
+        },
+        "number": {
+            "color": "#AA0982",
+            "bold": false,
+            "italic": false,
+        },
+        "keyword": {
+            "color": "#994CC3",
+            "bold": false,
+            "italic": true,
+        },
+        "operator": {
+            "color": "#0C969B",
+            "bold": false,
+            "italic": false,
+        },
+        "preprocessor": {
+            "color": "#403F53",
+        },
+        "heading": {
+            "color": "#4876D6",
+        },
+        "emphasis": {
+            "color": "#994CC3",
+            "bold": false,
+            "italic": true,
+        },
+        "link": {
+            "color": "#FF869A",
+        },
+    },
+}

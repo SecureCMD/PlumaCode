@@ -1,0 +1,51 @@
+// Monokai: imported from VS Code by PlumaCode. What it does not set comes from the built-in dark theme.
+// From Monokai and Solarized (from Visual Studio Code) 1.149.0 (https://github.com/microsoft/vscode), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Monokai",
+    "base": "dark",
+    "dark": true,
+    "editor": {
+        "background": "#272822",
+        "foreground": "#F8F8F2",
+        "caret": "#F8F8F0",
+        "selection": "#878B91",
+        "currentLine": "#3E3D32",
+        "lineNumber": "#90908A",
+        "lineNumberBackground": "#272822",
+    },
+    "ui": {
+        "background": "#1E1F1C",
+        "highlight": "#75715E",
+        "panel": "#1E1F1C",
+        "field": "#414339",
+        "button": "#75715E",
+        "statusBar": "#414339",
+        "menu": "#1E1F1C",
+        "menuText": "#CCCCCC",
+        "border": "#414339",
+        "activeBorder": "#99947C",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#88846F",
+        },
+        "string": {
+            "color": "#E6DB74",
+        },
+        "number": {
+            "color": "#AE81FF",
+        },
+        "keyword": {
+            "color": "#F92672",
+        },
+        "emphasis": {
+            "color": "#66D9EF",
+        },
+        "heading": {
+            "color": "#A6E22E",
+        },
+        "link": {
+            "color": "#E6DB74",
+        },
+    },
+}

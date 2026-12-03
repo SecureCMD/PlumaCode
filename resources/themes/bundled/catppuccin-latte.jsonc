@@ -1,0 +1,75 @@
+// Catppuccin Latte: imported from VS Code by PlumaCode. What it does not set comes from the built-in light theme.
+// From Catppuccin 3.19.0 (https://github.com/catppuccin/vscode), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Catppuccin Latte",
+    "base": "light",
+    "dark": false,
+    "editor": {
+        "background": "#EFF1F5",
+        "foreground": "#4C4F69",
+        "caret": "#DC8A78",
+        "selection": "#7C7F93",
+        "currentLine": "#4C4F69",
+        "lineNumber": "#8C8FA1",
+        "lineNumberBackground": "#EFF1F5",
+        "diffAdded": "#40A02B",
+        "diffModified": "#DF8E1D",
+        "diffDeleted": "#D20F39",
+    },
+    "ui": {
+        "background": "#E6E9EF",
+        "text": "#4C4F69",
+        "highlight": "#CCD0DA",
+        "highlightText": "#4C4F69",
+        "panel": "#E6E9EF",
+        "panelText": "#4C4F69",
+        "field": "#CCD0DA",
+        "fieldText": "#4C4F69",
+        "button": "#8839EF",
+        "buttonText": "#DCE0E8",
+        "activeTab": "#EFF1F5",
+        "activeTabText": "#8839EF",
+        "statusBar": "#DCE0E8",
+        "statusBarText": "#4C4F69",
+        "menu": "#EFF1F5",
+        "menuText": "#4C4F69",
+        "border": "#ACB0BE",
+        "activeBorder": "#8839EF",
+        "scrollBarHandle": "#ACB0BE",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#7C7F93",
+            "bold": false,
+            "italic": true,
+        },
+        "string": {
+            "color": "#40A02B",
+        },
+        "number": {
+            "color": "#FE640B",
+        },
+        "keyword": {
+            "color": "#FE640B",
+        },
+        "operator": {
+            "color": "#8839EF",
+            "bold": false,
+            "italic": false,
+        },
+        "preprocessor": {
+            "color": "#DF8E1D",
+        },
+        "heading": {
+            "color": "#DF8E1D",
+        },
+        "emphasis": {
+            "color": "#D20F39",
+            "bold": true,
+            "italic": false,
+        },
+        "link": {
+            "color": "#1E66F5",
+        },
+    },
+}

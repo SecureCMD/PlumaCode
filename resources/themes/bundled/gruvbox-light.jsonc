@@ -1,0 +1,68 @@
+// Gruvbox Light: imported from VS Code by PlumaCode. What it does not set comes from the built-in light theme.
+// From Gruvbox Theme 1.29.2 (https://github.com/jdinhlife/vscode-theme-gruvbox), MIT licence (see THIRD_PARTY_LICENSES.md).
+{
+    "name": "Gruvbox Light",
+    "base": "light",
+    "dark": false,
+    "editor": {
+        "background": "#FBF1C7",
+        "foreground": "#3C3836",
+        "caret": "#3C3836",
+        "selection": "#689D6A",
+        "currentLine": "#EBDBB2",
+        "lineNumber": "#BDAE93",
+        "diffAdded": "#79740E",
+        "diffModified": "#076678",
+        "diffDeleted": "#9D0006",
+        "lineNumberBackground": "#FBF1C7",
+    },
+    "ui": {
+        "background": "#FBF1C7",
+        "text": "#504945",
+        "highlight": "#EBDBB2",
+        "highlightText": "#427B58",
+        "panel": "#FBF1C7",
+        "field": "#FBF1C7",
+        "fieldText": "#3C3836",
+        "button": "#458588",
+        "buttonText": "#3C3836",
+        "activeTab": "#EBDBB2",
+        "activeTabText": "#3C3836",
+        "statusBar": "#FBF1C7",
+        "statusBarText": "#3C3836",
+        "border": "#EBDBB2",
+        "activeBorder": "#EBDBB2",
+        "scrollBarHandle": "#D5C4A1",
+    },
+    "syntax": {
+        "comment": {
+            "color": "#928374",
+            "bold": false,
+            "italic": true,
+        },
+        "preprocessor": {
+            "color": "#AF3A03",
+        },
+        "keyword": {
+            "color": "#9D0006",
+        },
+        "string": {
+            "color": "#79740E",
+        },
+        "operator": {
+            "color": "#427B58",
+        },
+        "link": {
+            "color": "#8F3F71",
+        },
+        "emphasis": {
+            "bold": true,
+            "italic": false,
+        },
+        "heading": {
+            "color": "#AF3A03",
+            "bold": true,
+            "italic": false,
+        },
+    },
+}

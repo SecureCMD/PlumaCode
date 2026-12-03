@@ -44,6 +44,13 @@ pixel size, where they stay sharp, and the zoom goes one multiple at a time. `"t
 (the built-in ones and yours), showing each as you reach it, and Enter chooses it. The Markdown preview
 keeps its proportional fonts.
 
+Twenty-one popular VS Code themes come with PlumaCode, ready in **View → Select Theme…** without
+downloading anything: One Dark Pro, Dracula, GitHub Dark and Light, Monokai, Tokyo Night (and
+Storm and Light), Catppuccin Mocha and Latte, Night Owl (and Light), Nord, Gruvbox Dark and Light,
+Ayu Dark, Mirage and Light, Solarized Dark and Light, and Cobalt2. In the settings they go by
+name or id: `"theme": "dracula"`. They are MIT-licensed; their licences are in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
 **View → Theme Editor…** (Cmd/Ctrl+K, Cmd/Ctrl+T) changes the colours and fonts while you see
 them: every part of the theme is in a list (the editor, the syntax colours, the window, the
 fonts, the Markdown preview), each with a colour picker that has the 16 VGA colours, the

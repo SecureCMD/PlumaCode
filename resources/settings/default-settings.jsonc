@@ -4,6 +4,11 @@
     // "dos": the colours of a DOS text screen (blue editor, cyan status bar). "system" follows
     // the light or dark appearance of the system; "light", "dark", or the path to a theme file
     // (.jsonc, relative to this folder). See the built-in themes for keys.
+    // These popular VS Code themes come with PlumaCode too (View → Select Theme… shows them):
+    // "one-dark-pro", "dracula", "github-dark", "github-light", "monokai", "tokyo-night",
+    // "tokyo-night-storm", "tokyo-night-light", "catppuccin-mocha", "catppuccin-latte",
+    // "night-owl", "night-owl-light", "nord", "gruvbox-dark", "gruvbox-light", "ayu-dark",
+    // "ayu-mirage", "ayu-light", "solarized-dark", "solarized-light" and "cobalt2".
     "theme": "dos",
 
     // Language of the interface: "system" (Spanish if the system's is, otherwise English),
