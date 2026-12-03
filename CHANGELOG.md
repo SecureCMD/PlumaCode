@@ -4,6 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Find in the document, over the document:** Find (Cmd/Ctrl+F) and Replace open over the top right corner of the document, as VS Code's find widget, instead of a bar under the editors next to Find in Files; with several groups it goes with the one you are in.
 - **No more crash in the theme selector:** with the theme set to System and more than one window open, going through the themes in View → Select Theme… could make PlumaCode quit on macOS.
 - **The last tab closes too, as in VS Code:** closing every tab leaves the window empty, with PlumaCode's logo faint in the middle, instead of an untitled document that could not be closed. Double-click there for a new document, or open a file; Close Tab (Cmd/Ctrl+W) in an empty window closes it.
 

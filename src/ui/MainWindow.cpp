@@ -105,6 +105,28 @@
 
 namespace {
 
+// Calls `changed` when a widget is shown, moves, changes size or its contents' size.
+class GeometryWatcher : public QObject {
+public:
+    GeometryWatcher(QObject* parent, std::function<void()> changed) : QObject(parent), changed_(std::move(changed)) {}
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        switch (event->type()) {
+        case QEvent::Show:
+        case QEvent::Move:
+        case QEvent::Resize:
+        case QEvent::LayoutRequest: changed_(); break;
+        default: break;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    std::function<void()> changed_;
+};
+
+
 // G-04: a tab being dragged, by the window it comes from.
 const QString kTabMime = QStringLiteral("application/x-plumacode-tab");
 
@@ -371,6 +393,11 @@ void MainWindow::applyChrome() {
     const QString sheet = chrome::styleSheet(theme_.ui);
     if (grid_)
         for (QTabWidget* group : grid_->groups()) styleGroup(group);
+    if (findBar_ && findBar_->property("plain").toBool() == theme_.ui.styled) {
+        findBar_->setProperty("plain", !theme_.ui.styled);  // B-20: its own background, or the theme's
+        findBar_->style()->unpolish(findBar_);
+        findBar_->style()->polish(findBar_);
+    }
     if (sheet == styleSheet()) return;
     pixelfonts::ensureLoaded(theme_.ui.fontFamily);
     setStyleSheet(sheet);
@@ -3208,6 +3235,11 @@ QTabWidget* MainWindow::createGroup() {
     group->setMovable(true);
     styleGroup(group);
     group->tabBar()->installEventFilter(this);  // a click makes it current; a middle click closes a tab
+    // B-20: the find bar floats over the current group's documents: it follows them.
+    if (QWidget* pages = group->findChild<QStackedWidget*>(QString(), Qt::FindDirectChildrenOnly))
+        pages->installEventFilter(new GeometryWatcher(group, [this, group] {
+            if (group == tabs_) placeFindBar();
+        }));
     connect(group, &QTabWidget::tabCloseRequested, this, [this, group](int index) {
         closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
     });
@@ -4032,12 +4064,30 @@ QList<DocumentTab*> MainWindow::allTabs() const {
 
 FindBar* MainWindow::findBar() {
     if (!findBar_) {
-        findBar_ = new FindBar(this);
-        central_->addWidget(findBar_);
+        // B-20: over the document, at the top right of its group, as VS Code's find widget,
+        // so that it is told apart from Find in Files at once.
+        findBar_ = new FindBar(centralWidget());
+        findBar_->setObjectName(QStringLiteral("findInDocument"));
+        findBar_->setProperty("plain", !theme_.ui.styled);
+        findBar_->installEventFilter(new GeometryWatcher(findBar_, [this] { placeFindBar(); }));
         DocumentTab* tab = currentDocument();
         findBar_->setTarget(tab ? tab->textTarget() : nullptr);
     }
     return findBar_;
+}
+
+void MainWindow::placeFindBar() {
+    if (!findBar_ || findBar_->isHidden() || !tabs_ || placingFindBar_) return;
+    const QScopedValueRollback<bool> placing(placingFindBar_, true);
+    QWidget* pages = tabs_->findChild<QStackedWidget*>(QString(), Qt::FindDirectChildrenOnly);
+    if (!pages) pages = tabs_;
+    const QRect area(pages->mapTo(centralWidget(), QPoint(0, 0)), pages->size());
+    // Clear of the vertical scroll bar, as wide as it needs within the group.
+    const int scrollBar = style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 6;
+    const int width = std::max(120, std::min(area.width() - scrollBar - 8, std::max(440, findBar_->sizeHint().width())));
+    const int height = findBar_->sizeHint().height();
+    findBar_->setGeometry(area.right() - scrollBar - width, area.top() + 2, width, height);
+    findBar_->raise();
 }
 
 GoToLineBar* MainWindow::goToLineBar() {
@@ -4092,7 +4142,10 @@ void MainWindow::currentChanged() {
     statusBar_->setDocument(tab);
     lineBlame_->setDocument(tab);
     TextTarget* target = tab ? tab->textTarget() : nullptr;
-    if (findBar_) findBar_->setTarget(target);
+    if (findBar_) {
+        findBar_->setTarget(target);
+        placeFindBar();  // over the current group
+    }
     if (goToLineBar_) goToLineBar_->setTarget(target);
     if (outline_ && !outline_->isHidden()) refreshOutline();
     if (tab && !(findBar_ && findBar_->isVisible())) tab->setFocus();

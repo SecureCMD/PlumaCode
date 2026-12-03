@@ -62,7 +62,11 @@ QToolButton* button(QWidget* parent, const QString& text, const QString& tip = {
 
 FindBar::FindBar(QWidget* parent) : QWidget(parent) {
     setAttribute(Qt::WA_StyledBackground);  // a theme's "ui" colours (ui/Chrome.h)
-    setStyleSheet(QStringLiteral("QLineEdit[state=\"none\"], QLineEdit[state=\"error\"] { color: #d1242f; }"));
+    // B-20: it floats over the document, framed.
+    // With the system's look (no theme "ui" section, which colours it), its own background.
+    setStyleSheet(QStringLiteral("FindBar { border: 1px solid palette(mid); border-radius: 4px; }"
+                                 "FindBar[plain=\"true\"] { background: palette(window); }"
+                                 "QLineEdit[state=\"none\"], QLineEdit[state=\"error\"] { color: #d1242f; }"));
 
     auto* grid = new QGridLayout(this);
     grid->setContentsMargins(6, 4, 6, 4);

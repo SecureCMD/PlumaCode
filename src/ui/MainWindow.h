@@ -241,6 +241,8 @@ public:
     QWidget* editorViewport() const;
     // Created the first time they are used, to keep them out of startup (NF-01).
     FindBar* findBar();
+    void placeFindBar();
+    bool placingFindBar_ = false;
     GoToLineBar* goToLineBar();
     // B-05: Find in Files (Cmd/Ctrl+Shift+F), under the documents.
     FindInFilesPanel* findInFilesPanel();
