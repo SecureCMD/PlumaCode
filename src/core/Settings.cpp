@@ -158,6 +158,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
         s.language = Settings::Language(language);
     r.string("fontFamily", s.fontFamily);
     r.number("fontSize", s.fontSize, 6, 72);
+    r.boolean("fontSmoothing", s.fontSmoothing);
     r.integer("tabSize", s.tabSize, 1, 16);
     r.integer("hexBytesPerRow", s.hexBytesPerRow, 0, 64);
     r.boolean("hexInspector", s.hexInspector);

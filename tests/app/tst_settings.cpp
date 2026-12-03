@@ -120,6 +120,17 @@ private slots:
         QVERIFY(!d.markdown.remoteImagesAlways);
     }
 
+    // F-10: macOS's font smoothing, off by default (thin letters, as in VS Code).
+    void fontSmoothing() {
+        QVERIFY(!Settings::defaults().fontSmoothing);
+        const auto on = parse(R"({"fontSmoothing": true})");
+        QVERIFY(on && on->fontSmoothing);
+        QStringList problems;
+        const auto wrong = parse(R"({"fontSmoothing": "yes"})", &problems);
+        QVERIFY(wrong && !wrong->fontSmoothing);
+        QCOMPARE(problems.size(), 1);
+    }
+
     // MB-01, MB-03: the menu bar's items; an unknown one is reported and left out.
     void menuBarItems() {
         QCOMPARE(Settings::defaults().menuBarItems, QStringList{QStringLiteral("clock")});  // on by default

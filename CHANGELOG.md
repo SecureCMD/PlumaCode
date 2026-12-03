@@ -4,6 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Thinner letters on macOS, as in VS Code:** text is no longer drawn with macOS's font smoothing, which made every letter look bolder than in other editors with the same font and size (about 13% more ink). `"fontSmoothing": true` brings it back; it applies when PlumaCode starts again.
 - **The last tab closes too, as in VS Code:** closing every tab leaves the window empty, with PlumaCode's logo faint in the middle, instead of an untitled document that could not be closed. Double-click there for a new document, or open a file; Close Tab (Cmd/Ctrl+W) in an empty window closes it.
 
 ## 3.4.0
