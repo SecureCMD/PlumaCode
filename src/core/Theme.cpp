@@ -8,6 +8,8 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include <cmath>
+
 #include "core/Jsonc.h"
 
 namespace plumacode {
@@ -179,6 +181,30 @@ QJsonObject merged(QJsonObject under, const QJsonObject& over) {
 
 }  // namespace
 
+namespace {
+
+// `percent` of the way from `a` to `b`.
+Rgb mixed(Rgb a, Rgb b, int percent) {
+    Rgb out = 0;
+    for (int shift : {16, 8, 0}) {
+        const int x = int((a >> shift) & 0xFF), y = int((b >> shift) & 0xFF);
+        out |= Rgb((x + (y - x) * percent / 100) & 0xFF) << shift;
+    }
+    return out;
+}
+
+double luminance(Rgb c) {
+    return (0.299 * ((c >> 16) & 0xFF) + 0.587 * ((c >> 8) & 0xFF) + 0.114 * (c & 0xFF)) / 255.0;
+}
+
+// The text for `background`: `preferred` if it reads there, else a grey that does.
+Rgb readableOn(Rgb background, Rgb preferred) {
+    if (std::abs(luminance(preferred) - luminance(background)) >= 0.4) return preferred;
+    return luminance(background) < 0.5 ? 0xCCCCCC : 0x333333;
+}
+
+}  // namespace
+
 std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, const Theme* base, std::optional<bool> systemDark) {
     QString parseError;
     const QJsonDocument doc = parseJsonc(jsonc, &parseError);
@@ -246,6 +272,20 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
     if (root.value(QLatin1StringView("ui")).isObject()) {
         const QJsonObject ui = root.value(QLatin1StringView("ui")).toObject();
         Ui& u = theme.ui;
+        // A "ui" section that gives only some colours (a VS Code theme's, T-20) has the rest from
+        // the editor's, not the DOS theme's grey panels with black text. On top of a styled
+        // theme ("base": "dos"), that theme's.
+        const bool own = !u.styled;
+        if (own) {
+            const Editor& e = theme.editor;
+            u.background = u.panel = u.activeTab = u.statusBar = u.menu = e.background;
+            u.text = u.panelText = u.activeTabText = u.statusBarText = u.menuText = u.highlightText = u.buttonText = e.foreground;
+            u.fieldText = e.foreground;
+            u.highlight = u.button = e.selection;
+            u.field = mixed(e.background, e.foreground, 8);
+            u.border = mixed(e.background, e.foreground, 20);
+            u.activeBorder = mixed(e.background, e.foreground, 50);
+        }
         u.styled = true;
         r.string(ui, "fontFamily", u.fontFamily);
         r.number(ui, "fontSize", u.fontSize, 0, 72);
@@ -274,6 +314,17 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
             *out = c;
         }
         r.number(ui, "scrollBarWidth", u.scrollBarWidth, 2, 64);
+        // A text colour not given reads on its background, given or not.
+        if (own) {
+            const std::pair<const char*, std::pair<Rgb*, Rgb>> texts[] = {
+                {"text", {&u.text, u.background}},           {"highlightText", {&u.highlightText, u.highlight}},
+                {"panelText", {&u.panelText, u.panel}},      {"fieldText", {&u.fieldText, u.field}},
+                {"buttonText", {&u.buttonText, u.button}},   {"activeTabText", {&u.activeTabText, u.activeTab}},
+                {"statusBarText", {&u.statusBarText, u.statusBar}}, {"menuText", {&u.menuText, u.menu}},
+            };
+            for (const auto& [key, textOn] : texts)
+                if (!ui.contains(QLatin1StringView(key))) *textOn.first = readableOn(textOn.second, theme.editor.foreground);
+        }
     }
 
     const QJsonObject md = root.value(QLatin1StringView("markdown")).toObject();
