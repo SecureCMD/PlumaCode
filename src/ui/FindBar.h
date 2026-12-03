@@ -14,7 +14,8 @@ class QLineEdit;
 class QTimer;
 class QToolButton;
 
-// Find and replace in the current document (B-01): a bar under the editor, not a dialog.
+// Find and replace in the current document (B-01): a bar over the editor's top right corner
+// (B-20, as VS Code's find widget), not a dialog.
 // Typing searches as you go and marks the matches on screen; the count says which match is
 // selected. Regular expressions, case and whole words are toggles.
 class FindBar : public QWidget {
