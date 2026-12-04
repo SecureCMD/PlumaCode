@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
+//
+// GH-01..GH-08 in the repository window, against a fake GitHub: a repository whose origin is on
+// GitHub (git itself goes to a local bare repository, through url.*.insteadOf) shows "Pull
+// Requests"; signing in with a token; the list; a pull request's conversation; commenting,
+// replying, closing; commenting on lines and sending a review; merging; opening a pull request
+// of a branch (pushed first) and checking one out.
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QStatusBar>
+#include <QTabWidget>
+#include <QTest>
+#include <QTextBrowser>
+#include <QTimer>
+#include <QTreeWidget>
+
+#include <functional>
+
+#include "FakeGitHub.h"
+#include "GitHubFixtures.h"
+#include "GitTestRepo.h"
+#include "git/GitRepository.h"
+#include "github/GitHubAccount.h"
+#include "github/GitHubClient.h"
+#include "github/GitHubSession.h"
+#include "ui/git/DiffView.h"
+#include "ui/git/GitHubDialogs.h"
+#include "ui/git/GitSideBar.h"
+#include "ui/git/PullRequestsView.h"
+#include "ui/git/RepositoryWindow.h"
+
+using namespace plumacode;
+using namespace plumacode::github;
+using namespace githubfixtures;
+
+namespace {
+
+void shot(QWidget* widget, const QString& name) {
+    const QString dir = qEnvironmentVariable("PLUMACODE_SHOTS");
+    if (!dir.isEmpty()) widget->grab().save(QDir(dir).filePath(name + QStringLiteral(".png")));
+}
+
+// When a dialog named `name` shows (they are modal: exec()), `act` answers it.
+template <typename T>
+void whenShown(const QString& name, std::function<void(T*)> act) {
+    auto* timer = new QTimer;
+    timer->setInterval(20);
+    auto tries = std::make_shared<int>(0);
+    QObject::connect(timer, &QTimer::timeout, [timer, name, act, tries] {
+        for (QWidget* w : QApplication::topLevelWidgets()) {
+            if (w->objectName() != name || !w->isVisible()) continue;
+            if (T* d = qobject_cast<T*>(w)) {
+                timer->stop();
+                timer->deleteLater();
+                act(d);
+                return;
+            }
+        }
+        if (++*tries > 500) {
+            timer->stop();
+            timer->deleteLater();
+        }
+    });
+    timer->start();
+}
+
+}  // namespace
+
+class TestGitHubWindow : public QObject {
+    Q_OBJECT
+
+    GitRepository* find(const QString& folder) {
+        GitRepository* found = nullptr;
+        bool done = false;
+        GitRepository::find(folder, {}, this, [&](GitRepository* r, const QString&) {
+            found = r;
+            done = true;
+        });
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(done, 10000); }();
+        if (found) [&] { QTRY_VERIFY_WITH_TIMEOUT(found->loaded(), 10000); }();
+        return found;
+    }
+
+    // main and feature/x on "origin", which is https://github.com/o/r.git for PlumaCode and a
+    // bare repository for git.
+    QString makeProject(GitTestRepo& t) {
+        t.commit(QStringLiteral("src/a.cpp"), "a\nb\nc\nd\n", QStringLiteral("First"));
+        t.git({"branch", "feature/x"});
+        const QString bare = t.addRemote({QStringLiteral("main"), QStringLiteral("feature/x")});
+        t.git({"remote", "set-url", "origin", "https://github.com/o/r.git"});
+        t.git({"config", QStringLiteral("url.%1.insteadOf").arg(bare), "https://github.com/o/r.git"});
+        return bare;
+    }
+
+    // The window of `repo`, signed in to the fake GitHub as "me".
+    void signIn(RepositoryWindow& window) {
+        QTRY_VERIFY_WITH_TIMEOUT(window.github(), 10000);
+        QTRY_COMPARE(window.github()->state(), Session::State::SignedOut);
+        window.showPullRequests();
+        QVERIFY(window.pullRequestList()->signInButton()->isVisible());
+        bool shown = false;
+        whenShown<GitHubSignInDialog>(QStringLiteral("githubSignIn"), [&](GitHubSignInDialog* d) {
+            shown = true;
+            d->keepBox()->setChecked(false);
+            d->tokenField()->setText(QStringLiteral("ghp_test"));
+            QVERIFY(d->useTokenButton()->isEnabled());
+            d->useTokenButton()->click();
+        });
+        window.pullRequestList()->signInButton()->click();
+        QVERIFY(shown);
+        QCOMPARE(window.github()->state(), Session::State::Ready);
+        QCOMPARE(window.github()->login(), QStringLiteral("me"));
+    }
+
+private slots:
+    void initTestCase() {
+        if (!GitTestRepo::available()) QSKIP("git is not installed");
+        account::setProgramsForTesting({}, {});
+    }
+
+    void init() { account::forgetAllForTesting(); }
+
+    void cleanup() {
+        QList<QPointer<RepositoryWindow>> windows;
+        for (QWidget* w : QApplication::topLevelWidgets())
+            if (auto* r = qobject_cast<RepositoryWindow*>(w)) windows << r;
+        for (const QPointer<RepositoryWindow>& w : windows) delete w.data();
+        GitRepository::forgetAllForTesting();
+        Client::setApiBaseForTesting({});
+    }
+
+    // GH-01..GH-05.
+    void conversation() {
+        FakeGitHub gh;
+        Client::setApiBaseForTesting(gh.url());
+        gh.on("GET /user", user(QStringLiteral("me")));
+        QJsonObject mine = pullJson(9, QStringLiteral("Mine"), QStringLiteral("feature/y"));
+        mine.insert(QStringLiteral("user"), user(QStringLiteral("me")));
+        QJsonObject asked = pullJson(5, QStringLiteral("Asks me"), QStringLiteral("feature/z"));
+        asked.insert(QStringLiteral("requested_reviewers"), QJsonArray{user(QStringLiteral("me"))});
+        gh.on("GET /repos/o/r/pulls", QJsonArray{pullJson(7, QStringLiteral("Dark mode")), mine, asked});
+        serveDetail(gh);
+
+        GitTestRepo t;
+        makeProject(t);
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.setAppearance(Theme::builtin(false), {}, 13);
+        window.resize(1300, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        // "Pull Requests" in the side bar: the remote is on GitHub.
+        QTRY_VERIFY_WITH_TIMEOUT(window.sideBar()->itemFor(GitSideBar::Kind::PullRequests, {}), 10000);
+        QCOMPARE(window.github()->repo().fullName(), QStringLiteral("o/r"));
+        QCOMPARE(window.githubRemote(), QStringLiteral("origin"));
+        signIn(window);
+
+        // GH-02: the list, the one asking for my review first, then mine.
+        QTreeWidget* list = window.pullRequestList()->list();
+        QTRY_COMPARE(list->topLevelItemCount(), 3);
+        QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("#5"));
+        QCOMPARE(list->topLevelItem(1)->text(0), QStringLiteral("#9"));
+        QCOMPARE(list->topLevelItem(2)->text(0), QStringLiteral("#7"));
+        QTRY_COMPARE(list->topLevelItem(2)->text(3), QStringLiteral("✓"));  // its checks
+        QTRY_COMPARE(window.sideBar()->itemFor(GitSideBar::Kind::PullRequests, {})->text(1), QStringLiteral("3"));
+        QVERIFY(gh.requests().first().headers.value("authorization") == "Bearer ghp_test");
+
+        // GH-03: #7, its conversation.
+        list->setCurrentItem(list->topLevelItem(2));
+        PullRequestView* view = window.pullRequestView();
+        QTRY_COMPARE(view->detail().pull.number, 7);
+        QTRY_VERIFY(!view->loading());
+        QVERIFY(view->titleLabel()->text().contains(QStringLiteral("Dark mode")));
+        QVERIFY(view->stateLabel()->text().contains(QStringLiteral("feature/x")));
+        const QString text = view->conversation()->toPlainText();
+        QVERIFY2(text.contains(QStringLiteral("description")), qPrintable(text));
+        QVERIFY(text.contains(QStringLiteral("Nice")));
+        QVERIFY(text.contains(QStringLiteral("requested changes")));
+        QVERIFY(text.contains(QStringLiteral("src/a.cpp:12")));
+        QVERIFY(text.contains(QStringLiteral("resolved")));
+        QVERIFY(text.contains(QStringLiteral("closed this")));
+        QVERIFY(text.contains(QStringLiteral("added 2 commits")));
+        QCOMPARE(view->commitList()->topLevelItemCount(), 2);
+        QCOMPARE(view->fileList()->count(), 1);
+        QCOMPARE(view->checkList()->topLevelItemCount(), 1);
+        shot(&window, QStringLiteral("github-conversation"));
+
+        // A link written in a comment does not pass for an action of PlumaCode.
+        QVERIFY(!view->actionUrl(QStringLiteral("delete"), QStringLiteral("1")).toString().startsWith(QLatin1String("pr:")));
+
+        // GH-04: a comment.
+        gh.on("POST /repos/o/r/issues/7/comments", commentJson(3, QStringLiteral("me"), QStringLiteral("2026-12-02T10:00:00Z"), QStringLiteral("Looks good")));
+        QVERIFY(!view->commentButton()->isEnabled());
+        view->composer()->setPlainText(QStringLiteral("Looks good"));
+        QVERIFY(view->commentButton()->isEnabled());
+        view->commentButton()->click();
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/issues/7/comments").size(), 1);
+        QCOMPARE(gh.requestsTo("POST /repos/o/r/issues/7/comments").first().json().value(u"body").toString(), QStringLiteral("Looks good"));
+        QTRY_VERIFY(view->composer()->toPlainText().isEmpty());
+
+        // A reply in the thread on the code (from its link).
+        gh.on("POST /repos/o/r/pulls/7/comments/100/replies", codeCommentJson(103, 53, 100, QStringLiteral("2026-12-02T11:00:00Z"), QStringLiteral("Done")));
+        view->openLink(view->actionUrl(QStringLiteral("reply"), QStringLiteral("101")));
+        QVERIFY(view->replyLabel()->isVisible());
+        QVERIFY(view->replyLabel()->text().contains(QStringLiteral("src/a.cpp:12")));
+        view->composer()->setPlainText(QStringLiteral("Done"));
+        QCOMPARE(view->commentButton()->text(), QStringLiteral("&Reply"));
+        view->commentButton()->click();
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/pulls/7/comments/100/replies").size(), 1);  // to the thread's first
+        QTRY_VERIFY(!view->replyLabel()->isVisible());
+
+        // GH-05: closing it.
+        gh.on("PATCH /repos/o/r/pulls/7", pullJson(7, QStringLiteral("Dark mode")));
+        QCOMPARE(view->closeButton()->text(), QStringLiteral("C&lose"));
+        view->closeButton()->click();
+        QTRY_COMPARE(gh.requestsTo("PATCH /repos/o/r/pulls/7").size(), 1);
+        QCOMPARE(gh.requestsTo("PATCH /repos/o/r/pulls/7").first().json().value(u"state").toString(), QStringLiteral("closed"));
+    }
+
+    // GH-07, GH-08: comments on lines, a review, merging.
+    void reviewAndMerge() {
+        FakeGitHub gh;
+        Client::setApiBaseForTesting(gh.url());
+        gh.on("GET /user", user(QStringLiteral("me")));
+        gh.on("GET /repos/o/r/pulls", QJsonArray{pullJson(7, QStringLiteral("Dark mode"))});
+        serveDetail(gh);
+        GitTestRepo t;
+        makeProject(t);
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.setAppearance(Theme::builtin(false), {}, 13);
+        window.resize(1300, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        signIn(window);
+        QTreeWidget* list = window.pullRequestList()->list();
+        QTRY_COMPARE(list->topLevelItemCount(), 1);
+        list->setCurrentItem(list->topLevelItem(0));
+        PullRequestView* view = window.pullRequestView();
+        QTRY_COMPARE(view->detail().pull.number, 7);
+        QTRY_VERIFY(!view->loading());
+
+        // The file's diff, with the thread on line 12 under its line.
+        view->showFile(QStringLiteral("src/a.cpp"), 11);
+        QCOMPARE(view->tabs()->currentIndex(), 2);
+        DiffView* diff = view->fileDiff();
+        const int added = diff->viewLineOf(true, 11);  // "+c"
+        QVERIFY(added > 0);
+        QCOMPARE(diff->lineInfo(added).kind, '+');
+        const int removed = diff->viewLineOf(false, 11);  // "-b"
+        QCOMPARE(diff->lineInfo(removed).kind, '-');
+
+        // A comment on the added line, kept for the review.
+        whenShown<LineCommentDialog>(QStringLiteral("lineComment"), [](LineCommentDialog* d) {
+            d->bodyField()->setPlainText(QStringLiteral("Rename it"));
+            d->addButton()->click();
+        });
+        view->addLineComment(added, added);
+        QCOMPARE(view->pendingReview().size(), 1);
+        QCOMPARE(view->pendingReview().first().line, 11);
+        QCOMPARE(view->pendingReview().first().side, QStringLiteral("RIGHT"));
+        QCOMPARE(view->pendingReview().first().startLine, 0);
+        // And one on the removed line alone: on the old version.
+        whenShown<LineCommentDialog>(QStringLiteral("lineComment"), [](LineCommentDialog* d) {
+            d->bodyField()->setPlainText(QStringLiteral("Keep this"));
+            d->addButton()->click();
+        });
+        view->addLineComment(removed, removed);
+        QCOMPARE(view->pendingReview().size(), 2);
+        QCOMPARE(view->pendingReview().last().side, QStringLiteral("LEFT"));
+        QCOMPARE(view->pendingReview().last().line, 11);
+        shot(&window, QStringLiteral("github-review"));
+
+        // Sent, asking for changes.
+        gh.on("POST /repos/o/r/pulls/7/reviews", QJsonObject{{QStringLiteral("id"), 60}});
+        whenShown<SubmitReviewDialog>(QStringLiteral("submitReview"), [](SubmitReviewDialog* d) {
+            QVERIFY(d->changesButton()->isEnabled());  // not my own pull request
+            d->changesButton()->setChecked(true);
+            d->bodyField()->setPlainText(QStringLiteral("A few things"));
+            d->findChild<QPushButton*>(QStringLiteral("submitReviewButton"))->click();
+        });
+        view->reviewButton()->click();
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/pulls/7/reviews").size(), 1);
+        const QJsonObject review = gh.requestsTo("POST /repos/o/r/pulls/7/reviews").first().json();
+        QCOMPARE(review.value(u"event").toString(), QStringLiteral("REQUEST_CHANGES"));
+        QCOMPARE(review.value(u"body").toString(), QStringLiteral("A few things"));
+        QCOMPARE(review.value(u"comments").toArray().size(), 2);
+        QTRY_VERIFY(view->pendingReview().isEmpty());
+
+        // GH-07: resolving a thread (GraphQL).
+        const int graphql = int(gh.requestsTo("POST /graphql").size());
+        view->openLink(view->actionUrl(QStringLiteral("unresolve"), QStringLiteral("T_1")));
+        QTRY_VERIFY(gh.requestsTo("POST /graphql").size() > graphql);
+        bool asked = false;
+        for (const FakeGitHub::Request& r : gh.requestsTo("POST /graphql"))
+            if (r.json().value(u"query").toString().contains(QLatin1String("unresolveReviewThread"))) asked = true;
+        QVERIFY(asked);
+
+        // GH-08: squash and merge, deleting the branch.
+        gh.on("GET /repos/o/r", QJsonObject{{QStringLiteral("default_branch"), QStringLiteral("main")},
+                                            {QStringLiteral("allow_merge_commit"), true},
+                                            {QStringLiteral("allow_squash_merge"), true},
+                                            {QStringLiteral("allow_rebase_merge"), false}});
+        gh.on("GET /repos/o/r/branches", QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("main")}}});
+        gh.on("PUT /repos/o/r/pulls/7/merge", QJsonObject{{QStringLiteral("merged"), true}});
+        gh.on("DELETE /repos/o/r/git/refs/heads/feature/x", QJsonObject{}, 204);
+        whenShown<MergePullRequestDialog>(QStringLiteral("mergePullRequest"), [](MergePullRequestDialog* d) {
+            QCOMPARE(d->methodBox()->count(), 2);  // no rebase in this repository
+            d->methodBox()->setCurrentIndex(1);
+            QCOMPARE(d->method(), QStringLiteral("squash"));
+            QCOMPARE(d->commitTitle(), QStringLiteral("Dark mode (#7)"));
+            d->deleteBox()->setChecked(true);
+            d->findChild<QPushButton*>(QStringLiteral("mergeButton"))->click();
+        });
+        QVERIFY(view->mergeButton()->isEnabled());
+        view->mergeButton()->click();
+        QTRY_COMPARE(gh.requestsTo("PUT /repos/o/r/pulls/7/merge").size(), 1);
+        const QJsonObject merge = gh.requestsTo("PUT /repos/o/r/pulls/7/merge").first().json();
+        QCOMPARE(merge.value(u"merge_method").toString(), QStringLiteral("squash"));
+        QCOMPARE(merge.value(u"sha").toString(), QStringLiteral("abc123"));
+        QTRY_COMPARE(gh.requestsTo("DELETE /repos/o/r/git/refs/heads/feature/x").size(), 1);
+    }
+
+    // GH-06: a pull request of a branch not on GitHub yet: pushed, then opened.
+    void opensOne() {
+        FakeGitHub gh;
+        Client::setApiBaseForTesting(gh.url());
+        gh.on("GET /user", user(QStringLiteral("me")));
+        gh.on("GET /repos/o/r/pulls", QJsonArray{});
+        gh.on("GET /repos/o/r", QJsonObject{{QStringLiteral("default_branch"), QStringLiteral("main")}});
+        gh.on("GET /repos/o/r/branches", QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("main")}},
+                                                    QJsonObject{{QStringLiteral("name"), QStringLiteral("feature/x")}}});
+        gh.on("POST /repos/o/r/pulls", pullJson(12, QStringLiteral("Add the dark mode"), QStringLiteral("feature/dark-mode")), 201);
+        gh.on("GET /repos/o/r/pulls/12", pullJson(12, QStringLiteral("Add the dark mode"), QStringLiteral("feature/dark-mode")));
+        GitTestRepo t;
+        const QString bare = makeProject(t);
+        t.git({"checkout", "-q", "-b", "feature/dark-mode"});
+        t.commit(QStringLiteral("src/a.cpp"), "a\nb\nc\nd\ne\n", QStringLiteral("Add the dark mode"));
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        signIn(window);
+
+        // The branch's menu in the side bar offers it.
+        QMenu menu;
+        window.sideBar()->fillMenu(&menu, window.sideBar()->itemFor(GitSideBar::Kind::Local, QStringLiteral("feature/dark-mode")));
+        bool offered = false;
+        for (QAction* a : menu.actions()) offered = offered || a->text().contains(QStringLiteral("Pull Re&quest"));
+        QVERIFY(offered);
+
+        bool shown = false;
+        whenShown<NewPullRequestDialog>(QStringLiteral("newPullRequest"), [&](NewPullRequestDialog* d) {
+            shown = true;
+            QCOMPARE(d->baseBox()->currentText(), QStringLiteral("main"));
+            QCOMPARE(d->titleField()->text(), QStringLiteral("Add the dark mode"));
+            d->reviewersField()->setText(QStringLiteral("@bea, carl"));
+            d->findChild<QPushButton*>(QStringLiteral("createPullRequest"))->click();
+        });
+        gh.on("POST /repos/o/r/pulls/12/requested_reviewers", QJsonObject{}, 201);
+        window.newPullRequest();
+        QTRY_VERIFY_WITH_TIMEOUT(shown, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(gh.requestsTo("POST /repos/o/r/pulls").size(), 1, 20000);
+        const QJsonObject sent = gh.requestsTo("POST /repos/o/r/pulls").first().json();
+        QCOMPARE(sent.value(u"head").toString(), QStringLiteral("feature/dark-mode"));
+        QCOMPARE(sent.value(u"base").toString(), QStringLiteral("main"));
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/pulls/12/requested_reviewers").size(), 1);
+        const QJsonArray reviewers = gh.requestsTo("POST /repos/o/r/pulls/12/requested_reviewers").first().json().value(u"reviewers").toArray();
+        QCOMPARE(reviewers.size(), 2);
+        QCOMPARE(reviewers.first().toString(), QStringLiteral("bea"));
+        // Pushed first, to the bare repository behind "origin".
+        QVERIFY(!t.git({"branch", "--list", "feature/dark-mode"}, bare).trimmed().isEmpty());
+        QTRY_COMPARE(window.pullRequestView()->number(), 12);
+        QVERIFY(window.showingPullRequests());
+    }
+
+    // GH-08: checking out a pull request's branch.
+    void checksOneOut() {
+        FakeGitHub gh;
+        Client::setApiBaseForTesting(gh.url());
+        gh.on("GET /user", user(QStringLiteral("me")));
+        gh.on("GET /repos/o/r/pulls", QJsonArray{pullJson(7, QStringLiteral("Dark mode"))});
+        serveDetail(gh);
+        GitTestRepo t;
+        makeProject(t);
+        t.git({"branch", "-D", "feature/x"});
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        signIn(window);
+        window.pullRequestView()->showPull(7);
+        QTRY_COMPARE(window.pullRequestView()->detail().pull.number, 7);
+        window.pullRequestView()->checkoutButton()->click();
+        QTRY_COMPARE_WITH_TIMEOUT(repo->branch(), QStringLiteral("feature/x"), 20000);
+    }
+};
+
+QTEST_MAIN(TestGitHubWindow)
+#include "tst_githubwindow.moc"

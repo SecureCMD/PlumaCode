@@ -520,6 +520,40 @@ server's keys, SSH agent forwarding or credential helper, since PlumaCode cannot
 passwords there. Discarding a new file deletes it (a server has no trash; Undo brings it back).
 The server needs git installed.
 
+### Pull requests on GitHub
+
+When a remote of the repository is on GitHub (github.com or a GitHub Enterprise server), the
+repository window's side bar has **Pull Requests**, with how many are open:
+
+- **Your account, with nothing to set up if you have one:** PlumaCode takes the token of the
+  GitHub CLI (`gh auth login`), or the one git already pushes with over HTTPS (its credential
+  helper: the macOS keychain, Git Credential Manager…), or `GH_TOKEN` / `GITHUB_TOKEN`. Without
+  any, **Sign In to GitHub** takes a [token](https://github.com/settings/tokens/new?scopes=repo,read:org&description=PlumaCode)
+  (classic, with the `repo` scope) and keeps it in git's credential helper, never in the
+  settings.
+- **The list:** open, closed or all, those that ask for your review and your own first, with the
+  state of their checks and how many comments they have. It asks GitHub again every minute
+  while the window is in front (what did not change costs nothing).
+- **A pull request:** its description and its conversation in order — comments, reviews
+  (approved, changes requested), the threads on lines of the code with their piece of the diff
+  (resolved ones folded), commits pushed, closed and reopened —, its commits, its files (each
+  one's diff, with the comments under their lines) and its checks (a double click opens one's
+  log).
+- **Commenting:** the box under the conversation takes Markdown (with Preview);
+  Ctrl+Return (⌘Return) sends it. Reply in a thread on the code, quote a comment, and change or
+  delete your own. **Close** and **Reopen**, also with a comment.
+- **Opening one:** **New Pull Request…** (or a branch's context menu, or Git-flow on a
+  feature): the base is develop for a git-flow feature and main for a release or hotfix (the
+  repository's default branch otherwise), the title the commit's (or the branch's name), the
+  description the list of its commits; reviewers, labels and draft. A branch GitHub does not
+  have all of is pushed first.
+- **Reviewing:** in Files, right-click a line (or select some) → Comment on This Line…: add it to
+  your review, or send it at once. **Finish Review…** sends them with a summary, commenting,
+  approving or asking for changes. **Resolve** a thread from the conversation.
+- **Merging:** **Merge…** with a merge commit, squash or rebase (as the repository allows), and
+  deleting the branch after. **Check Out** brings its branch here (a pull request from a fork
+  becomes `pr/NUMBER`). **Ready for Review** for a draft.
+
 ## Folders on servers (SSH)
 
 **File → Connect to Server…** opens a folder on another machine over SSH: type a host from your

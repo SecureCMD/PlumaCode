@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Pull requests on GitHub, in the repository window, as Tower:** when a remote is on GitHub, the side bar has **Pull Requests**: the list (those asking for your review and yours first, with their checks), and each one's description, conversation (comments, reviews, threads on the code, what happened), commits, files and checks. Comment (Markdown, with a preview), reply in the threads on the code, change or delete your comments, close and reopen. Open a pull request of a branch (pushed first if needed; develop or main as base following git-flow, title and description from its commits, reviewers, labels, draft). Review: comment on lines of the files, then approve or ask for changes; resolve threads. Merge (merge commit, squash or rebase, deleting the branch) and check one out. The GitHub account comes from the GitHub CLI or the token git already pushes with; otherwise a token pasted once, kept in git's credential helper. GitHub Enterprise too.
+
 ## 3.7.0
 
 Folders inside WSL on Windows, as with VS Code's WSL extension: open a Linux distribution's folder and edit, search, use the terminal and Git there, or open it with `plumacode .` from a WSL terminal.
