@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
+//
+// GH-01..GH-08 without a window: the repository of a remote, GitHub's answers read, a pull
+// request's conversation in order, the client's pages and ETags, finding the account (gh, git's
+// credential helper) and what a session asks GitHub for, against a fake GitHub.
+
+#include <QFile>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include "FakeGitHub.h"
+#include "GitHubFixtures.h"
+#include "core/GitParse.h"
+#include "github/GitHub.h"
+#include "github/GitHubAccount.h"
+#include "github/GitHubClient.h"
+#include "github/GitHubSession.h"
+
+using namespace plumacode;
+using namespace plumacode::github;
+using namespace githubfixtures;
+
+
+class TestGitHub : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { account::setProgramsForTesting({}, {}); }
+
+    void init() {
+        account::forgetAllForTesting();
+        Client::setApiBaseForTesting({});
+    }
+
+    void remotes_data() {
+        QTest::addColumn<QString>("url");
+        QTest::addColumn<QString>("host");
+        QTest::addColumn<QString>("full");
+        QTest::newRow("scp") << "git@github.com:SecureCMD/PlumaCode.git" << "github.com" << "SecureCMD/PlumaCode";
+        QTest::newRow("https") << "https://github.com/o/r" << "github.com" << "o/r";
+        QTest::newRow("https .git /") << "https://github.com/o/r.git/" << "github.com" << "o/r";
+        QTest::newRow("user in https") << "https://me@github.com/o/r.git" << "github.com" << "o/r";
+        QTest::newRow("ssh url") << "ssh://git@github.com/o/r.git" << "github.com" << "o/r";
+        QTest::newRow("ssh 443") << "ssh://git@ssh.github.com:443/o/r.git" << "github.com" << "o/r";
+        QTest::newRow("alias") << "git@github.com-work:o/r.git" << "github.com" << "o/r";
+        QTest::newRow("enterprise") << "https://github.example.com/team/app.git" << "github.example.com" << "team/app";
+        QTest::newRow("gitlab") << "git@gitlab.com:o/r.git" << "" << "";
+        QTest::newRow("local") << "/srv/git/r.git" << "" << "";
+        QTest::newRow("three parts") << "https://github.com/o/r/extra" << "" << "";
+    }
+
+    void remotes() {
+        QFETCH(QString, url);
+        QFETCH(QString, host);
+        QFETCH(QString, full);
+        const auto repo = parseRemoteUrl(url);
+        QCOMPARE(repo.has_value(), !host.isEmpty());
+        if (!repo) return;
+        QCOMPARE(repo->host, host);
+        QCOMPARE(repo->fullName(), full);
+    }
+
+    void apiOfEnterprise() {
+        const Repo dotCom{QStringLiteral("github.com"), QStringLiteral("o"), QStringLiteral("r")};
+        QCOMPARE(dotCom.apiBase(), QStringLiteral("https://api.github.com"));
+        QCOMPARE(dotCom.graphqlUrl(), QStringLiteral("https://api.github.com/graphql"));
+        const Repo ghe{QStringLiteral("github.example.com"), QStringLiteral("o"), QStringLiteral("r")};
+        QCOMPARE(ghe.apiBase(), QStringLiteral("https://github.example.com/api/v3"));
+        QCOMPARE(ghe.graphqlUrl(), QStringLiteral("https://github.example.com/api/graphql"));
+        QCOMPARE(ghe.webUrl(), QStringLiteral("https://github.example.com/o/r"));
+    }
+
+    void originFirst() {
+        QString remote;
+        const QString verbose = QStringLiteral("fork\tgit@github.com:me/r.git (fetch)\nfork\tgit@github.com:me/r.git (push)\n"
+                                               "lab\tgit@gitlab.com:o/r.git (fetch)\norigin\thttps://github.com/o/r.git (fetch)\n");
+        auto repo = repoOfRemotes(verbose, &remote);
+        QVERIFY(repo);
+        QCOMPARE(remote, QStringLiteral("origin"));
+        QCOMPARE(repo->owner, QStringLiteral("o"));
+        repo = repoOfRemotes(QStringLiteral("lab\tgit@gitlab.com:o/r.git (fetch)\nfork\tgit@github.com:me/r.git (fetch)\n"), &remote);
+        QVERIFY(repo);
+        QCOMPARE(remote, QStringLiteral("fork"));
+        QVERIFY(!repoOfRemotes(QStringLiteral("lab\tgit@gitlab.com:o/r.git (fetch)\n")));
+    }
+
+    void readsAPull() {
+        const PullRequest p = parsePull(pullJson(7, QStringLiteral("Dark mode")));
+        QCOMPARE(p.number, 7);
+        QCOMPARE(p.title, QStringLiteral("Dark mode"));
+        QCOMPARE(p.author, QStringLiteral("ana"));
+        QCOMPARE(p.headRef, QStringLiteral("feature/x"));
+        QCOMPARE(p.baseRef, QStringLiteral("develop"));
+        QCOMPARE(p.labels, QStringList{QStringLiteral("bug")});
+        QVERIFY(p.isOpen());
+        QVERIFY(!p.merged);
+        QCOMPARE(p.created, QDateTime(QDate(2026, 12, 1), QTime(10, 0), QTimeZone::UTC));
+    }
+
+    void conversationInOrder() {
+        // A comment, a review that asks for changes with a thread on the code, a reply in that
+        // thread (in a review of its own that says nothing else), a close, two commits.
+        const QList<Comment> comments{parseComment(commentJson(1, QStringLiteral("carl"), QStringLiteral("2026-12-01T11:00:00Z"), QStringLiteral("Nice")), false)};
+        const QList<Comment> code{parseComment(codeCommentJson(100, 50, 0, QStringLiteral("2026-12-01T12:00:00Z"), QStringLiteral("Why?")), true),
+                                  parseComment(codeCommentJson(101, 51, 100, QStringLiteral("2026-12-01T13:00:00Z"), QStringLiteral("Because")), true)};
+        QList<Review> reviews(2);
+        reviews[0].id = 50;
+        reviews[0].state = QStringLiteral("CHANGES_REQUESTED");
+        reviews[0].submitted = QDateTime(QDate(2026, 12, 1), QTime(12, 0), QTimeZone::UTC);
+        reviews[1].id = 51;
+        reviews[1].state = QStringLiteral("COMMENTED");
+        reviews[1].submitted = QDateTime(QDate(2026, 12, 1), QTime(13, 0), QTimeZone::UTC);
+        const QList<Thread> threads = threadsOf(code);
+        QCOMPARE(threads.size(), 1);
+        QCOMPARE(threads.first().comments.size(), 2);
+        QCOMPARE(threads.first().comments.last().body, QStringLiteral("Because"));
+        Event closed;
+        closed.kind = QStringLiteral("closed");
+        closed.when = QDateTime(QDate(2026, 12, 1), QTime(14, 0), QTimeZone::UTC);
+        QList<Commit> commits(2);
+        commits[0].sha = QStringLiteral("c1");
+        commits[0].date = QDateTime(QDate(2026, 12, 1), QTime(9, 0), QTimeZone::UTC);
+        commits[1].sha = QStringLiteral("c2");
+        commits[1].date = QDateTime(QDate(2026, 12, 1), QTime(9, 30), QTimeZone::UTC);
+
+        const QList<Entry> entries = conversation(comments, reviews, threads, {closed}, commits);
+        QList<Entry::Kind> kinds;
+        for (const Entry& e : entries) kinds << e.kind;
+        const QList<Entry::Kind> expected{Entry::Kind::Commits, Entry::Kind::Comment, Entry::Kind::Review, Entry::Kind::Thread,
+                                          Entry::Kind::Event};
+        QCOMPARE(kinds, expected);
+        QCOMPARE(entries[0].commits.size(), 2);  // one after the other: together
+        QCOMPARE(entries[2].review.id, 50);
+    }
+
+    void threadStates() {
+        QList<Thread> threads = threadsOf({parseComment(codeCommentJson(100, 50, 0, QStringLiteral("2026-12-01T12:00:00Z"), QStringLiteral("a")), true),
+                                           parseComment(codeCommentJson(200, 50, 0, QStringLiteral("2026-12-01T12:01:00Z"), QStringLiteral("b")), true)});
+        QCOMPARE(threads.size(), 2);
+        const QJsonArray nodes{QJsonObject{{QStringLiteral("id"), QStringLiteral("T_2")}, {QStringLiteral("isResolved"), true},
+                                           {QStringLiteral("comments"), QJsonObject{{QStringLiteral("nodes"), QJsonArray{QJsonObject{{QStringLiteral("databaseId"), 200}}}}}}}};
+        applyThreadStates(threads, nodes);
+        QVERIFY(!threads[0].resolved);
+        QVERIFY(threads[0].nodeId.isEmpty());
+        QVERIFY(threads[1].resolved);
+        QCOMPARE(threads[1].nodeId, QStringLiteral("T_2"));
+    }
+
+    void filesAsDiffs() {
+        File f;
+        f.path = QStringLiteral("src/a.cpp");
+        f.status = QStringLiteral("modified");
+        f.patch = "@@ -10,3 +10,3 @@ int f()\n a\n-b\n+c\n d";
+        const QList<gitparse::FileDiff> diff = gitparse::parseDiff(unifiedDiff(f));
+        QCOMPARE(diff.size(), 1);
+        QCOMPARE(diff.first().newPath, QStringLiteral("src/a.cpp"));
+        QCOMPARE(diff.first().hunks.size(), 1);
+        QCOMPARE(diff.first().hunks.first().lines.size(), 4);
+        QCOMPARE(diff.first().hunks.first().lines[2].newLine, 11);
+
+        File added;
+        added.path = QStringLiteral("new.txt");
+        added.status = QStringLiteral("added");
+        added.patch = "@@ -0,0 +1 @@\n+hello";
+        const QList<gitparse::FileDiff> addedDiff = gitparse::parseDiff(unifiedDiff(added));
+        QCOMPARE(addedDiff.size(), 1);
+        QVERIFY(addedDiff.first().oldPath.isEmpty());
+    }
+
+    void checks() {
+        QCOMPARE(overallChecks({}), QString());
+        QCOMPARE(overallChecks({{QStringLiteral("a"), QStringLiteral("completed"), QStringLiteral("success"), {}},
+                                {QStringLiteral("b"), QStringLiteral("completed"), QStringLiteral("skipped"), {}}}),
+                 QStringLiteral("success"));
+        QCOMPARE(overallChecks({{QStringLiteral("a"), QStringLiteral("in_progress"), {}, {}},
+                                {QStringLiteral("b"), QStringLiteral("completed"), QStringLiteral("success"), {}}}),
+                 QStringLiteral("pending"));
+        QCOMPARE(overallChecks({{QStringLiteral("a"), QStringLiteral("in_progress"), {}, {}},
+                                {QStringLiteral("b"), QStringLiteral("completed"), QStringLiteral("failure"), {}}}),
+                 QStringLiteral("failure"));
+        const QList<CheckRun> statuses = parseStatuses(QJsonObject{
+            {QStringLiteral("statuses"), QJsonArray{QJsonObject{{QStringLiteral("context"), QStringLiteral("ci/jenkins")},
+                                                                {QStringLiteral("state"), QStringLiteral("error")}}}}});
+        QCOMPARE(statuses.size(), 1);
+        QCOMPARE(statuses.first().conclusion, QStringLiteral("failure"));
+    }
+
+    void pages() {
+        QCOMPARE(nextPage(R"(<https://api.github.com/x?page=2>; rel="next", <https://api.github.com/x?page=5>; rel="last")"),
+                 QStringLiteral("https://api.github.com/x?page=2"));
+        QCOMPARE(nextPage(R"(<https://api.github.com/x?page=1>; rel="prev")"), QString());
+    }
+
+    void proposals() {
+        const QStringList branches{QStringLiteral("main"), QStringLiteral("develop"), QStringLiteral("feature/dark-mode")};
+        const QString feature = QStringLiteral("feature/");
+        QCOMPARE(proposedBase(QStringLiteral("feature/dark-mode"), branches, QStringLiteral("develop"), QStringLiteral("main"), feature,
+                              QStringLiteral("main")),
+                 QStringLiteral("develop"));
+        QCOMPARE(proposedBase(QStringLiteral("release/3.8.0"), branches, QStringLiteral("develop"), QStringLiteral("main"), feature,
+                              QStringLiteral("develop")),
+                 QStringLiteral("main"));
+        QCOMPARE(proposedBase(QStringLiteral("fix-typo"), branches, {}, {}, {}, QStringLiteral("main")), QStringLiteral("main"));
+        QCOMPARE(proposedTitle(QStringLiteral("feature/dark-mode"), {}), QStringLiteral("Dark mode"));
+        QCOMPARE(proposedTitle(QStringLiteral("feature/x"), {QStringLiteral("Add the dark mode")}), QStringLiteral("Add the dark mode"));
+        QCOMPARE(proposedTitle(QStringLiteral("feature/dark_mode"), {QStringLiteral("a"), QStringLiteral("b")}), QStringLiteral("Dark mode"));
+    }
+
+    void pagesAndETags() {
+        FakeGitHub gh;
+        Client::setApiBaseForTesting(gh.url());
+        gh.on("GET /repos/o/r/pulls", [&gh](const FakeGitHub::Request& r) {
+            if (r.query.contains(QLatin1String("page=2")))
+                return FakeGitHub::Answer{200, QJsonDocument(QJsonArray{pullJson(2, QStringLiteral("Two"))}).toJson(), {}};
+            if (r.headers.value("if-none-match") == "\"v1\"") return FakeGitHub::Answer{304, {}, {}};
+            return FakeGitHub::Answer{200, QJsonDocument(QJsonArray{pullJson(1, QStringLiteral("One"))}).toJson(),
+                                      {{"ETag", "\"v1\""}, {"Link", "<" + gh.url().toUtf8() + "/repos/o/r/pulls?page=2>; rel=\"next\""}}};
+        });
+        Client client(Repo{QStringLiteral("github.com"), QStringLiteral("o"), QStringLiteral("r")}, QStringLiteral("t0k"));
+        QJsonArray got;
+        bool done = false;
+        client.getAll(client.repoPath(QStringLiteral("/pulls")), [&](const QJsonValue& json, const Error& error) {
+            QVERIFY(error.ok());
+            got = json.toArray();
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QCOMPARE(got.size(), 2);
+        QCOMPARE(gh.requests().first().headers.value("authorization"), QByteArray("Bearer t0k"));
+        // Again: the first page is "not modified", and still read.
+        done = false;
+        client.getAll(client.repoPath(QStringLiteral("/pulls")), [&](const QJsonValue& json, const Error&) {
+            got = json.toArray();
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QCOMPARE(got.size(), 2);
+        QCOMPARE(gh.requests()[2].headers.value("if-none-match"), QByteArray("\"v1\""));
+    }
+
+    void errorsInWords() {
+        QVERIFY(explain(401, {}, {}).contains(QLatin1String("Sign in again")));
+        QVERIFY(explain(404, {}, {}).contains(QLatin1String("repo")));
+        QVERIFY(explain(0, {}, QStringLiteral("Host not found")).contains(QLatin1String("Host not found")));
+        QCOMPARE(explain(422, R"({"message":"Validation Failed","errors":[{"message":"A pull request already exists for o:x."}]})", {}),
+                 QStringLiteral("Validation Failed: A pull request already exists for o:x."));
+        QVERIFY(explain(403, R"({"message":"API rate limit exceeded"})", {}).contains(QLatin1String("Too many")));
+    }
+
+#ifndef Q_OS_WIN
+    // GH-01: the token of `gh`, else of git's credential helper; nothing: signed out.
+    void findsTheAccount() {
+        QTemporaryDir dir;
+        auto script = [&](const QString& name, const QByteArray& body) {
+            const QString path = dir.filePath(name);
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("#!/bin/sh\n" + body);
+            f.close();
+            f.setPermissions(f.permissions() | QFileDevice::ExeOwner);
+        };
+        script(QStringLiteral("gh"), "[ \"$1 $2 $3 $4\" = \"auth token --hostname github.com\" ] && echo gho_fromgh && exit 0\nexit 1\n");
+        script(QStringLiteral("git"),
+               "if [ \"$1 $2\" = \"credential fill\" ]; then cat >/dev/null; printf 'protocol=https\\nhost=github.com\\nusername=ana\\npassword=ghp_fromgit\\n'; exit 0; fi\n"
+               "if [ \"$1 $2\" = \"credential approve\" ]; then cat > \"$(dirname \"$0\")/approved\"; exit 0; fi\n"
+               "if [ \"$1\" = config ]; then echo osxkeychain; exit 0; fi\nexit 1\n");
+        auto found = [](const QString& host) {
+            std::optional<account::Token> token;
+            bool done = false;
+            QObject context;
+            account::find(host, &context, [&](std::optional<account::Token> t) {
+                token = t;
+                done = true;
+            });
+            (void)QTest::qWaitFor([&] { return done; }, 10000);
+            return token;
+        };
+        account::setProgramsForTesting(dir.filePath(QStringLiteral("gh")), dir.filePath(QStringLiteral("git")));
+        auto t = found(QStringLiteral("github.com"));
+        QVERIFY(t);
+        QCOMPARE(t->value, QStringLiteral("gho_fromgh"));
+        QCOMPARE(t->source, QStringLiteral("gh"));
+        // gh does not know that host: git's helper does.
+        t = found(QStringLiteral("github.example.com"));
+        QVERIFY(t);
+        QCOMPARE(t->value, QStringLiteral("ghp_fromgit"));
+        QCOMPARE(t->login, QStringLiteral("ana"));
+        // No gh, no git.
+        account::setProgramsForTesting({}, {});
+        QVERIFY(!found(QStringLiteral("github.com")));
+
+        // A token given is kept by git's helper.
+        account::setProgramsForTesting({}, dir.filePath(QStringLiteral("git")));
+        bool kept = false;
+        bool done = false;
+        QObject context;
+        account::store(QStringLiteral("github.com"), QStringLiteral("ana"), QStringLiteral("ghp_new"), &context, [&](bool ok) {
+            kept = ok;
+            done = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QVERIFY(kept);
+        QFile approved(dir.filePath(QStringLiteral("approved")));
+        QVERIFY(approved.open(QIODevice::ReadOnly));
+        const QByteArray input = approved.readAll();
+        QVERIFY(input.contains("host=github.com\n"));
+        QVERIFY(input.contains("username=ana\n"));
+        QVERIFY(input.contains("password=ghp_new\n"));
+        account::setProgramsForTesting({}, {});
+    }
+#endif
+
+    void session() {
+        FakeGitHub gh;
+        Client::setApiBaseForTesting(gh.url());
+        gh.on("GET /user", user(QStringLiteral("me")));
+        serveDetail(gh);
+        Session s(Repo{QStringLiteral("github.com"), QStringLiteral("o"), QStringLiteral("r")});
+        // Nothing found: signed out.
+        s.connectAccount();
+        QTRY_COMPARE(s.state(), Session::State::SignedOut);
+        // A pasted token: checked, and then ready.
+        Error error{1, QStringLiteral("not yet")};
+        s.useToken(QStringLiteral("ghp_x"), false, [&](const Error& e, bool) { error = e; });
+        QTRY_VERIFY(error.ok());
+        QCOMPARE(s.state(), Session::State::Ready);
+        QCOMPARE(s.login(), QStringLiteral("me"));
+        QVERIFY(account::known(QStringLiteral("github.com")));
+
+        // All of #7.
+        Session::Detail detail;
+        bool done = false;
+        s.detail(7, [&](const Session::Detail& d, const Error& e) {
+            QVERIFY2(e.ok(), qPrintable(e.message));
+            detail = d;
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QCOMPARE(detail.pull.title, QStringLiteral("Dark mode"));
+        QCOMPARE(detail.comments.size(), 1);
+        QCOMPARE(detail.threads.size(), 1);
+        QVERIFY(detail.threads.first().resolved);
+        QCOMPARE(detail.threads.first().nodeId, QStringLiteral("T_1"));
+        QCOMPARE(detail.events.size(), 1);  // "subscribed" is not shown
+        QCOMPARE(detail.commits.size(), 2);
+        QCOMPARE(detail.files.size(), 1);
+        QCOMPARE(overallChecks(detail.checks), QStringLiteral("success"));
+        QCOMPARE(detail.conversation.size(), 5);
+
+        // GH-04, GH-05.
+        gh.on("POST /repos/o/r/issues/7/comments", commentJson(2, QStringLiteral("me"), QStringLiteral("2026-12-02T10:00:00Z"), QStringLiteral("Thanks")));
+        Comment made;
+        done = false;
+        s.comment(7, QStringLiteral("Thanks"), [&](const Comment& c, const Error& e) {
+            QVERIFY(e.ok());
+            made = c;
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QCOMPARE(made.id, 2);
+        QCOMPARE(gh.requestsTo("POST /repos/o/r/issues/7/comments").last().json().value(u"body").toString(), QStringLiteral("Thanks"));
+        gh.on("POST /repos/o/r/pulls/7/comments/100/replies", codeCommentJson(102, 52, 100, QStringLiteral("2026-12-02T10:00:00Z"), QStringLiteral("Ok")));
+        done = false;
+        s.reply(7, 100, QStringLiteral("Ok"), [&](const Comment& c, const Error& e) {
+            QVERIFY(e.ok());
+            QVERIFY(c.onCode);
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        gh.on("PATCH /repos/o/r/pulls/7", [](const FakeGitHub::Request& r) {
+            QJsonObject p = pullJson(7, QStringLiteral("Dark mode"));
+            p.insert(QStringLiteral("state"), r.json().value(u"state"));
+            return FakeGitHub::Answer{200, QJsonDocument(p).toJson(), {}};
+        });
+        PullRequest changed;
+        done = false;
+        s.setOpen(7, false, [&](const PullRequest& p, const Error& e) {
+            QVERIFY(e.ok());
+            changed = p;
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QVERIFY(!changed.isOpen());
+        gh.on("PATCH /repos/o/r/issues/comments/2", commentJson(2, QStringLiteral("me"), QStringLiteral("2026-12-02T10:00:00Z"), QStringLiteral("Thanks!")));
+        done = false;
+        s.editComment(made, QStringLiteral("Thanks!"), [&](const Comment& c, const Error& e) {
+            QVERIFY(e.ok());
+            QCOMPARE(c.body, QStringLiteral("Thanks!"));
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        gh.on("DELETE /repos/o/r/issues/comments/2", QJsonObject{}, 204);
+        done = false;
+        s.deleteComment(made, [&](const Error& e) {
+            QVERIFY(e.ok());
+            done = true;
+        });
+        QTRY_VERIFY(done);
+
+        // GH-06: made, then its reviewers and labels.
+        gh.on("POST /repos/o/r/pulls", pullJson(8, QStringLiteral("New")), 201);
+        gh.on("POST /repos/o/r/pulls/8/requested_reviewers", QJsonObject{}, 201);
+        gh.on("POST /repos/o/r/issues/8/labels", QJsonArray{}, 200);
+        Session::NewPull np;
+        np.head = QStringLiteral("feature/x");
+        np.base = QStringLiteral("develop");
+        np.title = QStringLiteral("New");
+        np.draft = true;
+        np.reviewers = {QStringLiteral("bea")};
+        np.labels = {QStringLiteral("ui")};
+        done = false;
+        s.create(np, [&](const PullRequest& p, const Error& e) {
+            QVERIFY(e.ok());
+            QCOMPARE(p.number, 8);
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        const QJsonObject sent = gh.requestsTo("POST /repos/o/r/pulls").last().json();
+        QCOMPARE(sent.value(u"head").toString(), QStringLiteral("feature/x"));
+        QCOMPARE(sent.value(u"base").toString(), QStringLiteral("develop"));
+        QVERIFY(sent.value(u"draft").toBool());
+        QCOMPARE(gh.requestsTo("POST /repos/o/r/pulls/8/requested_reviewers").last().json().value(u"reviewers").toArray().first().toString(),
+                 QStringLiteral("bea"));
+        QCOMPARE(gh.requestsTo("POST /repos/o/r/issues/8/labels").size(), 1);
+
+        // GH-07: a review with a comment on two lines.
+        gh.on("POST /repos/o/r/pulls/7/reviews", QJsonObject{{QStringLiteral("id"), 60}});
+        done = false;
+        s.submitReview(7, QStringLiteral("abc123"), QStringLiteral("REQUEST_CHANGES"), QStringLiteral("See"),
+                       {{QStringLiteral("src/a.cpp"), 12, 11, QStringLiteral("RIGHT"), QStringLiteral("Here")}}, [&](const Error& e) {
+                           QVERIFY(e.ok());
+                           done = true;
+                       });
+        QTRY_VERIFY(done);
+        const QJsonObject review = gh.requestsTo("POST /repos/o/r/pulls/7/reviews").last().json();
+        QCOMPARE(review.value(u"event").toString(), QStringLiteral("REQUEST_CHANGES"));
+        QCOMPARE(review.value(u"commit_id").toString(), QStringLiteral("abc123"));
+        const QJsonObject c = review.value(u"comments").toArray().first().toObject();
+        QCOMPARE(c.value(u"line").toInt(), 12);
+        QCOMPARE(c.value(u"start_line").toInt(), 11);
+        QCOMPARE(c.value(u"side").toString(), QStringLiteral("RIGHT"));
+
+        // GH-08: merge with squash.
+        gh.on("PUT /repos/o/r/pulls/7/merge", QJsonObject{{QStringLiteral("merged"), true}});
+        done = false;
+        s.merge(7, QStringLiteral("squash"), QStringLiteral("Dark mode (#7)"), {}, QStringLiteral("abc123"), [&](const Error& e) {
+            QVERIFY(e.ok());
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        const QJsonObject merge = gh.requestsTo("PUT /repos/o/r/pulls/7/merge").last().json();
+        QCOMPARE(merge.value(u"merge_method").toString(), QStringLiteral("squash"));
+        QCOMPARE(merge.value(u"sha").toString(), QStringLiteral("abc123"));
+
+        // A token GitHub stops taking: signed out.
+        gh.on("GET /repos/o/r/pulls", QJsonObject{{QStringLiteral("message"), QStringLiteral("Bad credentials")}}, 401);
+        done = false;
+        s.pulls(QStringLiteral("open"), [&](const QList<PullRequest>&, const Error& e) {
+            QVERIFY(e.unauthorized());
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QCOMPARE(s.state(), Session::State::SignedOut);
+        QVERIFY(!account::known(QStringLiteral("github.com")));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestGitHub)
+#include "tst_github.moc"

@@ -58,6 +58,14 @@ qt_add_library(plumacore STATIC
     fs/FileSystem.h
     fs/Paths.cpp
     fs/Paths.h
+    github/GitHub.cpp
+    github/GitHub.h
+    github/GitHubAccount.cpp
+    github/GitHubAccount.h
+    github/GitHubClient.cpp
+    github/GitHubClient.h
+    github/GitHubSession.cpp
+    github/GitHubSession.h
     remote/Connection.cpp
     remote/Connection.h
     remote/RemoteFileSystem.cpp
@@ -98,6 +106,9 @@ qt_add_resources(plumacore "settings"
 target_include_directories(plumacore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(plumacore PRIVATE "${scintilla_SOURCE_DIR}/include")
 target_link_libraries(plumacore PUBLIC Qt6::Core lexilla plumashared PRIVATE Qt6::Network)
+# GH-01: the OAuth app to sign in to GitHub with a code (its client ID is not a secret).
+set(PLUMACODE_GITHUB_CLIENT_ID "" CACHE STRING "Client ID of the GitHub OAuth app to sign in with a code (empty: only pasted tokens)")
+target_compile_definitions(plumacore PRIVATE PLUMACODE_GITHUB_CLIENT_ID="${PLUMACODE_GITHUB_CLIENT_ID}")
 # The agent's install folder on servers is named after this version (R-06, R-11).
 target_compile_definitions(plumacore PRIVATE PLUMACODE_AGENT_VERSION="${PROJECT_VERSION}")
 if(MSVC)
@@ -215,7 +226,12 @@ qt_add_library(plumaapp STATIC
     ui/git/GitFlowDialogs.h
     ui/git/GitInputDialog.cpp
     ui/git/GitInputDialog.h
+    ui/git/GitHubDialogs.cpp
+    ui/git/GitHubDialogs.h
+    ui/git/PullRequestsView.cpp
+    ui/git/PullRequestsView.h
     ui/git/RepositoryActions.cpp
+    ui/git/RepositoryGitHub.cpp
     ui/git/DiffView.h
     ui/git/GitSideBar.cpp
     ui/git/GitSideBar.h

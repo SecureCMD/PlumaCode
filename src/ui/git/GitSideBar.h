@@ -25,7 +25,8 @@ class GitSideBar : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Kind { Section, WorkingCopy, Stashes, Stash, Folder, Local, Remote, RemoteName, Tag, History, Reflog, Submodule, Worktree };
+    enum class Kind { Section, WorkingCopy, Stashes, Stash, Folder, Local, Remote, RemoteName, Tag, History, Reflog, Submodule, Worktree,
+                      PullRequests };
     static constexpr int kKindRole = Qt::UserRole;
     static constexpr int kNameRole = Qt::UserRole + 1;
 
@@ -41,6 +42,9 @@ public:
     std::function<void(QMenu* menu, Kind kind, const QString& name)> menuHook;
     // The context menu of an item, as it would show (tests).
     void fillMenu(QMenu* menu, QTreeWidgetItem* item);
+    // GH-02: "Pull Requests" in the workspace, for a repository on GitHub, with how many are open
+    // (-1: not known yet). Shown from the next update().
+    void setPullRequests(bool shown, int open);
 
 signals:
     void checkoutRequested(const QString& branch);
@@ -53,6 +57,8 @@ signals:
     void stashChosen(const QString& name);
     // GT-42: Reflog chosen.
     void reflogChosen();
+    // GH-02: Pull Requests chosen.
+    void pullRequestsChosen();
     // GT-43: a submodule (its path from the root) or another worktree (its full path) to open.
     void submoduleOpenRequested(const QString& path);
     void worktreeOpenRequested(const QString& path);
@@ -65,4 +71,6 @@ private:
     QTreeWidget* tree_ = nullptr;
     QLineEdit* filter_ = nullptr;
     bool built_ = false;
+    bool pullRequests_ = false;
+    int openPulls_ = -1;
 };

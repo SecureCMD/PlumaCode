@@ -1255,6 +1255,61 @@ path:carpeta/  lo mismo con la ruta de los archivos
     </message>
 </context>
 <context>
+    <name>GitHubSignInDialog</name>
+    <message>
+        <source>Sign In to GitHub</source>
+        <translation>Iniciar sesión en GitHub</translation>
+    </message>
+    <message>
+        <source>PlumaCode did not find a GitHub account for %1: neither the GitHub CLI (gh) nor git&apos;s credential helper has one. Sign in to see and work with the pull requests.</source>
+        <translation>PlumaCode no ha encontrado una cuenta de GitHub para %1: ni la GitHub CLI (gh) ni el gestor de credenciales de git tienen una. Inicia sesión para ver los pull requests y trabajar con ellos.</translation>
+    </message>
+    <message>
+        <source>With the browser</source>
+        <translation>Con el navegador</translation>
+    </message>
+    <message>
+        <source>Sign In with the &amp;Browser…</source>
+        <translation>Iniciar sesión con el &amp;navegador…</translation>
+    </message>
+    <message>
+        <source>With a token</source>
+        <translation>Con un token</translation>
+    </message>
+    <message>
+        <source>&lt;a href=&quot;%1&quot;&gt;Make a token on GitHub&lt;/a&gt; (classic, with the &quot;repo&quot; scope) and paste it here.</source>
+        <translation>&lt;a href=&quot;%1&quot;&gt;Crea un token en GitHub&lt;/a&gt; (clásico, con el permiso «repo») y pégalo aquí.</translation>
+    </message>
+    <message>
+        <source>ghp_…</source>
+        <translation>ghp_…</translation>
+    </message>
+    <message>
+        <source>Token</source>
+        <translation>Token</translation>
+    </message>
+    <message>
+        <source>&amp;Use Token</source>
+        <translation>&amp;Usar el token</translation>
+    </message>
+    <message>
+        <source>&amp;Keep it in the system&apos;s credential store (through git), for the next times</source>
+        <translation>&amp;Guardarlo en el almacén de credenciales del sistema (a través de git), para las próximas veces</translation>
+    </message>
+    <message>
+        <source>Asking GitHub for a code…</source>
+        <translation>Pidiendo un código a GitHub…</translation>
+    </message>
+    <message>
+        <source>Enter this code at %1 (it is copied):&lt;br&gt;&lt;b style=&quot;font-size: x-large&quot;&gt;%2&lt;/b&gt;&lt;br&gt;Waiting for GitHub…</source>
+        <translation>Escribe este código en %1 (ya está copiado):&lt;br&gt;&lt;b style=&quot;font-size: x-large&quot;&gt;%2&lt;/b&gt;&lt;br&gt;Esperando a GitHub…</translation>
+    </message>
+    <message>
+        <source>Checking it with GitHub…</source>
+        <translation>Comprobándolo con GitHub…</translation>
+    </message>
+</context>
+<context>
     <name>GitRepository</name>
     <message>
         <source>PlumaCode: changes from %1</source>
@@ -1418,6 +1473,14 @@ Doble clic para abrirlo</translation>
 Double-click to open it</source>
         <translation>%1
 Doble clic para abrirlo</translation>
+    </message>
+    <message>
+        <source>Pull Requests</source>
+        <translation>Pull requests</translation>
+    </message>
+    <message>
+        <source>The repository&apos;s pull requests on GitHub</source>
+        <translation>Los pull requests del repositorio en GitHub</translation>
     </message>
 </context>
 <context>
@@ -3109,6 +3172,37 @@ Doble clic para abrirlo</translation>
     <message>
         <source>%1 years ago</source>
         <translation>hace %1 años</translation>
+    </message>
+</context>
+<context>
+    <name>LineCommentDialog</name>
+    <message>
+        <source>Comment on %1</source>
+        <translation>Comentar en %1</translation>
+    </message>
+    <message>
+        <source>Comment (Markdown). A ```suggestion block proposes a change to these lines.</source>
+        <translation>Comentario (Markdown). Un bloque ```suggestion propone un cambio de estas líneas.</translation>
+    </message>
+    <message>
+        <source>Comment</source>
+        <translation>Comentario</translation>
+    </message>
+    <message>
+        <source>Comment &amp;Now</source>
+        <translation>Comentar a&amp;hora</translation>
+    </message>
+    <message>
+        <source>Send this comment alone, at once</source>
+        <translation>Enviar este comentario solo, ya</translation>
+    </message>
+    <message>
+        <source>&amp;Add to Review</source>
+        <translation>&amp;Añadir a la revisión</translation>
+    </message>
+    <message>
+        <source>Keep it with the review, sent when you finish it</source>
+        <translation>Guardarlo con la revisión, que se envía al terminarla</translation>
     </message>
 </context>
 <context>
@@ -4875,6 +4969,57 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     </message>
 </context>
 <context>
+    <name>MergePullRequestDialog</name>
+    <message>
+        <source>Merge Pull Request #%1</source>
+        <translation>Fusionar el pull request #%1</translation>
+    </message>
+    <message>
+        <source>Merge pull request #%1 from %2</source>
+        <translation>Merge pull request #%1 from %2</translation>
+    </message>
+    <message>
+        <source>Create a merge commit</source>
+        <translation>Crear un commit de merge</translation>
+    </message>
+    <message>
+        <source>Squash and merge</source>
+        <translation>Juntar en un commit (squash) y fusionar</translation>
+    </message>
+    <message>
+        <source>Rebase and merge</source>
+        <translation>Rebase y fusionar</translation>
+    </message>
+    <message>
+        <source>&amp;How:</source>
+        <translation>&amp;Cómo:</translation>
+    </message>
+    <message>
+        <source>&amp;Title:</source>
+        <translation>&amp;Título:</translation>
+    </message>
+    <message>
+        <source>&amp;Message:</source>
+        <translation>&amp;Mensaje:</translation>
+    </message>
+    <message>
+        <source>&amp;Delete the branch %1 after merging</source>
+        <translation>&amp;Borrar la rama %1 después de fusionar</translation>
+    </message>
+    <message>
+        <source>This branch has conflicts with %1: GitHub will refuse to merge it until they are resolved.</source>
+        <translation>Esta rama tiene conflictos con %1: GitHub no la fusionará hasta que se resuelvan.</translation>
+    </message>
+    <message>
+        <source>The branch&apos;s rules ask for something first (reviews, checks): GitHub may refuse.</source>
+        <translation>Las reglas de la rama piden algo antes (revisiones, checks): puede que GitHub no lo permita.</translation>
+    </message>
+    <message>
+        <source>&amp;Merge</source>
+        <translation>&amp;Fusionar</translation>
+    </message>
+</context>
+<context>
     <name>NewFileDialog</name>
     <message>
         <source>New File in “%1”</source>
@@ -4899,6 +5044,623 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>File name</source>
         <translation>Nombre del archivo</translation>
+    </message>
+</context>
+<context>
+    <name>NewPullRequestDialog</name>
+    <message>
+        <source>New Pull Request</source>
+        <translation>Nuevo pull request</translation>
+    </message>
+    <message>
+        <source>From:</source>
+        <translation>Desde:</translation>
+    </message>
+    <message>
+        <source>&amp;Into:</source>
+        <translation>&amp;Hacia:</translation>
+    </message>
+    <message>
+        <source>&amp;Title:</source>
+        <translation>&amp;Título:</translation>
+    </message>
+    <message>
+        <source>Description (Markdown)</source>
+        <translation>Descripción (Markdown)</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Descripción</translation>
+    </message>
+    <message>
+        <source>user, other-user</source>
+        <translation>usuario, otro-usuario</translation>
+    </message>
+    <message>
+        <source>&amp;Reviewers:</source>
+        <translation>&amp;Revisores:</translation>
+    </message>
+    <message>
+        <source>bug, enhancement</source>
+        <translation>bug, enhancement</translation>
+    </message>
+    <message>
+        <source>&amp;Labels:</source>
+        <translation>&amp;Etiquetas:</translation>
+    </message>
+    <message>
+        <source>&amp;Draft (not ready for review yet)</source>
+        <translation>&amp;Borrador (aún no está listo para revisar)</translation>
+    </message>
+    <message>
+        <source>&amp;Create Pull Request</source>
+        <translation>&amp;Crear el pull request</translation>
+    </message>
+</context>
+<context>
+    <name>PullRequestList</name>
+    <message>
+        <source>All checks passed</source>
+        <translation>Todos los checks han pasado</translation>
+    </message>
+    <message>
+        <source>Some checks failed</source>
+        <translation>Algunos checks han fallado</translation>
+    </message>
+    <message>
+        <source>Checks running</source>
+        <translation>Checks en marcha</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abiertos</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>Cerrados</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Todos</translation>
+    </message>
+    <message>
+        <source>Which pull requests</source>
+        <translation>Qué pull requests</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Ask GitHub again</source>
+        <translation>Preguntar otra vez a GitHub</translation>
+    </message>
+    <message>
+        <source>New Pull Re&amp;quest…</source>
+        <translation>Nuevo pull re&amp;quest…</translation>
+    </message>
+    <message>
+        <source>Open a pull request of the current branch</source>
+        <translation>Abrir un pull request de la rama actual</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Número</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Título</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Checks</source>
+        <translation>Checks</translation>
+    </message>
+    <message>
+        <source>Comments</source>
+        <translation>Comentarios</translation>
+    </message>
+    <message>
+        <source>Pull requests</source>
+        <translation>Pull requests</translation>
+    </message>
+    <message>
+        <source>Sign in to GitHub to see this repository&apos;s pull requests, comment on them and open new ones.</source>
+        <translation>Inicia sesión en GitHub para ver los pull requests de este repositorio, comentarlos y abrir otros nuevos.</translation>
+    </message>
+    <message>
+        <source>&amp;Sign In to GitHub…</source>
+        <translation>&amp;Iniciar sesión en GitHub…</translation>
+    </message>
+    <message>
+        <source>Looking for your GitHub account…</source>
+        <translation>Buscando tu cuenta de GitHub…</translation>
+    </message>
+    <message>
+        <source>[Draft] %1</source>
+        <translation>[Borrador] %1</translation>
+    </message>
+    <message>
+        <source>[Merged] %1</source>
+        <translation>[Fusionado] %1</translation>
+    </message>
+    <message>
+        <source>[Closed] %1</source>
+        <translation>[Cerrado] %1</translation>
+    </message>
+    <message>
+        <source>%1 → %2, by %3</source>
+        <translation>%1 → %2, de %3</translation>
+    </message>
+    <message>
+        <source>Labels: %1</source>
+        <translation>Etiquetas: %1</translation>
+    </message>
+    <message>
+        <source>Your review is asked for</source>
+        <translation>Te piden que lo revises</translation>
+    </message>
+    <message>
+        <source>No open pull requests.</source>
+        <translation>No hay pull requests abiertos.</translation>
+    </message>
+    <message>
+        <source>No pull requests.</source>
+        <translation>No hay pull requests.</translation>
+    </message>
+</context>
+<context>
+    <name>PullRequestView</name>
+    <message>
+        <source>Pull Request</source>
+        <translation>Pull request</translation>
+    </message>
+    <message>
+        <source>Choose a pull request.</source>
+        <translation>Elige un pull request.</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>&amp;Merge…</source>
+        <translation>&amp;Fusionar…</translation>
+    </message>
+    <message>
+        <source>Ready for Re&amp;view</source>
+        <translation>Listo para re&amp;visar</translation>
+    </message>
+    <message>
+        <source>Check &amp;Out</source>
+        <translation>Sacar la ra&amp;ma</translation>
+    </message>
+    <message>
+        <source>Work on its branch here</source>
+        <translation>Trabajar aquí en su rama</translation>
+    </message>
+    <message>
+        <source>Open on &amp;GitHub</source>
+        <translation>Abrir en &amp;GitHub</translation>
+    </message>
+    <message>
+        <source>Conversation</source>
+        <translation>Conversación</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Leave a comment (Markdown). %1+Return sends it.</source>
+        <translation>Escribe un comentario (Markdown). %1+Intro lo envía.</translation>
+    </message>
+    <message>
+        <source>Comment</source>
+        <translation>Comentario</translation>
+    </message>
+    <message>
+        <source>&amp;Preview</source>
+        <translation>Vista &amp;previa</translation>
+    </message>
+    <message>
+        <source>&amp;Comment</source>
+        <translation>&amp;Comentar</translation>
+    </message>
+    <message>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>Asunto</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Fecha</translation>
+    </message>
+    <message>
+        <source>Commits</source>
+        <translation>Commits</translation>
+    </message>
+    <message>
+        <source>&amp;Discard Review</source>
+        <translation>Desc&amp;artar la revisión</translation>
+    </message>
+    <message>
+        <source>&amp;Finish Review…</source>
+        <translation>&amp;Terminar la revisión…</translation>
+    </message>
+    <message>
+        <source>Files changed</source>
+        <translation>Archivos cambiados</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Archivos</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Check</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>Resultado</translation>
+    </message>
+    <message>
+        <source>Checks</source>
+        <translation>Checks</translation>
+    </message>
+    <message>
+        <source>Could not comment.</source>
+        <translation>No se ha podido comentar.</translation>
+    </message>
+    <message>
+        <source>Co&amp;mment on This Line…</source>
+        <translation>Co&amp;mentar esta línea…</translation>
+    </message>
+    <message>
+        <source>Co&amp;mment on These Lines…</source>
+        <translation>Co&amp;mentar estas líneas…</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Cargando…</translation>
+    </message>
+    <message>
+        <source>Commits (%1)</source>
+        <translation>Commits (%1)</translation>
+    </message>
+    <message>
+        <source>%1 (from %2)</source>
+        <translation>%1 (antes %2)</translation>
+    </message>
+    <message>
+        <source>Files (%1)</source>
+        <translation>Archivos (%1)</translation>
+    </message>
+    <message>
+        <source>No files changed.</source>
+        <translation>No cambia ningún archivo.</translation>
+    </message>
+    <message>
+        <source>Checks (%1)</source>
+        <translation>Checks (%1)</translation>
+    </message>
+    <message>
+        <source>Merged</source>
+        <translation>Fusionado</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>Cerrado</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Borrador</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abierto</translation>
+    </message>
+    <message>
+        <source>%1 merged 1 commit into %2 from %3</source>
+        <translation>%1 fusionó 1 commit en %2 desde %3</translation>
+    </message>
+    <message>
+        <source>%1 merged %4 commits into %2 from %3</source>
+        <translation>%1 fusionó %4 commits en %2 desde %3</translation>
+    </message>
+    <message>
+        <source>%1 wants to merge 1 commit into %2 from %3</source>
+        <translation>%1 quiere fusionar 1 commit en %2 desde %3</translation>
+    </message>
+    <message>
+        <source>%1 wants to merge %4 commits into %2 from %3</source>
+        <translation>%1 quiere fusionar %4 commits en %2 desde %3</translation>
+    </message>
+    <message>
+        <source>Labels: %1</source>
+        <translation>Etiquetas: %1</translation>
+    </message>
+    <message>
+        <source>Review asked of %1</source>
+        <translation>Revisión pedida a %1</translation>
+    </message>
+    <message>
+        <source>Has conflicts with %1</source>
+        <translation>Tiene conflictos con %1</translation>
+    </message>
+    <message>
+        <source>C&amp;lose</source>
+        <translation>C&amp;errar</translation>
+    </message>
+    <message>
+        <source>R&amp;eopen</source>
+        <translation>Rea&amp;brir</translation>
+    </message>
+    <message>
+        <source>Close with Comment</source>
+        <translation>Cerrar con el comentario</translation>
+    </message>
+    <message>
+        <source>Reopen with Comment</source>
+        <translation>Reabrir con el comentario</translation>
+    </message>
+    <message>
+        <source>A draft cannot be merged: mark it ready for review first</source>
+        <translation>Un borrador no se puede fusionar: márcalo antes como listo para revisar</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>Guar&amp;dar</translation>
+    </message>
+    <message>
+        <source>&amp;Reply</source>
+        <translation>&amp;Responder</translation>
+    </message>
+    <message>
+        <source>No description.</source>
+        <translation>Sin descripción.</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Responder</translation>
+    </message>
+    <message>
+        <source>Quote</source>
+        <translation>Citar</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Editar</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Borrar</translation>
+    </message>
+    <message>
+        <source>edited</source>
+        <translation>editado</translation>
+    </message>
+    <message>
+        <source>✓ %1 approved these changes</source>
+        <translation>✓ %1 aprobó estos cambios</translation>
+    </message>
+    <message>
+        <source>✗ %1 requested changes</source>
+        <translation>✗ %1 pidió cambios</translation>
+    </message>
+    <message>
+        <source>%1&apos;s review was dismissed</source>
+        <translation>Se descartó la revisión de %1</translation>
+    </message>
+    <message>
+        <source>%1 reviewed</source>
+        <translation>%1 lo revisó</translation>
+    </message>
+    <message>
+        <source>Outdated</source>
+        <translation>Desactualizado</translation>
+    </message>
+    <message>
+        <source>Resolved</source>
+        <translation>Resuelto</translation>
+    </message>
+    <message>
+        <source>1 comment, resolved</source>
+        <translation>1 comentario, resuelto</translation>
+    </message>
+    <message>
+        <source>%1 comments, resolved</source>
+        <translation>%1 comentarios, resuelto</translation>
+    </message>
+    <message>
+        <source>Unresolve</source>
+        <translation>Volver a abrir</translation>
+    </message>
+    <message>
+        <source>Resolve conversation</source>
+        <translation>Dar por resuelto</translation>
+    </message>
+    <message>
+        <source>%1 closed this</source>
+        <translation>%1 lo cerró</translation>
+    </message>
+    <message>
+        <source>%1 reopened this</source>
+        <translation>%1 lo reabrió</translation>
+    </message>
+    <message>
+        <source>%1 merged this</source>
+        <translation>%1 lo fusionó</translation>
+    </message>
+    <message>
+        <source>%1 force-pushed the branch</source>
+        <translation>%1 hizo un push forzado de la rama</translation>
+    </message>
+    <message>
+        <source>%1 marked this ready for review</source>
+        <translation>%1 lo marcó como listo para revisar</translation>
+    </message>
+    <message>
+        <source>%1 made this a draft</source>
+        <translation>%1 lo pasó a borrador</translation>
+    </message>
+    <message>
+        <source>%1 asked %2 for a review</source>
+        <translation>%1 pidió una revisión a %2</translation>
+    </message>
+    <message>
+        <source>%1 deleted the branch</source>
+        <translation>%1 borró la rama</translation>
+    </message>
+    <message>
+        <source>%1 restored the branch</source>
+        <translation>%1 recuperó la rama</translation>
+    </message>
+    <message>
+        <source>%1 changed the title to %2</source>
+        <translation>%1 cambió el título a %2</translation>
+    </message>
+    <message>
+        <source>%1 added a commit</source>
+        <translation>%1 añadió un commit</translation>
+    </message>
+    <message>
+        <source>%1 added %2 commits</source>
+        <translation>%1 añadió %2 commits</translation>
+    </message>
+    <message>
+        <source>opened this · %1</source>
+        <translation>lo abrió · %1</translation>
+    </message>
+    <message>
+        <source>Could not send the comment.</source>
+        <translation>No se ha podido enviar el comentario.</translation>
+    </message>
+    <message>
+        <source>Replying on %1</source>
+        <translation>Respondiendo en %1</translation>
+    </message>
+    <message>
+        <source>Changing your comment</source>
+        <translation>Cambiando tu comentario</translation>
+    </message>
+    <message>
+        <source>Delete this comment of yours? It cannot be undone.</source>
+        <translation>¿Borrar este comentario tuyo? No se puede deshacer.</translation>
+    </message>
+    <message>
+        <source>Could not delete the comment.</source>
+        <translation>No se ha podido borrar el comentario.</translation>
+    </message>
+    <message>
+        <source>Could not reopen the pull request.</source>
+        <translation>No se ha podido reabrir el pull request.</translation>
+    </message>
+    <message>
+        <source>Could not close the pull request.</source>
+        <translation>No se ha podido cerrar el pull request.</translation>
+    </message>
+    <message>
+        <source>Pull request #%1 reopened.</source>
+        <translation>Pull request #%1 reabierto.</translation>
+    </message>
+    <message>
+        <source>Pull request #%1 closed.</source>
+        <translation>Pull request #%1 cerrado.</translation>
+    </message>
+    <message>
+        <source>Renamed from %1, with no other changes.</source>
+        <translation>Renombrado desde %1, sin más cambios.</translation>
+    </message>
+    <message>
+        <source>GitHub does not show this file&apos;s changes (a binary file, or too big).</source>
+        <translation>GitHub no muestra los cambios de este archivo (es binario, o demasiado grande).</translation>
+    </message>
+    <message>
+        <source>%1 is not among the files of this pull request now.</source>
+        <translation>%1 ya no está entre los archivos de este pull request.</translation>
+    </message>
+    <message>
+        <source>✓ Resolved (1 comment)</source>
+        <translation>✓ Resuelto (1 comentario)</translation>
+    </message>
+    <message>
+        <source>✓ Resolved (%1 comments)</source>
+        <translation>✓ Resuelto (%1 comentarios)</translation>
+    </message>
+    <message>
+        <source>✎ In your review: %1</source>
+        <translation>✎ En tu revisión: %1</translation>
+    </message>
+    <message>
+        <source>Right-click a line to comment on it.</source>
+        <translation>Haz clic derecho en una línea para comentarla.</translation>
+    </message>
+    <message>
+        <source>1 comment in your review, not sent yet.</source>
+        <translation>1 comentario en tu revisión, aún sin enviar.</translation>
+    </message>
+    <message>
+        <source>%1 comments in your review, not sent yet.</source>
+        <translation>%1 comentarios en tu revisión, aún sin enviar.</translation>
+    </message>
+    <message>
+        <source>Files (%1) · review: %2</source>
+        <translation>Archivos (%1) · revisión: %2</translation>
+    </message>
+    <message>
+        <source>Could not send the review.</source>
+        <translation>No se ha podido enviar la revisión.</translation>
+    </message>
+    <message>
+        <source>Review of #%1 sent.</source>
+        <translation>Revisión de #%1 enviada.</translation>
+    </message>
+    <message>
+        <source>Throw away the comment of your review, not sent yet?</source>
+        <translation>¿Tirar el comentario de tu revisión, aún sin enviar?</translation>
+    </message>
+    <message>
+        <source>Throw away the %1 comments of your review, not sent yet?</source>
+        <translation>¿Tirar los %1 comentarios de tu revisión, aún sin enviar?</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>Could not resolve the conversation.</source>
+        <translation>No se ha podido dar por resuelto.</translation>
+    </message>
+    <message>
+        <source>Could not unresolve the conversation.</source>
+        <translation>No se ha podido volver a abrir.</translation>
+    </message>
+    <message>
+        <source>Could not merge.</source>
+        <translation>No se ha podido fusionar.</translation>
+    </message>
+    <message>
+        <source>Pull request #%1 merged.</source>
+        <translation>Pull request #%1 fusionado.</translation>
+    </message>
+    <message>
+        <source>Merged, but the branch %1 could not be deleted.</source>
+        <translation>Fusionado, pero no se ha podido borrar la rama %1.</translation>
+    </message>
+    <message>
+        <source>Could not mark it ready for review.</source>
+        <translation>No se ha podido marcar como listo para revisar.</translation>
     </message>
 </context>
 <context>
@@ -5883,6 +6645,70 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>The files go back to how they are in the last commit. New files are deleted on the server. Undo brings them back.</source>
         <translation>Los archivos vuelven a como están en el último commit. Los archivos nuevos se borran en el servidor. Deshacer los recupera.</translation>
     </message>
+    <message>
+        <source>Create Pull Re&amp;quest…</source>
+        <translation>Crear pull re&amp;quest…</translation>
+    </message>
+    <message>
+        <source>Signed in to GitHub as %1.</source>
+        <translation>Sesión iniciada en GitHub como %1.</translation>
+    </message>
+    <message>
+        <source>Signed in to GitHub as %1. git has no credential helper to keep the token: it lasts until PlumaCode is closed.</source>
+        <translation>Sesión iniciada en GitHub como %1. git no tiene gestor de credenciales donde guardar el token: dura hasta que se cierre PlumaCode.</translation>
+    </message>
+    <message>
+        <source>Could not open a pull request.</source>
+        <translation>No se ha podido abrir un pull request.</translation>
+    </message>
+    <message>
+        <source>No branch is checked out (HEAD is detached).</source>
+        <translation>No hay ninguna rama sacada (HEAD está suelto).</translation>
+    </message>
+    <message>
+        <source>Asking GitHub…</source>
+        <translation>Preguntando a GitHub…</translation>
+    </message>
+    <message>
+        <source>%1 already has an open pull request: #%2.</source>
+        <translation>%1 ya tiene un pull request abierto: #%2.</translation>
+    </message>
+    <message>
+        <source>%1 will be pushed to %2 first.</source>
+        <translation>Antes se enviará %1 a %2.</translation>
+    </message>
+    <message>
+        <source>Opening the pull request…</source>
+        <translation>Abriendo el pull request…</translation>
+    </message>
+    <message>
+        <source>Could not open the pull request.</source>
+        <translation>No se ha podido abrir el pull request.</translation>
+    </message>
+    <message>
+        <source>Pull request #%1 is open, but not all of it went through.</source>
+        <translation>El pull request #%1 está abierto, pero no todo se ha podido aplicar.</translation>
+    </message>
+    <message>
+        <source>Pull request #%1 opened.</source>
+        <translation>Pull request #%1 abierto.</translation>
+    </message>
+    <message>
+        <source>Pushing %1…</source>
+        <translation>Enviando %1…</translation>
+    </message>
+    <message>
+        <source>Fetching %1…</source>
+        <translation>Trayendo %1…</translation>
+    </message>
+    <message>
+        <source>Fetching #%1…</source>
+        <translation>Trayendo #%1…</translation>
+    </message>
+    <message>
+        <source>Open a Pull Re&amp;quest for %1…</source>
+        <translation>Abrir un pull re&amp;quest de %1…</translation>
+    </message>
 </context>
 <context>
     <name>Settings</name>
@@ -6172,6 +6998,49 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Who changed this line</source>
         <translation>Quién cambió esta línea</translation>
+    </message>
+</context>
+<context>
+    <name>SubmitReviewDialog</name>
+    <message>
+        <source>Finish the Review</source>
+        <translation>Terminar la revisión</translation>
+    </message>
+    <message>
+        <source>Your comment on the code goes with it.</source>
+        <translation>Tu comentario en el código va con ella.</translation>
+    </message>
+    <message>
+        <source>Your %1 comments on the code go with it.</source>
+        <translation>Tus %1 comentarios en el código van con ella.</translation>
+    </message>
+    <message>
+        <source>Leave a comment (Markdown)</source>
+        <translation>Escribe un comentario (Markdown)</translation>
+    </message>
+    <message>
+        <source>Review comment</source>
+        <translation>Comentario de la revisión</translation>
+    </message>
+    <message>
+        <source>&amp;Comment: feedback, without approving it</source>
+        <translation>&amp;Comentar: opiniones, sin aprobarlo</translation>
+    </message>
+    <message>
+        <source>&amp;Approve: ready to merge</source>
+        <translation>&amp;Aprobar: listo para fusionar</translation>
+    </message>
+    <message>
+        <source>&amp;Request changes: to be fixed before merging</source>
+        <translation>&amp;Pedir cambios: hay que arreglarlo antes de fusionar</translation>
+    </message>
+    <message>
+        <source>Not on your own pull request</source>
+        <translation>No en tu propio pull request</translation>
+    </message>
+    <message>
+        <source>&amp;Submit Review</source>
+        <translation>&amp;Enviar la revisión</translation>
     </message>
 </context>
 <context>
@@ -6694,6 +7563,65 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>git took too long</source>
         <translation>git tardó demasiado</translation>
+    </message>
+</context>
+<context>
+    <name>github</name>
+    <message>
+        <source>GitHub could not be reached: %1</source>
+        <translation>No se ha podido conectar con GitHub: %1</translation>
+    </message>
+    <message>
+        <source>The code expired before it was entered. Try again.</source>
+        <translation>El código caducó antes de escribirlo. Vuelve a intentarlo.</translation>
+    </message>
+    <message>
+        <source>The access was turned down on GitHub.</source>
+        <translation>Se rechazó el acceso en GitHub.</translation>
+    </message>
+    <message>
+        <source>GitHub&apos;s answer could not be read.</source>
+        <translation>No se ha podido leer la respuesta de GitHub.</translation>
+    </message>
+    <message>
+        <source>no answer</source>
+        <translation>sin respuesta</translation>
+    </message>
+    <message>
+        <source>it already exists</source>
+        <translation>ya existe</translation>
+    </message>
+    <message>
+        <source>GitHub did not accept the token (it may have expired or been revoked). Sign in again.</source>
+        <translation>GitHub no ha aceptado el token (puede que haya caducado o se haya revocado). Vuelve a iniciar sesión.</translation>
+    </message>
+    <message>
+        <source>Too many requests to GitHub for now; try again in a while.</source>
+        <translation>Demasiadas peticiones a GitHub por ahora; vuelve a intentarlo dentro de un rato.</translation>
+    </message>
+    <message>
+        <source>The organization asks to authorize the token for its single sign-on (SAML) on GitHub: %1</source>
+        <translation>La organización pide autorizar el token para su inicio de sesión único (SAML) en GitHub: %1</translation>
+    </message>
+    <message>
+        <source>GitHub does not allow it: %1</source>
+        <translation>GitHub no lo permite: %1</translation>
+    </message>
+    <message>
+        <source>GitHub did not find it, or the token cannot see this repository (a private one needs the &quot;repo&quot; scope).</source>
+        <translation>GitHub no lo encuentra, o el token no puede ver este repositorio (uno privado necesita el permiso «repo»).</translation>
+    </message>
+    <message>
+        <source>GitHub turned it down.</source>
+        <translation>GitHub lo ha rechazado.</translation>
+    </message>
+    <message>
+        <source>GitHub had an error (%1); try again in a while.</source>
+        <translation>GitHub ha tenido un error (%1); vuelve a intentarlo dentro de un rato.</translation>
+    </message>
+    <message>
+        <source>GitHub answered %1.</source>
+        <translation>GitHub ha respondido %1.</translation>
     </message>
 </context>
 <context>
