@@ -131,6 +131,10 @@ void RepositoryWindow::fillRefMenu(QMenu* menu, int k, const QString& name) {
         menu->addAction(tr("De&lete…"), this, [this, name] { dropStash(name); });
         return;
     }
+    if (kind == GitSideBar::Kind::Local && github_) {
+        menu->addAction(tr("Create Pull Re&quest…"), this, [this, name] { newPullRequest(name); });
+        menu->addSeparator();
+    }
     if (kind == GitSideBar::Kind::Local || kind == GitSideBar::Kind::Remote) {
         if (!current.isEmpty() && name != current) {
             menu->addAction(tr("&Merge into %1").arg(current), this, [this, name] { mergeIntoCurrent(name); });

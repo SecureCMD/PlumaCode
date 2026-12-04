@@ -10,6 +10,7 @@
 #include <QHBoxLayout>
 #include <QImage>
 #include <QLabel>
+#include <QMap>
 #include <QPixmap>
 #include <QScrollArea>
 #include <QSplitter>
@@ -246,6 +247,8 @@ void DiffView::showMessage(const QString& path, const QString& message) {
     stack_->setCurrentWidget(message_);
     kinds_.clear();
     fileLines_.clear();
+    oldLines_.clear();
+    newLines_.clear();
     where_.clear();
     updateHeader();
     placeButtons();
@@ -268,6 +271,8 @@ void DiffView::showImages(const QString& path, const QImage& before, const QImag
     stack_->setCurrentWidget(imagesPage_);
     kinds_.clear();
     fileLines_.clear();
+    oldLines_.clear();
+    newLines_.clear();
     where_.clear();
     updateHeader();
     placeButtons();
@@ -315,7 +320,10 @@ void DiffView::showChanges(const QString& path, const QList<gitparse::FileDiff>&
     QByteArray text;
     kinds_.clear();
     fileLines_.clear();
+    oldLines_.clear();
+    newLines_.clear();
     where_.clear();
+    editor_->send(SCI_ANNOTATIONCLEARALL);
     QList<QByteArray> oldNumbers;
     QList<QByteArray> newNumbers;
     struct Word {
@@ -332,6 +340,8 @@ void DiffView::showChanges(const QString& path, const QList<gitparse::FileDiff>&
         text.append(shown);
         kinds_.append(kind);
         fileLines_.append(fileLine);
+        oldLines_.append(oldLine);
+        newLines_.append(newLine);
         where_.append(where);
         oldNumbers.append(oldLine > 0 ? QByteArray::number(oldLine) : QByteArray());
         newNumbers.append(newLine > 0 ? QByteArray::number(newLine) : QByteArray());
@@ -675,6 +685,11 @@ void DiffView::contextMenu(const QPoint& pos) {
         }
         if (!menu.isEmpty()) menu.addSeparator();
     }
+    if (menuHook && line >= 0 && line < kinds_.size()) {
+        const qsizetype before = menu.actions().size();
+        menuHook(&menu, line);
+        if (menu.actions().size() > before) menu.addSeparator();
+    }
     QAction* copy = menu.addAction(tr("&Copy"), this, [this] { editor_->send(SCI_COPY); });
     copy->setEnabled(editor_->send(SCI_GETSELECTIONEMPTY) == 0);
     menu.addAction(tr("Open in the &Editor"), this, [this, line] { emit openRequested(path_, fileLine(line)); });
@@ -687,3 +702,37 @@ int DiffView::fileLine(int viewLine) const {
 }
 
 QByteArray DiffView::text() const { return stack_->currentWidget() == editor_ ? editor_->content() : QByteArray(); }
+
+DiffView::LineInfo DiffView::lineInfo(int viewLine) const {
+    if (viewLine < 0 || viewLine >= kinds_.size()) return {};
+    return {kinds_[viewLine], oldLines_.value(viewLine), newLines_.value(viewLine)};
+}
+
+std::pair<int, int> DiffView::selectedLines() const {
+    const auto start = int(editor_->send(SCI_LINEFROMPOSITION, editor_->send(SCI_GETSELECTIONSTART)));
+    const sptr_t endPos = editor_->send(SCI_GETSELECTIONEND);
+    auto end = int(editor_->send(SCI_LINEFROMPOSITION, endPos));
+    // A selection that ends at the start of a line does not take that line.
+    if (end > start && editor_->send(SCI_POSITIONFROMLINE, end) == endPos) --end;
+    return {start, end};
+}
+
+int DiffView::viewLineOf(bool newVersion, int line) const {
+    const QList<int>& lines = newVersion ? newLines_ : oldLines_;
+    for (qsizetype i = 0; i < lines.size(); ++i)
+        if (lines[i] == line && (newVersion ? kinds_[i] != '-' : kinds_[i] != '+')) return int(i);
+    return -1;
+}
+
+void DiffView::setNotes(const QList<std::pair<int, QString>>& notes) {
+    editor_->send(SCI_ANNOTATIONCLEARALL);
+    QMap<int, QStringList> byLine;
+    for (const auto& [line, text] : notes)
+        if (line >= 0 && line < kinds_.size()) byLine[line] << text;
+    for (auto it = byLine.cbegin(); it != byLine.cend(); ++it) {
+        const QByteArray text = it.value().join(QStringLiteral("\n\n")).toUtf8();
+        editor_->send(SCI_ANNOTATIONSETTEXT, it.key(), reinterpret_cast<sptr_t>(text.constData()));
+        editor_->send(SCI_ANNOTATIONSETSTYLE, it.key(), EditorView::kPeekStyle);
+    }
+    editor_->send(SCI_ANNOTATIONSETVISIBLE, byLine.isEmpty() ? ANNOTATION_HIDDEN : ANNOTATION_BOXED);
+}
