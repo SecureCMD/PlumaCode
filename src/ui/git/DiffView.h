@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include <QList>
 #include <QWidget>
 
@@ -23,6 +25,7 @@
 class EditorView;
 class QCheckBox;
 class QLabel;
+class QMenu;
 class QStackedWidget;
 class QToolButton;
 
@@ -81,6 +84,25 @@ public:
     // The buttons of the hunks on screen (tests).
     QList<QToolButton*> hunkButtons() const;
 
+    // GH-07: what a line of the view is: its kind (see kinds()) and its numbers in the old and
+    // the new version (0: not in that one).
+    struct LineInfo {
+        char kind = 0;
+        int oldLine = 0;
+        int newLine = 0;
+    };
+    LineInfo lineInfo(int viewLine) const;
+    // The first and the last line of the view selected (the caret's line when nothing is).
+    std::pair<int, int> selectedLines() const;
+    // The line of the view that shows line `line` of the new version (`newVersion`) or of the
+    // old one; -1 if none does.
+    int viewLineOf(bool newVersion, int line) const;
+    // GH-07: notes in boxes under lines of the view (a pull request's comments on them); they go
+    // when another diff is shown.
+    void setNotes(const QList<std::pair<int, QString>>& notes);
+    // GH-07: what the window adds to the context menu at a line of the view.
+    std::function<void(QMenu* menu, int viewLine)> menuHook;
+
 signals:
     void optionsChanged();
     // Open the file in the editor, at `line` (1-based, 0: its start).
@@ -131,6 +153,8 @@ private:
     int context_ = 3;
     QByteArray kinds_;
     QList<int> fileLines_;  // per line of the view, see fileLine()
+    QList<int> oldLines_;   // per line of the view: its number in the old version, or 0
+    QList<int> newLines_;   // and in the new one
     QList<Where> where_;    // per line of the view
     QList<plumacode::gitparse::FileDiff> sections_[2];
     Actions actions_;

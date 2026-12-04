@@ -51,6 +51,7 @@
 #include "ui/git/GitFlowDialogs.h"
 #include "ui/git/GitSideBar.h"
 #include "ui/git/HistoryView.h"
+#include "ui/git/PullRequestsView.h"
 
 using namespace plumacode;
 
@@ -193,6 +194,11 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     commitView_->setRepository(repository);
     rightStack_->addWidget(diff_);
     rightStack_->addWidget(commitView_);
+    // GH-02, GH-03: the pull requests, when a remote is on GitHub.
+    pullList_ = new PullRequestList(middleStack_);
+    middleStack_->addWidget(pullList_);
+    pullView_ = new PullRequestView(rightStack_);
+    rightStack_->addWidget(pullView_);
     splitter_->addWidget(sideBar_);
     splitter_->addWidget(middleStack_);
     splitter_->addWidget(rightStack_);
@@ -250,6 +256,16 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     });
     sideBar_->menuHook = [this](QMenu* menu, GitSideBar::Kind kind, const QString& name) { fillRefMenu(menu, int(kind), name); };
     connect(sideBar_, &GitSideBar::reflogChosen, this, &RepositoryWindow::showReflog);
+    connect(sideBar_, &GitSideBar::pullRequestsChosen, this, &RepositoryWindow::showPullRequests);
+    connect(pullList_, &PullRequestList::pullChosen, pullView_, &PullRequestView::showPull);
+    connect(pullList_, &PullRequestList::newPullRequested, this, [this] { newPullRequest(); });
+    connect(pullList_, &PullRequestList::signInRequested, this, &RepositoryWindow::signInToGitHub);
+    connect(pullList_, &PullRequestList::openCountChanged, this, [this](int count) { sideBar_->setPullRequests(github_ != nullptr, count); });
+    connect(pullView_, &PullRequestView::changed, pullList_, [this] { pullList_->reload(); });
+    connect(pullView_, &PullRequestView::message, this, [this](const QString& text) { statusBar()->showMessage(text, 8000); });
+    connect(pullView_, &PullRequestView::failed, this, [this](const QString& what, const QString& error) { failed(what, error); });
+    connect(pullView_, &PullRequestView::checkoutRequested, this, &RepositoryWindow::checkoutPullRequest);
+    connect(pullView_, &PullRequestView::commitRequested, this, &RepositoryWindow::showCommit);
     connect(sideBar_, &GitSideBar::submoduleOpenRequested, this, [this](const QString& path) {
         if (repository_) emit openRepositoryRequested(repository_->filePath(path));
     });
@@ -322,6 +338,7 @@ void RepositoryWindow::setAppearance(const Theme& theme, const QString& fontFami
     changes_->setColours(theme);
     commitView_->setAppearance(theme, fontFamily, fontSize);
     history_->setColours(theme);
+    pullView_->setAppearance(theme, fontFamily, fontSize);
 }
 
 bool RepositoryWindow::event(QEvent* event) {
@@ -352,6 +369,7 @@ void RepositoryWindow::repositoryChanged() {
     branchLabel_->setToolTip(status.upstream.isEmpty() ? tr("The branch follows no remote branch")
                                                        : tr("Follows %1").arg(status.upstream));
     sideBar_->update(*repository_);
+    findGitHub();
     updateRemoteActions();
     if (showingHistory()) history_->refreshIfMoved();
     updateOperationBar();
@@ -939,6 +957,9 @@ void RepositoryWindow::fillFlowMenu() {
         flowMenu_->addAction(tr("Fi&nish %1 %2…").arg(kindWord(current->kind), current->name), this, &RepositoryWindow::flowFinish);
         if (current->kind == gitflow::Kind::Feature && status.upstream.isEmpty() && !repository_->remotes().isEmpty())
             flowMenu_->addAction(tr("&Publish Feature %1").arg(current->name), this, &RepositoryWindow::push);
+        // GH-06: on GitHub, a feature may go through a pull request instead of a local merge.
+        if (github_ && current->kind == gitflow::Kind::Feature)
+            flowMenu_->addAction(tr("Open a Pull Re&quest for %1…").arg(current->name), this, [this] { newPullRequest(); });
     }
     // Someone else's features: their remote branches with no local one, to check out.
     QMenu* others = nullptr;
