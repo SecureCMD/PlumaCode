@@ -10,7 +10,14 @@
 
 namespace plumacode::remote::wsl {
 
+namespace {
+std::optional<bool> availableForTesting;
+}
+
+void setAvailableForTesting(std::optional<bool> on) { availableForTesting = on; }
+
 bool available() {
+    if (availableForTesting) return *availableForTesting;
 #ifdef Q_OS_WIN
     return !QStandardPaths::findExecutable(QStringLiteral("wsl.exe")).isEmpty();
 #else

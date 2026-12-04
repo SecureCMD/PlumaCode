@@ -1331,7 +1331,7 @@ void MainWindow::createMenus() {
     command(file, "connect_to_server", tr("Connect to Ser&ver…"), [this] { connectToServer(); });
     // R-30: only where there is WSL (Windows).
     if (plumacode::remote::wsl::available())
-        command(file, "open_wsl_folder", tr("Open Folder in WS&L…"), [this] {
+        command(file, "open_wsl_folder", tr("Open Folder in WSL…"), [this] {
             if (const QString folder = askWslFolder(); !folder.isEmpty()) openFolderInWindow(folder);
         });
     // WS-02: the same, in a window of their own.

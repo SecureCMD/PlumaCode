@@ -4859,12 +4859,12 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Distribución:</translation>
     </message>
     <message>
-        <source>Open Folder in WS&amp;L…</source>
-        <translation>Abrir carpeta en WS&amp;L…</translation>
-    </message>
-    <message>
         <source>Folder in &amp;WSL…</source>
         <translation>Carpeta en &amp;WSL…</translation>
+    </message>
+    <message>
+        <source>Open Folder in WSL…</source>
+        <translation>Abrir carpeta en WSL…</translation>
     </message>
 </context>
 <context>
