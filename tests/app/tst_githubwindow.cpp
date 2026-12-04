@@ -304,13 +304,17 @@ private slots:
         QTRY_VERIFY(view->pendingReview().isEmpty());
 
         // GH-07: resolving a thread (GraphQL).
-        const int graphql = int(gh.requestsTo("POST /graphql").size());
+        // (The detail read again after the review asks GraphQL too: the mutation is looked for.)
+        auto unresolved = [&gh] {
+            for (const FakeGitHub::Request& r : gh.requestsTo("POST /graphql"))
+                if (r.json().value(u"query").toString().contains(QLatin1String("unresolveReviewThread")) &&
+                    r.json().value(u"variables").toObject().value(u"id").toString() == QLatin1String("T_1"))
+                    return true;
+            return false;
+        };
+        QVERIFY(!unresolved());
         view->openLink(view->actionUrl(QStringLiteral("unresolve"), QStringLiteral("T_1")));
-        QTRY_VERIFY(gh.requestsTo("POST /graphql").size() > graphql);
-        bool asked = false;
-        for (const FakeGitHub::Request& r : gh.requestsTo("POST /graphql"))
-            if (r.json().value(u"query").toString().contains(QLatin1String("unresolveReviewThread"))) asked = true;
-        QVERIFY(asked);
+        QTRY_VERIFY(unresolved());
 
         // GH-08: squash and merge, deleting the branch.
         gh.on("GET /repos/o/r", QJsonObject{{QStringLiteral("default_branch"), QStringLiteral("main")},
