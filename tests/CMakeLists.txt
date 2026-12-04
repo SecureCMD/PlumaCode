@@ -97,6 +97,8 @@ plumacode_add_test(tst_fuzzy core/tst_fuzzy.cpp)
 plumacode_add_test(tst_gitignore search/tst_gitignore.cpp)
 plumacode_add_test(tst_fileindexer search/tst_fileindexer.cpp)
 plumacode_add_test(tst_resultfilter search/tst_resultfilter.cpp)
+# R-30: a real WSL distribution, where PLUMACODE_TEST_WSL is set (.github/workflows/wsl.yml).
+plumacode_add_test(tst_wsl core/tst_wsl.cpp)
 if(TARGET plumacode-agent)
     plumacode_add_test(tst_bootstrap core/tst_bootstrap.cpp)
     target_compile_definitions(tst_bootstrap PRIVATE PLUMACODE_AGENT_PATH="$<TARGET_FILE:plumacode-agent>")

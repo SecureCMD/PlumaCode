@@ -63,6 +63,9 @@ $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -Directory |
 if (-not $crt) { throw "The Visual C++ runtime was not found under $vs" }
 Copy-Item "$($crt.FullName)\*.dll" $stage
 Copy-Item "$root\LICENSE", "$root\THIRD_PARTY_LICENSES.md", "$root\resources\fonts\LICENSE-oldschool-pc-fonts.txt" $stage
+# R-30: the plumacode command for WSL (a shell script, LF), in bin, which the installer can add to PATH.
+New-Item -ItemType Directory -Path "$stage\bin" | Out-Null
+Copy-Item "$root\resources\windows\plumacode" "$stage\bin\plumacode"
 if ($Agents) {
     $found = @(Get-ChildItem -Path $Agents -Filter "plumacode-agent-*" -File)
     if ($found.Count -eq 0) { throw "No plumacode-agent-* in $Agents" }

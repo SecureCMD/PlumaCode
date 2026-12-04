@@ -538,6 +538,17 @@ from Server**). `"remote"` in the settings sets another `ssh` or another folder 
 The helper reads and writes files, searches, and runs the server's `git` for the repository
 window; it runs no other program.
 
+## Folders in WSL (Windows)
+
+On Windows, **File → Open Folder in WSL…** opens a folder inside a WSL distribution (Ubuntu,
+Debian…), as VS Code's WSL does: the same helper runs inside Linux, started with `wsl.exe`, so
+the side bar, Find in Files and git use Linux's files and tools, without the slowness of
+`\\wsl.localhost`. With several distributions it asks which one. Its folders are
+`wsl://Ubuntu/home/me/project`, shown as `Ubuntu (WSL)`. Inside WSL, `plumacode .` opens the
+current folder in PlumaCode (the installer's "Add the plumacode command to PATH", on by default,
+makes it reachable there, as WSL adds Windows' PATH to its own). A `\\wsl.localhost\Ubuntu\…`
+path, from the file dialog or Open With, opens the same way.
+
 ## Default application for file types
 
 **System Integration…** (in the PlumaCode menu on macOS, in File elsewhere) opens a panel in
