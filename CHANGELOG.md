@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.7.0
+
+Folders inside WSL on Windows, as with VS Code's WSL extension: open a Linux distribution's folder and edit, search, use the terminal and Git there, or open it with `plumacode .` from a WSL terminal.
 
 - **Folders in WSL (Windows):** **File ▸ Open Folder in WSL…** opens a folder of a Linux distribution of the Windows Subsystem for Linux, as VS Code's WSL extension: files, search, terminal and Git work inside the distribution, through the same agent as the folders over SSH, started with `wsl.exe` (no SSH server needed). A `\\wsl.localhost\Ubuntu\…` path opened from Windows goes there too, and `plumacode .` in a WSL terminal opens that folder (the installer can add it to the PATH).
 
