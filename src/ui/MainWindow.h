@@ -421,6 +421,8 @@ protected:
     virtual QString askOpenFolder();
     // R-01: a folder on a server ("ssh://…"), or "" if cancelled.
     virtual QString askRemoteFolder();
+    // R-30: a folder in a WSL distribution ("wsl://…"), or "" if cancelled.
+    virtual QString askWslFolder();
     // The file created in `dir` by the New File dialog, or "" if cancelled.
     virtual QString askNewFile(const QString& dir);
     virtual void showError(const QString& title, const QString& text);

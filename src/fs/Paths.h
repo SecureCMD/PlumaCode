@@ -17,7 +17,9 @@ QString absolute(const QString& path);
 // The folder that contains `path` ("" for a root).
 QString parent(const QString& path);
 QString fileName(const QString& path);
-// `path` as shown to people: native separators for local paths, "host:/path" for remote ones.
+// `path` as shown to people: native separators for local paths, "host:/path" for remote ones
+// ("Ubuntu (WSL):/path" in WSL). absolute() takes Windows' share of a WSL distribution
+// ("\\wsl.localhost\Ubuntu\…") to "wsl://Ubuntu/…".
 QString display(const QString& path);
 
 }  // namespace plumacode::paths
