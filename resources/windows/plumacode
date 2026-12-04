@@ -1,0 +1,35 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SECURE CODE METADYNAMICS SL
+#
+# The plumacode command inside WSL (R-30): opens files and folders of this distribution in
+# PlumaCode on Windows, as "wsl://DISTRIBUTION/path", where its agent works inside Linux:
+# `plumacode .` opens the current folder. WSL finds it through Windows' PATH, which the
+# installer extends with PlumaCode's bin folder. `plumacode --help` lists the options.
+
+if [ -z "$WSL_DISTRO_NAME" ]; then
+    echo "plumacode: this is the command for WSL; on Windows, run PlumaCode.exe" >&2
+    exit 1
+fi
+exe="$(dirname "$0")/../PlumaCode.exe"
+
+# Paths (not options) become the distribution's: absolute, as wsl://NAME/path.
+n=$#
+only=
+while [ "$n" -gt 0 ]; do
+    a=$1
+    shift
+    n=$((n - 1))
+    case "$only$a" in
+        --) only=1 ;;
+        -?*) ;;
+        *)
+            case "$a" in
+                /*) ;;
+                *) a="$PWD/$a" ;;
+            esac
+            a="wsl://$WSL_DISTRO_NAME$a" ;;
+    esac
+    set -- "$@" "$a"
+done
+exec "$exe" --cli "$@"

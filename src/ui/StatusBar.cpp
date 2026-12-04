@@ -10,6 +10,7 @@
 
 #include "editor/EditorView.h"
 #include "remote/Connection.h"
+#include "remote/RemotePath.h"
 #include "ui/DocumentTab.h"
 #include "ui/HexEditor.h"
 #include "ui/ImagePreview.h"
@@ -155,7 +156,7 @@ void StatusBar::setConnection(plumacode::remote::Connection* connection) {
 QString StatusBar::connectionText() const {
     if (!server_) return {};
     using State = plumacode::remote::Connection::State;
-    const QString host = server_->destination();
+    const QString host = plumacode::remote::displayName(server_->destination());
     switch (server_->state()) {
     case State::Connected: return host;
     case State::Connecting: return server_->reconnecting() ? tr("%1: reconnecting…").arg(host) : tr("%1: connecting…").arg(host);

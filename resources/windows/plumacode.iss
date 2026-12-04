@@ -38,6 +38,8 @@ ShowLanguageDialog=auto
 Compression=lzma2/max
 SolidCompression=yes
 ChangesAssociations=yes
+; R-30: tells running programs that PATH changed (the addtopath task).
+ChangesEnvironment=yes
 CloseApplications=yes
 
 [Languages]
@@ -52,9 +54,12 @@ en.OpenWith=Open with PlumaCode
 es.OpenWith=Abrir con PlumaCode
 en.TextDocument=Text Document (PlumaCode)
 es.TextDocument=Documento de texto (PlumaCode)
+en.PathTask=Add the plumacode command to PATH (to open WSL folders with "plumacode .")
+es.PathTask=Añadir el comando plumacode al PATH (para abrir carpetas de WSL con "plumacode .")
 
 [Tasks]
 Name: "contextmenu"; Description: "{cm:ContextMenuTask}"
+Name: "addtopath"; Description: "{cm:PathTask}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
@@ -91,3 +96,54 @@ Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\PlumaCode\comman
 
 [Run]
 Filename: "{app}\PlumaCode.exe"; Description: "{cm:LaunchProgram,PlumaCode}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// R-30: {app}\bin (the plumacode command for WSL) in PATH, the user's or, installed for
+// everyone, the system's. WSL adds Windows' PATH to its own, so "plumacode ." works there.
+// The uninstaller takes it out again.
+function PathKey(var Root: Integer): String;
+begin
+  if IsAdminInstallMode then begin
+    Root := HKEY_LOCAL_MACHINE;
+    Result := 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
+  end else begin
+    Root := HKEY_CURRENT_USER;
+    Result := 'Environment';
+  end;
+end;
+
+function InPath(const Path, Dir: String): Boolean;
+begin
+  Result := Pos(';' + Lowercase(Dir) + ';', ';' + Lowercase(Path) + ';') > 0;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Root: Integer;
+  Key, Path, Dir: String;
+begin
+  if (CurStep <> ssPostInstall) or not WizardIsTaskSelected('addtopath') then exit;
+  Key := PathKey(Root);
+  Dir := ExpandConstant('{app}\bin');
+  if not RegQueryStringValue(Root, Key, 'Path', Path) then Path := '';
+  if InPath(Path, Dir) then exit;
+  if (Path <> '') and (Copy(Path, Length(Path), 1) <> ';') then Path := Path + ';';
+  RegWriteExpandStringValue(Root, Key, 'Path', Path + Dir);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Root, P: Integer;
+  Key, Path, Dir: String;
+begin
+  if CurUninstallStep <> usPostUninstall then exit;
+  Key := PathKey(Root);
+  Dir := ExpandConstant('{app}\bin');
+  if not RegQueryStringValue(Root, Key, 'Path', Path) then exit;
+  Path := ';' + Path + ';';
+  P := Pos(';' + Lowercase(Dir) + ';', Lowercase(Path));
+  if P = 0 then exit;
+  Delete(Path, P, Length(Dir) + 1);
+  Path := Copy(Path, 2, Length(Path) - 2);
+  RegWriteExpandStringValue(Root, Key, 'Path', Path);
+end;

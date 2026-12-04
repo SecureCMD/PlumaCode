@@ -15,6 +15,8 @@ bool isRemote(const QString& path) {
 }
 
 QString absolute(const QString& path) {
+    // R-30: Windows' share of a WSL distribution's files: in the distribution, with its agent.
+    if (const auto wsl = remote::fromWslShare(path)) return absolute(*wsl);
     if (const auto r = remote::parse(path)) return remote::join(r->destination, QDir::cleanPath(r->path));
     if (path.isEmpty()) return path;
     return QDir::cleanPath(QFileInfo(path).absoluteFilePath());
@@ -38,7 +40,7 @@ QString fileName(const QString& path) {
 }
 
 QString display(const QString& path) {
-    if (const auto r = remote::parse(path)) return r->destination + u':' + r->path;
+    if (const auto r = remote::parse(path)) return remote::displayName(r->destination) + u':' + r->path;
     return QDir::toNativeSeparators(path);
 }
 

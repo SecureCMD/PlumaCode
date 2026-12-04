@@ -65,7 +65,7 @@ void ConnectDialog::validate() {
 
 RemoteFolderDialog::RemoteFolderDialog(const QString& destination, QWidget* parent)
     : QDialog(parent), connection_(Connection::to(destination)) {
-    setWindowTitle(tr("Open Folder on %1").arg(destination));
+    setWindowTitle(tr("Open Folder on %1").arg(plumacode::remote::displayName(destination)));
     resize(520, 420);
     auto* layout = new QVBoxLayout(this);
     auto* row = new QHBoxLayout;
@@ -123,7 +123,7 @@ void RemoteFolderDialog::connectionChanged() {
     buttons_->button(QDialogButtonBox::Ok)->setEnabled(connected && !path_.isEmpty());
     retry_->setVisible(connection_->state() == State::Disconnected);
     switch (connection_->state()) {
-    case State::Connecting: status_->setText(tr("Connecting to %1…").arg(connection_->destination())); break;
+    case State::Connecting: status_->setText(tr("Connecting to %1…").arg(plumacode::remote::displayName(connection_->destination()))); break;
     case State::Disconnected:
         status_->setText(connection_->error().isEmpty() ? tr("Not connected.") : connection_->error());
         break;

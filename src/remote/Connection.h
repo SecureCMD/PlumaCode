@@ -59,6 +59,8 @@ public:
     struct Options {
         QString ssh = QStringLiteral("ssh");  // the program
         QStringList sshOptions;               // extra arguments, before the destination
+        // R-30: what runs the agent in a WSL distribution ("wsl+Ubuntu"): `wsl -d Ubuntu --exec sh`.
+        QString wsl = QStringLiteral("wsl.exe");
         // The folder with plumacode-agent-<os>-<arch> for each server system. Default:
         // $PLUMACODE_AGENTS, else where the packages put them (agentsDir() in Connection.cpp),
         // else "agents" next to the application.
@@ -71,6 +73,9 @@ public:
     };
     static void setOptions(const Options& options);
     static const Options& options();
+    // The program and arguments that reach `destination`'s shell (sh): ssh, or wsl.exe for a WSL
+    // distribution. nullopt if it is not a valid destination.
+    static std::optional<std::pair<QString, QStringList>> command(const QString& destination, const Options& options);
 
     // ssh's questions: `secret` for passwords, passphrases and codes (hidden input), else a
     // yes/no question (a new host key). `answer` takes the reply, or nullopt to cancel; it may

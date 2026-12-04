@@ -4846,6 +4846,26 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>light, built in</source>
         <translation>claro, incluido</translation>
     </message>
+    <message>
+        <source>Open Folder in WSL</source>
+        <translation>Abrir carpeta en WSL</translation>
+    </message>
+    <message>
+        <source>There is no WSL distribution to open. Install one with “wsl --install” in a terminal.</source>
+        <translation>No hay ninguna distribución de WSL que abrir. Instala una con “wsl --install” en un terminal.</translation>
+    </message>
+    <message>
+        <source>Distribution:</source>
+        <translation>Distribución:</translation>
+    </message>
+    <message>
+        <source>Folder in &amp;WSL…</source>
+        <translation>Carpeta en &amp;WSL…</translation>
+    </message>
+    <message>
+        <source>Open Folder in WSL…</source>
+        <translation>Abrir carpeta en WSL…</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -6834,6 +6854,14 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Disconnected from %1.</source>
         <translation>Desconectado de %1.</translation>
+    </message>
+    <message>
+        <source>Cannot run WSL (%1). WSL is part of Windows 10 and 11: install it with “wsl --install”.</source>
+        <translation>No se puede ejecutar WSL (%1). WSL forma parte de Windows 10 y 11: instálalo con “wsl --install”.</translation>
+    </message>
+    <message>
+        <source>There is no WSL distribution called %1. “wsl -l” lists those installed.</source>
+        <translation>No hay ninguna distribución de WSL llamada %1. “wsl -l” muestra las instaladas.</translation>
     </message>
 </context>
 <context>

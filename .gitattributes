@@ -1,3 +1,5 @@
 # Test data must reach the tests byte-for-byte (no CRLF conversion on Windows checkouts):
 # the fidelity tests compare saved files with these bytes.
 tests/**/data/** -text
+# R-30: the plumacode command for WSL is a shell script, run by Linux.
+resources/windows/plumacode text eol=lf

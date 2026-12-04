@@ -297,10 +297,29 @@ void Connection::dropForTesting() {
     if (process_) process_->kill();
 }
 
+std::optional<std::pair<QString, QStringList>> Connection::command(const QString& destination, const Options& o) {
+    // R-30: a WSL distribution: its shell, as the default user, with no network or password.
+    if (destination.startsWith(kWslPrefix)) {
+        const std::optional<QString> name = wslDistribution(destination);
+        if (!name) return std::nullopt;
+        return std::pair{o.wsl, QStringList{QStringLiteral("-d"), *name, QStringLiteral("--exec"), QStringLiteral("sh")}};
+    }
+    const std::optional<QStringList> target = sshArguments(destination);
+    if (!target) return std::nullopt;
+    // The user's options first: for ssh, the first value of an option wins.
+    QStringList arguments = o.sshOptions;
+    arguments << QStringLiteral("-T") << QStringLiteral("-e") << QStringLiteral("none")
+              << QStringLiteral("-o") << QStringLiteral("Compression=yes")
+              << QStringLiteral("-o") << QStringLiteral("ServerAliveInterval=15")
+              << QStringLiteral("-o") << QStringLiteral("ConnectTimeout=20")
+              << *target << QStringLiteral("sh");
+    return std::pair{o.ssh, arguments};
+}
+
 void Connection::start() {
     const Builds& available = builds();
-    const std::optional<QStringList> target = sshArguments(destination_);
-    if (!target) {
+    const auto launch = command(destination_, currentOptions());
+    if (!launch) {
         fail(tr("“%1” is not a valid server name.").arg(destination_), false);
         return;
     }
@@ -343,14 +362,7 @@ void Connection::start() {
     });
 
     const Options& o = currentOptions();
-    // The user's options first: for ssh, the first value of an option wins.
-    QStringList arguments = o.sshOptions;
-    arguments << QStringLiteral("-T") << QStringLiteral("-e") << QStringLiteral("none")
-              << QStringLiteral("-o") << QStringLiteral("Compression=yes")
-              << QStringLiteral("-o") << QStringLiteral("ServerAliveInterval=15")
-              << QStringLiteral("-o") << QStringLiteral("ConnectTimeout=20")
-              << *target << QStringLiteral("sh");
-    process_->start(o.ssh, arguments);
+    process_->start(launch->first, launch->second);
     const std::string script = shared::bootstrapScript(QCoreApplication::applicationVersion().isEmpty()
                                                            ? std::string(PLUMACODE_AGENT_VERSION)
                                                            : QCoreApplication::applicationVersion().toStdString(),
@@ -518,11 +530,17 @@ void Connection::finished() {
 // R-04: what went wrong, from the bootstrap script's last word or ssh's messages, and whether
 // trying again later may help.
 std::pair<QString, bool> Connection::explainExit() const {
-    const QString d = destination_;
-    if (process_ && process_->error() == QProcess::FailedToStart)
+    const QString d = displayName(destination_);
+    const bool wsl = destination_.startsWith(kWslPrefix);
+    if (process_ && process_->error() == QProcess::FailedToStart) {
+        if (wsl)
+            return {tr("Cannot run WSL (%1). WSL is part of Windows 10 and 11: install it with “wsl --install”.")
+                        .arg(currentOptions().wsl),
+                    false};
         return {tr("Cannot run ssh (%1). Install OpenSSH, or set the ssh program in the settings.")
                     .arg(currentOptions().ssh),
                 false};
+    }
     const QString f = bootstrapFailure_;
     if (f.startsWith(QLatin1String("unsupported")))
         return {tr("PlumaCode does not support the system of %1 (%2). It works with Linux, macOS and FreeBSD servers, "
@@ -542,7 +560,12 @@ std::pair<QString, bool> Connection::explainExit() const {
     if (f == QLatin1String("checksum"))
         return {tr("The agent arrived damaged on %1. Try again.").arg(d), true};
 
-    const QString err = QString::fromLocal8Bit(stderr_);
+    // wsl.exe writes its own messages in UTF-16 (a distribution that does not exist).
+    QString err = QString::fromLocal8Bit(stderr_);
+    if (wsl && stderr_.count('\0') > stderr_.size() / 4) err = QString::fromUtf16(reinterpret_cast<const char16_t*>(stderr_.constData()), stderr_.size() / 2);
+    if (wsl && helloSeen_ == false && (err.contains(QLatin1String("WSL_E_DISTRO_NOT_FOUND")) ||
+                                        err.contains(QLatin1String("There is no distribution with the supplied name"))))
+        return {tr("There is no WSL distribution called %1. “wsl -l” lists those installed.").arg(*wslDistribution(destination_)), false};
     if (err.contains(QLatin1String("REMOTE HOST IDENTIFICATION HAS CHANGED")))
         return {tr("The identity of %1 has changed since you last connected. Someone could be intercepting the connection, "
                    "or the server was reinstalled. PlumaCode will not connect. If you know why it changed, remove "
