@@ -15,6 +15,7 @@
 
 #include "app/Keymap.h"
 #include "app/SettingsStore.h"
+#include "remote/Wsl.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/InfoBar.h"
@@ -43,6 +44,8 @@ class TestKeymap : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase() { plumacode::remote::wsl::setAvailableForTesting(true); }  // the WSL commands too
+
     void init() {
         QVERIFY(dir_.isValid());
         path_ = dir_.filePath(QStringLiteral("config/settings.jsonc"));
@@ -86,6 +89,8 @@ private slots:
                                   // WS-02: Sublime and VS Code have no keys for these either.
                                   QStringLiteral("open_file_in_new_window"), QStringLiteral("open_folder_in_new_window"),
                                   QStringLiteral("connect_to_server_in_new_window"),
+                                  // R-30: neither has VS Code (on Windows only).
+                                  QStringLiteral("open_wsl_folder"), QStringLiteral("open_wsl_folder_in_new_window"),
                                   QStringLiteral("compare_with"), QStringLiteral("move_to_window"),
                                   QStringLiteral("theme_sample"), QStringLiteral("compare_with_base"),
                                   // HX-11..HX-15: the hex editor's tools, from the Bytes menu and the palette.

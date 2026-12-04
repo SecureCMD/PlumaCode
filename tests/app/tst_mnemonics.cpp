@@ -21,6 +21,7 @@
 #include "ui/FindInFilesPanel.h"
 #include "ui/GoToLineBar.h"
 #include "ui/MainWindow.h"
+#include "remote/Wsl.h"
 #include "ui/DosFileDialog.h"
 #include "ui/NewFileDialog.h"
 #include "ui/RemoteDialogs.h"
@@ -116,6 +117,7 @@ private slots:
     void initTestCase() {
         QVERIFY(dir_.isValid());
         SettingsStore::setUserPathForTesting(dir_.filePath(QStringLiteral("settings.jsonc")));
+        plumacode::remote::wsl::setAvailableForTesting(true);  // the WSL menus too, on any system
     }
 
     void english() {
