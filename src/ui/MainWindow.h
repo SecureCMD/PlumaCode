@@ -25,6 +25,7 @@
 #include "git/GitRepository.h"
 
 class RepositoryWindow;
+class RepositorySet;
 
 class QTimer;
 class QAction;
@@ -253,8 +254,11 @@ public:
 
     // Settings (C-01, U-03, U-04).
     SettingsStore* settings() const { return settings_; }
-    // GT-05: the git repository of the window's folder, once found; nullptr if none.
+    // GT-05: the git repository of the window's folder, once found; nullptr if none. MR-02: in
+    // a folder of several, the current document's (or the last one that had one).
     GitRepository* repository() const { return repository_; }
+    // MR-01: the repositories of the window's folder.
+    RepositorySet* repositories() const { return repositories_; }
     // Opens the user's settings file in a tab, creating it first if needed.
     bool openSettings();
     bool openDefaultSettings();
@@ -324,6 +328,11 @@ public:
     // its branch in the status bar, its window, a list to switch branches.
     void findRepository();
     void updateBranchStatus();
+    // MR-02: the current repository again, from the current document.
+    void chooseRepository();
+    void repositoriesChanged();
+    // MR-03: a list of the folder's repositories; `chosen` gets the one picked.
+    void pickRepository(std::function<void(GitRepository*)> chosen);
     // GT-01: the repository window of `folder` (empty: this window's folder or document's).
     void openRepository(const QString& folder = {}, std::function<void(RepositoryWindow*)> then = {});
     // DG-12 (GT-44): the tree's git marks for a folder on a server, from its repository.
@@ -492,6 +501,9 @@ private:
     QuickPanel* windowsPanel_ = nullptr;
     QPointer<GitRepository> repository_;
     QPointer<QuickPanel> branchPanel_;
+    QPointer<QuickPanel> repositoryPanel_;
+    RepositorySet* repositories_ = nullptr;
+    QTimer* rescanTimer_ = nullptr;
     QuickPanel* keysPanel_ = nullptr;
     QuickPanel* themesPanel_ = nullptr;
     QStringList themeValues_;

@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
+//
+// MR-01..MR-04: a folder of projects, each with its own git repository: they are found a few
+// levels down, the status bar shows the current document's, Git → Open Repository lists them,
+// and the side bar shows each one's branch and changes.
+
+#include <QApplication>
+#include <QLineEdit>
+#include <QListView>
+#include <QProcess>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTreeView>
+
+#include "GitTestRepo.h"
+#include "app/SettingsStore.h"
+#include "git/GitRepository.h"
+#include "git/RepositorySet.h"
+#include "ui/CommandRegistry.h"
+#include "ui/DocumentTab.h"
+#include "ui/FileTreeModel.h"
+#include "ui/MainWindow.h"
+#include "ui/QuickPanel.h"
+#include "ui/SideBar.h"
+#include "ui/StatusBar.h"
+#include "ui/git/RepositoryWindow.h"
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+constexpr int kTimeout = 15000;
+
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+}
+
+bool git(const QString& dir, const QStringList& args) {
+    QProcess p;
+    p.setWorkingDirectory(dir);
+    p.start(u"git"_s, args);
+    p.waitForFinished(30000);
+    if (p.exitCode() != 0) qWarning("git %s: %s", qPrintable(args.join(u' ')), p.readAllStandardError().constData());
+    return p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+}
+
+// A repository at `dir` with one commit of `file`, on `branch`.
+bool makeRepository(const QString& dir, const QString& branch, const QString& file = u"readme.txt"_s) {
+    QDir().mkpath(dir);
+    return git(dir, {u"init"_s, u"-q"_s, u"-b"_s, branch}) && git(dir, {u"config"_s, u"user.name"_s, u"Test"_s})
+           && git(dir, {u"config"_s, u"user.email"_s, u"test@example.com"_s}) && git(dir, {u"config"_s, u"commit.gpgsign"_s, u"false"_s})
+           && git(dir, {u"config"_s, u"core.autocrlf"_s, u"false"_s}) && writeFile(dir + u'/' + file, "one\n")
+           && git(dir, {u"add"_s, u"--"_s, file}) && git(dir, {u"commit"_s, u"-q"_s, u"-m"_s, u"First"_s});
+}
+
+// Saves what `widget` shows when PLUMACODE_SHOTS names a folder (to look at it by eye).
+void shot(QWidget* widget, const QString& name) {
+    const QString dir = qEnvironmentVariable("PLUMACODE_SHOTS");
+    if (!dir.isEmpty()) widget->grab().save(QDir(dir).filePath(name + u".png"_s));
+}
+
+class Window : public MainWindow {
+public:
+    QStringList errors;
+
+protected:
+    void showError(const QString&, const QString& text) override { errors.append(text); }
+};
+
+}  // namespace
+
+class TestMultiRepo : public QObject {
+    Q_OBJECT
+
+    QStringList scan(const QString& folder, const RepositorySet::Options& options) {
+        QStringList found;
+        bool done = false;
+        RepositorySet::scan(folder, options, this, [&](const QStringList& roots) {
+            found = roots;
+            done = true;
+        });
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(done, kTimeout); }();
+        return found;
+    }
+
+private slots:
+    void initTestCase() {
+        if (!GitTestRepo::available()) QSKIP("git is not installed");
+        GitRepository::setTrashForTesting(false);
+    }
+    void cleanup() { GitRepository::forgetAllForTesting(); }
+
+    // MR-01: down to the depth asked, not inside those found, nor in hidden folders,
+    // dependencies or the settings' excluded folders. A worktree's .git file counts.
+    void scanFindsTheProjects() {
+        QTemporaryDir tmp;
+        const QString root = tmp.path();
+        for (const char* dir : {"a", "group/b", "one/two/three/c", "a/inner", "node_modules/dep", ".cache/x", "build/out", "w"})
+            QVERIFY(QDir().mkpath(root + u'/' + QLatin1String(dir) + u"/.git"_s));
+        QVERIFY(QDir(root + u"/w"_s).rmdir(u".git"_s));
+        QVERIFY(writeFile(root + u"/w/.git"_s, "gitdir: /elsewhere\n"));
+        QVERIFY(writeFile(root + u"/plain/file.txt"_s, "x\n"));
+
+        RepositorySet::Options options;
+        options.folderExcludes = {u"build"_s};
+        QCOMPARE(scan(root, options), (QStringList{root + u"/a"_s, root + u"/group/b"_s, root + u"/w"_s}));
+        options.depth = 4;
+        QCOMPARE(scan(root, options), (QStringList{root + u"/a"_s, root + u"/group/b"_s, root + u"/one/two/three/c"_s, root + u"/w"_s}));
+        options.depth = 1;
+        QCOMPARE(scan(root, options), (QStringList{root + u"/a"_s, root + u"/w"_s}));
+        options.depth = 3;
+        options.max = 2;
+        QCOMPARE(scan(root, options).size(), 2);
+        options.max = 200;
+        options.folderExcludes.clear();
+        QVERIFY(scan(root, options).contains(root + u"/build/out"_s));
+    }
+
+    // MR-01: a repository's own folder is that one alone; a folder of projects has each of them,
+    // and the one it is in, if any.
+    void setOfAFolder() {
+        QTemporaryDir tmp;
+        const QString root = QDir(tmp.path()).canonicalPath();
+        QVERIFY(makeRepository(root + u"/proj-a"_s, u"main"_s));
+        QVERIFY(makeRepository(root + u"/group/proj-b"_s, u"dev"_s));
+        QVERIFY(makeRepository(root + u"/proj-a/vendor/lib"_s, u"main"_s));  // inside one: its business
+
+        RepositorySet set;
+        set.setFolder(root, {}, {});
+        QTRY_VERIFY_WITH_TIMEOUT(!set.searching(), kTimeout);
+        QVERIFY(set.several());
+        QCOMPARE(set.entries().size(), 2);
+        QCOMPARE(set.entries().at(0).path, root + u"/group/proj-b"_s);
+        QCOMPARE(set.entries().at(1).path, root + u"/proj-a"_s);
+        GitRepository* a = set.entries().at(1).repository;
+        QVERIFY(a);
+        QCOMPARE(set.repositoryOf(root + u"/proj-a/readme.txt"_s), a);
+        QCOMPARE(set.repositoryOf(root + u"/proj-a"_s), a);
+        QCOMPARE(set.repositoryOf(root + u"/proj-ab/x.txt"_s), nullptr);
+        QCOMPARE(set.repositoryOf(root + u"/loose.txt"_s), nullptr);
+        QCOMPARE(set.pathOf(a), root + u"/proj-a"_s);
+
+        // A project cloned in later.
+        QVERIFY(makeRepository(root + u"/proj-c"_s, u"main"_s));
+        QSignalSpy spy(&set, &RepositorySet::changed);
+        set.rescan();
+        QTRY_VERIFY_WITH_TIMEOUT(set.entries().size() == 3 && !set.searching(), kTimeout);
+        // And one removed.
+        QVERIFY(QDir(root + u"/group"_s).removeRecursively());
+        set.rescan();
+        QTRY_VERIFY_WITH_TIMEOUT(set.entries().size() == 2 && !set.searching(), kTimeout);
+
+        // A repository's own folder: just it.
+        RepositorySet own;
+        own.setFolder(root + u"/proj-a"_s, {}, {});
+        QTRY_VERIFY_WITH_TIMEOUT(!own.searching() && own.entries().size() == 1, kTimeout);
+        QVERIFY(!own.several());
+        QCOMPARE(own.repositories().first(), a);
+
+        // A folder inside a repository, with a project of its own below it.
+        RepositorySet inside;
+        QVERIFY(QDir().mkpath(root + u"/proj-a/sub/deeper"_s));
+        QVERIFY(makeRepository(root + u"/proj-a/sub/deeper/own"_s, u"main"_s));
+        inside.setFolder(root + u"/proj-a/sub"_s, {}, {});
+        QTRY_VERIFY_WITH_TIMEOUT(!inside.searching() && inside.entries().size() == 2, kTimeout);
+        QVERIFY(inside.several());
+        QCOMPARE(inside.entries().first().repository, a);
+        QCOMPARE(inside.repositoryOf(root + u"/proj-a/sub/x.txt"_s), a);
+        QVERIFY(inside.repositoryOf(root + u"/proj-a/sub/deeper/own/readme.txt"_s) != a);
+
+        // None looked for with depth 0.
+        RepositorySet none;
+        RepositorySet::Options flat;
+        flat.depth = 0;
+        none.setFolder(root, {}, flat);
+        QTRY_VERIFY_WITH_TIMEOUT(!none.searching(), kTimeout);
+        QVERIFY(none.several());
+        QVERIFY(none.entries().isEmpty());
+    }
+
+    // MR-02..MR-04 in the window.
+    void window() {
+        QTemporaryDir tmp;
+        const QString root = QDir(tmp.path()).canonicalPath();
+        QVERIFY(makeRepository(root + u"/proj-a"_s, u"main"_s));
+        QVERIFY(makeRepository(root + u"/proj-b"_s, u"dev"_s));
+        QVERIFY(writeFile(root + u"/proj-a/readme.txt"_s, "changed\n"));
+        QVERIFY(writeFile(root + u"/notes.txt"_s, "not in any\n"));
+
+        Window w;
+        w.show();
+        QVERIFY(w.openFolder(root));
+        RepositorySet* set = w.repositories();
+        QVERIFY(set);
+        QTRY_VERIFY_WITH_TIMEOUT(!set->searching() && set->entries().size() == 2, kTimeout);
+        for (GitRepository* r : set->repositories()) QTRY_VERIFY_WITH_TIMEOUT(r->loaded(), kTimeout);
+
+        // MR-02: the current document's, in the status bar with its name.
+        StatusBar* bar = w.statusBarWidget();
+        QVERIFY(w.openFile(root + u"/proj-b/readme.txt"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->branchText(), u"⎇ proj-b: dev"_s, kTimeout);
+        QVERIFY(w.openFile(root + u"/proj-a/readme.txt"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->branchText(), u"⎇ proj-a: main ●"_s, kTimeout);
+        GitRepository* a = w.repository();
+        QVERIFY(a);
+        // A document in none: the last one stays.
+        QVERIFY(w.openFile(root + u"/notes.txt"_s));
+        QTest::qWait(100);
+        QCOMPARE(w.repository(), a);
+
+        // MR-04: each one's branch beside its folder, and its changes.
+        SideBar* side = w.sideBar();
+        QAbstractItemModel* model = side->tree()->model();
+        QTRY_VERIFY_WITH_TIMEOUT(side->indexOf(root + u"/proj-b"_s).isValid(), kTimeout);
+        QTRY_COMPARE_WITH_TIMEOUT(model->data(side->indexOf(root + u"/proj-b"_s), FileTreeModel::BranchRole).toString(), u"dev"_s, kTimeout);
+        QCOMPARE(model->data(side->indexOf(root + u"/proj-a"_s), FileTreeModel::BranchRole).toString(), u"main"_s);
+        QVERIFY(!model->data(side->indexOf(root + u"/notes.txt"_s), FileTreeModel::BranchRole).isValid());
+        side->reveal(root + u"/proj-a/readme.txt"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(model->data(side->indexOf(root + u"/proj-a/readme.txt"_s)).toString(), u"readme.txt  M"_s, kTimeout);
+        QVERIFY(side->inRepository(root + u"/proj-b/readme.txt"_s));
+        QVERIFY(!side->inRepository(root + u"/notes.txt"_s));
+
+        // A branch switched in the terminal: the tree follows.
+        QVERIFY(git(root + u"/proj-b"_s, {u"switch"_s, u"-q"_s, u"-c"_s, u"feature/x"_s}));
+        QTRY_COMPARE_WITH_TIMEOUT(model->data(side->indexOf(root + u"/proj-b"_s), FileTreeModel::BranchRole).toString(), u"feature/x"_s,
+                                  kTimeout);
+
+        shot(&w, u"multirepo-tree"_s);
+
+        // MR-03: Git → Open Repository lists them, the current one first.
+        w.commands().action(u"open_repository"_s)->trigger();
+        QuickPanel* panel = nullptr;
+        QTRY_VERIFY((panel = w.findChild<QuickPanel*>()) && panel->isOpen());
+        shot(&w, u"multirepo-picker"_s);
+        const QList<QuickPanel::Item> shown = panel->shown();
+        QCOMPARE(shown.size(), 2);
+        QCOMPARE(shown.first().text, u"proj-a"_s);
+        QVERIFY2(shown.first().detail.startsWith(u"⎇ main ●"_s), qPrintable(shown.first().detail));
+        QCOMPARE(shown.last().detail, u"⎇ feature/x"_s);
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        RepositoryWindow* opened = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((opened = RepositoryWindow::of(a)) && opened->isVisible(), kTimeout);
+        opened->close();
+        QVERIFY(w.errors.isEmpty());
+    }
+
+    // MR-03: none found says so.
+    void noneFound() {
+        QTemporaryDir tmp;
+        QVERIFY(writeFile(tmp.path() + u"/a/b.txt"_s, "x\n"));
+        Window w;
+        QVERIFY(w.openFolder(tmp.path()));
+        QTRY_VERIFY_WITH_TIMEOUT(w.repositories() && !w.repositories()->searching(), kTimeout);
+        w.commands().action(u"open_repository"_s)->trigger();
+        QCOMPARE(w.errors.size(), 1);
+        QVERIFY2(w.errors.first().contains(u"gitRepositoryScanDepth"_s), qPrintable(w.errors.first()));
+        QVERIFY(w.statusBarWidget()->branchText().isEmpty());
+    }
+};
+
+QTEST_MAIN(TestMultiRepo)
+#include "tst_multirepo.moc"
