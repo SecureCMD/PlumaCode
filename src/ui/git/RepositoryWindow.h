@@ -34,6 +34,13 @@ class QToolButton;
 class QSplitter;
 class QTimer;
 class QuickPanel;
+class PullRequestList;
+class PullRequestView;
+
+namespace plumacode::github {
+class Session;
+struct PullRequest;
+}  // namespace plumacode::github
 
 class RepositoryWindow : public QMainWindow {
     Q_OBJECT
@@ -124,6 +131,21 @@ public:
     void revertCommit(const QString& oid);
     void resetTo(const QString& oid);
 
+    // GH-01..GH-08: the pull requests on GitHub, when a remote is there (found from the
+    // remotes; null until then).
+    plumacode::github::Session* github() const { return github_; }
+    QString githubRemote() const { return githubRemote_; }
+    PullRequestList* pullRequestList() const { return pullList_; }
+    PullRequestView* pullRequestView() const { return pullView_; }
+    void showPullRequests();
+    bool showingPullRequests() const;
+    void signInToGitHub();
+    // GH-06: a pull request of `branch` (empty: the current one), pushing it first if GitHub does
+    // not have all of it.
+    void newPullRequest(const QString& branch = {});
+    // GH-08: its branch here: the remote branch (fetched first) or, from a fork, pr/NUMBER.
+    void checkoutPullRequest(const plumacode::github::PullRequest& pull);
+
     // GT-41: undoes the last git action of this window that can be undone (Cmd/Ctrl+Z): a
     // commit, switching branch, deleting a branch, staging, discarding, a merge.
     void undo();
@@ -186,6 +208,9 @@ private:
     void act(const QString& what, const QStringList& arguments);
     void actRemote(const QString& what, const QStringList& arguments);
     QString remoteName() const;
+    // GH-01: whether a remote is on GitHub, read again when the remotes change.
+    void findGitHub();
+    void createPullRequest(const QString& branch, const QStringList& subjects, bool push);
 
     QPointer<GitRepository> repository_;
     GitSideBar* sideBar_ = nullptr;
@@ -220,4 +245,9 @@ private:
     QLabel* branchLabel_ = nullptr;
     QPointer<QuickPanel> picker_;
     int diffRequest_ = 0;
+    plumacode::github::Session* github_ = nullptr;
+    QString githubRemote_;
+    QString remotesSeen_;
+    PullRequestList* pullList_ = nullptr;
+    PullRequestView* pullView_ = nullptr;
 };

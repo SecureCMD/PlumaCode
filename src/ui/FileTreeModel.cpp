@@ -303,6 +303,7 @@ QVariant FileTreeModel::data(const QModelIndex& index, int role) const {
         const QChar status = node->isDir ? QChar() : status_.value(relative);
         if (role == Qt::DisplayRole) return status.isNull() ? node->name : node->name + QStringLiteral("  ") + status;
         if (role == Qt::ToolTipRole) {
+            if (node->isDir && branches_.contains(relative)) return tr("Git repository, on %1").arg(branches_.value(relative));
             if (status == u'M') return tr("Modified");
             if (status == u'A') return tr("Added");
             if (status == u'U') return tr("Untracked");
@@ -311,6 +312,13 @@ QVariant FileTreeModel::data(const QModelIndex& index, int role) const {
         if (!status.isNull()) return status == u'M' ? modified_ : added_;
         if (node->isDir && changedDirs_.contains(relative)) return modified_;
         return {};
+    }
+    if (role == BranchRole || role == Qt::AccessibleDescriptionRole) {
+        if (!node->isDir || branches_.isEmpty()) return {};
+        const QString path = pathOf(node);
+        const QString branch = branches_.value(path.size() > root_.size() ? path.mid(root_.size() + 1) : QString());
+        if (role == BranchRole || branch.isEmpty()) return branch.isEmpty() ? QVariant() : QVariant(branch);
+        return tr("Git repository, on %1").arg(branch);
     }
     if (role == Qt::DecorationRole) {
         // The style's plain icons: asking the system for each file's own icon is slow with
@@ -339,9 +347,15 @@ void FileTreeModel::statusChanged(Node* node) {
     if (!node || node->children.empty()) return;
     const QModelIndex parent = indexOf(node);
     emit dataChanged(index(0, 0, parent), index(int(node->children.size()) - 1, 0, parent),
-                     {Qt::DisplayRole, Qt::ForegroundRole, Qt::ToolTipRole});
+                     {Qt::DisplayRole, Qt::ForegroundRole, Qt::ToolTipRole, BranchRole, Qt::AccessibleDescriptionRole});
     for (const auto& child : node->children)
         if (child->isDir) statusChanged(child.get());
+}
+
+void FileTreeModel::setBranches(const QHash<QString, QString>& branches) {
+    if (branches == branches_) return;
+    branches_ = branches;
+    statusChanged(top_.get());
 }
 
 bool FileTreeModel::hasChildren(const QModelIndex& parent) const {

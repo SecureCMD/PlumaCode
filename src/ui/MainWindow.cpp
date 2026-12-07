@@ -70,6 +70,8 @@
 #include "app/SettingsStore.h"
 #include "app/WindowManager.h"
 #include "git/GitRepository.h"
+#include "git/RepositorySet.h"
+#include "ui/git/RepositoriesPanel.h"
 #include "ui/git/RepositoryWindow.h"
 #include "fs/FileSystem.h"
 #include "editor/EditorView.h"
@@ -441,15 +443,20 @@ void MainWindow::applySettings() {
         lineBlame_->setOptions(options);
     }
     // GT-01: the repository window follows the theme of the window that opened it.
-    if (repository_) {
-        repository_->setProgram(settings_->settings().gitPath);
-        if (RepositoryWindow* w = RepositoryWindow::of(repository_)) {
-            const plumacode::Settings& s = settings_->settings();
-            w->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? s.fontFamily : theme_.editor.fontFamily,
-                             theme_.editor.fontSize > 0 ? theme_.editor.fontSize : s.fontSize);
-            w->setRemoteOptions(s.gitPullRebase, s.gitAutoFetch);
+    // MR-01: every repository of the folder (and the depth looked into, which may have changed).
+    if (repositories_) {
+        for (GitRepository* repository : repositories_->repositories()) {
+            repository->setProgram(settings_->settings().gitPath);
+            if (RepositoryWindow* w = RepositoryWindow::of(repository)) {
+                const plumacode::Settings& s = settings_->settings();
+                w->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? s.fontFamily : theme_.editor.fontFamily,
+                                 theme_.editor.fontSize > 0 ? theme_.editor.fontSize : s.fontSize);
+                w->setRemoteOptions(s.gitPullRebase, s.gitAutoFetch);
+            }
         }
+        if (!folder_.isEmpty()) findRepository();
     }
+    if (repositoriesPanel_) repositoriesPanel_->setPullRebase(settings_->settings().gitPullRebase);
 }
 
 // Phase 7: how connections run ssh. The same for every window (they read the same file).
@@ -807,6 +814,9 @@ QWidget* MainWindow::sidePanel() {
     };
     explorerButton_ = view(tr("Explorer"), tr("The folder's files (Cmd/Ctrl+Shift+E)"));
     searchButton_ = view(tr("Search"), tr("Find and replace in the folder's files (Cmd/Ctrl+Shift+F)"));
+    repositoriesButton_ = view(tr("Repositories"), tr("The git repositories of the folder's projects"));
+    repositoriesButton_->setVisible(repositories_ && repositories_->several());
+    connect(repositoriesButton_, &QToolButton::clicked, this, &MainWindow::showRepositories);
     row->addStretch();
     connect(explorerButton_, &QToolButton::clicked, this, [this] {
         if (sideBar_ && !folder_.isEmpty()) showSidePage(sideBar_);
@@ -833,6 +843,7 @@ void MainWindow::showSidePage(QWidget* page) {
     explorerButton_->setChecked(page == sideBar_);
     explorerButton_->setEnabled(sideBar_ && !folder_.isEmpty());
     searchButton_->setChecked(page == findInFiles_);
+    repositoriesButton_->setChecked(page && page == repositoriesPanel_);
     if (sidePanel_->isHidden()) {
         sidePanel_->show();
         body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
@@ -1926,6 +1937,7 @@ void MainWindow::createMenus() {
     QMenu* gitMenu = menuBar()->addMenu(tr("&Git"));
     command(gitMenu, "open_repository", tr("Open &Repository"), [this] { openRepository(); });
     command(gitMenu, "switch_branch", tr("Switch &Branch…"), [this] { switchBranch(); });
+    command(gitMenu, "show_repositories", tr("Repositories of the &Folder"), [this] { showRepositories(); });
     gitMenu->addSeparator();
     command(gitMenu, "git_file_history", tr("File &History"), [this] { gitFileHistory(); });
     command(gitMenu, "git_blame", tr("Bl&ame"), [this] { gitBlame(); });
@@ -2037,6 +2049,12 @@ void MainWindow::focusZone(int step) {
             findInFiles_->findField()->setFocus();
             break;
         }
+        if (repositoriesPanel_ && sideStack_->currentWidget() == repositoriesPanel_) {
+            QTreeWidget* list = repositoriesPanel_->list();
+            if (!list->currentItem() && list->topLevelItemCount() > 0) list->setCurrentItem(list->topLevelItem(0));
+            list->setFocus();
+            break;
+        }
         QTreeView* tree = sideBar_->tree();
         if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
         tree->setFocus();
@@ -2082,7 +2100,8 @@ void MainWindow::announceZone() {
 void MainWindow::zoneChanged() {
     // K-03: the zone with the focus is framed apart (the style sheet's zoneFocus).
     const Zone zone = zoneOf(QApplication::focusWidget());
-    for (QWidget* w : {static_cast<QWidget*>(sideBar_), static_cast<QWidget*>(statusBar_), static_cast<QWidget*>(findInFiles_)}) {
+    for (QWidget* w : {static_cast<QWidget*>(sideBar_), static_cast<QWidget*>(statusBar_), static_cast<QWidget*>(findInFiles_),
+                       static_cast<QWidget*>(repositoriesPanel_)}) {
         if (!w) continue;
         const bool focused = zoneOf(QApplication::focusWidget()) != Zone::Editors && w->isAncestorOf(QApplication::focusWidget());
         if (w->property("zoneFocus").toBool() == focused) continue;
@@ -2715,25 +2734,73 @@ void MainWindow::linkComparison(DocumentTab* left, DocumentTab* other) {
 
 void MainWindow::findRepository() {
     // GT-05: off the GUI thread; the window does not wait for it. On servers too (GT-44).
-    if (folder_.isEmpty()) {
-        repository_ = nullptr;
-        if (sideBar_) sideBar_->setInRepository(false);
-        updateBranchStatus();
-        return;
+    // MR-01: in a folder of projects, the repositories of its subfolders.
+    if (!repositories_) {
+        repositories_ = new RepositorySet(this);
+        connect(repositories_, &RepositorySet::changed, this, &MainWindow::repositoriesChanged);
+        connect(repositories_, &RepositorySet::repositoryChanged, this, [this](GitRepository* repository) {
+            if (repositories_->several()) repositoriesChanged();  // its branch in the tree
+            else if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
+            if (repository == repository_) updateBranchStatus();
+        });
+        // A project cloned into the folder, or removed: looked for again once things settle.
+        rescanTimer_ = new QTimer(this);
+        rescanTimer_->setSingleShot(true);
+        rescanTimer_->setInterval(2000);
+        connect(rescanTimer_, &QTimer::timeout, repositories_, &RepositorySet::rescan);
+        connect(indexer_, &plumacode::FileIndexer::filesChanged, this, [this] {
+            if (repositories_->several()) rescanTimer_->start();
+        });
     }
-    const QString folder = folder_;
-    GitRepository::find(folder, settings_->settings().gitPath, this, [this, folder](GitRepository* repository, const QString&) {
-        if (folder != folder_) return;
-        if (repository_) disconnect(repository_, nullptr, this, nullptr);
-        repository_ = repository;
-        if (repository) {
-            connect(repository, &GitRepository::changed, this, &MainWindow::updateBranchStatus);
-            if (repository->isRemote()) connect(repository, &GitRepository::changed, this, &MainWindow::remoteTreeStatus);
+    const plumacode::Settings& s = settings_->settings();
+    RepositorySet::Options options;
+    options.depth = s.gitRepositoryScanDepth;
+    options.folderExcludes = s.folderExcludePatterns;
+    repositories_->setFolder(folder_, s.gitPath, options);
+}
+
+void MainWindow::repositoriesChanged() {
+    if (!repositories_ || repositories_->folder() != folder_) return;
+    chooseRepository();
+    // MR-05: the view of them all, in a folder of several.
+    if (repositoriesButton_) repositoriesButton_->setVisible(repositories_->several());
+    if (!repositories_->several() && repositoriesPanel_ && sideStack_->currentWidget() == repositoriesPanel_ && sideBar_)
+        showSidePage(sideBar_);
+    if (sideBar_) {
+        // MR-04: each one's branch beside its folder (the folder's own is the window's title).
+        QStringList roots;
+        QHash<QString, QString> branches;
+        for (const RepositorySet::Entry& e : repositories_->entries()) {
+            if (!e.repository) continue;
+            roots.append(e.path);
+            if (e.path == folder_ || !e.repository->loaded()) continue;
+            const plumacode::gitparse::Status& status = e.repository->status();
+            branches.insert(e.path.mid(folder_.size() + 1), status.branch.isEmpty() ? status.oid.left(7) : status.branch);
         }
-        if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
-        if (sideBar_) sideBar_->setInRepository(repository != nullptr);
-        updateBranchStatus();
-    });
+        sideBar_->setRepositories(roots, branches);
+    }
+    if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
+    else if (repositories_->several() && statusTimer_) statusTimer_->start();  // the colours of the new ones
+    else if (repositories_->several()) refreshTreeStatus();
+}
+
+void MainWindow::chooseRepository() {
+    // MR-02: the current document's repository; in a folder of several, the last one stays
+    // while the document is in none.
+    GitRepository* chosen = nullptr;
+    if (repositories_ && repositories_->folder() == folder_) {
+        const QList<GitRepository*> all = repositories_->repositories();
+        if (!repositories_->several()) {
+            chosen = all.value(0);
+        } else {
+            if (DocumentTab* tab = currentDocument(); tab && !tab->path().isEmpty()) chosen = repositories_->repositoryOf(tab->path());
+            if (!chosen && repository_ && all.contains(repository_.data())) chosen = repository_;
+            if (!chosen && all.size() == 1 && !repositories_->searching()) chosen = all.first();
+        }
+    }
+    if (chosen == repository_) return;
+    repository_ = chosen;
+    updateBranchStatus();
 }
 
 void MainWindow::updateBranchStatus() {
@@ -2742,13 +2809,22 @@ void MainWindow::updateBranchStatus() {
         return;
     }
     const plumacode::gitparse::Status& status = repository_->status();
-    QString text = QStringLiteral("⎇ ") + (status.branch.isEmpty() ? status.oid.left(7) : status.branch);
+    // MR-02: in a folder of several, which one.
+    const bool several = repositories_ && repositories_->several();
+    QString name;
+    if (several) {
+        const QString path = repositories_->pathOf(repository_);
+        name = path.isEmpty() || path == folder_ ? repository_->name() : path.mid(folder_.size() + 1);
+    }
+    QString text = QStringLiteral("⎇ ") + (several ? name + QStringLiteral(": ") : QString())
+                   + (status.branch.isEmpty() ? status.oid.left(7) : status.branch);
     // A dot when there are changes not yet in a commit; how far from the remote branch.
     if (!status.files.isEmpty()) text += QStringLiteral(" ●");
     if (status.ahead > 0) text += QStringLiteral(" ↑%1").arg(status.ahead);
     if (status.behind > 0) text += QStringLiteral(" ↓%1").arg(status.behind);
     QString tip = status.branch.isEmpty() ? tr("No branch: HEAD is at commit %1").arg(status.oid.left(7))
                                           : tr("Branch %1").arg(status.branch);
+    if (several) tip = tr("Repository %1").arg(plumacode::paths::display(repository_->root())) + u'\n' + tip;
     if (!status.files.isEmpty()) tip += u'\n' + tr("Files changed: %1").arg(status.files.size());
     if (!status.upstream.isEmpty()) tip += u'\n' + tr("Follows %1").arg(status.upstream);
     tip += u'\n' + tr("Click to switch branch");
@@ -2757,13 +2833,90 @@ void MainWindow::updateBranchStatus() {
 
 void MainWindow::switchBranch() {
     if (!repository_) {
+        // MR-03: in a folder of several, which one first.
+        if (repositories_ && repositories_->several() && !repositories_->repositories().isEmpty()) {
+            pickRepository([this](GitRepository* repository) { RepositoryWindow::pickBranch(this, branchPanel_, repository); });
+            return;
+        }
         openRepository();  // says why there is none
         return;
     }
     RepositoryWindow::pickBranch(this, branchPanel_, repository_);
 }
 
+void MainWindow::pickRepository(std::function<void(GitRepository*)> chosen) {
+    if (!repositoryPanel_) repositoryPanel_ = new QuickPanel(this);
+    auto repositories = std::make_shared<QList<QPointer<GitRepository>>>();
+    QList<QuickPanel::Item> items;
+    for (const RepositorySet::Entry& e : repositories_->entries()) {
+        if (!e.repository) continue;
+        const QString name = e.path == folder_ ? e.repository->name() : e.path.mid(folder_.size() + 1);
+        QStringList detail;
+        if (e.repository->loaded()) {
+            const plumacode::gitparse::Status& status = e.repository->status();
+            detail << QStringLiteral("⎇ ") + (status.branch.isEmpty() ? status.oid.left(7) : status.branch);
+            if (!status.files.isEmpty()) detail << QStringLiteral("●");
+            if (status.ahead > 0) detail << QStringLiteral("↑%1").arg(status.ahead);
+            if (status.behind > 0) detail << QStringLiteral("↓%1").arg(status.behind);
+        }
+        // The current one first: Enter takes it.
+        items.append({name, detail.join(u' '), int(repositories->size()), e.repository == repository_ ? 1 : 0,
+                      int(name.lastIndexOf(u'/') + 1)});
+        repositories->append(e.repository);
+    }
+    disconnect(repositoryPanel_, &QuickPanel::accepted, nullptr, nullptr);
+    connect(repositoryPanel_, &QuickPanel::accepted, this, [repositories, chosen](int id) {
+        if (id < 0 || id >= repositories->size() || !repositories->at(id)) return;
+        chosen(repositories->at(id));
+    });
+    repositoryPanel_->open(items, tr("Repository"));
+}
+
+RepositoriesPanel* MainWindow::repositoriesPanel() {
+    if (!repositoriesPanel_) {
+        sidePanel();
+        repositoriesPanel_ = new RepositoriesPanel(sideStack_);
+        sideStack_->addWidget(repositoriesPanel_);
+        repositoriesPanel_->list()->installEventFilter(this);  // K-05: Esc goes back to the document
+        repositoriesPanel_->setRepositories(repositories_);
+        repositoriesPanel_->setPullRebase(settings_->settings().gitPullRebase);
+        connect(repositoriesPanel_, &RepositoriesPanel::openRequested, this,
+                [this](GitRepository* repository) { openRepository(repository->root()); });
+        connect(repositoriesPanel_, &RepositoriesPanel::revealRequested, this, [this](const QString& path) {
+            if (!sideBar_ || path.isEmpty()) return;
+            showSidePage(sideBar_);
+            sideBar_->reveal(path);
+        });
+    }
+    return repositoriesPanel_;
+}
+
+void MainWindow::showRepositories() {
+    // MR-05: only a folder of several has them; a repository's folder opens its window.
+    if (!repositories_ || !repositories_->several() || repositories_->folder() != folder_) {
+        openRepository();
+        return;
+    }
+    showSidePage(repositoriesPanel());
+    QTreeWidget* list = repositoriesPanel_->list();
+    if (!list->currentItem() && list->topLevelItemCount() > 0) list->setCurrentItem(list->topLevelItem(0));
+    list->setFocus();
+}
+
 void MainWindow::openRepository(const QString& from, std::function<void(RepositoryWindow*)> then) {
+    // MR-03: in a folder of several, a list of them (the current one first).
+    if (from.isEmpty() && repositories_ && repositories_->several() && repositories_->folder() == folder_) {
+        if (!repositories_->repositories().isEmpty()) {
+            pickRepository([this, then](GitRepository* repository) { openRepository(repository->root(), then); });
+        } else if (repositories_->searching()) {
+            showError(tr("Open Repository"), tr("PlumaCode is still looking for git repositories in the folder. Try again in a moment."));
+        } else {
+            showError(tr("Open Repository"),
+                      tr("There is no git repository in the folder or in its subfolders. The \"gitRepositoryScanDepth\" setting "
+                         "says how many levels of subfolders are looked into."));
+        }
+        return;
+    }
     // The window's folder, or the current document's.
     QString folder = from.isEmpty() ? folder_ : from;
     if (folder.isEmpty() && currentDocument() && !currentDocument()->path().isEmpty())
@@ -2904,6 +3057,7 @@ void MainWindow::openFromRepository(const QString& path, int line) {
 void MainWindow::refreshTreeStatus() {
     // DG-12: the files git sees changed, marked in the side bar; read off the GUI thread, again
     // when the repository or the folder's files change, and after saving.
+    chooseRepository();  // MR-02: saved under another name, in another repository
     if (repository_) repository_->refresh();  // GT-05: the dot of changes in the status bar
     if (!sideBar_) return;
     const plumacode::Settings& s = settings_->settings();
@@ -2927,21 +3081,45 @@ void MainWindow::refreshTreeStatus() {
     const git::Backend backend = s.git == plumacode::Settings::Git::System ? git::Backend::System : git::Backend::Builtin;
     const QString folder = folder_;
     const QString program = s.gitPath;
+    // MR-04: in a folder of several, each one's, from its folder ("" for the one the folder is in).
+    QStringList parts{QString()};
+    if (repositories_ && repositories_->several() && repositories_->folder() == folder) {
+        parts.clear();
+        for (const RepositorySet::Entry& e : repositories_->entries())
+            if (e.repository) parts.append(e.path == folder ? QString() : e.path.mid(folder.size() + 1));
+    }
     const QPointer<MainWindow> self(this);
-    QThreadPool::globalInstance()->start([self, folder, backend, program] {
-        QString gitDir;
-        const QHash<QString, QChar> status = git::status(folder, backend, program, &gitDir);
-        QMetaObject::invokeMethod(qApp, [self, folder, status, gitDir] {
+    QThreadPool::globalInstance()->start([self, folder, backend, program, parts] {
+        QHash<QString, QChar> status;
+        QStringList gitDirs;
+        for (const QString& part : parts) {
+            QString gitDir;
+            const QHash<QString, QChar> own = git::status(part.isEmpty() ? folder : folder + u'/' + part, backend, program, &gitDir);
+            if (!gitDir.isEmpty()) gitDirs.append(gitDir);
+            for (auto it = own.cbegin(); it != own.cend(); ++it) {
+                if (part.isEmpty()) {
+                    // The one the folder is in: not what is inside the others (to it, untracked folders).
+                    const bool nested = std::any_of(parts.cbegin(), parts.cend(), [&it](const QString& p) {
+                        return !p.isEmpty() && (it.key() == p || it.key().startsWith(p + u'/'));
+                    });
+                    if (!nested) status.insert(it.key(), it.value());
+                } else {
+                    status.insert(part + u'/' + it.key(), it.value());
+                }
+            }
+        }
+        QMetaObject::invokeMethod(qApp, [self, folder, status, gitDirs] {
             if (!self || self->folder_ != folder || !self->sideBar_) return;
             self->sideBar_->setStatus(status, QColor::fromRgb(self->theme_.editor.diffModified), QColor::fromRgb(self->theme_.editor.diffAdded));
-            // The repository's index and HEAD change with git add, commits and checkouts.
-            if (gitDir.isEmpty()) return;
+            // The repositories' index and HEAD change with git add, commits and checkouts.
+            if (gitDirs.isEmpty()) return;
             if (!self->gitWatcher_) {
                 self->gitWatcher_ = new QFileSystemWatcher(self);
                 connect(self->gitWatcher_, &QFileSystemWatcher::fileChanged, self->statusTimer_, qOverload<>(&QTimer::start));
                 connect(self->gitWatcher_, &QFileSystemWatcher::directoryChanged, self->statusTimer_, qOverload<>(&QTimer::start));
             }
-            const QStringList wanted{gitDir, gitDir + QStringLiteral("/index"), gitDir + QStringLiteral("/HEAD")};
+            QStringList wanted;
+            for (const QString& gitDir : gitDirs) wanted << gitDir << gitDir + QStringLiteral("/index") << gitDir + QStringLiteral("/HEAD");
             for (const QString& path : wanted)
                 if (QFileInfo::exists(path) && !self->gitWatcher_->files().contains(path) && !self->gitWatcher_->directories().contains(path))
                     self->gitWatcher_->addPath(path);
@@ -2952,15 +3130,27 @@ void MainWindow::refreshTreeStatus() {
 void MainWindow::remoteTreeStatus() {
     if (!sideBar_ || !plumacode::paths::isRemote(folder_)) return;
     QHash<QString, QChar> status;
-    if (repository_ && repository_->loaded() && settings_->settings().gutterDiff) {
+    // MR-04: each repository of the folder's (the one it is in first; the others' files are theirs).
+    const QList<RepositorySet::Entry> entries = repositories_ && repositories_->folder() == folder_
+                                                    ? repositories_->entries() : QList<RepositorySet::Entry>();
+    if (settings_->settings().gutterDiff) {
         const QString prefix = plumacode::paths::absolute(folder_) + u'/';
-        for (const plumacode::gitparse::FileChange& f : repository_->status().files) {
-            // As git::status() does locally: deleted files are not in the tree.
-            if (f.staged == 'D' || f.unstaged == 'D' || f.submodule) continue;
-            const QString full = repository_->filePath(f.path);
-            if (!full.startsWith(prefix)) continue;
-            const QChar what = f.untracked ? u'U' : f.staged == 'A' ? u'A' : u'M';
-            status.insert(full.mid(prefix.size()), what);
+        for (const RepositorySet::Entry& e : entries) {
+            if (!e.repository || !e.repository->loaded()) continue;
+            for (const plumacode::gitparse::FileChange& f : e.repository->status().files) {
+                // As git::status() does locally: deleted files are not in the tree.
+                if (f.staged == 'D' || f.unstaged == 'D' || f.submodule) continue;
+                const QString full = e.repository->filePath(f.path);
+                if (!full.startsWith(prefix) || full.endsWith(u'/')) continue;
+                const QString relative = full.mid(prefix.size());
+                if (e.path == folder_ && std::any_of(entries.cbegin(), entries.cend(), [&relative, this](const RepositorySet::Entry& o) {
+                        const QString p = o.path.mid(folder_.size() + 1);
+                        return o.path != folder_ && (relative == p || relative.startsWith(p + u'/'));
+                    }))
+                    continue;
+                const QChar what = f.untracked ? u'U' : f.staged == 'A' ? u'A' : u'M';
+                status.insert(relative, what);
+            }
         }
     }
     sideBar_->setStatus(status, QColor::fromRgb(theme_.editor.diffModified), QColor::fromRgb(theme_.editor.diffAdded));
@@ -3788,11 +3978,15 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     });
     connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
     connect(tab, &DocumentTab::markdownAppearanceToggleRequested, this, &MainWindow::toggleMarkdownAppearance);
-    connect(tab, &DocumentTab::saveFinished, this,
-            [this, tab](const QString& path, const plumacode::FileResult& result) { remoteSaveFinished(tab, path, result); });
+    connect(tab, &DocumentTab::saveFinished, this, [this, tab](const QString& path, const plumacode::FileResult& result) {
+        remoteSaveFinished(tab, path, result);
+        if (tab == currentDocument()) chooseRepository();  // MR-02: saved under another name
+    });
     connect(tab, &DocumentTab::loadFinished, this, [this, tab](bool ok, const QString& error) {
         if (ok) {
             syncWatchedFiles();
+            // MR-02: a file from a server has its path once read.
+            if (tab == currentDocument()) chooseRepository();
             return;
         }
         showError(tr("Open File"), tr("Cannot open %1:\n%2").arg(tab->fileName(), error));
@@ -4338,6 +4532,7 @@ void MainWindow::currentChanged() {
     }
     statusBar_->setDocument(tab);
     lineBlame_->setDocument(tab);
+    chooseRepository();  // MR-02
     TextTarget* target = tab ? tab->textTarget() : nullptr;
     if (findBar_) {
         findBar_->setTarget(target);
@@ -4783,7 +4978,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
         // goes back to the document from there and from the side bar.
         auto* widget = qobject_cast<QWidget*>(watched);
         const bool inStatusBar = widget && statusBar_->isAncestorOf(widget);
-        const bool inSideBar = sideBar_ && watched == sideBar_->tree();
+        const bool inSideBar = (sideBar_ && watched == sideBar_->tree()) || (repositoriesPanel_ && watched == repositoriesPanel_->list());
         if ((inStatusBar || inSideBar) && key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
             if (DocumentTab* tab = currentDocument()) tab->setFocus();
             return true;
