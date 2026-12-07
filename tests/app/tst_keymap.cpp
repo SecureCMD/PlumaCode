@@ -77,6 +77,8 @@ private slots:
         // (Alt+F4 is the system's), and Focus Side Bar outside macOS (Ctrl+0 resets the zoom).
         const QStringList keyless{QStringLiteral("edit_keybindings"), QStringLiteral("default_settings"), QStringLiteral("import_theme"), QStringLiteral("select_theme"), QStringLiteral("toggle_whitespace"), QStringLiteral("prompt_open_folder"),
                                   QStringLiteral("git_file_history"), QStringLiteral("git_blame"), QStringLiteral("git_line_history"),
+                                  // MR-05: neither has it.
+                                  QStringLiteral("show_repositories"),
                                   QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar"),
                                   QStringLiteral("system_integration"), QStringLiteral("install_command"),
                                   QStringLiteral("zoom_window"), QStringLiteral("bring_all_to_front"),

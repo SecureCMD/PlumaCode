@@ -183,6 +183,8 @@ qt_add_library(plumaapp STATIC
     git/GitRepository.h
     git/GitRunner.cpp
     git/GitRunner.h
+    git/RepositorySet.cpp
+    git/RepositorySet.h
     app/Keymap.cpp
     app/Language.cpp
     app/Language.h
@@ -228,6 +230,8 @@ qt_add_library(plumaapp STATIC
     ui/git/GitInputDialog.h
     ui/git/GitHubDialogs.cpp
     ui/git/GitHubDialogs.h
+    ui/git/RepositoriesPanel.cpp
+    ui/git/RepositoriesPanel.h
     ui/git/PullRequestsView.cpp
     ui/git/PullRequestsView.h
     ui/git/RepositoryActions.cpp

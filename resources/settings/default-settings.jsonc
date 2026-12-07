@@ -131,6 +131,10 @@
     // and the remotes are fetched every so many minutes while the window is open (0: never).
     "gitPullRebase": false,
     "gitAutoFetch": 0,
+    // A folder that is not a repository but holds several (a folder of projects): how many
+    // levels of its subfolders are looked into for them (0: none). Each one's branch and
+    // changes then show in the side bar, and the status bar shows the current document's.
+    "gitRepositoryScanDepth": 3,
     // Who changed the caret's line last, in the status bar, as in VS Code (a click shows the
     // commit). The template takes VS Code's variables: ${authorName}, ${authorEmail},
     // ${authorDate}, ${authorDateAgo}, ${hash}, ${hashShort} and ${subject}.
