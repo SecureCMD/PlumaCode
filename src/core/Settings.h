@@ -80,6 +80,9 @@ struct Settings {
     QString gitPath;  // the system's git; empty: "git" from the PATH
     bool gitPullRebase = false;  // GT-14: Pull rebases instead of merging
     int gitAutoFetch = 0;        // GT-14: minutes between fetches in an open repository window; 0: never
+    // MR-01: in a folder that is not a repository, how many levels of subfolders are looked
+    // into for repositories (0: none).
+    int gitRepositoryScanDepth = 3;
     // GT-45: who changed the caret's line, in the status bar, as VS Code's
     // git.blame.statusBarItem (the same template variables).
     bool gitBlameStatusBar = true;

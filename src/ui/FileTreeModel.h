@@ -35,6 +35,9 @@ class FileTreeModel : public QAbstractItemModel {
 public:
     struct Node;  // a folder or file; defined in the .cpp
 
+    // MR-04: a repository's folder: its branch (shown after the name, dimmed).
+    static constexpr int BranchRole = Qt::UserRole + 1;
+
     explicit FileTreeModel(QObject* parent = nullptr);
     ~FileTreeModel() override;
 
@@ -54,6 +57,8 @@ public:
     // DG-12: the git status of the files, by their path from the root ('M', 'A', 'U'): a file's
     // letter follows its name, in its colour; a folder with such files is in the modified one.
     void setStatus(const QHash<QString, QChar>& status, const QColor& modified, const QColor& added);
+    // MR-04: the branch of each repository's folder, by its path from the root.
+    void setBranches(const QHash<QString, QString>& branches);
     // Lists the folders down to `path`, the ones not listed yet, one after another.
     // pathLoaded() tells when they are all listed.
     void load(const QString& path);
@@ -97,6 +102,7 @@ private:
     QTimer* changeTimer_ = nullptr;
     QString loading_;            // the path given to load(), until its folders are listed
     QHash<QString, QChar> status_;  // DG-12
+    QHash<QString, QString> branches_;  // MR-04
     QSet<QString> changedDirs_;     // the folders with files in status_
     QColor modified_;
     QColor added_;

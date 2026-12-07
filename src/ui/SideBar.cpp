@@ -3,11 +3,14 @@
 
 #include "ui/SideBar.h"
 
+#include <QApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QPainter>
+#include <QStyledItemDelegate>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -16,6 +19,38 @@
 #include "fs/FileSystem.h"
 #include "fs/Paths.h"
 #include "ui/FileTreeModel.h"
+
+namespace {
+
+// MR-04: a repository's folder with its branch after the name, dimmed.
+class BranchDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        QStyledItemDelegate::paint(painter, option, index);
+        const QString branch = index.data(FileTreeModel::BranchRole).toString();
+        if (branch.isEmpty()) return;
+        QStyleOptionViewItem o(option);
+        initStyleOption(&o, index);
+        const QStyle* style = o.widget ? o.widget->style() : QApplication::style();
+        const QRect text = style->subElementRect(QStyle::SE_ItemViewItemText, &o, o.widget);
+        const int margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, o.widget) + 1;
+        const int x = text.left() + margin + o.fontMetrics.horizontalAdvance(o.text) + o.fontMetrics.horizontalAdvance(QStringLiteral("  "));
+        const QRect room(x, text.top(), text.right() - margin - x, text.height());
+        if (room.width() < o.fontMetrics.averageCharWidth() * 3) return;
+        QColor colour = o.palette.color(o.state & QStyle::State_Selected ? QPalette::HighlightedText : QPalette::Text);
+        colour.setAlphaF(0.5);
+        painter->save();
+        painter->setPen(colour);
+        painter->setFont(o.font);
+        painter->drawText(room, Qt::AlignLeft | Qt::AlignVCenter,
+                          o.fontMetrics.elidedText(QStringLiteral("⎇ ") + branch, Qt::ElideRight, room.width()));
+        painter->restore();
+    }
+};
+
+}  // namespace
 
 SideBar::SideBar(QWidget* parent) : QWidget(parent) {
     setAttribute(Qt::WA_StyledBackground);  // a theme's "ui" colours (ui/Chrome.h)
@@ -33,6 +68,7 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
 
     tree_ = new QTreeView(this);
     tree_->setModel(model_);
+    tree_->setItemDelegate(new BranchDelegate(tree_));
     tree_->setHeaderHidden(true);
     tree_->setAccessibleName(tr("Folders"));
     tree_->setUniformRowHeights(true);
@@ -52,7 +88,7 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
         const bool folder = model_->isDir(index);
         QMenu menu(tree_);
         menu.addAction(tr("Open in &New Window"), this, [this, path, folder] { emit openInNewWindowRequested(path, folder); });
-        if (inRepository_) menu.addAction(tr("Open in &Git"), this, [this, path] { emit openRepositoryRequested(path); });
+        if (inRepository(path)) menu.addAction(tr("Open in &Git"), this, [this, path] { emit openRepositoryRequested(path); });
         menu.exec(tree_->viewport()->mapToGlobal(pos));
     });
     connect(model_, &FileTreeModel::rootLoaded, this, &SideBar::rootLoaded);
@@ -123,6 +159,17 @@ void SideBar::expandFolders(const QStringList& relative) {
 void SideBar::expandNext() {
     // One at a time: the model lists the folders down to one path at a time.
     if (!expanding_.isEmpty() && revealing_.isEmpty()) model_->load(expanding_.first());
+}
+
+void SideBar::setRepositories(const QStringList& roots, const QHash<QString, QString>& branches) {
+    repositoryRoots_ = roots;
+    model_->setBranches(branches);
+}
+
+bool SideBar::inRepository(const QString& path) const {
+    for (const QString& root : repositoryRoots_)
+        if (path == root || path.startsWith(root + u'/')) return true;
+    return false;
 }
 
 void SideBar::setStatus(const QHash<QString, QChar>& status, const QColor& modified, const QColor& added) {

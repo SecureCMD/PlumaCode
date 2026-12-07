@@ -720,6 +720,10 @@
         <source>Untracked</source>
         <translation>Sin seguir</translation>
     </message>
+    <message>
+        <source>Git repository, on %1</source>
+        <translation>Repositorio de git, en %1</translation>
+    </message>
 </context>
 <context>
     <name>FindBar</name>
@@ -4959,6 +4963,22 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Open Folder in WSL…</source>
         <translation>Abrir carpeta en WSL…</translation>
+    </message>
+    <message>
+        <source>Repository %1</source>
+        <translation>Repositorio %1</translation>
+    </message>
+    <message>
+        <source>Repository</source>
+        <translation>Repositorio</translation>
+    </message>
+    <message>
+        <source>PlumaCode is still looking for git repositories in the folder. Try again in a moment.</source>
+        <translation>PlumaCode aún está buscando repositorios de git en la carpeta. Inténtalo de nuevo en un momento.</translation>
+    </message>
+    <message>
+        <source>There is no git repository in the folder or in its subfolders. The &quot;gitRepositoryScanDepth&quot; setting says how many levels of subfolders are looked into.</source>
+        <translation>No hay ningún repositorio de git en la carpeta ni en sus subcarpetas. El ajuste &quot;gitRepositoryScanDepth&quot; indica cuántos niveles de subcarpetas se revisan.</translation>
     </message>
 </context>
 <context>
