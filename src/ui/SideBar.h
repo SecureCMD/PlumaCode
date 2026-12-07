@@ -29,8 +29,11 @@ public:
     QString root() const { return root_; }
     // The excluded folders and files (the filter's .gitignore choice does not apply here).
     void setFilter(const plumacode::FolderFilter& filter);
-    // GT-01: the folder is in a git repository: its menu offers "Open in Git".
-    void setInRepository(bool in) { inRepository_ = in; }
+    // GT-01, MR-03: the folders of the git repositories (the root itself when it is in one):
+    // their menus offer "Open in Git". MR-04: the branch of each (by its path from the root),
+    // after its name.
+    void setRepositories(const QStringList& roots, const QHash<QString, QString>& branches);
+    bool inRepository(const QString& path) const;
 
     QTreeView* tree() const { return tree_; }
     // The row of `path` in the tree (invalid if it is not shown, or not loaded yet).
@@ -62,7 +65,7 @@ private:
     void select(const QString& path);
 
     QString root_;
-    bool inRepository_ = false;
+    QStringList repositoryRoots_;
     QLabel* title_ = nullptr;
     QTreeView* tree_ = nullptr;
     FileTreeModel* model_ = nullptr;

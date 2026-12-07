@@ -232,6 +232,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.string("gitPath", s.gitPath);
     r.boolean("gitPullRebase", s.gitPullRebase);
     r.integer("gitAutoFetch", s.gitAutoFetch, 0, 1440);
+    r.integer("gitRepositoryScanDepth", s.gitRepositoryScanDepth, 0, 10);
     r.boolean("gitBlameStatusBar", s.gitBlameStatusBar);
     r.string("gitBlameStatusBarTemplate", s.gitBlameStatusBarTemplate);
     if (const QJsonValue dialog = r.take("fileDialog"); dialog.toString() == QLatin1String("dos")) s.dosFileDialog = true;

@@ -15,6 +15,8 @@
 #include "GitTestRepo.h"
 #include "app/SettingsStore.h"
 #include "remote/Connection.h"
+#include "git/RepositorySet.h"
+#include "ui/FileTreeModel.h"
 #include "remote/RemotePath.h"
 #include "ui/ChangeMarkers.h"
 #include <Scintilla.h>
@@ -455,6 +457,43 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(shown(u"new.txt"_s), u"new.txt"_s, kTimeout);
         QCOMPARE(shown(u"a.txt"_s), u"a.txt"_s);
         QTRY_COMPARE_WITH_TIMEOUT(tab->changeMarkers()->changes().size(), 0, kTimeout);
+    }
+
+    // MR-01..MR-04: a folder of projects on a server: found through the agent, the current
+    // document's in the status bar, each one's branch and changes in the tree.
+    void severalRepositories() {
+        GitTestRepo a;
+        a.commit(u"a.txt"_s, "one\n"_ba, u"First"_s);
+        a.write(u"a.txt"_s, "changed\n");
+        GitTestRepo b;
+        b.commit(u"b.txt"_s, "one\n"_ba, u"First"_s);
+        b.git({"switch", "-q", "-c", "dev"});
+        // Both under one folder that is not a repository.
+        QTemporaryDir holder;
+        const QString root = QDir(holder.path()).canonicalPath();
+        auto move = [&](const QString& from, const QString& to) { return QDir().rename(QDir(from).canonicalPath(), root + u'/' + to); };
+        QVERIFY(move(a.path(), u"proj-a"_s));
+        QVERIFY(move(b.path(), u"proj-b"_s));
+        Window w;
+        w.show();
+        QVERIFY(w.openFolder(remote(root)));
+        RepositorySet* set = w.repositories();
+        QTRY_VERIFY_WITH_TIMEOUT(set && !set->searching() && set->entries().size() == 2, kTimeout);
+        QVERIFY(set->several());
+        for (GitRepository* r : set->repositories()) QTRY_VERIFY_WITH_TIMEOUT(r->loaded(), kTimeout);
+        QVERIFY(w.openFile(remote(root + u"/proj-b/b.txt"_s)));
+        QTRY_COMPARE_WITH_TIMEOUT(w.statusBarWidget()->branchText(), u"⎇ proj-b: dev"_s, kTimeout);
+        QVERIFY(w.openFile(remote(root + u"/proj-a/a.txt"_s)));
+        QTRY_COMPARE_WITH_TIMEOUT(w.statusBarWidget()->branchText(), u"⎇ proj-a: main ●"_s, kTimeout);
+        SideBar* side = w.sideBar();
+        QAbstractItemModel* model = side->tree()->model();
+        QTRY_COMPARE_WITH_TIMEOUT(model->data(side->indexOf(remote(root + u"/proj-b"_s)), FileTreeModel::BranchRole).toString(), u"dev"_s,
+                                  kTimeout);
+        side->reveal(remote(root + u"/proj-a/a.txt"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(model->data(side->indexOf(remote(root + u"/proj-a/a.txt"_s))).toString(), u"a.txt  M"_s, kTimeout);
+        // Moved back for the GitTestRepos to clean up.
+        QVERIFY(QDir().rename(root + u"/proj-a"_s, a.path()));
+        QVERIFY(QDir().rename(root + u"/proj-b"_s, b.path()));
     }
 
     // Outside a repository, a file on a server is compared with the file as saved.
