@@ -26,6 +26,7 @@
 
 class RepositoryWindow;
 class RepositorySet;
+class RepositoriesPanel;
 
 class QTimer;
 class QAction;
@@ -331,6 +332,9 @@ public:
     // MR-02: the current repository again, from the current document.
     void chooseRepository();
     void repositoriesChanged();
+    // MR-05: the side bar's view of the folder's repositories (made if needed).
+    RepositoriesPanel* repositoriesPanel();
+    void showRepositories();
     // MR-03: a list of the folder's repositories; `chosen` gets the one picked.
     void pickRepository(std::function<void(GitRepository*)> chosen);
     // GT-01: the repository window of `folder` (empty: this window's folder or document's).
@@ -559,6 +563,9 @@ private:
     QStackedWidget* sideStack_ = nullptr;
     QToolButton* explorerButton_ = nullptr;
     QToolButton* searchButton_ = nullptr;
+    // MR-05: in a folder of several repositories, a view of them all.
+    QToolButton* repositoriesButton_ = nullptr;
+    RepositoriesPanel* repositoriesPanel_ = nullptr;
     QWidget* sidePanel();
     void showSidePage(QWidget* page);
     // B-22: Find in Files' Replace (FindInFilesPanel::Replacer).

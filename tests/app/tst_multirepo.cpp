@@ -26,6 +26,11 @@
 #include "ui/SideBar.h"
 #include "ui/StatusBar.h"
 #include "ui/git/RepositoryWindow.h"
+#include "ui/git/RepositoriesPanel.h"
+
+#include <QLabel>
+#include <QPushButton>
+#include <QTreeWidget>
 
 using namespace Qt::StringLiterals;
 
@@ -246,6 +251,78 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT((opened = RepositoryWindow::of(a)) && opened->isVisible(), kTimeout);
         opened->close();
         QVERIFY(w.errors.isEmpty());
+    }
+
+    // MR-05: the view of them all: each one's state, Fetch All and Pull All.
+    void overview() {
+        QTemporaryDir tmp;
+        const QString root = QDir(tmp.path()).canonicalPath() + u"/projects"_s;
+        const QString remotes = QDir(tmp.path()).canonicalPath() + u"/remotes"_s;
+        // a and c follow a remote that has a commit more; c has a change in the way; b has no remote.
+        for (const QString& name : {u"a"_s, u"c"_s}) {
+            const QString bare = remotes + u'/' + name + u".git"_s;
+            QVERIFY(QDir().mkpath(bare));
+            QVERIFY(git(bare, {u"init"_s, u"-q"_s, u"--bare"_s, u"-b"_s, u"main"_s}));
+            QVERIFY(makeRepository(root + u'/' + name, u"main"_s));
+            QVERIFY(git(root + u'/' + name, {u"remote"_s, u"add"_s, u"origin"_s, bare}));
+            QVERIFY(git(root + u'/' + name, {u"push"_s, u"-q"_s, u"-u"_s, u"origin"_s, u"main"_s}));
+            const QString other = tmp.path() + u"/other-"_s + name;
+            QVERIFY(git(tmp.path(), {u"clone"_s, u"-q"_s, bare, other}));
+            QVERIFY(git(other, {u"config"_s, u"user.name"_s, u"Other"_s}) && git(other, {u"config"_s, u"user.email"_s, u"o@example.com"_s}));
+            QVERIFY(git(other, {u"config"_s, u"commit.gpgsign"_s, u"false"_s}));
+            QVERIFY(writeFile(other + u"/readme.txt"_s, "one\ntwo\n"));
+            QVERIFY(git(other, {u"commit"_s, u"-q"_s, u"-am"_s, u"Second"_s}) && git(other, {u"push"_s, u"-q"_s}));
+        }
+        QVERIFY(writeFile(root + u"/c/readme.txt"_s, "mine\n"));
+        QVERIFY(makeRepository(root + u"/b"_s, u"main"_s));
+
+        Window w;
+        w.show();
+        QVERIFY(w.openFolder(root));
+        QTRY_VERIFY_WITH_TIMEOUT(!w.repositories()->searching() && w.repositories()->entries().size() == 3, kTimeout);
+        for (GitRepository* r : w.repositories()->repositories()) QTRY_VERIFY_WITH_TIMEOUT(r->loaded(), kTimeout);
+        w.commands().action(u"show_repositories"_s)->trigger();
+        RepositoriesPanel* panel = w.repositoriesPanel();
+        QTRY_VERIFY(panel->isVisible());
+        QTreeWidget* list = panel->list();
+        QCOMPARE(list->topLevelItemCount(), 3);
+        auto row = [&](const QString& name) {
+            for (int i = 0; i < list->topLevelItemCount(); ++i)
+                if (list->topLevelItem(i)->text(RepositoriesPanel::Name) == name) return list->topLevelItem(i);
+            return static_cast<QTreeWidgetItem*>(nullptr);
+        };
+        QVERIFY(row(u"a"_s) && row(u"b"_s) && row(u"c"_s));
+        QCOMPARE(row(u"a"_s)->text(RepositoriesPanel::Branch), u"main"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(row(u"c"_s)->text(RepositoriesPanel::State), u"● 1"_s, kTimeout);
+        QCOMPARE(row(u"a"_s)->text(RepositoriesPanel::State), QString());
+
+        // Fetch All: how far behind each one is.
+        panel->fetchButton()->click();
+        QVERIFY(!panel->fetchButton()->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(!panel->busy(), kTimeout);
+        QTRY_COMPARE_WITH_TIMEOUT(row(u"a"_s)->text(RepositoriesPanel::State), u"↓1"_s, kTimeout);
+        QTRY_COMPARE_WITH_TIMEOUT(row(u"c"_s)->text(RepositoriesPanel::State), u"● 1  ↓1"_s, kTimeout);
+        QCOMPARE(panel->summary()->text(), u"2 repositories fetched."_s);
+        shot(&w, u"multirepo-overview"_s);
+
+        // Pull All: a is brought up to date; c's change is in the way, and it says so.
+        panel->pullButton()->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!panel->busy(), kTimeout);
+        QTRY_COMPARE_WITH_TIMEOUT(row(u"a"_s)->text(RepositoriesPanel::State), QString(), kTimeout);
+        QVERIFY2(row(u"c"_s)->text(RepositoriesPanel::State).startsWith(u"⚠"_s), qPrintable(row(u"c"_s)->text(RepositoriesPanel::State)));
+        QCOMPARE(panel->summary()->text(), u"1 repository pulled. This one could not be: c."_s);
+        QFile pulled(root + u"/a/readme.txt"_s);
+        QVERIFY(pulled.open(QIODevice::ReadOnly));
+        QCOMPARE(pulled.readAll(), "one\ntwo\n");
+        shot(&w, u"multirepo-pulled"_s);
+
+        // Enter opens the one chosen in its window.
+        list->setCurrentItem(row(u"b"_s));
+        QTest::keyClick(list, Qt::Key_Return);
+        RepositoryWindow* opened = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((opened = RepositoryWindow::of(w.repositories()->repositoryOf(root + u"/b/readme.txt"_s))) && opened->isVisible(),
+                                 kTimeout);
+        opened->close();
     }
 
     // MR-03: none found says so.

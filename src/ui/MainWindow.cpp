@@ -71,6 +71,7 @@
 #include "app/WindowManager.h"
 #include "git/GitRepository.h"
 #include "git/RepositorySet.h"
+#include "ui/git/RepositoriesPanel.h"
 #include "ui/git/RepositoryWindow.h"
 #include "fs/FileSystem.h"
 #include "editor/EditorView.h"
@@ -455,6 +456,7 @@ void MainWindow::applySettings() {
         }
         if (!folder_.isEmpty()) findRepository();
     }
+    if (repositoriesPanel_) repositoriesPanel_->setPullRebase(settings_->settings().gitPullRebase);
 }
 
 // Phase 7: how connections run ssh. The same for every window (they read the same file).
@@ -812,6 +814,9 @@ QWidget* MainWindow::sidePanel() {
     };
     explorerButton_ = view(tr("Explorer"), tr("The folder's files (Cmd/Ctrl+Shift+E)"));
     searchButton_ = view(tr("Search"), tr("Find and replace in the folder's files (Cmd/Ctrl+Shift+F)"));
+    repositoriesButton_ = view(tr("Repositories"), tr("The git repositories of the folder's projects"));
+    repositoriesButton_->setVisible(repositories_ && repositories_->several());
+    connect(repositoriesButton_, &QToolButton::clicked, this, &MainWindow::showRepositories);
     row->addStretch();
     connect(explorerButton_, &QToolButton::clicked, this, [this] {
         if (sideBar_ && !folder_.isEmpty()) showSidePage(sideBar_);
@@ -838,6 +843,7 @@ void MainWindow::showSidePage(QWidget* page) {
     explorerButton_->setChecked(page == sideBar_);
     explorerButton_->setEnabled(sideBar_ && !folder_.isEmpty());
     searchButton_->setChecked(page == findInFiles_);
+    repositoriesButton_->setChecked(page && page == repositoriesPanel_);
     if (sidePanel_->isHidden()) {
         sidePanel_->show();
         body_->setSizes({sideBarWidth_, std::max(width() - sideBarWidth_, 200)});
@@ -1931,6 +1937,7 @@ void MainWindow::createMenus() {
     QMenu* gitMenu = menuBar()->addMenu(tr("&Git"));
     command(gitMenu, "open_repository", tr("Open &Repository"), [this] { openRepository(); });
     command(gitMenu, "switch_branch", tr("Switch &Branch…"), [this] { switchBranch(); });
+    command(gitMenu, "show_repositories", tr("Repositories of the &Folder"), [this] { showRepositories(); });
     gitMenu->addSeparator();
     command(gitMenu, "git_file_history", tr("File &History"), [this] { gitFileHistory(); });
     command(gitMenu, "git_blame", tr("Bl&ame"), [this] { gitBlame(); });
@@ -2042,6 +2049,12 @@ void MainWindow::focusZone(int step) {
             findInFiles_->findField()->setFocus();
             break;
         }
+        if (repositoriesPanel_ && sideStack_->currentWidget() == repositoriesPanel_) {
+            QTreeWidget* list = repositoriesPanel_->list();
+            if (!list->currentItem() && list->topLevelItemCount() > 0) list->setCurrentItem(list->topLevelItem(0));
+            list->setFocus();
+            break;
+        }
         QTreeView* tree = sideBar_->tree();
         if (!tree->currentIndex().isValid()) tree->setCurrentIndex(tree->model()->index(0, 0, tree->rootIndex()));
         tree->setFocus();
@@ -2087,7 +2100,8 @@ void MainWindow::announceZone() {
 void MainWindow::zoneChanged() {
     // K-03: the zone with the focus is framed apart (the style sheet's zoneFocus).
     const Zone zone = zoneOf(QApplication::focusWidget());
-    for (QWidget* w : {static_cast<QWidget*>(sideBar_), static_cast<QWidget*>(statusBar_), static_cast<QWidget*>(findInFiles_)}) {
+    for (QWidget* w : {static_cast<QWidget*>(sideBar_), static_cast<QWidget*>(statusBar_), static_cast<QWidget*>(findInFiles_),
+                       static_cast<QWidget*>(repositoriesPanel_)}) {
         if (!w) continue;
         const bool focused = zoneOf(QApplication::focusWidget()) != Zone::Editors && w->isAncestorOf(QApplication::focusWidget());
         if (w->property("zoneFocus").toBool() == focused) continue;
@@ -2748,6 +2762,10 @@ void MainWindow::findRepository() {
 void MainWindow::repositoriesChanged() {
     if (!repositories_ || repositories_->folder() != folder_) return;
     chooseRepository();
+    // MR-05: the view of them all, in a folder of several.
+    if (repositoriesButton_) repositoriesButton_->setVisible(repositories_->several());
+    if (!repositories_->several() && repositoriesPanel_ && sideStack_->currentWidget() == repositoriesPanel_ && sideBar_)
+        showSidePage(sideBar_);
     if (sideBar_) {
         // MR-04: each one's branch beside its folder (the folder's own is the window's title).
         QStringList roots;
@@ -2777,7 +2795,7 @@ void MainWindow::chooseRepository() {
         } else {
             if (DocumentTab* tab = currentDocument(); tab && !tab->path().isEmpty()) chosen = repositories_->repositoryOf(tab->path());
             if (!chosen && repository_ && all.contains(repository_.data())) chosen = repository_;
-            if (!chosen && all.size() == 1) chosen = all.first();
+            if (!chosen && all.size() == 1 && !repositories_->searching()) chosen = all.first();
         }
     }
     if (chosen == repository_) return;
@@ -2852,6 +2870,37 @@ void MainWindow::pickRepository(std::function<void(GitRepository*)> chosen) {
         chosen(repositories->at(id));
     });
     repositoryPanel_->open(items, tr("Repository"));
+}
+
+RepositoriesPanel* MainWindow::repositoriesPanel() {
+    if (!repositoriesPanel_) {
+        sidePanel();
+        repositoriesPanel_ = new RepositoriesPanel(sideStack_);
+        sideStack_->addWidget(repositoriesPanel_);
+        repositoriesPanel_->list()->installEventFilter(this);  // K-05: Esc goes back to the document
+        repositoriesPanel_->setRepositories(repositories_);
+        repositoriesPanel_->setPullRebase(settings_->settings().gitPullRebase);
+        connect(repositoriesPanel_, &RepositoriesPanel::openRequested, this,
+                [this](GitRepository* repository) { openRepository(repository->root()); });
+        connect(repositoriesPanel_, &RepositoriesPanel::revealRequested, this, [this](const QString& path) {
+            if (!sideBar_ || path.isEmpty()) return;
+            showSidePage(sideBar_);
+            sideBar_->reveal(path);
+        });
+    }
+    return repositoriesPanel_;
+}
+
+void MainWindow::showRepositories() {
+    // MR-05: only a folder of several has them; a repository's folder opens its window.
+    if (!repositories_ || !repositories_->several() || repositories_->folder() != folder_) {
+        openRepository();
+        return;
+    }
+    showSidePage(repositoriesPanel());
+    QTreeWidget* list = repositoriesPanel_->list();
+    if (!list->currentItem() && list->topLevelItemCount() > 0) list->setCurrentItem(list->topLevelItem(0));
+    list->setFocus();
 }
 
 void MainWindow::openRepository(const QString& from, std::function<void(RepositoryWindow*)> then) {
@@ -4929,7 +4978,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
         // goes back to the document from there and from the side bar.
         auto* widget = qobject_cast<QWidget*>(watched);
         const bool inStatusBar = widget && statusBar_->isAncestorOf(widget);
-        const bool inSideBar = sideBar_ && watched == sideBar_->tree();
+        const bool inSideBar = (sideBar_ && watched == sideBar_->tree()) || (repositoriesPanel_ && watched == repositoriesPanel_->list());
         if ((inStatusBar || inSideBar) && key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
             if (DocumentTab* tab = currentDocument()) tab->setFocus();
             return true;
