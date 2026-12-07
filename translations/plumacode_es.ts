@@ -4980,6 +4980,18 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>There is no git repository in the folder or in its subfolders. The &quot;gitRepositoryScanDepth&quot; setting says how many levels of subfolders are looked into.</source>
         <translation>No hay ningún repositorio de git en la carpeta ni en sus subcarpetas. El ajuste &quot;gitRepositoryScanDepth&quot; indica cuántos niveles de subcarpetas se revisan.</translation>
     </message>
+    <message>
+        <source>Repositories</source>
+        <translation>Repositorios</translation>
+    </message>
+    <message>
+        <source>The git repositories of the folder&apos;s projects</source>
+        <translation>Los repositorios de git de los proyectos de la carpeta</translation>
+    </message>
+    <message>
+        <source>Repositories of the &amp;Folder</source>
+        <translation>Repositorios de la &amp;carpeta</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -5801,6 +5813,157 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Folders</source>
         <translation>Carpetas</translation>
+    </message>
+</context>
+<context>
+    <name>RepositoriesPanel</name>
+    <message>
+        <source>&amp;Fetch All</source>
+        <translation>&amp;Fetch de todos</translation>
+    </message>
+    <message>
+        <source>Fetch every repository&apos;s remotes (Pull and Push then say how far each one is)</source>
+        <translation>Hace fetch de los remotos de cada repositorio (luego se ve cuánto le falta a cada uno)</translation>
+    </message>
+    <message>
+        <source>P&amp;ull All</source>
+        <translation>P&amp;ull de todos</translation>
+    </message>
+    <message>
+        <source>Bring the remote branch&apos;s commits into each repository&apos;s current branch</source>
+        <translation>Trae los commits de la rama remota a la rama actual de cada repositorio</translation>
+    </message>
+    <message>
+        <source>Repositories</source>
+        <translation>Repositorios</translation>
+    </message>
+    <message>
+        <source>Repository</source>
+        <translation>Repositorio</translation>
+    </message>
+    <message>
+        <source>Branch</source>
+        <translation>Rama</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Estado</translation>
+    </message>
+    <message>
+        <source>Open in &amp;Git</source>
+        <translation>Abrir en &amp;git</translation>
+    </message>
+    <message>
+        <source>Show in &amp;Explorer</source>
+        <translation>Mostrar en el &amp;explorador</translation>
+    </message>
+    <message>
+        <source>&amp;Fetch</source>
+        <translation>&amp;Fetch</translation>
+    </message>
+    <message>
+        <source>&amp;Pull</source>
+        <translation>&amp;Pull</translation>
+    </message>
+    <message>
+        <source>Looking for repositories…</source>
+        <translation>Buscando repositorios…</translation>
+    </message>
+    <message>
+        <source>No repositories in this folder.</source>
+        <translation>No hay repositorios en esta carpeta.</translation>
+    </message>
+    <message>
+        <source>1 file changed</source>
+        <translation>1 archivo cambiado</translation>
+    </message>
+    <message>
+        <source>%1 files changed</source>
+        <translation>%1 archivos cambiados</translation>
+    </message>
+    <message>
+        <source>%1 to push, %2 to pull (from %3)</source>
+        <translation>%1 para push, %2 para pull (de %3)</translation>
+    </message>
+    <message>
+        <source>Even with %1</source>
+        <translation>Al día con %1</translation>
+    </message>
+    <message>
+        <source>Follows no remote branch</source>
+        <translation>No sigue ninguna rama remota</translation>
+    </message>
+    <message>
+        <source>None of them has a remote.</source>
+        <translation>Ninguno tiene remoto.</translation>
+    </message>
+    <message>
+        <source>None of them follows a remote branch.</source>
+        <translation>Ninguno sigue una rama remota.</translation>
+    </message>
+    <message>
+        <source>Waiting to fetch…</source>
+        <translation>Esperando para hacer fetch…</translation>
+    </message>
+    <message>
+        <source>Waiting to pull…</source>
+        <translation>Esperando para hacer pull…</translation>
+    </message>
+    <message>
+        <source>Fetching…</source>
+        <translation>Haciendo fetch…</translation>
+    </message>
+    <message>
+        <source>Pulling…</source>
+        <translation>Haciendo pull…</translation>
+    </message>
+    <message>
+        <source>Changes in the way: open it to pull</source>
+        <translation>Hay cambios que lo impiden: ábrelo para hacer pull</translation>
+    </message>
+    <message>
+        <source>Stopped with conflicts: open it to resolve them</source>
+        <translation>Se ha parado con conflictos: ábrelo para resolverlos</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Cancelado</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Ha fallado</translation>
+    </message>
+    <message>
+        <source>Fetching… %1 of %2</source>
+        <translation>Haciendo fetch… %1 de %2</translation>
+    </message>
+    <message>
+        <source>Pulling… %1 of %2</source>
+        <translation>Haciendo pull… %1 de %2</translation>
+    </message>
+    <message>
+        <source>1 repository fetched.</source>
+        <translation>Fetch hecho en 1 repositorio.</translation>
+    </message>
+    <message>
+        <source>%1 repositories fetched.</source>
+        <translation>Fetch hecho en %1 repositorios.</translation>
+    </message>
+    <message>
+        <source>1 repository pulled.</source>
+        <translation>Pull hecho en 1 repositorio.</translation>
+    </message>
+    <message>
+        <source>%1 repositories pulled.</source>
+        <translation>Pull hecho en %1 repositorios.</translation>
+    </message>
+    <message>
+        <source>This one could not be: %1.</source>
+        <translation>En este no se ha podido: %1.</translation>
+    </message>
+    <message>
+        <source>These could not be: %1.</source>
+        <translation>En estos no se ha podido: %1.</translation>
     </message>
 </context>
 <context>

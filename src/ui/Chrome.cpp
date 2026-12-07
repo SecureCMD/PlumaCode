@@ -50,8 +50,8 @@ QTreeView::item:selected, QListView::item:selected, QListWidget::item:selected {
     background: ${highlight}; color: ${highlightText};
 }
 QHeaderView::section { background: ${background}; color: ${text}; border: none; padding: 1px 4px; }
-SideBar { background: ${background}; border-right: 3px double ${border}; }
-SideBar QLabel { color: ${text}; background: transparent; }
+SideBar, RepositoriesPanel { background: ${background}; border-right: 3px double ${border}; }
+SideBar QLabel, RepositoriesPanel QLabel { color: ${text}; background: transparent; }
 
 FindBar, GoToLineBar, FindInFilesPanel, QuickPanel, InfoBar, QDialog, QMessageBox {
     background: ${panel}; color: ${panelText};
@@ -90,7 +90,7 @@ QStatusBar::item { border: none; }
 QStatusBar QLabel, QStatusBar QToolButton { color: ${statusBarText}; }
 
 /* K-03: the zone with the focus, framed apart (the groups have activeGroup). */
-SideBar[zoneFocus="true"] { border: 3px double ${activeBorder}; }
+SideBar[zoneFocus="true"], RepositoriesPanel[zoneFocus="true"] { border: 3px double ${activeBorder}; }
 StatusBar[zoneFocus="true"] { border-top: 1px solid ${activeBorder}; }
 StatusBar QToolButton:focus { background: ${highlight}; color: ${highlightText}; }
 FindInFilesPanel[zoneFocus="true"] { border: 3px double ${panelText}; }
