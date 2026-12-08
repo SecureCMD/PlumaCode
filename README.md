@@ -150,9 +150,11 @@ JSON file is coloured only where it is shown, so jumping anywhere in one of hund
 of several GB, paints at once; its folding comes in the background. **Edit → Format JSON**
 puts a value on each line, indented as the document is, and **Edit → Minify JSON** takes the
 whitespace out; both run in the background (Cancel in the bar above the document) and one undo
-takes them back. Only whitespace moves: strings, numbers and comments keep every byte. A JSON
-file that is a single line of over 1 MB (minified) offers to be formatted when it opens:
-editing a very long line is slow, as Scintilla lays it out whole at every change. A text file
+takes them back. Only whitespace moves: strings, numbers and comments keep every byte. A text
+file with a line of over 256 KB (a minified JSON or JavaScript file) opens in the large file
+view, as does the result of minifying: the code editor lays a line out whole at every change,
+which takes about 0.45 s a MB. Its bar offers **Format JSON**, which puts the text back in the
+code editor, and **Open in the Code Editor**; undo goes back across both. A text file
 that would take more than 60% of the computer's memory asks first, and opens in the large file
 view instead (or the hex editor).
 

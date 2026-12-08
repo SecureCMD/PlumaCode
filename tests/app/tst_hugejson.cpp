@@ -194,6 +194,7 @@ private slots:
     void large();
     void minified();
     void formatOffered();
+    void minifyToLargeView();
     void tooLargeForMemory();
 
 private:
@@ -377,6 +378,12 @@ void TestHugeJson::large() {
 // the line is coloured whole (long runs of one style are much slower to lay out): about 30 ms per
 // MB here, measured and reported; the large file view is the one for such files (tst_largeview).
 void TestHugeJson::minified() {
+    // JS-02: the code editor itself with a long line (JS-06 sends it to the large file view).
+    struct Restore {
+        qint64 was = DocumentTab::jsonLongLine();
+        ~Restore() { DocumentTab::setJsonLongLine(was); }
+    } restore;
+    DocumentTab::setJsonLongLine(qint64(1) << 40);
     qint64 mb = qEnvironmentVariable("PLUMACODE_MINIFIED_MB").toLongLong();
     if (mb <= 0) mb = 20;
     const QString path = dir_.filePath(QStringLiteral("minified.json"));
@@ -474,16 +481,50 @@ void TestHugeJson::formatOffered() {
     window.resize(900, 600);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto undo = [&window] { window.commands().action(QStringLiteral("undo"))->trigger(); };
+
+    // JS-06: a line too long for the code editor opens in the large file view, which says so.
     open(window, path);
     DocumentTab* tab = window.currentDocument();
     EditorView* editor = tab->editor();
     InfoBar* bar = tab->infoBar();
+    QVERIFY(tab->isLargeView());
     QVERIFY(bar->isVisible());
     QVERIFY2(bar->text().contains(u"3.0 MB"), qPrintable(bar->text()));
     QVERIFY(bar->actionTexts().contains(QStringLiteral("Format JSON")));
+    QVERIFY(bar->actionTexts().contains(QStringLiteral("Open in the Code Editor")));
+    QVERIFY(!tab->isModified());
 
-    // Cancelled: as it was, editable.
+    // Formatted: in the code editor, changed; undo goes back to the large view, as it was.
     QVERIFY(bar->trigger(QStringLiteral("Format JSON")));
+    QVERIFY(tab->isReformatting());
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
+    QVERIFY(!tab->isLargeView());
+    QVERIFY(editor->send(SCI_GETLINECOUNT) > 100000);
+    QVERIFY(tab->isModified());
+    const QByteArray unit = editor->indentUnit();  // the document's indentation
+    const QByteArray start = "[\n" + unit + "{\n" + unit + unit + "\"id\": 0,";
+    QCOMPARE(QByteArray(editor->text().data(), start.size()), start);
+    undo();
+    QVERIFY(tab->isLargeView());
+    QVERIFY(!tab->isModified());
+    QCOMPARE(tab->largeView()->buffer().bytes(), json);
+
+    // Asked for in the code editor: there, without the notice again.
+    tab->reformatJson(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
+    undo();
+    QVERIFY(tab->isLargeView());
+    QVERIFY(!tab->isModified());
+    window.commands().action(QStringLiteral("toggle_large_view"))->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->isLoading(), 20000);
+    QVERIFY(!tab->isLargeView());
+    QCOMPARE(editor->send(SCI_GETLINECOUNT), sptr_t(1));
+    QVERIFY(!bar->isVisible());
+    QVERIFY(!tab->isModified());
+
+    // There, cancelled: as it was, editable.
+    tab->reformatJson(false);
     QVERIFY(tab->isReformatting());
     QVERIFY(editor->send(SCI_GETREADONLY));
     tab->cancelReformat();
@@ -493,17 +534,13 @@ void TestHugeJson::formatOffered() {
     QCOMPARE(editor->send(SCI_GETLINECOUNT), sptr_t(1));
     QVERIFY(!tab->isModified());
 
-    // Formatted: a value per line, in one undo step.
+    // Formatted and minified back (it stays in the code editor): the file's bytes, in two undo steps.
     tab->reformatJson(false);
     QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
-    QVERIFY(!editor->send(SCI_GETREADONLY));
     QVERIFY(editor->send(SCI_GETLINECOUNT) > 100000);
-    QVERIFY(tab->isModified());
-    const QByteArray unit = editor->indentUnit();  // the document's indentation
-    const QByteArray start = "[\n" + unit + "{\n" + unit + unit + "\"id\": 0,";
-    QCOMPARE(QByteArray(editor->text().data(), start.size()), start);
-    tab->reformatJson(true);  // and minified back: the file's bytes
+    tab->reformatJson(true);
     QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
+    QVERIFY(!tab->isLargeView());
     QCOMPARE(QByteArray(editor->text().data(), editor->text().size()), json + "\n");  // and a line end
     editor->send(SCI_UNDO);
     QVERIFY(editor->send(SCI_GETLINECOUNT) > 100000);
@@ -517,6 +554,68 @@ void TestHugeJson::formatOffered() {
     QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 5000);
     QVERIFY2(bar->isVisible() && bar->text().contains(u"not closed"), qPrintable(bar->text()));
     QCOMPARE(editor->send(SCI_GETLINECOUNT), sptr_t(1));
+}
+
+// JS-06: minifying a file in the code editor shows the result in the large file view (one line
+// is too long for the code editor); undo goes back to the code editor's text; saved, the file
+// has the result.
+void TestHugeJson::minifyToLargeView() {
+    const QString path = dir_.filePath(QStringLiteral("formatted.json"));
+    QByteArray json = "[\n";
+    for (int i = 0; json.size() < 2 * 1024 * 1024; ++i) json += record(i);
+    json += "  {}\n]\n";
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(json);
+    }
+    Window window;
+    window.resize(900, 600);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    open(window, path);
+    DocumentTab* tab = window.currentDocument();
+    EditorView* editor = tab->editor();
+    QVERIFY(!tab->isLargeView());
+    editor->send(SCI_GOTOPOS, 10);
+
+    tab->reformatJson(true);
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
+    QVERIFY(tab->isLargeView());
+    QVERIFY(tab->isModified());
+    QVERIFY(tab->infoBar()->isVisible());
+    const QByteArray minified = tab->largeView()->buffer().bytes();
+    QVERIFY(minified.size() < json.size());
+    QVERIFY(!minified.trimmed().contains('\n'));
+    QTRY_VERIFY(tab->largeView()->lineCount().has_value());
+
+    // Typed in, then undone twice: the typing, and the minifying.
+    QTest::keyClick(tab->largeView(), Qt::Key_X);
+    QCOMPARE(tab->largeView()->buffer().bytes(), "x" + minified);
+    window.commands().action(QStringLiteral("undo"))->trigger();
+    QCOMPARE(tab->largeView()->buffer().bytes(), minified);
+    QVERIFY(tab->isLargeView());
+    window.commands().action(QStringLiteral("undo"))->trigger();
+    QVERIFY(!tab->isLargeView());
+    QVERIFY(!tab->isModified());
+    QCOMPARE(QByteArray(editor->text().data(), editor->text().size()), json);
+
+    // Again, and saved.
+    tab->reformatJson(true);
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
+    QVERIFY(tab->isLargeView());
+    QString error;
+    QCOMPARE(tab->save(path, &error), DocumentTab::SaveResult::Ok);
+    QVERIFY(!tab->isModified());
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), minified);
+    }
+    // Undo after saving: the code editor's text, which the file no longer has.
+    window.commands().action(QStringLiteral("undo"))->trigger();
+    QVERIFY(!tab->isLargeView());
+    QVERIFY(tab->isModified());
 }
 
 // JS-04: a text file that would take most of the memory asks first: the hex editor, as text
@@ -620,4 +719,5 @@ void TestHugeJson::tooLargeForMemory() {
 }
 
 QTEST_MAIN(TestHugeJson)
+
 #include "tst_hugejson.moc"
