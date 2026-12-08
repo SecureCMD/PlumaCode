@@ -584,6 +584,22 @@ void TestHugeJson::tooLargeForMemory() {
     while (!view->lineCount() && clock.elapsed() < 30000) QTest::qWait(10);
     QVERIFY(view->goToLine(3));
     QCOMPARE(tab->caretLine(), 3);
+    // The session keeps its file and place, never its text (it is not read whole): restored,
+    // in the large file view again.
+    {
+        QVERIFY(tab->isModified());
+        const QList<MainWindow::SessionTab> session = window.sessionTabs(true);
+        QCOMPARE(session.size(), 1);
+        QVERIFY(session[0].doc.large);
+        QVERIFY(!session[0].modified);
+        QVERIFY(session[0].doc.text.isEmpty());
+        QCOMPARE(qint64(session[0].view.caret), view->caret());
+        Window other;
+        other.restoreSession(session, 0);
+        QVERIFY(other.currentDocument() && other.currentDocument()->isLargeView());
+        QTRY_COMPARE(other.currentDocument()->largeView()->caret(), view->caret());
+        other.currentDocument()->largeView()->close();
+    }
     QVERIFY(window.save(tab));
     QVERIFY(!tab->isModified());
     QFile saved(path);

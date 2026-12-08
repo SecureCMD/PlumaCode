@@ -4650,6 +4650,12 @@ void MainWindow::updateTitle() {
     setWindowTitle(tab->fileName() + QStringLiteral("[*]") + folder + QStringLiteral(" — PlumaCode"));
 }
 
+bool MainWindow::confirmCloseLarge() {
+    for (DocumentTab* tab : documents())
+        if (tab->isLargeView() && !confirmClose(tab)) return false;
+    return true;
+}
+
 bool MainWindow::confirmCloseAll() {
     for (DocumentTab* tab : documents())
         if (!confirmClose(tab)) return false;
@@ -4673,7 +4679,10 @@ bool MainWindow::acceptClose() {
         // WS-04, WS-06: a window with a folder keeps its state with the folder; with hot exit
         // also its unsaved changes, without asking.
         if (!folder_.isEmpty() && session_) {
-            if (settings_->settings().hotExit && saveFolderState(true)) return true;
+            if (settings_->settings().hotExit) {
+                if (!confirmCloseLarge()) return false;
+                if (saveFolderState(true)) return true;
+            }
             if (!confirmCloseAll()) return false;
             saveFolderState(false);
             return true;
@@ -4681,7 +4690,10 @@ bool MainWindow::acceptClose() {
         return confirmCloseAll();
     }
     // F-06, hot exit: the session keeps the unsaved changes; nothing to ask.
-    if (session_ && settings_->settings().hotExit && session_->save(this, true)) return true;
+    if (session_ && settings_->settings().hotExit) {
+        if (!confirmCloseLarge()) return false;
+        if (session_->save(this, true)) return true;
+    }
     if (!confirmCloseAll()) return false;
     if (session_) session_->save(this, false);  // the open files, for next time
     return true;
@@ -4710,7 +4722,8 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
             list.append(s);
             continue;
         }
-        const bool modified = tab->isModified() && withUnsaved;
+        // JS-05: the large file view's changes are not kept (its text is not read whole).
+        const bool modified = tab->isModified() && withUnsaved && !tab->isLargeView();
         if (tab->isUntitled() && !modified) continue;
         if (tab->isLoading()) {
             // Still loading: its file, without a position.
@@ -4727,6 +4740,8 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
         s.doc.language = tab->language().name;
         s.doc.stamp = tab->diskStamp();
         s.doc.hex = tab->isHexView();
+        s.doc.large = tab->isLargeView();
+        if (LargeTextView* l = tab->largeView()) s.view = {qsizetype(l->anchor()), qsizetype(l->caret()), qsizetype(l->top())};
         s.modified = modified;
         if (modified) s.doc.text = tab->content();
         if (tab->isMarkdownView()) s.markdownSource = tab->markdownSourceMode() ? 1 : 0;
@@ -4775,7 +4790,7 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
                 tab->restore(path, s.doc.format, s.doc.language, s.doc.text, s.doc.stamp, s.doc.hex);
             } else {
                 QString error;
-                const DocumentTab::LoadResult result = tab->load(path, &error);
+                const DocumentTab::LoadResult result = s.doc.large ? tab->loadInLargeView(path, &error) : tab->load(path, &error);
                 if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
                     groupOf(tab)->removeTab(groupOf(tab)->indexOf(tab));
                     tab->deleteLater();
@@ -4793,6 +4808,10 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             auto place = [this, tab, view, bookmarks, baseAddress, charTable] {
                 applyRememberedMarkdownMode(tab);
                 if (TextTarget* target = tab->textTarget()) target->restoreViewState(view);
+                if (LargeTextView* l = tab->largeView()) {
+                    l->setSelection(view.anchor, view.caret);
+                    l->scrollTo(view.scroll);
+                }
                 if (HexEditor* h = tab->hexEditor()) {
                     h->view()->setBookmarks(bookmarks);
                     h->view()->setBaseAddress(baseAddress);
