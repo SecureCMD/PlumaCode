@@ -12,6 +12,8 @@
 #include <QPointer>
 #include <QSaveFile>
 #include <QTimeZone>
+
+#include <algorithm>
 #include <QThread>
 #include <QThreadPool>
 
@@ -275,9 +277,18 @@ bool writeAtomically(const QString& path, const QByteArray& bytes, QString* erro
 #else
     constexpr int kAttempts = 1;
 #endif
+    // JS-04: in pieces; macOS refuses a single write of 2 GB or more.
+    auto writeAll = [&bytes](QSaveFile& out) {
+        constexpr qsizetype kPiece = qsizetype(64) << 20;
+        for (qsizetype at = 0; at < bytes.size(); at += kPiece) {
+            const qsizetype n = std::min(kPiece, bytes.size() - at);
+            if (out.write(bytes.constData() + at, n) != n) return false;
+        }
+        return true;
+    };
     for (int attempt = 1;; ++attempt) {
         QSaveFile out(path);
-        if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size()) {
+        if (!out.open(QIODevice::WriteOnly) || !writeAll(out)) {
             *error = out.errorString();
             return false;  // writing itself failed: trying again will not help
         }

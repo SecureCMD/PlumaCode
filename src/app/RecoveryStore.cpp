@@ -15,14 +15,20 @@
 #include <algorithm>
 
 #include "editor/EditorView.h"
+#include "fs/FileSystem.h"
 #include "ui/DocumentTab.h"
 
 namespace {
 
 bool writeAtomically(const QString& path, const QByteArray& bytes) {
-    QSaveFile file(path);
-    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+    QString error;
+    return plumacode::writeAtomically(path, bytes, &error);  // in pieces (JS-04: over 2 GB)
 }
+
+// JS-04: a document this large is copied (on the GUI thread) and written at most once a
+// minute; a smaller one a second after a change, as before.
+constexpr qint64 kLargeDocument = qint64(256) << 20;
+constexpr qint64 kLargeEveryMs = 60000;
 
 QJsonObject describe(const DocumentTab* tab) {
     const plumacode::TextFormat& f = tab->format();
@@ -150,6 +156,12 @@ void RecoveryStore::backup(DocumentTab* tab) {
         it->backedUp = false;
         return;
     }
+    if (tab->contentSize() >= kLargeDocument && it->lastWrite.isValid() && it->lastWrite.elapsed() < kLargeEveryMs) {
+        dirty_.insert(tab);
+        if (!timer_->isActive()) timer_->start(int(kLargeEveryMs - it->lastWrite.elapsed()));
+        return;
+    }
+    it->lastWrite.start();
     it->backedUp = true;
     const QDir session(session_);
     const QString textPath = session.filePath(it->id + QStringLiteral(".txt"));

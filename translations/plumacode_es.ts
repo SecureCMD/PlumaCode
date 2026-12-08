@@ -608,6 +608,38 @@
         <source>The file changed on the server meanwhile: open it again.</source>
         <translation>El archivo ha cambiado en el servidor mientras tanto: vuelve a abrirlo.</translation>
     </message>
+    <message>
+        <source>This JSON has a line of %1 MB: typing in it is slow. Formatted, with a value on each line, it is not.</source>
+        <translation>Este JSON tiene una línea de %1 MB: escribir en ella es lento. Formateado, con un valor en cada línea, no lo es.</translation>
+    </message>
+    <message>
+        <source>Format JSON</source>
+        <translation>Formatear JSON</translation>
+    </message>
+    <message>
+        <source>Keep It on One Line</source>
+        <translation>Dejarlo en una línea</translation>
+    </message>
+    <message>
+        <source>Minifying the JSON…</source>
+        <translation>Minificando el JSON…</translation>
+    </message>
+    <message>
+        <source>Formatting the JSON…</source>
+        <translation>Formateando el JSON…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>The JSON was not minified: %1</source>
+        <translation>No se ha minificado el JSON: %1</translation>
+    </message>
+    <message>
+        <source>The JSON was not formatted: %1</source>
+        <translation>No se ha formateado el JSON: %1</translation>
+    </message>
 </context>
 <context>
     <name>DosFileDialog</name>
@@ -3070,6 +3102,25 @@ Doble clic para abrirlo</translation>
     </message>
 </context>
 <context>
+    <name>JsonFormat</name>
+    <message>
+        <source>A closing bracket on line %1 has no opening one.</source>
+        <translation>Un corchete o llave de cierre de la línea %1 no tiene el de apertura.</translation>
+    </message>
+    <message>
+        <source>A string on line %1 does not end.</source>
+        <translation>Una cadena de la línea %1 no termina.</translation>
+    </message>
+    <message>
+        <source>A bracket is not closed.</source>
+        <translation>Un corchete o llave no se cierra.</translation>
+    </message>
+    <message>
+        <source>%1 brackets are not closed.</source>
+        <translation>%1 corchetes o llaves no se cierran.</translation>
+    </message>
+</context>
+<context>
     <name>Jsonc</name>
     <message>
         <source>line %1: %2</source>
@@ -4991,6 +5042,34 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Repositories of the &amp;Folder</source>
         <translation>Repositorios de la &amp;carpeta</translation>
+    </message>
+    <message>
+        <source>Only a JSON document can be formatted or minified.</source>
+        <translation>Solo se puede formatear o minificar un documento JSON.</translation>
+    </message>
+    <message>
+        <source>Format &amp;JSON</source>
+        <translation>Formatear &amp;JSON</translation>
+    </message>
+    <message>
+        <source>Minif&amp;y JSON</source>
+        <translation>Mini&amp;ficar JSON</translation>
+    </message>
+    <message>
+        <source>%1 is %2 GB. As text it needs about %3 GB of memory, and this computer has %4 GB.</source>
+        <translation>%1 ocupa %2 GB. Como texto necesita unos %3 GB de memoria, y este equipo tiene %4 GB.</translation>
+    </message>
+    <message>
+        <source>The hex editor reads it as it is shown, with little memory.</source>
+        <translation>El editor hexadecimal lo lee a medida que se muestra, con poca memoria.</translation>
+    </message>
+    <message>
+        <source>Open in Hex Editor</source>
+        <translation>Abrir en el editor hexadecimal</translation>
+    </message>
+    <message>
+        <source>Open as Text Anyway</source>
+        <translation>Abrir como texto igualmente</translation>
     </message>
 </context>
 <context>
