@@ -25,13 +25,27 @@
 #include <algorithm>
 #include <vector>
 
+#include <sys/resource.h>
+
 #include "BenchFactor.h"
 #include "core/LanguageRegistry.h"
 #include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
+#include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
 
 namespace {
+
+// The most memory the process has had, in MB.
+qint64 peakMb() {
+    rusage usage{};
+    getrusage(RUSAGE_SELF, &usage);
+#ifdef Q_OS_MACOS
+    return usage.ru_maxrss >> 20;  // bytes
+#else
+    return usage.ru_maxrss >> 10;  // KB
+#endif
+}
 
 qint64 sizeMb() {
     const qint64 mb = qEnvironmentVariable("PLUMACODE_LARGE_MB").toLongLong();
@@ -39,8 +53,18 @@ qint64 sizeMb() {
 }
 
 class Window : public MainWindow {
+public:
+    HugeFileAnswer hugeAnswer = HugeFileAnswer::Open;
+    int hugeAsked = 0;
+    qint64 hugeNeeded = 0;
+
 protected:
     Answer askToSave(DocumentTab*) override { return Answer::Discard; }
+    HugeFileAnswer askToOpenHuge(const QString&, qint64, qint64 needed, qint64) override {
+        ++hugeAsked;
+        hugeNeeded = needed;
+        return hugeAnswer;
+    }
 };
 
 // Longest gap between ticks of a fast timer while it runs.
@@ -162,6 +186,8 @@ private slots:
     void sameAsLexilla();
     void large();
     void minified();
+    void formatOffered();
+    void tooLargeForMemory();
 
 private:
     QTemporaryDir dir_;
@@ -283,16 +309,21 @@ void TestHugeJson::large() {
     window.resize(1000, 700);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QElapsedTimer openClock;
+    openClock.start();
     open(window, path);
+    const qint64 opened = openClock.elapsed();
     EditorView* editor = window.currentDocument()->editor();
     const qint64 length = editor->send(SCI_GETLENGTH);
     const double factor = benchFactor();
 
+    qInfo("%lld MB in %lld lines: opened in %lld ms, memory %lld MB", length >> 20, qint64(editor->send(SCI_GETLINECOUNT)),
+          opened, peakMb());
     // The end at once, coloured.
     StallProbe probe;
     const qint64 toEnd = showAt(editor, length - 2000);
-    const sptr_t name = editor->send(SCI_POSITIONFROMLINE, editor->send(SCI_LINEFROMPOSITION, length - 2000) + 3);
-    QCOMPARE(editor->send(SCI_GETSTYLEAT, name + 4), sptr_t(SCE_JSON_PROPERTYNAME));
+    const sptr_t name = length - 2000 + editor->text().sliced(length - 2000).indexOf("\"name\"");
+    QCOMPARE(editor->send(SCI_GETSTYLEAT, name + 1), sptr_t(SCE_JSON_PROPERTYNAME));
     // The middle, too.
     const qint64 toMiddle = showAt(editor, length / 2);
 
@@ -302,8 +333,8 @@ void TestHugeJson::large() {
     QVERIFY(waitForFolding(editor, int(120000 * factor)));
     const qint64 folding = clock.elapsed();
     const qint64 stall = probe.worst();
-    qInfo("%lld MB: to the end %lld ms, to the middle %lld ms; all folded in %lld ms, longest stall %lld ms",
-          length >> 20, toEnd, toMiddle, folding, stall);
+    qInfo("%lld MB: to the end %lld ms, to the middle %lld ms; all folded in %lld ms, longest stall %lld ms, memory %lld MB",
+          length >> 20, toEnd, toMiddle, folding, stall, peakMb());
     QVERIFY2(toEnd < 100 * factor, "jumping to the end waited for the file to be coloured");
     QVERIFY2(toMiddle < 100 * factor, "jumping to the middle waited for the file to be coloured");
     QVERIFY2(stall < 50 * factor, "folding in the background blocked the interface");
@@ -326,6 +357,12 @@ void TestHugeJson::large() {
         qInfo("keystroke at %lld: p95 %.2f ms", at, p95);
         QVERIFY2(p95 < 16 * factor, "typing is too slow (NF-03)");
     }
+    // Saved (reported).
+    QElapsedTimer saveClock;
+    saveClock.start();
+    QVERIFY(window.save(window.currentDocument()));
+    QTRY_VERIFY_WITH_TIMEOUT(!window.currentDocument()->isModified(), 120000);
+    qInfo("saved in %lld ms, memory %lld MB", saveClock.elapsed(), peakMb());
 }
 
 // JS-02: a minified file, a single line of tens of MB (PLUMACODE_MINIFIED_MB, default 20),
@@ -411,6 +448,114 @@ void TestHugeJson::minified() {
     for (const auto& [where, p90] : keystrokes)
         QVERIFY2(p90 < 20 * double(length >> 20) * factor,
                  qPrintable(QStringLiteral("typing at the %1 of a long line is too slow").arg(QLatin1String(where))));
+}
+
+// JS-03: a minified file offers to be formatted; formatting runs in the background, read-only
+// meanwhile, and one undo takes it back; Cancel leaves it as it was; a broken one is refused.
+void TestHugeJson::formatOffered() {
+    const QString path = dir_.filePath(QStringLiteral("offer.json"));
+    QByteArray json = "[";
+    for (int i = 0; json.size() < 3 * 1024 * 1024; ++i)
+        json += "{\"id\":" + QByteArray::number(i) + ",\"s\":\"a {b} \\\"c\\\"\",\"n\":[1,2.5,null,{}]},";
+    json += "{}]";
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(json);
+    }
+    Window window;
+    window.resize(900, 600);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    open(window, path);
+    DocumentTab* tab = window.currentDocument();
+    EditorView* editor = tab->editor();
+    InfoBar* bar = tab->infoBar();
+    QVERIFY(bar->isVisible());
+    QVERIFY2(bar->text().contains(u"3.0 MB"), qPrintable(bar->text()));
+    QVERIFY(bar->actionTexts().contains(QStringLiteral("Format JSON")));
+
+    // Cancelled: as it was, editable.
+    QVERIFY(bar->trigger(QStringLiteral("Format JSON")));
+    QVERIFY(tab->isReformatting());
+    QVERIFY(editor->send(SCI_GETREADONLY));
+    tab->cancelReformat();
+    QVERIFY(!tab->isReformatting());
+    QVERIFY(!editor->send(SCI_GETREADONLY));
+    QTest::qWait(300);
+    QCOMPARE(editor->send(SCI_GETLINECOUNT), sptr_t(1));
+    QVERIFY(!tab->isModified());
+
+    // Formatted: a value per line, in one undo step.
+    tab->reformatJson(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
+    QVERIFY(!editor->send(SCI_GETREADONLY));
+    QVERIFY(editor->send(SCI_GETLINECOUNT) > 100000);
+    QVERIFY(tab->isModified());
+    const QByteArray unit = editor->indentUnit();  // the document's indentation
+    const QByteArray start = "[\n" + unit + "{\n" + unit + unit + "\"id\": 0,";
+    QCOMPARE(QByteArray(editor->text().data(), start.size()), start);
+    tab->reformatJson(true);  // and minified back: the file's bytes
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
+    QCOMPARE(QByteArray(editor->text().data(), editor->text().size()), json + "\n");  // and a line end
+    editor->send(SCI_UNDO);
+    QVERIFY(editor->send(SCI_GETLINECOUNT) > 100000);
+    editor->send(SCI_UNDO);
+    QCOMPARE(QByteArray(editor->text().data(), editor->text().size()), json);
+    QVERIFY(!tab->isModified());
+
+    // Brackets that do not pair: refused, and why.
+    editor->send(SCI_SETTEXT, 0, reinterpret_cast<sptr_t>("[1, {\"a\": 2}"));
+    tab->reformatJson(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 5000);
+    QVERIFY2(bar->isVisible() && bar->text().contains(u"not closed"), qPrintable(bar->text()));
+    QCOMPARE(editor->send(SCI_GETLINECOUNT), sptr_t(1));
+}
+
+// JS-04: a text file that would take most of the memory asks first: the hex editor, as text
+// anyway, or not at all. (The computer's memory is made small here.)
+void TestHugeJson::tooLargeForMemory() {
+    const QString path = dir_.filePath(QStringLiteral("memory.json"));
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("[\n");
+        QByteArray block;
+        for (qint64 i = 0; block.size() < (70 << 20);) block += record(i++);
+        f.write(block);
+        f.write("  {}\n]\n");
+    }
+    struct Restore {
+        ~Restore() { MainWindow::setPhysicalMemory(0); }
+    } restore;
+    Window window;
+    window.resize(900, 600);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    MainWindow::setPhysicalMemory(qint64(16) << 30);
+    window.hugeAnswer = MainWindow::HugeFileAnswer::Cancel;
+    QVERIFY(window.openFile(path));
+    QCOMPARE(window.hugeAsked, 0);
+    window.closeTab(window.currentDocument());
+
+    MainWindow::setPhysicalMemory(qint64(100) << 20);
+    QVERIFY(!window.openFile(path));
+    QCOMPARE(window.hugeAsked, 1);
+    // Two bytes a character and the lines: more than the file, less than four times it.
+    QVERIFY2(window.hugeNeeded > (140 << 20) && window.hugeNeeded < (280 << 20), qPrintable(QString::number(window.hugeNeeded)));
+    QVERIFY(!window.currentDocument() || window.currentDocument()->path() != QFileInfo(path).absoluteFilePath());
+
+    window.hugeAnswer = MainWindow::HugeFileAnswer::Hex;
+    QVERIFY(window.openFile(path));
+    QVERIFY(window.currentDocument()->isHexView());
+    QCOMPARE(window.currentDocument()->path(), QFileInfo(path).absoluteFilePath());
+    window.closeTab(window.currentDocument());
+
+    window.hugeAnswer = MainWindow::HugeFileAnswer::Open;
+    open(window, path);
+    QVERIFY(!window.currentDocument()->isHexView());
+    QCOMPARE(window.currentDocument()->editor()->language().lexer, "json");
 }
 
 QTEST_MAIN(TestHugeJson)

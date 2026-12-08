@@ -143,6 +143,19 @@ opened files are in **File → Open Recent**.
 **View → Command Palette…** (Cmd/Ctrl+Shift+P) runs any menu command by typing part of its
 name: `dupl` for Line: Duplicate Line, `py` for Language: Python.
 
+### Large files and JSON
+
+Files of hundreds of MB open without blocking the window, and typing in them stays instant. A
+JSON file is coloured only where it is shown, so jumping anywhere in one of hundreds of MB, or
+of several GB, paints at once; its folding comes in the background. **Edit → Format JSON**
+puts a value on each line, indented as the document is, and **Edit → Minify JSON** takes the
+whitespace out; both run in the background (Cancel in the bar above the document) and one undo
+takes them back. Only whitespace moves: strings, numbers and comments keep every byte. A JSON
+file that is a single line of over 1 MB (minified) offers to be formatted when it opens:
+editing a very long line is slow, as Scintilla lays it out whole at every change. A text file
+that would take more than 60% of the computer's memory asks first, and can open in the hex
+editor instead, which reads files of any size as they are shown.
+
 ### Changed lines
 
 A narrow bar next to the line numbers marks the lines you changed, as in VS Code: green for
@@ -796,7 +809,8 @@ for macOS next to it; commit the results.
 | `finder_extension_bundle` | The app carries the Finder extension, signed with its sandbox (macOS) |
 | `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents, each into the window of its folder |
 | `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
-| `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown |
+| `tst_jsonformat` | Format and Minify JSON: only whitespace moves (strings, escapes, comments, words kept apart), empty containers, JSON Lines, unbalanced brackets and unended strings refused with their line, a round trip, cancelling |
+| `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown; Format JSON offered for it, cancelled, undone in one step, refused when broken; a file too large for the memory asks first (hex editor, as text, or not) |
 | `plumamd_bench`, `startup_smoke` | Performance targets |
 
 `cmake --preset asan && cmake --build --preset asan && ctest --preset asan` runs the same tests

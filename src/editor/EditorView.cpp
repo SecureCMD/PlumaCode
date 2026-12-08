@@ -553,7 +553,10 @@ void EditorView::setContent(const QByteArray& utf8) {
 
 Scintilla::ILoader* EditorView::createLoader(qsizetype expectedBytes) {
     const auto lines = send(SCI_GETLINECOUNT);
-    auto* loader = reinterpret_cast<Scintilla::ILoader*>(send(SCI_CREATELOADER, uptr_t(expectedBytes), SC_DOCUMENTOPTION_DEFAULT));
+    // JS-04: past 2 GB, positions do not fit in Scintilla's default 32 bits (a file of 1 GB
+    // may grow there, or be UTF-16 that grows as UTF-8).
+    const sptr_t options = expectedBytes >= (qsizetype(1) << 30) ? SC_DOCUMENTOPTION_TEXT_LARGE : SC_DOCUMENTOPTION_DEFAULT;
+    auto* loader = reinterpret_cast<Scintilla::ILoader*>(send(SCI_CREATELOADER, uptr_t(expectedBytes), options));
     if (lines > 1) {
         // SCI_CREATELOADER also resets this view's line visibility (Scintilla 5.6.9: Editor.cxx,
         // Message::CreateLoader), after which only the first line is displayed. Giving the view

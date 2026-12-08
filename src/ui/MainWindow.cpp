@@ -52,6 +52,7 @@
 #include <QPointer>
 #include <QScopedValueRollback>
 #include <QScrollArea>
+#include <QLocale>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyleHints>
@@ -60,9 +61,11 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <cstring>
 #include <tuple>
 
 #include "app/CommandLine.h"
+#include "core/SystemMemory.h"
 #include "app/GitBase.h"
 #include "core/LineDiff.h"
 #include "core/ThemeImport.h"
@@ -1487,6 +1490,18 @@ void MainWindow::createMenus() {
     codeCommand(folding, "unfold_all", tr("Unfold A&ll"), &EditorView::unfoldAll);
     // E-06.
     codeCommand(edit, "move_to_brackets", tr("Go to &Matching Bracket"), &EditorView::goToMatchingBracket);
+    // JS-03: only on JSON (moving whitespace would break other code).
+    auto reformatJson = [this](bool minify) {
+        return [this, minify](EditorView* editor) {
+            if (!editor->language().lexer || std::strcmp(editor->language().lexer, "json") != 0) {
+                statusBar_->showMessage(tr("Only a JSON document can be formatted or minified."), 5000);
+                return;
+            }
+            currentDocument()->reformatJson(minify);
+        };
+    };
+    codeCommand(edit, "format_json", tr("Format &JSON"), reformatJson(false));
+    codeCommand(edit, "minify_json", tr("Minif&y JSON"), reformatJson(true));
 
     // HX-13..HX-15: the hex editor's tools on the selected bytes; only there.
     using HexToolFn = std::function<void(HexEditor*)>;
@@ -4068,6 +4083,21 @@ bool MainWindow::openFile(const QString& path) {
         return false;
     }
 
+    // JS-04: a text file that would take most of the memory: the hex editor reads it as shown.
+    bool inHex = false;
+    constexpr qint64 kLargeFile = qint64(64) << 20;
+    if (info.exists() && info.size() >= kLargeFile) {
+        const qint64 needed = DocumentTab::editorMemoryFor(absolute);
+        const qint64 memory = physicalMemory();
+        if (memory > 0 && needed > memory / 10 * 6) {
+            switch (askToOpenHuge(absolute, info.size(), needed, memory)) {
+            case HugeFileAnswer::Cancel: return false;
+            case HugeFileAnswer::Hex: inHex = true; break;
+            case HugeFileAnswer::Open: break;
+            }
+        }
+    }
+
     // An untitled, untouched tab is replaced instead of left behind.
     DocumentTab* current = currentDocument();
     DocumentTab* tab = current && current->isPristine() ? current : nullptr;
@@ -4079,7 +4109,8 @@ bool MainWindow::openFile(const QString& path) {
         tab->startNew(absolute);
     } else {
         QString error;
-        const DocumentTab::LoadResult result = tab->load(absolute, &error);  // HX-02: binaries in hex
+        const DocumentTab::LoadResult result =
+            inHex ? tab->loadInHex(absolute, &error) : tab->load(absolute, &error);  // HX-02: binaries in hex
         if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
             showError(tr("Open File"), tr("Cannot open %1:\n%2").arg(QDir::toNativeSeparators(absolute), error));
             ok = false;
@@ -5092,6 +5123,34 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     default: break;
     }
     return QMainWindow::eventFilter(watched, event);
+}
+
+namespace {
+qint64 givenMemory = 0;
+}
+
+qint64 MainWindow::physicalMemory() {
+    return givenMemory > 0 ? givenMemory : plumacode::physicalMemory();
+}
+
+void MainWindow::setPhysicalMemory(qint64 bytes) {
+    givenMemory = bytes;
+}
+
+MainWindow::HugeFileAnswer MainWindow::askToOpenHuge(const QString& path, qint64 size, qint64 needed, qint64 memory) {
+    auto gb = [](qint64 bytes) { return QLocale().toString(double(bytes) / (qint64(1) << 30), 'f', 1); };
+    QMessageBox box(QMessageBox::Warning, tr("Open File"),
+                    tr("%1 is %2 GB. As text it needs about %3 GB of memory, and this computer has %4 GB.")
+                        .arg(QFileInfo(path).fileName(), gb(size), gb(needed), gb(memory)),
+                    QMessageBox::Cancel, this);
+    box.setInformativeText(tr("The hex editor reads it as it is shown, with little memory."));
+    QPushButton* hex = box.addButton(tr("Open in Hex Editor"), QMessageBox::AcceptRole);
+    QPushButton* anyway = box.addButton(tr("Open as Text Anyway"), QMessageBox::DestructiveRole);
+    box.setDefaultButton(hex);
+    box.exec();
+    if (box.clickedButton() == hex) return HugeFileAnswer::Hex;
+    if (box.clickedButton() == anyway) return HugeFileAnswer::Open;
+    return HugeFileAnswer::Cancel;
 }
 
 MainWindow::Answer MainWindow::askToSave(DocumentTab* tab) {
