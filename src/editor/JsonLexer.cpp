@@ -23,7 +23,7 @@ constexpr Sci_Position kWindow = 256 * 1024;
 // The scan keeps its state about every this many bytes, to start from there.
 constexpr Sci_Position kMarkStep = 1 << 20;
 constexpr Sci_Position kChunk = 64 * 1024;
-// A line longer than this (minified code) is coloured from inside it, near what is shown.
+// A line longer than this (minified code) is folded from the scan's marks.
 constexpr Sci_Position kLongLine = 64 * 1024;
 // In the background, at each step: this many bytes read ahead, or folded (a few ms).
 constexpr Sci_Position kScanStep = 16 << 20;
@@ -125,19 +125,14 @@ public:
         Sci_Position from = Sci_Position(startPos);
         // Far ahead: only the end, the rest when it is shown.
         if (!exact_ && end - from > kWindow) from = end - kWindow;
-        const Sci_Position lineStart = doc->LineStart(doc->LineFromPosition(from));
+        // From the line's start, a long line (minified) too: Scintilla lays a line out by its
+        // runs of one style, and measures long runs of text that is not ASCII slowly (4 MB took
+        // seconds uncoloured, a tenth of a second coloured).
+        from = doc->LineStart(doc->LineFromPosition(from));
         int initStyle = SCE_JSON_DEFAULT;
-        if (from - lineStart <= kLongLine) {
-            // A line starts outside strings; in a comment only if the scan says so.
-            from = lineStart;
-            if (comments_ && from > 0 && nearMarks(from) && at(doc, from).state == State::BlockComment)
-                initStyle = SCE_JSON_BLOCKCOMMENT;
-        } else {
-            // Inside a long line (minified): from a bracket outside strings a little before,
-            // where Lexilla's lexer is in its default state too.
-            const Sci_Position restart = bracketAfter(doc, from - kLongLine, from);
-            from = restart >= 0 ? restart : lineStart;
-        }
+        // A line starts outside strings; in a comment only if the scan says so.
+        if (comments_ && from > 0 && nearMarks(from) && at(doc, from).state == State::BlockComment)
+            initStyle = SCE_JSON_BLOCKCOMMENT;
         inner_->Lex(Sci_PositionU(from), end - from, initStyle, doc);
         coloured_.add(from, end);
     }
@@ -271,15 +266,6 @@ private:
             return true;
         }
         return false;
-    }
-
-    // The first bracket outside strings and comments from `from` to `to` (-1: none).
-    Sci_Position bracketAfter(Scintilla::IDocument* doc, Sci_Position from, Sci_Position to) {
-        Sci_Position found = -1;
-        scan(doc, at(doc, from), to, [](Sci_Position, int) {}, [&found](Sci_Position pos, char c) {
-            if (found < 0 && (c == '{' || c == '[')) found = pos;
-        });
-        return found;
     }
 
     static void setLevel(Scintilla::IDocument* doc, Sci_Position line, int before, int after) {
