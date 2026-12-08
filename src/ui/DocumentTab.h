@@ -67,7 +67,7 @@ public:
     const DocumentTab* document() const { return primary_ ? primary_.data() : this; }
     // The views of this document.
     QList<DocumentTab*> views() const;
-    bool canHaveViews() const { return !isView() && !markdownActive_; }
+    bool canHaveViews() const { return !isView() && !markdownActive_ && !largeActive_; }  // JS-05: one large file view
     // G-10: a read-only preview of a Markdown `document`, for the group beside it: it follows
     // the text as it is typed and the caret. It is not one of views().
     static DocumentTab* previewOf(DocumentTab* document, QWidget* parent = nullptr);
