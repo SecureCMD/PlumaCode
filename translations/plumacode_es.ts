@@ -652,6 +652,26 @@
         <source>A file in the large file view cannot be shown in hexadecimal.</source>
         <translation>Un archivo de la vista de archivos grandes no se puede mostrar en hexadecimal.</translation>
     </message>
+    <message>
+        <source>Save the file first: formatting it here cannot be undone past its changes.</source>
+        <translation>Guarda antes el archivo: formatearlo aquí no se puede deshacer más allá de sus cambios.</translation>
+    </message>
+    <message>
+        <source>This file is too large to format here.</source>
+        <translation>Este archivo es demasiado grande para formatearlo aquí.</translation>
+    </message>
+    <message>
+        <source>Open in the Code Editor</source>
+        <translation>Abrir en el editor de código</translation>
+    </message>
+    <message>
+        <source>This text has a line of %1 MB, too long for the code editor: it is shown in the large file view, where typing in it is fast.</source>
+        <translation>Este texto tiene una línea de %1 MB, demasiado larga para el editor de código: se muestra en la vista de archivos grandes, donde escribir en ella es rápido.</translation>
+    </message>
+    <message>
+        <source>A file in the large file view is saved on this computer only.</source>
+        <translation>Un archivo de la vista de archivos grandes solo se guarda en este equipo.</translation>
+    </message>
 </context>
 <context>
     <name>DosFileDialog</name>

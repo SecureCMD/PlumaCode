@@ -1451,7 +1451,13 @@ void MainWindow::createMenus() {
         });
     };
     auto message = [](int message) { return [message](EditorView* e) { e->send(message); }; };
-    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo, message(SCI_UNDO), &HexView::undo, &LargeTextView::undo);
+    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo,
+                [this](EditorView* e) {
+                    // JS-06: at the start of a text formatted from the large file view, back to it.
+                    if (DocumentTab* tab = currentDocument(); tab && tab->undoIntoLarge()) return;
+                    e->send(SCI_UNDO);
+                },
+                &HexView::undo, &LargeTextView::undo);
     editCommand("redo", tr("&Redo"), &QLineEdit::redo, &QTextEdit::redo, message(SCI_REDO), &HexView::redo, &LargeTextView::redo);
     edit->addSeparator();
     // As in Sublime, with nothing selected they cut or copy the whole line (and pasting it
@@ -1859,7 +1865,7 @@ void MainWindow::createMenus() {
         }
         QString error;
         const DocumentTab::LoadResult result =
-            tab->isLargeView() ? tab->load(tab->path(), &error) : tab->loadInLargeView(tab->path(), &error);
+            tab->isLargeView() ? tab->openInCodeEditor(&error) : tab->loadInLargeView(tab->path(), &error);
         if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) showError(tr("Large File View"), error);
         currentChanged();
     });

@@ -11,9 +11,11 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QString>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -36,6 +38,8 @@ public:
 
     // Starts counting the line ends of the buffer's original, read from `path` (`size` bytes).
     void count(const QString& path, qint64 size, bool json);
+    // The same for an original held in memory (`bytes`, shared with the buffer: never changed).
+    void count(const QByteArray& bytes, bool json);
     bool isComplete() const;
     double progress() const;  // 0..1
 
@@ -50,6 +54,8 @@ public:
 
 private:
     struct Shared;
+    // Starts the thread: `read(block, data)` fills `data` with that block, its length or <= 0.
+    void start(qint64 size, bool json, std::function<qint64(qint64 block, char* data)> read);
     std::optional<qint64> originalNewlines(qint64 from, qint64 to) const;
     bool blocksCounted(qint64 upTo) const;
 

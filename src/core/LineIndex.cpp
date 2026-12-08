@@ -5,6 +5,8 @@
 
 #include <QFile>
 
+#include <cstring>
+
 #include <algorithm>
 #include <cstdint>
 
@@ -45,6 +47,24 @@ LineIndex::~LineIndex() {
 }
 
 void LineIndex::count(const QString& path, qint64 size, bool json) {
+    start(size, json, [path, size, file = std::shared_ptr<QFile>()](qint64 block, char* data) mutable -> qint64 {
+        if (!file) {
+            file = std::make_shared<QFile>(path);
+            if (!file->open(QIODevice::ReadOnly)) return -1;
+        }
+        return file->read(data, std::min(kBlock, size - block * kBlock));
+    });
+}
+
+void LineIndex::count(const QByteArray& bytes, bool json) {
+    start(bytes.size(), json, [bytes](qint64 block, char* data) -> qint64 {
+        const qint64 from = block * kBlock, n = std::min<qint64>(kBlock, bytes.size() - from);
+        std::memcpy(data, bytes.constData() + from, size_t(n));
+        return n;
+    });
+}
+
+void LineIndex::start(qint64 size, bool json, std::function<qint64(qint64, char*)> read) {
     shared_->stop = true;
     if (thread_.joinable()) thread_.join();
     shared_ = std::make_shared<Shared>();
@@ -53,13 +73,11 @@ void LineIndex::count(const QString& path, qint64 size, bool json) {
     s.blocks = (size + kBlock - 1) / kBlock;
     s.counts.assign(size_t(s.blocks), 0);
     if (json) s.strings.assign(size_t((size + kAnchor - 1) / kAnchor), 0);
-    thread_ = std::thread([shared = shared_, path, size, json] {
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly)) return;
+    thread_ = std::thread([shared = shared_, json, read = std::move(read)] {
         std::vector<char> data(static_cast<size_t>(kBlock));
         bool string = false, escaped = false;
         for (qint64 block = 0; block < shared->blocks && !shared->stop; ++block) {
-            const qint64 n = file.read(data.data(), std::min(kBlock, size - block * kBlock));
+            const qint64 n = read(block, data.data());
             if (n <= 0) return;
             const char* p = data.data();
             std::uint32_t lines = 0;
