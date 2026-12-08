@@ -23,6 +23,7 @@ class ChangeMarkers;
 class ConflictMarkers;
 class EditorView;
 class HexEditor;
+class LargeTextView;
 class ImagePreview;
 class InfoBar;
 class MarkdownTarget;
@@ -66,7 +67,7 @@ public:
     const DocumentTab* document() const { return primary_ ? primary_.data() : this; }
     // The views of this document.
     QList<DocumentTab*> views() const;
-    bool canHaveViews() const { return !isView() && !markdownActive_; }
+    bool canHaveViews() const { return !isView() && !markdownActive_ && !largeActive_; }  // JS-05: one large file view
     // G-10: a read-only preview of a Markdown `document`, for the group beside it: it follows
     // the text as it is typed and the caret. It is not one of views().
     static DocumentTab* previewOf(DocumentTab* document, QWidget* parent = nullptr);
@@ -213,6 +214,11 @@ public:
     // changes (the text as the file would have it; and back, decoded as when opening).
     bool isHexView() const { return document()->hexActive_; }
     HexEditor* hexEditor() const { return document()->hexActive_ ? document()->hex_ : nullptr; }
+    // JS-05: a local file in the view for files too large for the code editor, read as it is
+    // shown; saved a block at a time. No recovery copy is kept of it.
+    LoadResult loadInLargeView(const QString& path, QString* error = nullptr);
+    bool isLargeView() const { return document()->largeActive_; }
+    LargeTextView* largeView() const { return document()->largeActive_ ? document()->large_ : nullptr; }
     bool toggleHexMode(QString* error = nullptr);
     // HX-21: binary files on servers larger than this open in the hex editor read as shown,
     // instead of downloaded whole (64 MB; tests make it smaller).
@@ -311,6 +317,8 @@ private:
     void showHex(plumacode::ByteBuffer buffer);
     void leaveHex();
     void applyHexAppearance();
+    void leaveLarge();
+    void applyLargeAppearance();
     // IM-01. The widget the preview covers: the code editor, the Markdown view or the hex editor.
     QWidget* codeWidget() const;
     void showImage();
@@ -358,6 +366,8 @@ private:
     std::unique_ptr<MarkdownTarget> markdownTarget_;
     bool markdownActive_ = false;
     HexEditor* hex_ = nullptr;  // created for the first hex document
+    LargeTextView* large_ = nullptr;  // JS-05, created for the first large file
+    bool largeActive_ = false;
     bool hexActive_ = false;
     bool hexInspector_ = true;
     ImagePreview* image_ = nullptr;  // IM-01, created for the first image

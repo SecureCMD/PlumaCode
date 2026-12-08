@@ -640,6 +640,18 @@
         <source>The JSON was not formatted: %1</source>
         <translation>No se ha formateado el JSON: %1</translation>
     </message>
+    <message>
+        <source>Open in Large File View</source>
+        <translation>Abrir en la vista de archivos grandes</translation>
+    </message>
+    <message>
+        <source>The large file view opens files of this computer only.</source>
+        <translation>La vista de archivos grandes solo abre archivos de este equipo.</translation>
+    </message>
+    <message>
+        <source>A file in the large file view cannot be shown in hexadecimal.</source>
+        <translation>Un archivo de la vista de archivos grandes no se puede mostrar en hexadecimal.</translation>
+    </message>
 </context>
 <context>
     <name>DosFileDialog</name>
@@ -3163,6 +3175,37 @@ Doble clic para abrirlo</translation>
     </message>
 </context>
 <context>
+    <name>LargeTextView</name>
+    <message>
+        <source>Large file</source>
+        <translation>Archivo grande</translation>
+    </message>
+    <message>
+        <source>Match Case</source>
+        <translation>Distinguir mayúsculas</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Counting lines… %1%</source>
+        <translation>Contando líneas… %1 %</translation>
+    </message>
+    <message>
+        <source>Line number</source>
+        <translation>Número de línea</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Go to Line</source>
+        <translation>Ir a la línea</translation>
+    </message>
+</context>
+<context>
     <name>LineBlame</name>
     <message>
         <source>Not Committed Yet</source>
@@ -5060,16 +5103,28 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>%1 ocupa %2 GB. Como texto necesita unos %3 GB de memoria, y este equipo tiene %4 GB.</translation>
     </message>
     <message>
-        <source>The hex editor reads it as it is shown, with little memory.</source>
-        <translation>El editor hexadecimal lo lee a medida que se muestra, con poca memoria.</translation>
-    </message>
-    <message>
         <source>Open in Hex Editor</source>
         <translation>Abrir en el editor hexadecimal</translation>
     </message>
     <message>
         <source>Open as Text Anyway</source>
         <translation>Abrir como texto igualmente</translation>
+    </message>
+    <message>
+        <source>Large File View</source>
+        <translation>Vista de archivos grandes</translation>
+    </message>
+    <message>
+        <source>Save the document first: the large file view reads the file.</source>
+        <translation>Guarda antes el documento: la vista de archivos grandes lee el archivo.</translation>
+    </message>
+    <message>
+        <source>The large file view and the hex editor read it as it is shown, with little memory.</source>
+        <translation>La vista de archivos grandes y el editor hexadecimal lo leen a medida que se muestra, con poca memoria.</translation>
+    </message>
+    <message>
+        <source>Open in Large File View</source>
+        <translation>Abrir en la vista de archivos grandes</translation>
     </message>
 </context>
 <context>

@@ -4,6 +4,8 @@
 #include "core/ByteBuffer.h"
 
 #include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
 
 #include <algorithm>
 #include <cstring>
@@ -442,6 +444,45 @@ std::optional<ByteBuffer::Step> ByteBuffer::redo() {
     mergeKey_ = 0;
     setPieces(std::move(entry.pieces));
     return entry.step;
+}
+
+bool ByteBuffer::saveTo(const QString& path, QString* error, const std::function<bool(qint64)>& progress) {
+    auto fail = [error](const QString& why) {
+        if (error) *error = why;
+        return false;
+    };
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly)) return fail(out.errorString());
+    constexpr qint64 kPiece = qint64(4) << 20;
+    for (qint64 at = 0; at < size_; at += kPiece) {
+        const QByteArray piece = read(at, std::min(kPiece, size_ - at));
+        if (original_->file && original_->file->error() != QFileDevice::NoError) return fail(original_->file->errorString());
+        if (out.write(piece) != piece.size()) return fail(out.errorString());
+        if (progress && !progress(at + piece.size())) {
+            out.cancelWriting();
+            return fail({});
+        }
+    }
+    QFile* source = original_->file.get();
+    const QString sourcePath = source ? QFileInfo(source->fileName()).canonicalFilePath() : QString();
+    const bool replacingSource = !sourcePath.isEmpty() && sourcePath == QFileInfo(path).canonicalFilePath();
+    if (replacingSource) source->close();
+    if (!out.commit()) {
+        const QString why = out.errorString();
+        if (replacingSource && !source->open(QIODevice::ReadOnly)) return fail(why + u' ' + source->errorString());
+        return fail(why);
+    }
+    if (!replacingSource) {
+        markSaved();
+        return true;
+    }
+    // The file now has these bytes: read from it, with no history.
+    std::optional<ByteBuffer> fresh = fromFile(path, error, 0);
+    if (!fresh) return false;  // saved, but not readable again: the caller reopens it
+    const quint64 version = version_;
+    *this = std::move(*fresh);
+    version_ = version + 1;  // views compare it: it only grows
+    return true;
 }
 
 void ByteBuffer::markSaved() {

@@ -111,6 +111,7 @@ public:
         DocumentTab::DiskStamp stamp;
         QString windowFolder;  // WS-08: the folder of the window it was in ("" for none)
         bool hex = false;      // HX-10: in the hex editor; `text` are its bytes
+        bool large = false;    // JS-05: in the large file view (never with `text`)
     };
     void restoreDocuments(const QList<RecoveredDocument>& recovered);
 
@@ -142,6 +143,9 @@ public:
     WindowManager* manager() const { return manager_; }
     // Asks about each document with unsaved changes; false if the user cancelled.
     bool confirmCloseAll();
+    // JS-05: a document in the large file view keeps no copy of its unsaved changes, so closing
+    // with hot exit asks about those too.
+    bool confirmCloseLarge();
     // From now on closes without asking: the session already has everything (quitting).
     void setClosingForQuit() { closingForQuit_ = true; }
     // WS-04: keeps the window's state (tabs, groups, side bar, size; with `withUnsaved` its
@@ -413,7 +417,7 @@ public:
 
     enum class Answer { Save, Discard, Cancel };
     // JS-04: a text file that would take most of the memory as text.
-    enum class HugeFileAnswer { Hex, Open, Cancel };
+    enum class HugeFileAnswer { Large, Hex, Open, Cancel };
     // The computer's memory (bytes); tests give their own (0: the system's again).
     static qint64 physicalMemory();
     static void setPhysicalMemory(qint64 bytes);
