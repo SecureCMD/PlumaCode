@@ -413,7 +413,7 @@ public:
 
     enum class Answer { Save, Discard, Cancel };
     // JS-04: a text file that would take most of the memory as text.
-    enum class HugeFileAnswer { Hex, Open, Cancel };
+    enum class HugeFileAnswer { Large, Hex, Open, Cancel };
     // The computer's memory (bytes); tests give their own (0: the system's again).
     static qint64 physicalMemory();
     static void setPhysicalMemory(qint64 bytes);

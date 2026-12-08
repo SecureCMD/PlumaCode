@@ -78,6 +78,7 @@
 #include "ui/git/RepositoryWindow.h"
 #include "fs/FileSystem.h"
 #include "editor/EditorView.h"
+#include "editor/LargeTextView.h"
 #include "markdown/MarkdownView.h"
 #include "macos/MacWindows.h"
 #include "markdown/MdOutline.h"
@@ -1435,35 +1436,38 @@ void MainWindow::createMenus() {
     using ViewFn = std::function<void(QTextEdit*)>;
     using EditorFn = std::function<void(EditorView*)>;
     using HexFn = std::function<void(HexView*)>;
-    auto editCommand = [this, edit, command](const char* id, const QString& text, FieldFn field, ViewFn markdown, EditorFn code, HexFn hex) {
-        command(edit, id, text, [this, field, markdown, code, hex] {
+    using LargeFn = std::function<void(LargeTextView*)>;
+    auto editCommand = [this, edit, command](const char* id, const QString& text, FieldFn field, ViewFn markdown, EditorFn code, HexFn hex,
+                                             LargeFn large) {
+        command(edit, id, text, [this, field, markdown, code, hex, large] {
             if (auto* line = qobject_cast<QLineEdit*>(QApplication::focusWidget())) {
                 field(line);
             } else if (DocumentTab* tab = currentDocument()) {
-                if (HexEditor* h = tab->hexEditor()) hex(h->view());
+                if (LargeTextView* l = tab->largeView()) large(l);  // JS-05
+                else if (HexEditor* h = tab->hexEditor()) hex(h->view());
                 else if (plumamd::MarkdownView* view = tab->markdownView()) markdown(view);
                 else code(tab->editor());
             }
         });
     };
     auto message = [](int message) { return [message](EditorView* e) { e->send(message); }; };
-    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo, message(SCI_UNDO), &HexView::undo);
-    editCommand("redo", tr("&Redo"), &QLineEdit::redo, &QTextEdit::redo, message(SCI_REDO), &HexView::redo);
+    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo, message(SCI_UNDO), &HexView::undo, &LargeTextView::undo);
+    editCommand("redo", tr("&Redo"), &QLineEdit::redo, &QTextEdit::redo, message(SCI_REDO), &HexView::redo, &LargeTextView::redo);
     edit->addSeparator();
     // As in Sublime, with nothing selected they cut or copy the whole line (and pasting it
     // then inserts it as a line above the caret).
-    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, &EditorView::cut, &HexView::cut);
-    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, &EditorView::copy, &HexView::copy);
-    editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, &EditorView::paste, &HexView::paste);
+    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, &EditorView::cut, &HexView::cut, &LargeTextView::cut);
+    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, &EditorView::copy, &HexView::copy, &LargeTextView::copy);
+    editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, &EditorView::paste, &HexView::paste, &LargeTextView::paste);
     edit->addSeparator();
-    editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, message(SCI_SELECTALL), &HexView::selectAll);
+    editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, message(SCI_SELECTALL), &HexView::selectAll, &LargeTextView::selectAll);
     edit->addSeparator();
     // Commands of the code editor; the Markdown view does not have them.
     using CodeFn = std::function<void(EditorView*)>;
     auto codeCommand = [this, command](QMenu* menu, const char* id, const QString& text, CodeFn fn) {
         return command(menu, id, text, [this, fn] {
             DocumentTab* tab = currentDocument();
-            if (tab && !tab->isMarkdownView() && !tab->isHexView()) fn(tab->editor());
+            if (tab && !tab->isMarkdownView() && !tab->isHexView() && !tab->isLargeView()) fn(tab->editor());
         });
     };
     codeCommand(edit, "toggle_comment", tr("Toggle Comme&nt"), &EditorView::toggleComment);
@@ -1742,12 +1746,20 @@ void MainWindow::createMenus() {
         DocumentTab* tab = currentDocument();
         return tab ? tab->hexEditor() : nullptr;
     };
-    command(find, "show_find", tr("&Find…"), [this, hex] {
-        if (HexEditor* h = hex()) h->openFind();
+    // JS-05: and in the large file view, its own.
+    auto large = [this]() -> LargeTextView* {
+        DocumentTab* tab = currentDocument();
+        return tab ? tab->largeView() : nullptr;
+    };
+    command(find, "show_find", tr("&Find…"), [this, hex, large] {
+        if (LargeTextView* l = large()) l->showFindBar();
+        else if (HexEditor* h = hex()) h->openFind();
         else findBar()->showFind();
     });
-    command(find, "find_next", tr("Find &Next"), [this, hex] {
-        if (HexEditor* h = hex()) {
+    command(find, "find_next", tr("Find &Next"), [this, hex, large] {
+        if (LargeTextView* l = large()) {
+            l->findAgain(true);
+        } else if (HexEditor* h = hex()) {
             if (!h->findNext(true)) h->openFind();
         } else if (findBar()->findField()->text().isEmpty()) {
             findBar()->showFind();
@@ -1755,8 +1767,10 @@ void MainWindow::createMenus() {
             findBar()->findNext();
         }
     });
-    command(find, "find_prev", tr("Find &Previous"), [this, hex] {
-        if (HexEditor* h = hex()) {
+    command(find, "find_prev", tr("Find &Previous"), [this, hex, large] {
+        if (LargeTextView* l = large()) {
+            l->findAgain(false);
+        } else if (HexEditor* h = hex()) {
             if (!h->findNext(false)) h->openFind();
         } else if (findBar()->findField()->text().isEmpty()) {
             findBar()->showFind();
@@ -1794,8 +1808,9 @@ void MainWindow::createMenus() {
     });
     find->addSeparator();
     command(find, "goto_anything", tr("Goto &Anything…"), [this] { showGotoAnything(); });
-    command(find, "goto_line", tr("&Go to Line…"), [this, hex] {
-        if (HexEditor* h = hex()) h->openGoTo();  // HX-08: an offset
+    command(find, "goto_line", tr("&Go to Line…"), [this, hex, large] {
+        if (LargeTextView* l = large()) l->showGoToBar();
+        else if (HexEditor* h = hex()) h->openGoTo();  // HX-08: an offset
         else goToLineBar()->open();
     });
 
@@ -1834,6 +1849,20 @@ void MainWindow::createMenus() {
         currentChanged();
     });
     hexAction_->setCheckable(true);
+    // JS-05: the file in the large file view, or back in the code editor.
+    command(view, "toggle_large_view", tr("Large File View"), [this] {
+        DocumentTab* tab = currentDocument();
+        if (!tab || tab->isUntitled()) return;
+        if (tab->isModified()) {
+            showError(tr("Large File View"), tr("Save the document first: the large file view reads the file."));
+            return;
+        }
+        QString error;
+        const DocumentTab::LoadResult result =
+            tab->isLargeView() ? tab->load(tab->path(), &error) : tab->loadInLargeView(tab->path(), &error);
+        if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) showError(tr("Large File View"), error);
+        currentChanged();
+    });
     // HX-05: writing over the bytes or inserting them (Insert, where there is that key); in the
     // code editor, over the text.
     command(view, "toggle_overwrite", tr("Overwrite"), [this, hex] {
@@ -4083,8 +4112,9 @@ bool MainWindow::openFile(const QString& path) {
         return false;
     }
 
-    // JS-04: a text file that would take most of the memory: the hex editor reads it as shown.
-    bool inHex = false;
+    // JS-04: a text file that would take most of the memory: the large file view (JS-05) or the
+    // hex editor read it as shown.
+    bool inHex = false, inLarge = false;
     constexpr qint64 kLargeFile = qint64(64) << 20;
     if (info.exists() && info.size() >= kLargeFile) {
         const qint64 needed = DocumentTab::editorMemoryFor(absolute);
@@ -4092,6 +4122,7 @@ bool MainWindow::openFile(const QString& path) {
         if (memory > 0 && needed > memory / 10 * 6) {
             switch (askToOpenHuge(absolute, info.size(), needed, memory)) {
             case HugeFileAnswer::Cancel: return false;
+            case HugeFileAnswer::Large: inLarge = true; break;
             case HugeFileAnswer::Hex: inHex = true; break;
             case HugeFileAnswer::Open: break;
             }
@@ -4110,7 +4141,9 @@ bool MainWindow::openFile(const QString& path) {
     } else {
         QString error;
         const DocumentTab::LoadResult result =
-            inHex ? tab->loadInHex(absolute, &error) : tab->load(absolute, &error);  // HX-02: binaries in hex
+            inLarge ? tab->loadInLargeView(absolute, &error)
+            : inHex ? tab->loadInHex(absolute, &error)
+                    : tab->load(absolute, &error);  // HX-02: binaries in hex
         if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
             showError(tr("Open File"), tr("Cannot open %1:\n%2").arg(QDir::toNativeSeparators(absolute), error));
             ok = false;
@@ -5143,11 +5176,13 @@ MainWindow::HugeFileAnswer MainWindow::askToOpenHuge(const QString& path, qint64
                     tr("%1 is %2 GB. As text it needs about %3 GB of memory, and this computer has %4 GB.")
                         .arg(QFileInfo(path).fileName(), gb(size), gb(needed), gb(memory)),
                     QMessageBox::Cancel, this);
-    box.setInformativeText(tr("The hex editor reads it as it is shown, with little memory."));
+    box.setInformativeText(tr("The large file view and the hex editor read it as it is shown, with little memory."));
+    QPushButton* large = box.addButton(tr("Open in Large File View"), QMessageBox::AcceptRole);
     QPushButton* hex = box.addButton(tr("Open in Hex Editor"), QMessageBox::AcceptRole);
     QPushButton* anyway = box.addButton(tr("Open as Text Anyway"), QMessageBox::DestructiveRole);
-    box.setDefaultButton(hex);
+    box.setDefaultButton(large);
     box.exec();
+    if (box.clickedButton() == large) return HugeFileAnswer::Large;
     if (box.clickedButton() == hex) return HugeFileAnswer::Hex;
     if (box.clickedButton() == anyway) return HugeFileAnswer::Open;
     return HugeFileAnswer::Cancel;

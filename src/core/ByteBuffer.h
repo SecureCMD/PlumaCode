@@ -103,6 +103,13 @@ public:
     std::optional<Step> undo();
     std::optional<Step> redo();
 
+    // JS-05: writes the bytes to `path` a block at a time, without holding them all. When the
+    // original is read from that file, it lets go of it before replacing it (Windows cannot
+    // replace an open file) and reads the new one from then on: the undo history starts again
+    // (its steps pointed into the old file). `progress(bytes written)` returning false cancels,
+    // leaving the file as it was. On failure the buffer is as it was too.
+    bool saveTo(const QString& path, QString* error = nullptr, const std::function<bool(qint64)>& progress = {});
+
     // Changes since markSaved() (or since it was made).
     bool isModified() const { return depth_ != savedDepth_; }
     void markSaved();
