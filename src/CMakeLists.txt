@@ -32,6 +32,7 @@ qt_add_library(plumacore STATIC
     core/GitParse.cpp
     core/GitParse.h
     core/FuzzyMatcher.h
+    core/JsonFormat.cpp
     core/Jsonc.cpp
     core/Jsonc.h
     core/LanguageRegistry.cpp
@@ -47,6 +48,7 @@ qt_add_library(plumacore STATIC
     core/SvgCss.h
     core/Settings.h
     core/SyntaxHighlighter.cpp
+    core/SystemMemory.cpp
     core/SyntaxHighlighter.h
     core/TextFile.cpp
     core/TextFile.h

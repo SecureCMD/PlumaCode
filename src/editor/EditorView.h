@@ -171,6 +171,8 @@ public:
     // 1-based line and column of the main caret (tabs expanded), and selected characters.
     int caretLine() const;
     int caretColumn() const;
+    // One level of indentation as the document has it: a tab or so many spaces.
+    QByteArray indentUnit() const;
     qsizetype selectedCharacters() const;
 
 protected:
@@ -198,7 +200,6 @@ private:
     void applyStyles();
     void autoIndentNewLines();
     void outdentClosingBracket();
-    QByteArray indentUnit() const;
 
     // JS-01: the lines about to be shown that the JSON lexer has not coloured yet; the fold
     // levels it has not set yet, a few at a time in the background, or all of them before

@@ -25,7 +25,9 @@
 #include <Scintilla.h>
 
 #include <atomic>
+#include <cstring>
 
+#include "core/JsonFormat.h"
 #include "editor/EditorView.h"
 #include "ui/ChangeMarkers.h"
 #include "ui/ConflictMarkers.h"
@@ -49,6 +51,7 @@ namespace {
 constexpr qsizetype kBinaryProbeBytes = 8 * 1024;
 qint64 backgroundThreshold = 1024 * 1024;
 qint64 markdownLimit = 5 * 1024 * 1024;  // MD-NF-6
+qint64 jsonLongLineBytes = 1024 * 1024;   // JS-03
 
 bool isMarkdownLanguage(const Language& language) {
     return language.lexer && qstrcmp(language.lexer, "markdown") == 0;
@@ -164,6 +167,9 @@ DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
     // GT-40: conflicts git left in the file, with buttons to choose a side.
     conflicts_ = new ConflictMarkers(editor_);
     connect(this, &DocumentTab::loadFinished, conflicts_, &ConflictMarkers::schedule);
+    connect(this, &DocumentTab::loadFinished, this, [this](bool ok) {
+        if (ok) offerJsonFormat();
+    });
     connect(this, &DocumentTab::documentReplaced, conflicts_, &ConflictMarkers::schedule);
 }
 
@@ -297,6 +303,11 @@ QByteArray DocumentTab::content() const {
     return markdownActive_ ? markdown_->text().toUtf8() : editor_->content();
 }
 
+qint64 DocumentTab::contentSize() const {
+    if (hexActive_) return hex_->view()->buffer().size();
+    return markdownActive_ ? markdown_->text().size() : editor_->send(SCI_GETLENGTH);
+}
+
 int DocumentTab::caretLine() const {
     if (hexActive_) return 0;
     return markdownActive_ ? markdown_->textCursor().blockNumber() + 1 : editor_->caretLine();
@@ -410,6 +421,126 @@ void DocumentTab::noticeLargeMarkdown(qint64 size) {
                               .arg(double(size) / (1024 * 1024), 0, 'f', 1)
                               .arg(markdownLimit / (1024 * 1024)),
                           {{tr("Show Preview Anyway"), [this] { toggleMarkdownMode(true); }}, {tr("OK"), nullptr}});
+}
+
+DocumentTab::LoadResult DocumentTab::loadInHex(const QString& path, QString* error) {
+    if (primary_) return primary_->loadInHex(path, error);
+    QString message;
+    const QString absolute = QFileInfo(path).absoluteFilePath();
+    cancelLoad();
+    const LoadResult result = loadHex(absolute, std::nullopt, localStamp(absolute), message);
+    if (error) *error = message;
+    return result;
+}
+
+qint64 DocumentTab::editorMemoryFor(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return 0;
+    const QByteArray sample = file.read(1 << 20);
+    if (plumacode::looksBinary(QByteArrayView(sample).first(std::min(sample.size(), kBinaryProbeBytes)))) return 0;
+    const qint64 size = file.size();
+    const qint64 lines = sample.isEmpty() ? 1 : (sample.count('\n') + 1) * (size / sample.size() + 1);
+    // Measured: 1 GB of JSON in 60 million lines takes 3.3 GB (text, styles, line starts,
+    // fold levels, the lines' layout).
+    return 2 * size + 20 * lines;
+}
+
+qint64 DocumentTab::jsonLongLine() {
+    return jsonLongLineBytes;
+}
+
+void DocumentTab::setJsonLongLine(qint64 bytes) {
+    jsonLongLineBytes = bytes;
+}
+
+void DocumentTab::offerJsonFormat() {
+    if (markdownActive_ || hexActive_ || imageActive_ || !editor_->language().lexer ||
+        std::strcmp(editor_->language().lexer, "json") != 0)
+        return;
+    // Minified: few lines, one of them very long (Scintilla lays a line out whole at each change).
+    const sptr_t lines = editor_->send(SCI_GETLINECOUNT);
+    if (editor_->send(SCI_GETLENGTH) < jsonLongLineBytes || lines > 100000) return;
+    sptr_t longest = 0;
+    for (sptr_t line = 0; line < lines; ++line) longest = std::max(longest, editor_->send(SCI_LINELENGTH, line));
+    if (longest < jsonLongLineBytes) return;
+    infoBar_->showMessage(tr("This JSON has a line of %1 MB: typing in it is slow. Formatted, with a value on each line, "
+                             "it is not.")
+                              .arg(double(longest) / (1024 * 1024), 0, 'f', 1),
+                          {{tr("Format JSON"), [this] { reformatJson(false); }}, {tr("Keep It on One Line"), nullptr}});
+}
+
+void DocumentTab::reformatJson(bool minify) {
+    if (primary_) {
+        primary_->reformatJson(minify);
+        return;
+    }
+    if (reformat_ || job_ || markdownActive_ || hexActive_ || imageActive_ || locked_) return;
+    const QByteArrayView view = editor_->text();
+    QByteArray text(view.data(), view.size());
+    plumacode::json::FormatOptions options;
+    options.minify = minify;
+    options.indent = editor_->indentUnit();
+
+    auto job = std::make_shared<LoadJob>();
+    job->total = std::max<qint64>(1, text.size());
+    reformat_ = job;
+    setReadOnly(true);
+    progress_->setValue(0);
+    progress_->show();
+    auto* timer = new QTimer(this);
+    timer->setInterval(50);
+    connect(timer, &QTimer::timeout, this, [this, job, timer] {
+        if (reformat_ != job) {
+            timer->deleteLater();
+            return;
+        }
+        progress_->setValue(int(1000 * job->consumed / job->total));
+    });
+    timer->start();
+    infoBar_->showMessage(minify ? tr("Minifying the JSON…") : tr("Formatting the JSON…"),
+                          {{tr("Cancel"), [this] { cancelReformat(); }}});
+
+    QThreadPool::globalInstance()->start([job, text = std::move(text), options, minify, self = QPointer<DocumentTab>(this)] {
+        plumacode::json::FormatResult result = plumacode::json::format(text, options, [&job](qsizetype read) {
+            job->consumed = read;
+            return !job->cancelled.load();
+        });
+        if (job->cancelled.load()) return;
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, job, result = std::move(result), minify]() mutable {
+            if (!self || self->reformat_ != job) return;
+            self->reformat_.reset();
+            self->progress_->hide();
+            self->setReadOnly(false);
+            self->infoBar_->dismiss();
+            if (!result.text) {
+                self->infoBar_->showMessage((minify ? tr("The JSON was not minified: %1") : tr("The JSON was not formatted: %1"))
+                                                .arg(result.error),
+                                            {{tr("OK"), nullptr}});
+                return;
+            }
+            EditorView* editor = self->editor_;
+            const QByteArrayView before = editor->text();
+            if (QByteArrayView(*result.text) == before) return;
+            editor->send(SCI_BEGINUNDOACTION);
+            editor->send(SCI_SETTARGETRANGE, 0, editor->send(SCI_GETLENGTH));
+            editor->send(SCI_REPLACETARGET, result.text->size(), reinterpret_cast<sptr_t>(result.text->constData()));
+            editor->send(SCI_ENDUNDOACTION);
+            editor->send(SCI_GOTOPOS, 0);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void DocumentTab::cancelReformat() {
+    if (primary_) {
+        primary_->cancelReformat();
+        return;
+    }
+    if (!reformat_) return;
+    reformat_->cancelled = true;
+    reformat_.reset();
+    progress_->hide();
+    setReadOnly(false);
+    infoBar_->dismiss();
 }
 
 void DocumentTab::applyMarkdownAppearance() {

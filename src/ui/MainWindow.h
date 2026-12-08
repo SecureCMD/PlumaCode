@@ -412,6 +412,11 @@ public:
     void refreshOutline();
 
     enum class Answer { Save, Discard, Cancel };
+    // JS-04: a text file that would take most of the memory as text.
+    enum class HugeFileAnswer { Hex, Open, Cancel };
+    // The computer's memory (bytes); tests give their own (0: the system's again).
+    static qint64 physicalMemory();
+    static void setPhysicalMemory(qint64 bytes);
 
 signals:
     void documentAdded(DocumentTab* tab);
@@ -428,6 +433,7 @@ protected:
     void changeEvent(QEvent* event) override;
     // User prompts. Virtual so that tests can answer them.
     virtual Answer askToSave(DocumentTab* tab);
+    virtual HugeFileAnswer askToOpenHuge(const QString& path, qint64 size, qint64 needed, qint64 memory);
     virtual bool askSaveAsUtf8(DocumentTab* tab, const QString& reason);
     virtual QString askSavePath(DocumentTab* tab);
     virtual QStringList askOpenPaths();

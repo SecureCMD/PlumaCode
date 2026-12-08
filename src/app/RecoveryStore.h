@@ -64,6 +64,7 @@ private:
     struct Tracked {
         QString id;
         bool backedUp = false;
+        QElapsedTimer lastWrite;  // JS-04
     };
 
     void track(DocumentTab* tab);
