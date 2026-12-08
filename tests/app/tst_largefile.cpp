@@ -22,6 +22,7 @@
 
 #include "BenchFactor.h"
 #include "editor/EditorView.h"
+#include "editor/LargeTextView.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
 
@@ -100,11 +101,11 @@ void TestLargeFile::opensWithoutBlocking_data() {
     QTest::newRow("log, CRLF (converted)") << QStringLiteral("crlf.log") << false;
     // E-08: Scintilla wraps the lines on screen first and the rest while idle.
     QTest::newRow("C++, word wrap") << QStringLiteral("wrapped.cpp") << true;
-    // Known limit: Scintilla lays out a whole line on every edit, so a single very long line
-    // costs time in proportion to its length (~0.15 s per MB per keystroke). Measured at 1 MB
-    // and reported only.
-    QTest::newRow("minified JSON, one line (1 MB, reported)") << QStringLiteral("minified.json") << false;
-    QTest::newRow("minified JSON, word wrap (1 MB, reported)") << QStringLiteral("wrapped.json") << true;
+    // JS-06: Scintilla lays out a whole line on every edit (~0.45 s per MB per keystroke with
+    // non-ASCII text), so a line this long opens in the large file view, which lays out only
+    // what is on screen.
+    QTest::newRow("minified JSON, one line (1 MB, large file view)") << QStringLiteral("minified.json") << false;
+    QTest::newRow("minified JSON, word wrap (1 MB, large file view)") << QStringLiteral("wrapped.json") << true;
 }
 
 void TestLargeFile::opensWithoutBlocking() {
@@ -142,21 +143,27 @@ void TestLargeFile::opensWithoutBlocking() {
     QVERIFY(!tab->isLoading());
     QCOMPARE(tab->wordWrap(), wrap);
     QCOMPARE(tab->path(), QFileInfo(path).absoluteFilePath());
-    const qint64 length = tab->editor()->send(SCI_GETLENGTH);
+    QCOMPARE(tab->isLargeView(), oneLine);
+    LargeTextView* large = tab->largeView();
+    const qint64 length = large ? large->buffer().size() : tab->editor()->send(SCI_GETLENGTH);
     QVERIFY(length > bytes * 9 / 10);
 
     qInfo("%lld MB %s: open() call %lld ms, loaded and painted %lld ms, longest stall %lld ms", bytes >> 20,
           qPrintable(kind), r.openCallMs, r.totalMs, r.worstStallMs);
 
     // Typing in the middle of the file (NF-03): each keystroke including its repaint.
-    tab->editor()->send(SCI_GOTOPOS, length / 2);
-    tab->editor()->send(SCI_SCROLLCARET);
+    if (large) {
+        large->setSelection(length / 2, length / 2);
+    } else {
+        tab->editor()->send(SCI_GOTOPOS, length / 2);
+        tab->editor()->send(SCI_SCROLLCARET);
+    }
     QTest::qWait(50);
     std::vector<qint64> keys;
-    for (int i = 0; i < (oneLine ? 5 : 200); ++i) {
+    for (int i = 0; i < 200; ++i) {
         QElapsedTimer k;
         k.start();
-        QTest::keyClick(tab->editor(), Qt::Key_A);
+        QTest::keyClick(large ? static_cast<QWidget*>(large) : tab->editor(), Qt::Key_A);
         tab->viewport()->repaint();
         keys.push_back(k.nsecsElapsed() / 1000);
     }
@@ -164,7 +171,6 @@ void TestLargeFile::opensWithoutBlocking() {
     const double p95 = keys[keys.size() * 95 / 100] / 1000.0;
 
     qInfo("keystroke p95 %.2f ms", p95);
-    if (oneLine) return;
     const double factor = benchFactor();
     QVERIFY2(r.worstStallMs < 100 * factor, "the interface was blocked while the file opened");
     QVERIFY2(p95 < 16 * factor, "typing is too slow (NF-03)");

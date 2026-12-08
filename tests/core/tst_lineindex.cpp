@@ -46,6 +46,7 @@ private slots:
     void linesAndStarts();
     void afterEdits();
     void jsonStrings();
+    void fromMemory();
 };
 
 void TestLineIndex::linesAndStarts() {
@@ -149,6 +150,37 @@ void TestLineIndex::jsonStrings() {
     }
     QVERIFY(inStrings > 10);
     QCOMPARE(index.inString(5), std::nullopt);
+}
+
+// JS-06: a text held in memory (minified, not saved), counted the same.
+void TestLineIndex::fromMemory() {
+    QByteArray text = "[";
+    while (text.size() < 3 * 1024 * 1024) text += "{\"a\":\"x\\\"y\\n\",\"b\":[1,2]},\n";
+    text += "{}]";
+    ByteBuffer buffer(text);
+    LineIndex index(buffer);
+    index.count(text, true);
+    QVERIFY(waitFor(index));
+    QRandomGenerator random(3);
+    for (int i = 0; i < 200; ++i) {
+        const qint64 position = random.bounded(text.size() + 1);
+        QCOMPARE(index.lineOf(position), naiveLineOf(text, position));
+    }
+    const qint64 lines = naiveLineOf(text, text.size());
+    QCOMPARE(index.startOf(lines / 2), naiveStartOf(text, lines / 2));
+    for (qint64 anchor : {LineIndex::kAnchor, 7 * LineIndex::kAnchor, 40 * LineIndex::kAnchor}) {
+        bool string = false, escaped = false;
+        for (qint64 i = 0; i < anchor; ++i) {
+            const char c = text[i];
+            if (c == '\n') string = escaped = false;
+            else if (string && escaped) escaped = false;
+            else if (string && c == '\\') escaped = true;
+            else if (c == '"') string = !string;
+        }
+        QCOMPARE(index.inString(anchor), std::optional<bool>(string));
+    }
+    buffer.insert(0, "\n\n");  // and the edits on top
+    QCOMPARE(index.lineOf(buffer.size()), lines + 2);
 }
 
 QTEST_MAIN(TestLineIndex)

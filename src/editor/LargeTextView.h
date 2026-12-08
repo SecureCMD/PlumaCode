@@ -45,6 +45,11 @@ public:
 
     // Opens `path`, read as it is shown, and starts counting its lines.
     bool open(const QString& path, QString* error = nullptr);
+    // Text held in memory (the result of minifying, say), to be saved as `path` (may be empty).
+    void openBytes(const QByteArray& bytes, const QString& path);
+    // Undo with nothing left to undo here: what was before this view (the code editor's text).
+    void setUndoBefore(std::function<void()> undoBefore) { undoBefore_ = std::move(undoBefore); }
+    bool canUndo() const;
     // Lets go of the file: empty.
     void close();
     // Writes the text to `path` a block at a time (ByteBuffer::saveTo): the undo history
@@ -167,6 +172,8 @@ private:
     std::unique_ptr<plumacode::ByteBuffer> buffer_;
     std::unique_ptr<plumacode::LineIndex> lines_;
     QString path_;
+    QByteArray memory_;  // the original, when not read from a file
+    std::function<void()> undoBefore_;
     Language language_ = LanguageRegistry::plainText();
     bool json_ = false;
     plumacode::Theme theme_;

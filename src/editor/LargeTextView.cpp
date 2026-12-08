@@ -149,6 +149,8 @@ bool LargeTextView::open(const QString& path, QString* error) {
     *buffer_ = std::move(*buffer);
     lines_ = std::make_unique<plumacode::LineIndex>(*buffer_);
     path_ = QFileInfo(path).absoluteFilePath();
+    memory_ = {};
+    undoBefore_ = {};
     const QByteArray start = buffer_->read(0, 64 * 1024);
     const qsizetype lf = start.indexOf('\n');
     lineEnding_ = lf > 0 && start[lf - 1] == '\r' ? QByteArray("\r\n") : QByteArray("\n");
@@ -160,7 +162,25 @@ bool LargeTextView::open(const QString& path, QString* error) {
     return true;
 }
 
+void LargeTextView::openBytes(const QByteArray& bytes, const QString& path) {
+    lines_.reset();
+    *buffer_ = plumacode::ByteBuffer(bytes);  // shares the bytes with memory_, never changed
+    lines_ = std::make_unique<plumacode::LineIndex>(*buffer_);
+    path_ = path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath();
+    memory_ = bytes;
+    undoBefore_ = {};
+    const qsizetype lf = bytes.left(64 * 1024).indexOf('\n');
+    lineEnding_ = lf > 0 && bytes[lf - 1] == '\r' ? QByteArray("\r\n") : QByteArray("\n");
+    top_ = caret_ = anchor_ = 0;
+    knownLines_.reset();
+    startCount();
+    updateScrollBar();
+    viewport()->update();
+}
+
 void LargeTextView::close() {
+    memory_ = {};
+    undoBefore_ = {};
     lines_.reset();
     *buffer_ = plumacode::ByteBuffer();
     lines_ = std::make_unique<plumacode::LineIndex>(*buffer_);
@@ -174,9 +194,10 @@ void LargeTextView::close() {
 }
 
 void LargeTextView::startCount() {
-    if (path_.isEmpty()) return;
+    if (path_.isEmpty() && memory_.isNull()) return;
     knownLines_.reset();
-    lines_->count(path_, buffer_->originalSize(), json_);
+    if (!memory_.isNull()) lines_->count(memory_, json_);
+    else lines_->count(path_, buffer_->originalSize(), json_);
     if (!countTimer_) countTimer_ = startTimer(200);
 }
 
@@ -202,7 +223,7 @@ void LargeTextView::setLanguage(const Language& language) {
     const bool wasJson = json_;
     language_ = language;
     json_ = language.lexer && std::strcmp(language.lexer, "json") == 0;
-    if (json_ != wasJson && !path_.isEmpty()) startCount();
+    if (json_ != wasJson && (!path_.isEmpty() || !memory_.isNull())) startCount();
     viewport()->update();
 }
 
@@ -741,8 +762,17 @@ void LargeTextView::insertText(QByteArrayView utf8, bool typing) {
     replace(from, to, utf8, typing && from == to ? 1 : 0);
 }
 
+bool LargeTextView::canUndo() const {
+    return buffer_->canUndo() || undoBefore_;
+}
+
 void LargeTextView::undo() {
     if (readOnly_) return;
+    if (!buffer_->canUndo() && undoBefore_) {
+        const std::function<void()> before = undoBefore_;  // may close this
+        before();
+        return;
+    }
     const bool wasModified = buffer_->isModified();
     if (const auto step = buffer_->undo()) afterChange(step->position + step->inserted);
     if (wasModified != buffer_->isModified()) emit modificationChanged();

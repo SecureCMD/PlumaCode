@@ -206,6 +206,12 @@ public:
     void reformatJson(bool minify);
     bool isReformatting() const { return document()->reformat_ != nullptr; }
     void cancelReformat();
+    // JS-06: undo at the start of the code editor's history, when its text came from the large
+    // file view (formatted there): back to the large view. False if there was nothing to go back to.
+    bool undoIntoLarge();
+    // Loads the file in the code editor, long lines and all (asked for: not in the large view).
+    LoadResult openInCodeEditor(QString* error = nullptr);
+    // The longest line the code editor is given (longer ones go to the large file view).
     static qint64 jsonLongLine();
     static void setJsonLongLine(qint64 bytes);  // tests
 
@@ -317,8 +323,17 @@ private:
     void showHex(plumacode::ByteBuffer buffer);
     void leaveHex();
     void applyHexAppearance();
-    void leaveLarge();
+    void leaveLarge(bool close = true);
     void applyLargeAppearance();
+    // JS-06: lines too long for the code editor (Scintilla lays a line out whole at each key)
+    // are shown in the large file view, which lays out only what is on screen.
+    void ensureLarge();
+    void showLarge();
+    void showBytesInLarge(const QByteArray& bytes, std::function<void()> undo);
+    void backFromLarge();
+    void dropLargeHistory();
+    void noticeLongLine(qint64 longest);
+    void reformatDone(bool minify, bool fromLarge, const std::optional<QByteArray>& text, const QString& error, qint64 longest);
     // IM-01. The widget the preview covers: the code editor, the Markdown view or the hex editor.
     QWidget* codeWidget() const;
     void showImage();
@@ -379,6 +394,12 @@ private:
     quint64 hexGeneration_ = 0;  // a new buffer: replies for the old one are dropped
     plumacode::hextools::Display hexDisplay_;
     bool viewDirty_ = false;  // the text moved between views with unsaved changes
+    // JS-06
+    QString keepInEditorPath_;      // opened in the code editor anyway, long lines and all
+    bool largeFromEditor_ = false;  // the large view shows the editor's text reformatted: undo goes back to it
+    bool largeDirty_ = false;       // the large view's text, held in memory, is not saved
+    bool largeBehind_ = false;      // the editor's text came from the large view: undo at its start goes back
+    bool savedSinceSwitch_ = false; // saved since the text moved between the two
     plumacode::Settings settings_ = plumacode::Settings::defaults();
     plumacode::Theme theme_;
     std::optional<bool> markdownDark_;  // MD-18
