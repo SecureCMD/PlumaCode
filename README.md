@@ -20,7 +20,8 @@ From the [releases](https://github.com/SecureCMD/PlumaCode/releases):
 
 ## Goals
 
-- **Fast:** instant startup, low memory usage, smooth typing in very large files.
+- **Fast:** instant startup, low memory usage, smooth typing in very large files. A JSON file
+  of hundreds of MB keeps its colours and folding wherever you jump in it.
 - **Simple:** works well out of the box; no plugins, no mandatory configuration.
 - **Native:** C++20 and Qt 6. No Electron, no web views, no JavaScript.
 - **Markdown live preview:** edit Markdown directly on the rendered document, switch to
@@ -795,6 +796,7 @@ for macOS next to it; commit the results.
 | `finder_extension_bundle` | The app carries the Finder extension, signed with its sandbox (macOS) |
 | `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents, each into the window of its folder |
 | `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
+| `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown |
 | `plumamd_bench`, `startup_smoke` | Performance targets |
 
 `cmake --preset asan && cmake --build --preset asan && ctest --preset asan` runs the same tests

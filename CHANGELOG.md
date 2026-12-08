@@ -2,6 +2,11 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Huge JSON files:** a JSON file of hundreds of MB is coloured only where it is shown, so jumping to its end or anywhere in it paints at once (it waited for the whole file before: 4.5 s for 100 MB); the folding of the rest comes in the background, without blocking. In a minified file (a single line of tens of MB) only what is around the caret is coloured again as you type.
+- **JSON colours:** `true`, `false` and `null` are coloured, and so is what follows them on the line (it lost its colours: all of a minified file); escapes stay in their string, and links in strings look like links.
+
 ## 3.8.0
 
 Pull requests on GitHub inside the repository window, and folders that hold several projects, each with its own git repository.

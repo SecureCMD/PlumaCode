@@ -213,6 +213,7 @@ qt_add_library(plumaapp STATIC
     editor/PixelFonts.h
     editor/EditorView.h
     editor/IndentFolder.cpp
+    editor/JsonLexer.cpp
     editor/IndentFolder.h
     ui/CommandRegistry.cpp
     ui/git/BlameView.cpp

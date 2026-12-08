@@ -122,7 +122,7 @@ const QHash<QString, Language>& bySuffix() {
         const Language sql{QStringLiteral("SQL"), "sql", kSqlKeywords, "--", cOpen, cClose};
         const Language md{QStringLiteral("Markdown"), "markdown", "", nullptr, xmlOpen, xmlClose};
         // JSON has no comments, but JSONC (settings files) has; "//" is what editors use.
-        const Language json{QStringLiteral("JSON"), "json", "", slashes, cOpen, cClose};
+        const Language json{QStringLiteral("JSON"), "json", "false null true", slashes, cOpen, cClose};
         const Language yaml{QStringLiteral("YAML"), "yaml", "true false yes no null on off True False Null", "#"};
         const Language toml{QStringLiteral("TOML"), "toml", "true false inf nan", "#"};
         const Language html{QStringLiteral("HTML"), "hypertext", "", nullptr, xmlOpen, xmlClose};

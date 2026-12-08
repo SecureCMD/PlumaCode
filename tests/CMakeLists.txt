@@ -176,6 +176,7 @@ target_compile_definitions(tst_systemintegration PRIVATE PLUMACODE_SOURCE_DIR="$
 plumacode_add_app_test(tst_commandline app/tst_commandline.cpp)
 plumacode_add_app_test(tst_recovery app/tst_recovery.cpp)
 plumacode_add_app_test(tst_largefile app/tst_largefile.cpp)
+plumacode_add_app_test(tst_hugejson app/tst_hugejson.cpp)
 plumacode_add_app_test(tst_bench2 app/tst_bench2.cpp)
 # Timings: alone, not beside other tests.
 set_tests_properties(tst_bench2 PROPERTIES RUN_SERIAL TRUE)

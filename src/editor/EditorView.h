@@ -23,6 +23,8 @@
 #include "core/LanguageRegistry.h"
 
 // Code editor widget: Scintilla configured with PlumaCode defaults.
+class QTimer;
+
 namespace Scintilla {
 class ILoader;
 }
@@ -173,6 +175,8 @@ public:
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
     // E-06: true if the key was an auto-closed bracket or quote, already handled.
     bool typeBracket(QKeyEvent* event);
     void highlightBraces();
@@ -196,7 +200,21 @@ private:
     void outdentClosingBracket();
     QByteArray indentUnit() const;
 
+    // JS-01: the lines about to be shown that the JSON lexer has not coloured yet; the fold
+    // levels it has not set yet, a few at a time in the background, or all of them before
+    // folding.
+    void colourShown();
+    // The text on screen, with `moreLines` lines around it; of a long line, only as far as
+    // it is shown, `margin` characters around it.
+    std::pair<sptr_t, sptr_t> shownText(sptr_t moreLines, sptr_t margin) const;
+    void foldInBackground();
+    void foldPending();
+    bool foldStep(int operation);
+    QTimer* foldTimer_ = nullptr;
+    bool bracketsPending_ = false;  // the JSON lexer's scan had not got to the lines shown
+
     Language language_ = LanguageRegistry::plainText();
+    bool lazyLexer_ = false;  // JS-01: the document's lexer colours what is shown (JSON)
     plumacode::Theme theme_;
     // The font size given to Scintilla: the setting, or for a pixel font its sharp size near it
     // (see PixelFonts.h), less the zoom that Scintilla adds.

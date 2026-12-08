@@ -188,7 +188,9 @@ Token tokenForStyle(const char* lexerName, int s) {
         if (s == SCE_MARKDOWN_LINK) return Token::Link;
     } else if (lexer == "json") {
         if (s == SCE_JSON_PROPERTYNAME) return Token::Keyword;
-        if (s == SCE_JSON_STRING) return Token::String;
+        if (in(s, {SCE_JSON_STRING, SCE_JSON_ESCAPESEQUENCE, SCE_JSON_COMPACTIRI})) return Token::String;
+        if (s == SCE_JSON_URI) return Token::Link;
+        if (s == SCE_JSON_LDKEYWORD) return Token::Keyword;
         if (s == SCE_JSON_NUMBER) return Token::Number;
         if (s == SCE_JSON_KEYWORD) return Token::Keyword;
         if (in(s, {SCE_JSON_LINECOMMENT, SCE_JSON_BLOCKCOMMENT})) return Token::Comment;
