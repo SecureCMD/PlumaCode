@@ -153,8 +153,17 @@ whitespace out; both run in the background (Cancel in the bar above the document
 takes them back. Only whitespace moves: strings, numbers and comments keep every byte. A JSON
 file that is a single line of over 1 MB (minified) offers to be formatted when it opens:
 editing a very long line is slow, as Scintilla lays it out whole at every change. A text file
-that would take more than 60% of the computer's memory asks first, and can open in the hex
-editor instead, which reads files of any size as they are shown.
+that would take more than 60% of the computer's memory asks first, and opens in the large file
+view instead (or the hex editor).
+
+The **large file view** (**View → Large File View**, or from that question) edits text files
+of any size, larger than the memory too: it reads the file as it is shown, so a file of 20 GB
+opens and jumps to its end at once and takes a few tens of MB of memory, and typing anywhere is
+as fast as in a small file, even in a single line of hundreds of MB. Lines wrap at the width of
+the window, colours come from the language's lexer from the start of each line shown, and the
+lines are counted in the background (line numbers and **Go to Line** once they are). It has its
+own Find bar (Cmd/Ctrl+F, F3), undo and redo, and saves a block at a time. It does not fold,
+nor show changes from git, nor keep a copy for recovery; text that is not UTF-8 shows as `\xNN`.
 
 ### Changed lines
 
@@ -809,8 +818,10 @@ for macOS next to it; commit the results.
 | `finder_extension_bundle` | The app carries the Finder extension, signed with its sandbox (macOS) |
 | `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents, each into the window of its folder |
 | `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
+| `tst_lineindex` | The lines of a file too large to read whole, counted on another thread: the line of a position and the start of a line as the plain text says, before and after random edits; for JSON, whether each 64 KB point is inside a string |
+| `tst_largeview` | The large file view: rows the same wherever their layout starts (in a line of 300 KB, with wide and invalid characters), typing, deleting, undo and redo, the keys, find, go to line, saving a block at a time; 200 MB open, jump and type at once; typing in a minified line of 50 MB under 16 ms |
 | `tst_jsonformat` | Format and Minify JSON: only whitespace moves (strings, escapes, comments, words kept apart), empty containers, JSON Lines, unbalanced brackets and unended strings refused with their line, a round trip, cancelling |
-| `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown; Format JSON offered for it, cancelled, undone in one step, refused when broken; a file too large for the memory asks first (hex editor, as text, or not) |
+| `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown; Format JSON offered for it, cancelled, undone in one step, refused when broken; a file too large for the memory asks first (large file view, hex editor, as text, or not), and the large file view from the window (Edit menu, find, go to line, save, back to the code editor) |
 | `plumamd_bench`, `startup_smoke` | Performance targets |
 
 `cmake --preset asan && cmake --build --preset asan && ctest --preset asan` runs the same tests

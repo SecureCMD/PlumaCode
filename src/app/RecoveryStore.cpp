@@ -151,7 +151,8 @@ void RecoveryStore::writeDue() {
 void RecoveryStore::backup(DocumentTab* tab) {
     auto it = tracked_.find(tab);
     if (it == tracked_.end()) return;
-    if (!tab->isModified() || tab->isLoading()) {
+    // JS-05: a document in the large file view is not read whole for a copy.
+    if (!tab->isModified() || tab->isLoading() || tab->isLargeView()) {
         if (it->backedUp) remove(it->id);
         it->backedUp = false;
         return;
