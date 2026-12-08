@@ -916,7 +916,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(t.git({"stash", "list"}).contains("half done"), 10000);
         QVERIFY(!QFile::exists(t.file(QStringLiteral("new.txt"))));
         refresh();
-        QCOMPARE(repo->stashes().size(), 1);
+        // A refresh the file watcher started before the stash may be the one that ended.
+        QTRY_COMPARE_WITH_TIMEOUT(repo->stashes().size(), 1, 10000);
         window.applyStash(QStringLiteral("stash@{0}"), true);
         QTRY_VERIFY_WITH_TIMEOUT(t.git({"stash", "list"}).isEmpty(), 10000);
         QCOMPARE(t.read(QStringLiteral("a.txt")), "dirty\n"_ba);
