@@ -37,6 +37,7 @@ qt_add_library(plumacore STATIC
     core/Jsonc.h
     core/LanguageRegistry.cpp
     core/LineDiff.cpp
+    core/LineIndex.cpp
     core/ThemeImport.cpp
     core/ThemeImport.h
     core/WordDiff.cpp
@@ -216,6 +217,7 @@ qt_add_library(plumaapp STATIC
     editor/EditorView.h
     editor/IndentFolder.cpp
     editor/JsonLexer.cpp
+    editor/LargeTextView.cpp
     editor/IndentFolder.h
     ui/CommandRegistry.cpp
     ui/git/BlameView.cpp

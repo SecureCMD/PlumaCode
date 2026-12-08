@@ -32,6 +32,7 @@
 #include "BenchFactor.h"
 #include "core/LanguageRegistry.h"
 #include "editor/EditorView.h"
+#include "editor/LargeTextView.h"
 #include "ui/DocumentTab.h"
 #include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
@@ -562,6 +563,60 @@ void TestHugeJson::tooLargeForMemory() {
     open(window, path);
     QVERIFY(!window.currentDocument()->isHexView());
     QCOMPARE(window.currentDocument()->editor()->language().lexer, "json");
+    window.closeTab(window.currentDocument());
+
+    // JS-05: the large file view, from the window: typing, the Edit menu, find, go to line,
+    // saving a block at a time, and back to the code editor.
+    window.hugeAnswer = MainWindow::HugeFileAnswer::Large;
+    QVERIFY(window.openFile(path));
+    DocumentTab* tab = window.currentDocument();
+    QVERIFY(tab->isLargeView());
+    LargeTextView* view = tab->largeView();
+    QCOMPARE(tab->language().lexer, "json");
+    QVERIFY(!tab->isModified());
+    view->setSelection(2, 2);
+    QTest::keyClicks(view, "{}, ");
+    QVERIFY(tab->isModified());
+    QVERIFY(window.windowTitle().contains(QFileInfo(path).fileName()));
+    window.commands().action(QStringLiteral("undo"))->trigger();
+    QVERIFY(!tab->isModified());
+    window.commands().action(QStringLiteral("redo"))->trigger();
+    QVERIFY(tab->isModified());
+    window.commands().action(QStringLiteral("show_find"))->trigger();
+    QVERIFY(QApplication::focusWidget() && QApplication::focusWidget() != view);
+    QVERIFY(view->find("\"id\": 1000,"));
+    QElapsedTimer clock;
+    clock.start();
+    while (!view->lineCount() && clock.elapsed() < 30000) QTest::qWait(10);
+    QVERIFY(view->goToLine(3));
+    QCOMPARE(tab->caretLine(), 3);
+    // The session keeps its file and place, never its text (it is not read whole): restored,
+    // in the large file view again.
+    {
+        QVERIFY(tab->isModified());
+        const QList<MainWindow::SessionTab> session = window.sessionTabs(true);
+        QCOMPARE(session.size(), 1);
+        QVERIFY(session[0].doc.large);
+        QVERIFY(!session[0].modified);
+        QVERIFY(session[0].doc.text.isEmpty());
+        QCOMPARE(qint64(session[0].view.caret), view->caret());
+        Window other;
+        other.restoreSession(session, 0);
+        QVERIFY(other.currentDocument() && other.currentDocument()->isLargeView());
+        QTRY_COMPARE(other.currentDocument()->largeView()->caret(), view->caret());
+        other.currentDocument()->largeView()->close();
+    }
+    QVERIFY(window.save(tab));
+    QVERIFY(!tab->isModified());
+    QFile saved(path);
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QCOMPARE(saved.read(10), QByteArray("[\n{},   {\n"));
+    saved.close();
+    MainWindow::setPhysicalMemory(qint64(16) << 30);
+    window.commands().action(QStringLiteral("toggle_large_view"))->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(!tab->isLoading(), 20000);
+    QVERIFY(!tab->isLargeView());
+    QVERIFY(tab->editor()->text().startsWith("[\n{},   {\n"));
 }
 
 QTEST_MAIN(TestHugeJson)

@@ -25,10 +25,12 @@
 #include <Scintilla.h>
 
 #include <atomic>
+#include <climits>
 #include <cstring>
 
 #include "core/JsonFormat.h"
 #include "editor/EditorView.h"
+#include "editor/LargeTextView.h"
 #include "ui/ChangeMarkers.h"
 #include "ui/ConflictMarkers.h"
 #include "fs/FileSystem.h"
@@ -270,12 +272,14 @@ QList<DocumentTab*> DocumentTab::views() const {
 
 QWidget* DocumentTab::viewport() const {
     if (imageActive_) return image_->canvasViewport();
+    if (largeActive_) return large_->viewport();
     if (hexActive_) return hex_->view()->viewport();
     return markdownActive_ ? markdown_->viewport() : editor_->viewport();
 }
 
 QWidget* DocumentTab::activeView() const {
     if (imageActive_) return image_;
+    if (largeActive_) return large_;
     if (hexActive_) return hex_->view();
     return markdownActive_ ? static_cast<QWidget*>(markdown_) : editor_;
 }
@@ -283,6 +287,7 @@ QWidget* DocumentTab::activeView() const {
 TextTarget* DocumentTab::textTarget() const {
     if (imageActive_) return nullptr;  // IM-01: no text to find in
     if (hexActive_) return nullptr;  // the hex editor has its own find and go-to bar (HX-07, HX-08)
+    if (largeActive_) return nullptr;  // JS-05: so has the large file view
     return markdownActive_ ? static_cast<TextTarget*>(markdownTarget_.get()) : editor_;
 }
 
@@ -300,25 +305,31 @@ bool DocumentTab::wantsMarkdownView(qint64 size) const {
 
 QByteArray DocumentTab::content() const {
     if (hexActive_) return hex_->view()->buffer().bytes();
+    // JS-05: not read whole (comparisons, blame and outlines see nothing).
+    if (largeActive_) return {};
     return markdownActive_ ? markdown_->text().toUtf8() : editor_->content();
 }
 
 qint64 DocumentTab::contentSize() const {
     if (hexActive_) return hex_->view()->buffer().size();
+    if (largeActive_) return large_->buffer().size();
     return markdownActive_ ? markdown_->text().size() : editor_->send(SCI_GETLENGTH);
 }
 
 int DocumentTab::caretLine() const {
     if (hexActive_) return 0;
+    if (largeActive_) return int(std::min<qint64>(large_->caretLine().value_or(0), INT_MAX));
     return markdownActive_ ? markdown_->textCursor().blockNumber() + 1 : editor_->caretLine();
 }
 
 int DocumentTab::caretColumn() const {
     if (hexActive_) return 0;
+    if (largeActive_) return int(std::min<qint64>(large_->caretColumn().value_or(0), INT_MAX));
     return markdownActive_ ? markdown_->textCursor().positionInBlock() + 1 : editor_->caretColumn();
 }
 
 qsizetype DocumentTab::selectedCharacters() const {
+    if (largeActive_) return qsizetype(std::abs(large_->caret() - large_->anchor()));
     if (hexActive_) {
         const auto [start, end] = hex_->view()->selection();
         return qsizetype(end - start);
@@ -393,7 +404,7 @@ bool DocumentTab::isMarkdown() const {
 
 bool DocumentTab::toggleMarkdownMode(bool evenIfLarge) {
     if (primary_) return false;  // a view stays in the code editor (G-03)
-    if (isLoading() || hexActive_) return false;
+    if (isLoading() || hexActive_ || largeActive_) return false;
     if (markdownActive_) {
         markdown_->setSourceMode(!markdown_->sourceMode());
         emit formatChanged();
@@ -454,7 +465,7 @@ void DocumentTab::setJsonLongLine(qint64 bytes) {
 }
 
 void DocumentTab::offerJsonFormat() {
-    if (markdownActive_ || hexActive_ || imageActive_ || !editor_->language().lexer ||
+    if (markdownActive_ || hexActive_ || largeActive_ || imageActive_ || !editor_->language().lexer ||
         std::strcmp(editor_->language().lexer, "json") != 0)
         return;
     // Minified: few lines, one of them very long (Scintilla lays a line out whole at each change).
@@ -466,7 +477,10 @@ void DocumentTab::offerJsonFormat() {
     infoBar_->showMessage(tr("This JSON has a line of %1 MB: typing in it is slow. Formatted, with a value on each line, "
                              "it is not.")
                               .arg(double(longest) / (1024 * 1024), 0, 'f', 1),
-                          {{tr("Format JSON"), [this] { reformatJson(false); }}, {tr("Keep It on One Line"), nullptr}});
+                          {{tr("Format JSON"), [this] { reformatJson(false); }},
+                           // JS-05: or edit it as it is, where a long line is not slow.
+                           {tr("Open in Large File View"), [this] { loadInLargeView(path_); }},
+                           {tr("Keep It on One Line"), nullptr}});
 }
 
 void DocumentTab::reformatJson(bool minify) {
@@ -474,7 +488,7 @@ void DocumentTab::reformatJson(bool minify) {
         primary_->reformatJson(minify);
         return;
     }
-    if (reformat_ || job_ || markdownActive_ || hexActive_ || imageActive_ || locked_) return;
+    if (reformat_ || job_ || markdownActive_ || hexActive_ || largeActive_ || imageActive_ || locked_) return;
     const QByteArrayView view = editor_->text();
     QByteArray text(view.data(), view.size());
     plumacode::json::FormatOptions options;
@@ -585,6 +599,7 @@ void DocumentTab::setZoom(int zoom) {
     editor_->setZoom(zoom);
     applyMarkdownAppearance();
     applyHexAppearance();
+    applyLargeAppearance();
 }
 
 qint64 DocumentTab::backgroundLoadThreshold() {
@@ -897,6 +912,7 @@ void DocumentTab::decodeInBackground(const std::shared_ptr<LoadJob>& job, Scinti
 DocumentTab::LoadResult DocumentTab::reload(QString* error) {
     if (primary_) return primary_->reload(error);
     if (isUntitled()) return LoadResult::Error;
+    if (largeActive_) return loadInLargeView(path_, error);
     if (hexActive_) {
         // In the hex editor again, whatever the file is.
         if (plumacode::paths::isRemote(path_)) {
@@ -936,6 +952,7 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
     saveFailed_ = false;
     if (markdownActive_) showCode({});
     if (hexActive_) leaveHex();
+    if (largeActive_) leaveLarge();
     editor_->adoptDocument(document);
     emit documentReplaced();
     if (isMarkdownLanguage(LanguageRegistry::forPath(path_)) && !wantsMarkdownView(stamp.size))
@@ -982,6 +999,7 @@ void DocumentTab::startNew(const QString& path) {
     viewDirty_ = false;
     if (markdownActive_) showCode({});
     if (hexActive_) leaveHex();
+    if (largeActive_) leaveLarge();
     leaveImage();
     editor_->setContent({});
     applyIndentation(false);
@@ -1036,6 +1054,35 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, b
         return SaveResult::Busy;
     }
     QByteArray bytes;
+    if ((largeActive_ || hexActive_) && !plumacode::paths::isRemote(plumacode::paths::absolute(path))) {
+        // JS-05: a block at a time, without reading it all (a file of any size); read again
+        // from the new file when it is the one opened.
+        plumacode::ByteBuffer& buffer = largeActive_ ? large_->buffer() : hex_->view()->buffer();
+        if (buffer.isComplete()) {
+            const QString absolute = plumacode::paths::absolute(path);
+            setReadOnly(true);
+            progress_->setValue(0);
+            progress_->show();
+            const qint64 total = std::max<qint64>(1, buffer.size());
+            auto progress = [this, total](qint64 written) {
+                progress_->setValue(int(1000 * written / total));
+                QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+                return true;
+            };
+            QString message;
+            const bool ok = largeActive_ ? large_->save(absolute, &message, progress) : buffer.saveTo(absolute, &message, progress);
+            progress_->hide();
+            setReadOnly(false);
+            if (!ok) {
+                if (error) *error = message;
+                return SaveResult::Error;
+            }
+            if (hexActive_) hex_->view()->update();
+            emit modifiedChanged();
+            written(absolute, localStamp(absolute));
+            return SaveResult::Ok;
+        }
+    }
     if (hexActive_) {
         // HX-09: the bytes as they are. A large file is read as it is shown: all of it first,
         // before writing over it.
@@ -1158,6 +1205,7 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     }
     applyMarkdownAppearance();
     applyHexAppearance();
+    applyLargeAppearance();
     applyImageAppearance();
     emit formatChanged();  // the status bar shows the indentation
 }
@@ -1181,14 +1229,16 @@ QString DocumentTab::fileName() const {
 
 bool DocumentTab::isPristine() const {
     if (primary_ || !views().isEmpty()) return false;  // a document shown twice is not replaced
-    const bool empty = hexActive_ ? hex_->view()->buffer().isEmpty()
+    const bool empty = largeActive_ ? large_->buffer().isEmpty()
+                       : hexActive_ ? hex_->view()->buffer().isEmpty()
                        : markdownActive_ ? markdown_->document()->isEmpty() : editor_->send(SCI_GETLENGTH) == 0;
     return path_.isEmpty() && !isLoading() && !isModified() && empty;
 }
 
 bool DocumentTab::isModified() const {
     if (primary_) return primary_->isModified();
-    const bool edited = hexActive_ ? hex_->view()->buffer().isModified()
+    const bool edited = largeActive_ ? large_->isModified()
+                        : hexActive_ ? hex_->view()->buffer().isModified()
                         : markdownActive_ ? markdown_->document()->isModified() : editor_->isModified();
     return formatDirty_ || recovered_ || missing_ || viewDirty_ || saving_ || saveFailed_ || edited;
 }
@@ -1263,6 +1313,7 @@ bool DocumentTab::canEncode() const {
 
 const Language& DocumentTab::language() const {
     if (primary_) return primary_->language();
+    if (largeActive_) return large_->language();
     return editor_->language();
 }
 
@@ -1276,6 +1327,7 @@ void DocumentTab::setLanguage(const Language& language) {
         emit modifiedChanged();
     }
     editor_->setLanguage(language);
+    if (large_) large_->setLanguage(language);
     emit formatChanged();
 }
 
@@ -1296,6 +1348,7 @@ void DocumentTab::setReadOnly(bool readOnly) {
     editor_->send(SCI_SETREADONLY, readOnly ? 1 : 0);
     if (markdown_) markdown_->setReadOnly(readOnly);
     if (hex_) hex_->view()->setReadOnly(readOnly);
+    if (large_) large_->setReadOnly(readOnly);
 }
 
 void DocumentTab::setAccessibleTitle(const QString& title) {
@@ -1434,6 +1487,7 @@ DocumentTab::LoadResult DocumentTab::loadHexBuffer(const QString& absolute, plum
 
 void DocumentTab::showHex(plumacode::ByteBuffer buffer) {
     leaveImage();
+    if (largeActive_) leaveLarge();
     if (!hex_) {
         hex_ = new HexEditor(this);
         hex_->hide();
@@ -1497,6 +1551,78 @@ void DocumentTab::applyHexAppearance() {
     hex_->setMinimapVisible(settings_.hexMinimap);
 }
 
+void DocumentTab::applyLargeAppearance() {
+    if (!large_) return;
+    large_->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? settings_.fontFamily : theme_.editor.fontFamily,
+                          theme_.editor.fontSize > 0 ? theme_.editor.fontSize : settings_.fontSize, zoom_);
+    large_->setTabWidth(int(editor_->send(SCI_GETTABWIDTH)));
+    large_->setIndentUnit(editor_->indentUnit());
+}
+
+DocumentTab::LoadResult DocumentTab::loadInLargeView(const QString& path, QString* error) {
+    if (primary_) return primary_->loadInLargeView(path, error);
+    if (plumacode::paths::isRemote(path)) {
+        if (error) *error = tr("The large file view opens files of this computer only.");
+        return LoadResult::Error;
+    }
+    if (!views().isEmpty()) {
+        if (error) *error = tr("Close the other views of this document first.");
+        return LoadResult::Error;
+    }
+    cancelLoad();
+    const QString absolute = QFileInfo(path).absoluteFilePath();
+    const DiskStamp stamp = localStamp(absolute);
+    if (!large_) {
+        large_ = new LargeTextView(this);
+        large_->hide();
+        layout()->addWidget(large_);
+        large_->setAccessibleName(accessibleTitle_);
+        connect(large_, &LargeTextView::caretMoved, this, &DocumentTab::caretMoved);
+        connect(large_, &LargeTextView::contentChanged, this, &DocumentTab::contentChanged);
+        connect(large_, &LargeTextView::modificationChanged, this, &DocumentTab::modifiedChanged);
+    }
+    QString message;
+    if (!large_->open(absolute, &message)) {
+        if (error) *error = message;
+        return LoadResult::Error;
+    }
+    const bool hadFocus = isAncestorOf(QApplication::focusWidget());
+    if (markdownActive_) showCode({});
+    if (hexActive_) leaveHex();
+    leaveImage();
+    editor_->setContent({});
+    path_ = absolute;
+    format_ = {};
+    format_.lineEnding = large_->lineEnding() == "\r\n" ? LineEnding::CRLF : LineEnding::LF;
+    forcedEncoding_.reset();
+    verbatim_ = false;
+    stamp_ = stamp;
+    recovered_ = missing_ = viewDirty_ = saveFailed_ = false;
+    setLanguage(LanguageRegistry::forPath(path_));
+    applyLargeAppearance();
+    largeActive_ = true;
+    editor_->hide();
+    large_->show();
+    setFocusProxy(large_);
+    if (hadFocus) large_->setFocus();
+    setFormatDirty(false);
+    emit documentReplaced();
+    emit formatChanged();
+    emit modifiedChanged();
+    emit loadFinished(true, {});
+    return LoadResult::Ok;
+}
+
+void DocumentTab::leaveLarge() {
+    const bool hadFocus = large_->isAncestorOf(QApplication::focusWidget());
+    largeActive_ = false;
+    large_->hide();
+    large_->close();  // lets go of the file
+    editor_->show();
+    setFocusProxy(editor_);
+    if (hadFocus) editor_->setFocus();
+}
+
 std::optional<QByteArray> DocumentTab::encodedText(QString* error) const {
     if (format_.encoding == Encoding::Utf8 && format_.lineEnding == LineEnding::LF) return content();  // already the file's format
     std::optional<QByteArray> encoded = plumacode::encodeText(QString::fromUtf8(content()), format_);
@@ -1511,6 +1637,7 @@ bool DocumentTab::toggleHexMode(QString* error) {
         return false;
     };
     if (primary_) return refuse(tr("A second view of a document cannot be shown in hexadecimal."));
+    if (largeActive_) return refuse(tr("A file in the large file view cannot be shown in hexadecimal."));
     if (isLoading() || saving_ || waiting_) return refuse(tr("Wait until the file has loaded or saved."));
     if (!views().isEmpty()) return refuse(tr("Close the other views of this document first."));
     const bool dirty = isModified();

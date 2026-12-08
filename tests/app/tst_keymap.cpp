@@ -81,6 +81,8 @@ private slots:
                                   QStringLiteral("show_repositories"),
                                   // JS-03: Sublime formats with packages.
                                   QStringLiteral("format_json"), QStringLiteral("minify_json"),
+                                  // JS-05: nor a large file view.
+                                  QStringLiteral("toggle_large_view"),
                                   QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar"),
                                   QStringLiteral("system_integration"), QStringLiteral("install_command"),
                                   QStringLiteral("zoom_window"), QStringLiteral("bring_all_to_front"),

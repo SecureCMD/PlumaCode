@@ -54,6 +54,7 @@ QJsonObject describe(const MainWindow::SessionTab& tab) {
         {QStringLiteral("modified"), tab.modified},
         {QStringLiteral("markdownSource"), tab.markdownSource},
         {QStringLiteral("hex"), tab.doc.hex},
+        {QStringLiteral("large"), tab.doc.large},
         {QStringLiteral("anchor"), qint64(tab.view.anchor)},
         {QStringLiteral("caret"), qint64(tab.view.caret)},
         {QStringLiteral("scroll"), qint64(tab.view.scroll)},
@@ -81,6 +82,7 @@ MainWindow::SessionTab read(const QJsonObject& o) {
     tab.modified = o.value(QStringLiteral("modified")).toBool();
     tab.markdownSource = o.value(QStringLiteral("markdownSource")).toInt(-1);
     tab.doc.hex = o.value(QStringLiteral("hex")).toBool();
+    tab.doc.large = o.value(QStringLiteral("large")).toBool();
     tab.view.anchor = o.value(QStringLiteral("anchor")).toInteger();
     tab.view.caret = o.value(QStringLiteral("caret")).toInteger();
     tab.view.scroll = o.value(QStringLiteral("scroll")).toInteger();
