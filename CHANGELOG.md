@@ -2,6 +2,13 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Huge JSON files:** a JSON file of hundreds of MB is coloured only where it is shown, so jumping to its end or anywhere in it paints at once (it waited for the whole file before: 4.5 s for 100 MB); the folding of the rest comes in the background, without blocking.
+- **Format JSON and Minify JSON** (Edit menu): a value on each line, indented as the document is, or the whitespace taken out, in the background with a Cancel button, undone in one step. Only whitespace moves. A minified JSON file (a single line of over 1 MB) offers to be formatted when it opens.
+- **Files of several GB:** a file over 2 GB opens (Scintilla's positions were 32-bit) and saves (macOS refused one write of 2 GB or more). A text file that would take more than 60% of the memory asks first, and can open in the hex editor instead. The copy of a huge unsaved document kept for recovery is written at most once a minute.
+- **JSON colours:** `true`, `false` and `null` are coloured, and so is what follows them on the line (it lost its colours: all of a minified file); escapes stay in their string, and links in strings look like links.
+
 ## 3.8.0
 
 Pull requests on GitHub inside the repository window, and folders that hold several projects, each with its own git repository.

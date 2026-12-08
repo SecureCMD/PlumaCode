@@ -79,6 +79,8 @@ private slots:
                                   QStringLiteral("git_file_history"), QStringLiteral("git_blame"), QStringLiteral("git_line_history"),
                                   // MR-05: neither has it.
                                   QStringLiteral("show_repositories"),
+                                  // JS-03: Sublime formats with packages.
+                                  QStringLiteral("format_json"), QStringLiteral("minify_json"),
                                   QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar"),
                                   QStringLiteral("system_integration"), QStringLiteral("install_command"),
                                   QStringLiteral("zoom_window"), QStringLiteral("bring_all_to_front"),

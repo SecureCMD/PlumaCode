@@ -85,6 +85,13 @@ public:
     // Loads the file again as it was opened (same forced encoding or binary mode), keeping
     // the caret line and scroll position.
     LoadResult reload(QString* error = nullptr);
+    // JS-04: a local file in the hex editor, read as it is shown (little memory, any size).
+    LoadResult loadInHex(const QString& path, QString* error = nullptr);
+    // JS-04: about how much memory the code editor takes for this local text file (its text
+    // and styles, a byte each, and its lines, counted in its first MB); 0 for a binary one.
+    static qint64 editorMemoryFor(const QString& path);
+    // The size of content(), without copying it.
+    qint64 contentSize() const;
     bool isLoading() const { return document()->job_ != nullptr; }
     // Fraction of the file read so far, while loading.
     double loadProgress() const;
@@ -190,6 +197,16 @@ public:
     static qint64 markdownSizeLimit();
     static void setMarkdownSizeLimit(qint64 bytes);  // tests
     InfoBar* infoBar() const { return infoBar_; }
+
+    // JS-03: the JSON document formatted (a value per line, indented as the document is) or
+    // minified, on another thread; read-only meanwhile, with its progress and Cancel in the
+    // info bar. One undo step takes it back. Refused (said in the info bar) when the brackets
+    // do not pair. A JSON file opened with a line of over jsonLongLine() bytes offers it.
+    void reformatJson(bool minify);
+    bool isReformatting() const { return document()->reformat_ != nullptr; }
+    void cancelReformat();
+    static qint64 jsonLongLine();
+    static void setJsonLongLine(qint64 bytes);  // tests
 
     // HX-09: the hex editor, in place of the code editor or the Markdown view. A binary file
     // opens in it; any document goes there and back with toggleHexMode(), keeping its unsaved
@@ -333,6 +350,8 @@ private:
     bool locked_ = false;       // setLocked()
     DiskStamp stamp_;
     std::shared_ptr<LoadJob> job_;
+    std::shared_ptr<LoadJob> reformat_;  // JS-03
+    void offerJsonFormat();
     plumamd::MarkdownView* markdown_ = nullptr;  // created for the first Markdown document
     QString accessibleTitle_;
     QString untitledName_;
