@@ -16,6 +16,7 @@ private slots:
     void languageNames();
     void cpp();
     void python();
+    void json();
     void utf16Positions();
     void noLexerNoTokens();
     void randomTextInEveryLanguage();
@@ -46,6 +47,22 @@ void TestSyntax::python() {
     QCOMPARE(tokens[0], Token::Keyword);
     QCOMPARE(tokens[size_t(code.indexOf(u"42"))], Token::Number);
     QCOMPARE(tokens[size_t(code.indexOf(u'#'))], Token::Comment);
+}
+
+// JS-01: true, false and null are keywords, and what follows them on the line keeps its
+// colours (a minified file is one line); escapes stay in their string.
+void TestSyntax::json() {
+    const QString code = QStringLiteral("{\"a\": true, \"b\": null, \"c\": \"x\\u00f1y\", \"d\": 2.5, \"e\": \"https://a.b/c\"}");
+    const auto tokens = plumacode::highlight(code, LanguageRegistry::forName(QStringLiteral("json")));
+    QCOMPARE(tokens.size(), size_t(code.size()));
+    QCOMPARE(tokens[size_t(code.indexOf(u"\"a\""))], Token::Keyword);  // a property name
+    QCOMPARE(tokens[size_t(code.indexOf(u"true"))], Token::Keyword);
+    QCOMPARE(tokens[size_t(code.indexOf(u"null"))], Token::Keyword);
+    QCOMPARE(tokens[size_t(code.indexOf(u"\"x"))], Token::String);
+    QCOMPARE(tokens[size_t(code.indexOf(u"\\u"))], Token::String);
+    QCOMPARE(tokens[size_t(code.indexOf(u"2.5"))], Token::Number);
+    QCOMPARE(tokens[size_t(code.indexOf(u"https"))], Token::Link);
+    QCOMPARE(tokens[size_t(code.lastIndexOf(u'}'))], Token::Operator);
 }
 
 void TestSyntax::utf16Positions() {

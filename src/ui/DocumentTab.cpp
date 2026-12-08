@@ -156,7 +156,11 @@ DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
             }
         }
     });
-    connect(editor_, &ScintillaEditBase::notifyChange, this, &DocumentTab::contentChanged);
+    // The text itself (Scintilla's notifyChange comes for fold levels and marks too: once a
+    // line for a large file's folding).
+    connect(editor_, &ScintillaEditBase::modified, this, [this](Scintilla::ModificationFlags type, auto...) {
+        if (int(type) & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) emit contentChanged();
+    });
     // GT-40: conflicts git left in the file, with buttons to choose a side.
     conflicts_ = new ConflictMarkers(editor_);
     connect(this, &DocumentTab::loadFinished, conflicts_, &ConflictMarkers::schedule);

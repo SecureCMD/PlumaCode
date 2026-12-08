@@ -781,6 +781,7 @@ sptr_t foldHeader(const ScintillaEditBase* e, sptr_t line, bool expanded) {
 void EditorView::fold() {
     const sptr_t line = lineOf(this, send(SCI_GETCURRENTPOS));
     send(SCI_COLOURISE, 0, lineStart(this, line + 1));  // fold levels come from the lexer
+    foldPending();
     const sptr_t header = foldHeader(this, line, true);
     if (header < 0) return;
     send(SCI_FOLDLINE, header, SC_FOLDACTION_CONTRACT);
@@ -788,12 +789,14 @@ void EditorView::fold() {
 }
 
 void EditorView::unfold() {
+    foldPending();
     const sptr_t line = lineOf(this, send(SCI_GETCURRENTPOS));
     const sptr_t header = foldHeader(this, line, false);
     if (header >= 0) send(SCI_FOLDLINE, header, SC_FOLDACTION_EXPAND);
 }
 
 void EditorView::foldAll() {
+    foldPending();
     send(SCI_FOLDALL, SC_FOLDACTION_CONTRACT);
     send(SCI_SCROLLCARET);
 }
