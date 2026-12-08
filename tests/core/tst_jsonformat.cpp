@@ -123,10 +123,10 @@ void TestJsonFormat::roundTrip() {
     QCOMPARE(formatted(minified(pretty)), pretty);
 }
 
-// How fast, reported (PLUMACODE_JSON_MB, default 32).
+// How fast, reported (PLUMACODE_JSON_MB, default 8).
 void TestJsonFormat::speed() {
     qint64 mb = qEnvironmentVariable("PLUMACODE_JSON_MB").toLongLong();
-    if (mb <= 0) mb = 32;
+    if (mb <= 0) mb = 8;
     QByteArray json = "[";
     json.reserve(mb << 20);
     while (json.size() < (mb << 20)) json += "{\"id\":12345,\"name\":\"\\u00f1and\\u00fa {x}\",\"ok\":true,\"tags\":[1,2.5,null,\"x\"]},";
