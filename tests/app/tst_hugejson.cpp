@@ -25,7 +25,9 @@
 #include <algorithm>
 #include <vector>
 
+#ifndef Q_OS_WIN
 #include <sys/resource.h>
+#endif
 
 #include "BenchFactor.h"
 #include "core/LanguageRegistry.h"
@@ -38,12 +40,16 @@ namespace {
 
 // The most memory the process has had, in MB.
 qint64 peakMb() {
+#ifdef Q_OS_WIN
+    return 0;  // not measured there
+#else
     rusage usage{};
     getrusage(RUSAGE_SELF, &usage);
 #ifdef Q_OS_MACOS
     return usage.ru_maxrss >> 20;  // bytes
 #else
     return usage.ru_maxrss >> 10;  // KB
+#endif
 #endif
 }
 
