@@ -7,6 +7,9 @@
 // the next line, so a line is coloured the same whatever comes before it (only a /* comment */
 // of JSONC crosses lines, and a quick scan of the bytes knows where those are).
 //
+// A long line (minified) is coloured whole, as Lexilla did: Scintilla lays it out whole at each
+// change anyway, and is much slower with long runs of one style (see Lex()).
+//
 // The fold levels (the depth of the brackets) come from that scan too, without reading the
 // styles. Setting a line's level costs Scintilla more than reading it, so a few at a time: the
 // lines shown first, then the rest in the background (kIdle, called by the view while it
