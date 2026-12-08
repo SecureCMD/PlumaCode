@@ -430,7 +430,8 @@ void LargeTextView::paintEvent(QPaintEvent*) {
     std::vector<Token> tokens;
     qint64 tokensFrom = 0, tokensTo = 0;
     auto colour = [&](qint64 position) {
-        if (position >= tokensFrom && position < tokensTo) {
+        // No tokens when there is no lexer; fewer than bytes if the lexer stopped short.
+        if (position >= tokensFrom && position < tokensTo && size_t(position - tokensFrom) < tokens.size()) {
             const Token t = tokens[size_t(position - tokensFrom)];
             const plumacode::TextStyle& s = theme_.syntax[size_t(t)];
             return QColor::fromRgb(s.hasColor ? s.color : e.foreground);
