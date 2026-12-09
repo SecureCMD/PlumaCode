@@ -4754,6 +4754,7 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
         if (modified) s.doc.text = inMemory ? *inMemory : tab->content();
         if (tab->isMarkdownView()) s.markdownSource = tab->markdownSourceMode() ? 1 : 0;
         if (TextTarget* target = tab->textTarget()) s.view = target->viewState();
+        if (withUnsaved) s.history = tab->history();  // UH-01: undo after the next start too
         if (HexEditor* h = tab->hexEditor()) {
             // HX-17: in hex, the caret's offset and the bookmarks.
             const HexView* v = h->view();
@@ -4813,7 +4814,10 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             const QList<plumacode::hextools::Bookmark> bookmarks = s.bookmarks;
             const quint64 baseAddress = s.baseAddress;
             const QString charTable = s.charTable;
-            auto place = [this, tab, view, bookmarks, baseAddress, charTable] {
+            const DocumentTab::History history = s.history;
+            const DocumentTab::DiskStamp stamp = s.doc.stamp;
+            auto place = [this, tab, view, bookmarks, baseAddress, charTable, history, stamp] {
+                tab->restoreHistory(history, stamp);  // UH-01
                 applyRememberedMarkdownMode(tab);
                 if (TextTarget* target = tab->textTarget()) target->restoreViewState(view);
                 if (LargeTextView* l = tab->largeView()) {

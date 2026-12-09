@@ -4,6 +4,7 @@
 #include "app/SessionStore.h"
 
 #include <QCryptographicHash>
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -102,6 +103,29 @@ MainWindow::SessionTab read(const QJsonObject& o) {
     return tab;
 }
 
+// UH-01: a tab's undo history, in a file of its own next to its text.
+constexpr quint32 kHistoryMagic = 0x50434849;  // "PCHI"
+
+QByteArray historyBytes(const DocumentTab::History& h) {
+    QByteArray out;
+    QDataStream stream(&out, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    stream << kHistoryMagic << quint32(1) << h.undo << qint32(h.behind) << h.behindText << h.behindUndo << h.editorSaved;
+    return out;
+}
+
+DocumentTab::History historyFrom(const QByteArray& bytes) {
+    QDataStream stream(bytes);
+    stream.setVersion(QDataStream::Qt_6_0);
+    quint32 magic = 0, version = 0;
+    qint32 behind = 0;
+    DocumentTab::History h;
+    stream >> magic >> version >> h.undo >> behind >> h.behindText >> h.behindUndo >> h.editorSaved;
+    if (stream.status() != QDataStream::Ok || magic != kHistoryMagic || version != 1 || behind < 0 || behind > 3) return {};
+    h.behind = DocumentTab::History::Behind(behind);
+    return h;
+}
+
 QStringList strings(const QJsonValue& value) {
     QStringList list;
     for (const QJsonValue& v : value.toArray())
@@ -166,6 +190,10 @@ SessionStore::Session readWindow(const QJsonObject& o, const QDir& dir) {
             }
             tab.doc.text = text.readAll();
         }
+        if (const QString name = t.value(QStringLiteral("history")).toString(); !name.isEmpty()) {
+            QFile history(dir.filePath(name));
+            if (history.open(QIODevice::ReadOnly)) tab.history = historyFrom(history.readAll());
+        }
         session.tabs.append(tab);
     }
     if (session.current >= session.tabs.size()) session.current = int(session.tabs.size()) - 1;
@@ -222,6 +250,14 @@ bool SessionStore::save(const QList<MainWindow*>& windows, bool withUnsaved) {
                 if (!writeAtomically(dir.filePath(name), tabs[i].doc.text)) return false;
                 o.insert(QStringLiteral("text"), name);
                 written << QFileInfo(name).fileName();
+            }
+            if (!tabs[i].history.isEmpty()) {
+                // UH-01: not worth failing the session for: without it, undo starts empty.
+                const QString name = QStringLiteral("%1/%2-%3-%4.history").arg(unsaved, stamp).arg(n).arg(i);
+                if (writeAtomically(dir.filePath(name), historyBytes(tabs[i].history))) {
+                    o.insert(QStringLiteral("history"), name);
+                    written << QFileInfo(name).fileName();
+                }
             }
             list.append(o);
         }

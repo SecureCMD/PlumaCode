@@ -137,8 +137,10 @@ Alongside Sublime's keys, the whole window works as in an MS-DOS program:
   `"menuBarItems": []` hides them.
 
 Closing PlumaCode never asks about unsaved changes: they are kept, with the open tabs, and
-come back the next time it starts (set `"hotExit": false` to be asked instead). Recently
-opened files are in **File → Open Recent**.
+come back the next time it starts (set `"hotExit": false` to be asked instead). So does each
+tab's undo history, as in Sublime Text: undo goes on where it was left, through the saved state.
+A file that changed on disk meanwhile starts with no history; one with unsaved changes keeps it,
+and stays modified. Recently opened files are in **File → Open Recent**.
 
 **View → Command Palette…** (Cmd/Ctrl+Shift+P) runs any menu command by typing part of its
 name: `dupl` for Line: Duplicate Line, `py` for Language: Python.
@@ -773,7 +775,7 @@ for macOS next to it; commit the results.
 | `tst_keymap` | Sublime's default keys on each system, the user's `keybindings.jsonc` (validated binding by binding and applied on save), and the command registry behind the menus |
 | `tst_fuzzy` | Fuzzy matching for the command palette: characters in order, word starts and consecutive runs ranked first, speed |
 | `tst_palette` | The command palette lists every menu item with its key, filters as you type, runs the chosen one, remembers recent commands and gives the focus back |
-| `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
+| `tst_session` | Closing keeps the tabs, their unsaved changes and their undo history without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
 | `tst_resultfilter` | Filters on Find in Files' results: how they are written (`+`, `path:`, `/regex/i`), a path's text at a name's start, and one after another |

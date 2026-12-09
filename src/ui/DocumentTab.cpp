@@ -1290,6 +1290,82 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
     emit modifiedChanged();
 }
 
+DocumentTab::History DocumentTab::history() const {
+    if (primary_) return primary_->history();
+    History h;
+    if (hexActive_ || markdownActive_ || isLoading()) return h;
+    // The editor's save point is the file's only when its text was read from it or saved.
+    const bool editorSaved = !recovered_ && !viewDirty_ && !missing_;
+    h.editorSaved = editorSaved;
+    if (largeActive_) {
+        if (largeFromEditor_) {
+            // Undo at the start of the large view goes back to the code editor's text.
+            h.behind = History::Behind::Editor;
+            h.behindText = editor_->content();
+            h.behindUndo = editor_->undoHistory(kHistoryLimit, editorSaved).value_or(QByteArray());
+        }
+        return h;
+    }
+    h.undo = editor_->undoHistory(kHistoryLimit, editorSaved).value_or(QByteArray());
+    if (largeBehind_ && large_) {
+        // Undo at the start of the editor's history goes back to the large view's text.
+        if (large_->buffer().isFileBacked()) {
+            if (!largeDirty_) h.behind = History::Behind::LargeFile;
+        } else if (large_->buffer().size() <= kHistoryLimit) {
+            h.behind = History::Behind::LargeInMemory;
+            h.behindText = large_->buffer().bytes();
+        }
+    }
+    return h;
+}
+
+void DocumentTab::restoreHistory(const History& history, const DiskStamp& stamp) {
+    if (primary_) return primary_->restoreHistory(history, stamp);
+    if (history.isEmpty() || hexActive_ || markdownActive_ || isLoading()) return;
+    // The file as it was when the history was taken (or none, untitled).
+    const bool sameFile = isUntitled() || (stamp_ == stamp && checkDisk() == DiskState::Unchanged);
+    if (largeActive_) {
+        if (history.behind != History::Behind::Editor || !(recovered_ || largeDirty_ || sameFile)) return;
+        editor_->setContent(history.behindText);
+        const bool restored = !history.behindUndo.isEmpty() && editor_->restoreUndoHistory(history.behindUndo, sameFile);
+        // Its save point is the file's: with no history, its text is.
+        const bool saved = sameFile && history.editorSaved && (!restored || editor_->send(SCI_GETUNDOSAVEPOINT) >= 0);
+        // Back in the code editor, modified only if its text is not the file's (the large view's
+        // own changes keep the tab modified meanwhile).
+        viewDirty_ = !saved;
+        recovered_ = false;
+        largeFromEditor_ = true;
+        large_->setUndoBefore([this] { backFromLarge(); });
+        return;
+    }
+    // A text read from the file again gets its history only if the file is the same; a
+    // restored one always (it is the text the history was taken with), without the save point
+    // if the file changed.
+    if (!recovered_ && !sameFile) return;
+    if (!history.undo.isEmpty() && editor_->restoreUndoHistory(history.undo, sameFile) && recovered_ &&
+        editor_->send(SCI_GETUNDOSAVEPOINT) >= 0)
+        recovered_ = false;  // the history reaches the file's text: modified as Scintilla says
+    switch (history.behind) {
+    case History::Behind::LargeInMemory:
+        ensureLarge();
+        large_->openBytes(history.behindText, path_);
+        largeBehind_ = true;
+        largeDirty_ = true;
+        break;
+    case History::Behind::LargeFile:
+        if (!sameFile || path_.isEmpty()) break;
+        ensureLarge();
+        if (large_->open(path_)) {
+            largeBehind_ = true;
+            largeDirty_ = false;
+        }
+        break;
+    default:
+        break;
+    }
+    emit modifiedChanged();
+}
+
 DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, bool overwrite) {
     if (primary_) return primary_->save(path, error, overwrite);
     if (isLoading() || saving_ || waiting_) {
