@@ -547,6 +547,8 @@ private:
     QuickPanel* moveToWindowPanel_ = nullptr;
     QList<std::pair<QPointer<DocumentTab>, QPointer<DocumentTab>>> comparisons_;  // G-13
     QTimer* statusTimer_ = nullptr;             // DG-12
+    bool statusRunning_ = false;                // one refresh at a time
+    bool statusAgain_ = false;                  // asked for while one ran: once more after it
     void linkComparison(DocumentTab* left, DocumentTab* right);
     QFileSystemWatcher* gitWatcher_ = nullptr;
     std::pair<MainWindow*, DocumentTab*> tabFromOtherWindow(const QMimeData* mime) const;
