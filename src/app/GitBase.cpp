@@ -155,9 +155,17 @@ QHash<QString, QChar> status(const QString& folder, Backend backend, const QStri
         const QString top = QFileInfo(QFile::decodeName(workdir)).canonicalFilePath();
         git_status_options options = GIT_STATUS_OPTIONS_INIT;
         options.show = GIT_STATUS_SHOW_INDEX_AND_WORKDIR;
-        options.flags = GIT_STATUS_OPT_INCLUDE_UNTRACKED | GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS | GIT_STATUS_OPT_EXCLUDE_SUBMODULES;
+        // As `git status`: a file whose times changed but not its content is hashed once, and the
+        // index keeps that it is the same; otherwise every refresh hashed it again (a tracked
+        // image of 1 GB, each time anything in the folder changed). If the index cannot be
+        // written (git holds its lock), without.
+        options.flags = GIT_STATUS_OPT_INCLUDE_UNTRACKED | GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS | GIT_STATUS_OPT_EXCLUDE_SUBMODULES |
+                        GIT_STATUS_OPT_UPDATE_INDEX;
         git_status_list* rawList = nullptr;
-        if (git_status_list_new(&rawList, repo.get(), &options) != 0) return out;
+        if (git_status_list_new(&rawList, repo.get(), &options) != 0) {
+            options.flags &= ~unsigned(GIT_STATUS_OPT_UPDATE_INDEX);
+            if (git_status_list_new(&rawList, repo.get(), &options) != 0) return out;
+        }
         std::unique_ptr<git_status_list, decltype(&git_status_list_free)> list(rawList, git_status_list_free);
         for (size_t i = 0; i < git_status_list_entrycount(list.get()); ++i) {
             const git_status_entry* e = git_status_byindex(list.get(), i);
