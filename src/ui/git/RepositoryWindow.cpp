@@ -289,6 +289,11 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     connect(runList_, &RunList::signInRequested, this, &RepositoryWindow::signInToGitHub);
     connect(runList_, &RunList::activeCountChanged, this, [this](int count) { sideBar_->setActions(github_ != nullptr, count); });
     connect(runView_, &RunView::failed, this, [this](const QString& what, const QString& error) { statusBar()->showMessage(what + u' ' + error, 8000); });
+    // DP-04: run again: the status bar follows it as after a push.
+    connect(runView_, &RunView::restarted, this, [this](const QString& sha, const QString& branch) {
+        followRuns(sha, branch);
+        runList_->reload();
+    });
     connect(actionsStatus_, &QToolButton::clicked, this, [this] {
         showActions();
         runList_->reload();

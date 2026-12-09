@@ -93,4 +93,14 @@ QString overallRuns(const QList<WorkflowRun>& runs);
 // without a start.
 QString duration(const QDateTime& start, const QDateTime& end, const QDateTime& now);
 
+// DP-04: a job's log as people read it: without the time at the start of each line, the colour
+// codes and the runner's markers ("##[group]Run x" → "▸ Run x", "##[error]x" → "Error: x").
+// `errorLines`: the lines that say an error (from 0). Only the end of a very long log is kept.
+struct JobLog {
+    QString text;
+    QList<int> errorLines;
+    bool cut = false;
+};
+JobLog readableLog(const QByteArray& raw, qsizetype keep = 8 * 1024 * 1024);
+
 }  // namespace plumacode::github
