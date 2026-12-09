@@ -31,6 +31,11 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QSysInfo>
+#include <QSvgRenderer>
+#include <QGraphicsOpacityEffect>
+#include <QDialog>
+#include <QHBoxLayout>
+#include <QPixmap>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QScrollBar>
@@ -2043,22 +2048,101 @@ QString MainWindow::aboutText() {
 }
 
 void MainWindow::showAbout() {
-    QMessageBox box(this);
-    box.setWindowTitle(tr("About PlumaCode"));
-    box.setIconPixmap(QApplication::windowIcon().pixmap(64, 64));
+    // A window of its own, as macOS apps have it, not modal: one at a time.
+    if (aboutDialog_) {
+        aboutDialog_->raise();
+        aboutDialog_->activateWindow();
+        return;
+    }
+    auto* dialog = new QDialog(this);
+    aboutDialog_ = dialog;
+    dialog->setObjectName(QStringLiteral("aboutDialog"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("About PlumaCode"));
+    auto* layout = new QVBoxLayout(dialog);
+    layout->setContentsMargins(40, 32, 40, 24);
+    layout->setSpacing(0);
+
+    // The logo, drawn from its SVG at the screen's resolution.
+    const int side = 128;
+    const qreal ratio = devicePixelRatioF();
+    QPixmap logo(QSize(side, side) * ratio);
+    logo.fill(Qt::transparent);
+    {
+        QPainter painter(&logo);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QSvgRenderer(QStringLiteral(":/logo/plumacode.svg")).render(&painter);
+    }
+    logo.setDevicePixelRatio(ratio);
+    auto* icon = new QLabel(dialog);
+    icon->setPixmap(logo);
+    icon->setAlignment(Qt::AlignCenter);
+    icon->setAccessibleName(QStringLiteral("PlumaCode"));
+    layout->addWidget(icon);
+    layout->addSpacing(16);
+
+    // Sizes in each label's own style sheet: the theme's (U-03) sets the window's font and
+    // would win over setFont().
+    const qreal base = dialog->font().pointSizeF() > 0 ? dialog->font().pointSizeF() : 13;
+    auto* name = new QLabel(QStringLiteral("PlumaCode"), dialog);
+    name->setStyleSheet(QStringLiteral("font-size: %1pt; font-weight: 600;").arg(base * 1.9));
+    name->setAlignment(Qt::AlignCenter);
+    layout->addWidget(name);
+    layout->addSpacing(4);
+
     const QString version = QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral(PLUMACODE_VERSION)
                                                                              : QCoreApplication::applicationVersion();
-    box.setText(QStringLiteral("<b>PlumaCode</b><br>") + tr("Version %1").arg(version.toHtmlEscaped()));
-    box.setInformativeText(tr("Qt %1 · %2 · %3")
-                               .arg(QString::fromLatin1(qVersion()), QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture())
-                               .toHtmlEscaped() +
-                           QStringLiteral("<br><br>© 2026 SECURE CODE METADYNAMICS SL · MIT"));
-    // For a bug report: the version and where it runs, as text.
-    QPushButton* copy = box.addButton(tr("Copy"), QMessageBox::ActionRole);
-    box.addButton(QMessageBox::Ok);
-    box.setDefaultButton(QMessageBox::Ok);
-    box.exec();
-    if (box.clickedButton() == copy) QGuiApplication::clipboard()->setText(aboutText());
+    auto* versionLabel = new QLabel(tr("Version %1").arg(version), dialog);
+    versionLabel->setObjectName(QStringLiteral("aboutVersion"));
+    versionLabel->setStyleSheet(QStringLiteral("font-size: %1pt;").arg(base * 1.15));
+    versionLabel->setAlignment(Qt::AlignCenter);
+    versionLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(versionLabel);
+    layout->addSpacing(18);
+
+    // The details, quieter (by opacity: the theme sets the colours).
+    auto addQuiet = [&](const QString& text) {
+        auto* label = new QLabel(text, dialog);
+        label->setStyleSheet(QStringLiteral("font-size: %1pt;").arg(base * 0.9));
+        auto* faint = new QGraphicsOpacityEffect(label);
+        faint->setOpacity(0.6);
+        label->setGraphicsEffect(faint);
+        label->setAlignment(Qt::AlignCenter);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        layout->addWidget(label);
+        return label;
+    };
+    addQuiet(tr("Qt %1 · %2 · %3").arg(QString::fromLatin1(qVersion()), QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture()));
+    layout->addSpacing(4);
+    addQuiet(QStringLiteral("© 2026 SECURE CODE METADYNAMICS SL · MIT"));
+    layout->addSpacing(24);
+
+    // For a bug report: the version and where it runs, as one line of text.
+    auto* buttons = new QHBoxLayout;
+    buttons->addStretch();
+    auto* copy = new QPushButton(tr("Copy"), dialog);
+    copy->setObjectName(QStringLiteral("aboutCopy"));
+    copy->setAutoDefault(false);
+    connect(copy, &QPushButton::clicked, dialog, [copy] {
+        QGuiApplication::clipboard()->setText(aboutText());
+        copy->setText(tr("Copied"));
+        QTimer::singleShot(1500, copy, [copy] { copy->setText(tr("Copy")); });
+    });
+    auto* close = new QPushButton(tr("OK"), dialog);
+    close->setDefault(true);
+    connect(close, &QPushButton::clicked, dialog, &QDialog::accept);
+    for (QPushButton* button : {copy, close}) button->setMinimumWidth(96);
+    buttons->setSpacing(10);
+    buttons->addWidget(copy);
+    buttons->addWidget(close);
+    buttons->addStretch();
+    layout->addLayout(buttons);
+
+    dialog->setMinimumWidth(380);
+    dialog->layout()->setSizeConstraint(QLayout::SetFixedSize);
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
 }
 
 QMenuBar* MainWindow::windowMenuBar() {

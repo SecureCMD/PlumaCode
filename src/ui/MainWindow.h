@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QMainWindow>
+#include <QDialog>
 #include <QPointer>
 #include <QSet>
 #include <QString>
@@ -234,6 +235,7 @@ public:
     void showStartScreen();
     void hideStartScreen();
     QWidget* startScreen() const { return startScreen_; }
+    QDialog* aboutDialog() const { return aboutDialog_; }
     QStringList recentCommands() const { return recentCommands_; }
     void setRecentCommands(const QStringList& commands) { recentCommands_ = commands; }
 
@@ -526,6 +528,7 @@ private:
     QStringList themeValues_;
     bool themeSelectorPreviewing_ = false;  // T-18: the "theme" setting of each item of themesPanel_
     QWidget* startScreen_ = nullptr;
+    QPointer<QDialog> aboutDialog_;  // AB-01
     static QString recentText(const QString& path);
     QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
     QList<QPointer<QAction>> keysActions_;
