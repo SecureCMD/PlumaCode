@@ -13,6 +13,8 @@
 #include <QGuiApplication>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenuBar>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeView>
@@ -74,6 +76,22 @@ private slots:
         QVERIFY(writeFile(files_ + QStringLiteral("/project/main.cpp")));
         settings_ = dir_.filePath(QStringLiteral("config-%1/settings.jsonc").arg(count_));
         SettingsStore::setUserPathForTesting(settings_);
+    }
+
+    // AB-01: About, in the Help menu, says the version and where it runs.
+    void aboutInHelp() {
+        MainWindow w;
+        QAction* about = w.commands().action(QStringLiteral("about"));
+        QVERIFY(about);
+        QCOMPARE(about->menuRole(), QAction::NoRole);
+        bool inHelp = false;
+        for (QAction* top : w.menuBar()->actions())
+            if (top->menu() && top->text().remove(u'&') == QStringLiteral("Help")) inHelp = top->menu()->actions().contains(about);
+        QVERIFY(inHelp);
+        const QString text = MainWindow::aboutText();
+        QVERIFY2(QRegularExpression(QStringLiteral("^PlumaCode \\d+\\.\\d+\\.\\d+ \\(Qt ")).match(text).hasMatch(), qPrintable(text));
+        QVERIFY(text.contains(QString::fromLatin1(qVersion())));
+        w.setClosingForQuit();
     }
 
     void newWindows() {
