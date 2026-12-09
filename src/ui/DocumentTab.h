@@ -107,6 +107,24 @@ public:
     // With `hex`, `utf8` are the bytes of the hex editor (HX-10).
     void restore(const QString& path, const plumacode::TextFormat& format, const QString& language,
                  const QByteArray& utf8, const DiskStamp& stamp, bool hex = false);
+    // UH-01: what undo goes back through, kept with the session (hot exit) as Sublime Text
+    // does: the code editor's undo history and, JS-06, the other view's text that undo goes
+    // back to across views. The large file view's own edits are not kept.
+    struct History {
+        QByteArray undo;  // EditorView::undoHistory(); its save point only if it is the file's
+        enum class Behind { None, LargeInMemory, LargeFile, Editor };
+        Behind behind = Behind::None;
+        QByteArray behindText;  // LargeInMemory, Editor
+        QByteArray behindUndo;  // Editor
+        bool editorSaved = false;  // the code editor's save point (its text, with no history) is the file's
+        bool isEmpty() const { return undo.isEmpty() && behind == Behind::None; }
+    };
+    static constexpr qint64 kHistoryLimit = qint64(256) << 20;
+    History history() const;
+    // After restore() or a load of the same file: gives `history` back. `stamp` is the file's
+    // when the history was taken: a text read from a file that changed since gets none, and a
+    // restored text loses the save point.
+    void restoreHistory(const History& history, const DiskStamp& stamp);
     // Writes the document atomically and makes `path` its file. A file on a server is written
     // in the background (Saving), and only if it has not changed there since it was opened,
     // unless `overwrite`: saveFinished() says how it went (Conflict if it had changed).

@@ -195,6 +195,7 @@ private slots:
     void minified();
     void formatOffered();
     void minifyToLargeView();
+    void undoAcrossViewsAfterRestart();
     void tooLargeForMemory();
 
 private:
@@ -601,7 +602,8 @@ void TestHugeJson::minifyToLargeView() {
         DocumentTab* restored = other.currentDocument();
         QVERIFY(restored && restored->isLargeView());
         QVERIFY(restored->isModified());
-        QCOMPARE(restored->editor()->send(SCI_GETLENGTH), 0);
+        // Behind it, the code editor's formatted text, which undo goes back to (UH-01).
+        QCOMPARE(QByteArray(restored->editor()->text().data(), restored->editor()->text().size()), json);
         QCOMPARE(restored->largeView()->buffer().bytes(), minified);
     }
 
@@ -632,6 +634,73 @@ void TestHugeJson::minifyToLargeView() {
     window.commands().action(QStringLiteral("undo"))->trigger();
     QVERIFY(!tab->isLargeView());
     QVERIFY(tab->isModified());
+}
+
+// UH-01: undo between the two views goes on after the session is restored: from the minified
+// text back to the formatted file, and from a text formatted from the large view back to it.
+void TestHugeJson::undoAcrossViewsAfterRestart() {
+    const QString path = dir_.filePath(QStringLiteral("restart.json"));
+    QByteArray json = "[\n";
+    for (int i = 0; json.size() < 2 * 1024 * 1024; ++i) json += record(i);
+    json += "  {}\n]\n";
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(json);
+    }
+    auto undo = [](MainWindow& w) { w.commands().action(QStringLiteral("undo"))->trigger(); };
+    QList<MainWindow::SessionTab> session;
+    QByteArray minified;
+    {
+        Window window;
+        open(window, path);
+        DocumentTab* tab = window.currentDocument();
+        tab->reformatJson(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
+        QVERIFY(tab->isLargeView());
+        minified = tab->largeView()->buffer().bytes();
+        session = window.sessionTabs(true);
+    }
+    // Minified in the large view; undo: the file's formatted text, not modified.
+    {
+        Window window;
+        window.restoreSession(session, 0);
+        DocumentTab* tab = window.currentDocument();
+        QVERIFY(tab->isLargeView());
+        QCOMPARE(tab->largeView()->buffer().bytes(), minified);
+        undo(window);
+        QVERIFY(!tab->isLargeView());
+        QCOMPARE(QByteArray(tab->editor()->text().data(), tab->editor()->text().size()), json);
+        QVERIFY(!tab->isModified());
+        tab->largeView() ? tab->largeView()->close() : void();
+    }
+    // As it went for the user: the minified text came back in the large view, was formatted
+    // there (to the code editor), and the window closed; undo goes back to the minified text.
+    {
+        // Only the minified text this time, as a session from before this history kept it.
+        session[0].history = {};
+        Window window;
+        window.restoreSession(session, 0);
+        DocumentTab* tab = window.currentDocument();
+        QVERIFY(tab->isLargeView());
+        tab->reformatJson(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
+        QVERIFY(!tab->isLargeView());
+        QVERIFY(tab->isModified());
+        session = window.sessionTabs(true);
+    }
+    {
+        Window window;
+        window.restoreSession(session, 0);
+        DocumentTab* tab = window.currentDocument();
+        QVERIFY(!tab->isLargeView());
+        QVERIFY(tab->isModified());
+        undo(window);
+        QVERIFY(tab->isLargeView());
+        QCOMPARE(tab->largeView()->buffer().bytes(), minified);
+        QVERIFY(tab->isModified());
+        tab->largeView()->close();
+    }
 }
 
 // JS-04: a text file that would take most of the memory asks first: the hex editor, as text

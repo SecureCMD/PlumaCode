@@ -127,6 +127,7 @@ public:
         QList<plumacode::hextools::Bookmark> bookmarks;  // HX-17
         quint64 baseAddress = 0;                         // HX-26
         QString charTable;                               // HX-34: a .tbl file
+        DocumentTab::History history;                    // UH-01: with hot exit
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
