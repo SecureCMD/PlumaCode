@@ -478,6 +478,7 @@ private:
     bool writeTo(DocumentTab* tab, const QString& path);
     bool confirmClose(DocumentTab* tab);
     void currentChanged();
+    void leaveStartScreenIfOpen();
     void markActiveGroup();
     void updateTabTitles();
     void updateTitle();
