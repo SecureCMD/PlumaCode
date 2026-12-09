@@ -404,6 +404,27 @@ void Session::run(qint64 id, RunDone done) {
     });
 }
 
+void Session::deployments(const QString& sha, DeploymentsDone done) {
+    if (!client_ || sha.isEmpty()) return done({}, Error{401, {}});
+    QPointer<Session> self(this);
+    client_->get(client_->repoPath(QStringLiteral("/deployments?sha=%1&per_page=30").arg(sha)), [self, done](const QJsonValue& json, const Error& error) {
+        if (!self) return;
+        self->handle(error);
+        QList<Deployment> found = parseDeployments(json.toArray());
+        if (!error.ok() || found.isEmpty()) return done(found, error);
+        // Each one's latest status.
+        auto all = std::make_shared<QList<Deployment>>(std::move(found));
+        auto left = std::make_shared<qsizetype>(all->size());
+        for (qsizetype i = 0; i < all->size(); ++i) {
+            self->client_->get(self->client_->repoPath(QStringLiteral("/deployments/%1/statuses?per_page=1").arg((*all)[i].id)),
+                               [all, left, i, done](const QJsonValue& statuses, const Error&) {
+                                   applyDeploymentStatus((*all)[i], statuses.toArray());
+                                   if (--*left == 0) done(*all, {});
+                               });
+        }
+    });
+}
+
 void Session::jobs(qint64 runId, JobsDone done) {
     if (!client_) return done({}, Error{401, {}});
     QPointer<Session> self(this);

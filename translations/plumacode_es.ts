@@ -7125,6 +7125,14 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>Show the runs in Actions</source>
         <translation>Ver las ejecuciones en Actions</translation>
     </message>
+    <message>
+        <source>%1 — GitHub Actions</source>
+        <translation>%1 — GitHub Actions</translation>
+    </message>
+    <message>
+        <source>GitHub Actions</source>
+        <translation>GitHub Actions</translation>
+    </message>
 </context>
 <context>
     <name>RunFollower</name>
@@ -7305,6 +7313,26 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>attempt %1</source>
         <translation>intento %1</translation>
+    </message>
+    <message>
+        <source>Deployments</source>
+        <translation>Deployments</translation>
+    </message>
+    <message>
+        <source>Environment</source>
+        <translation>Entorno</translation>
+    </message>
+    <message>
+        <source>Where</source>
+        <translation>Dónde</translation>
+    </message>
+    <message>
+        <source>When</source>
+        <translation>Cuándo</translation>
+    </message>
+    <message>
+        <source>Replaced by a later deployment</source>
+        <translation>Reemplazado por un deployment posterior</translation>
     </message>
 </context>
 <context>

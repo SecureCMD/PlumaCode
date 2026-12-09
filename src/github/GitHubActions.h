@@ -8,6 +8,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QString>
@@ -53,6 +54,27 @@ struct WorkflowRun {
     QString url;
     bool active() const { return status != QLatin1String("completed"); }
 };
+
+// DP-02: a deployment of a commit to an environment, with its latest status.
+struct Deployment {
+    qint64 id = 0;
+    QString environment;  // "production", "staging", "github-pages"…
+    QString sha;
+    QString ref;
+    QString creator;
+    QDateTime created;
+    QString state;           // the latest status: "queued", "pending", "in_progress", "success", "failure", "error", "inactive"; "" none yet
+    QString environmentUrl;  // where it is deployed, when it says
+    QString logUrl;
+    QDateTime updated;
+    bool active() const;
+};
+
+QList<Deployment> parseDeployments(const QJsonArray& json);
+// Its latest status (GitHub lists them newest first) into `deployment`.
+void applyDeploymentStatus(Deployment& deployment, const QJsonArray& statuses);
+// A deployment's state in stateOf()'s words; "inactive" (a later one replaced it) is "neutral".
+QString deploymentState(const QString& state);
 
 QList<WorkflowRun> parseRuns(const QJsonObject& json);
 WorkflowRun parseRun(const QJsonObject& json);

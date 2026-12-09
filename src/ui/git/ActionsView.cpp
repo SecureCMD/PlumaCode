@@ -308,6 +308,26 @@ RunView::RunView(QWidget* parent) : QWidget(parent) {
     for (int c : {0, 2}) jobList_->header()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
     jobList_->setAccessibleName(tr("Jobs"));
     p->addWidget(jobList_, 1);
+    // DP-02: the environments its commit went to.
+    deployLabel_ = new QLabel(tr("Deployments"), page);
+    QFont bold = deployLabel_->font();
+    bold.setBold(true);
+    deployLabel_->setFont(bold);
+    p->addWidget(deployLabel_);
+    deployList_ = new QTreeWidget(page);
+    deployList_->setObjectName(QStringLiteral("runDeployments"));
+    deployList_->setColumnCount(4);
+    deployList_->setHeaderLabels({tr("Status"), tr("Environment"), tr("Where"), tr("When")});
+    deployList_->setRootIsDecorated(false);
+    deployList_->setUniformRowHeights(true);
+    deployList_->header()->setStretchLastSection(false);
+    deployList_->header()->setSectionResizeMode(2, QHeaderView::Stretch);
+    for (int c : {0, 1, 3}) deployList_->header()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+    deployList_->setAccessibleName(tr("Deployments"));
+    deployList_->setMaximumHeight(140);
+    p->addWidget(deployList_);
+    deployLabel_->hide();
+    deployList_->hide();
     stack_->addWidget(page);
     layout->addWidget(stack_);
 
@@ -320,6 +340,10 @@ RunView::RunView(QWidget* parent) : QWidget(parent) {
     connect(refresh_, &QToolButton::clicked, this, &RunView::reload);
     connect(web_, &QPushButton::clicked, this, [this] {
         if (!run_.url.isEmpty()) QDesktopServices::openUrl(QUrl(run_.url));
+    });
+    connect(deployList_, &QTreeWidget::itemActivated, this, [](QTreeWidgetItem* item) {
+        const QString url = item->data(0, kIdRole).toString();
+        if (!url.isEmpty()) QDesktopServices::openUrl(QUrl(url));
     });
     connect(jobList_, &QTreeWidget::itemActivated, this, [](QTreeWidgetItem* item) {
         const QString url = item->data(0, kIdRole).toString();
@@ -337,6 +361,10 @@ void RunView::showRun(qint64 id) {
         run_ = {};
         jobs_.clear();
         jobList_->clear();
+        deployments_.clear();
+        deployList_->clear();
+        deployLabel_->hide();
+        deployList_->hide();
     }
     id_ = id;
     if (id == 0) {
@@ -363,6 +391,15 @@ void RunView::reload() {
         }
         self->run_ = run;
         self->render();
+        if (run.sha.isEmpty() || !self->session_) return;
+        ++self->loading_;
+        self->session_->deployments(run.sha, [self, request](const QList<Deployment>& deployments, const Error& error) {
+            if (!self || request != self->request_) return;
+            --self->loading_;
+            if (!error.ok()) return;
+            self->deployments_ = deployments;
+            self->render();
+        });
     });
     session_->jobs(id_, [self, request](const QList<WorkflowJob>& jobs, const Error& error) {
         if (!self || request != self->request_) return;
@@ -414,6 +451,22 @@ void RunView::render() {
         const bool open = js == QLatin1String("in_progress") || js == QLatin1String("failure");
         item->setExpanded(expanded.value(j.id, open));
     }
+
+    deployList_->clear();
+    for (const Deployment& d : deployments_) {
+        const QString ds = deploymentState(d.state);
+        auto* item = new QTreeWidgetItem(deployList_);
+        item->setText(0, mark(ds));
+        item->setForeground(0, colour(ds));
+        item->setToolTip(0, d.state == QLatin1String("inactive") ? tr("Replaced by a later deployment") : words(ds));
+        item->setText(1, d.environment);
+        item->setText(2, d.environmentUrl);
+        item->setText(3, QLocale().toString(d.updated.isValid() ? d.updated.toLocalTime() : d.created.toLocalTime(), QLocale::ShortFormat));
+        // A double click: the environment, or else its log.
+        item->setData(0, kIdRole, d.environmentUrl.isEmpty() ? d.logUrl : d.environmentUrl);
+    }
+    deployLabel_->setVisible(!deployments_.isEmpty());
+    deployList_->setVisible(!deployments_.isEmpty());
 }
 
 // RunFollower --------------------------------------------------------------------------------
@@ -438,6 +491,7 @@ void RunFollower::follow(const QString& sha, const QString& branch) {
     sha_ = sha;
     branch_ = branch;
     runs_.clear();
+    deployments_.clear();
     gaveUp_ = false;
     active_ = true;
     since_ = QDateTime::currentMSecsSinceEpoch();
@@ -453,6 +507,7 @@ void RunFollower::stop() {
     sha_.clear();
     branch_.clear();
     runs_.clear();
+    deployments_.clear();
     gaveUp_ = false;
     active_ = false;
     emit changed();
@@ -462,8 +517,7 @@ bool RunFollower::following() const { return active_; }
 
 void RunFollower::ask() {
     if (!session_ || session_->state() != Session::State::Ready || sha_.isEmpty()) {
-        active_ = false;
-        emit changed();
+        settle(false);
         return;
     }
     const int request = ++request_;
@@ -471,17 +525,50 @@ void RunFollower::ask() {
     session_->runs(sha_, {}, [self, request](const QList<WorkflowRun>& runs, const Error& error) {
         if (!self || request != self->request_) return;
         if (error.ok()) self->runs_ = runs;
-        const QString overall = self->overall();
-        if (self->runs_.isEmpty() && QDateTime::currentMSecsSinceEpoch() - self->since_ > waitMs) {
-            self->gaveUp_ = true;
-            self->active_ = false;
-        } else if (!error.unauthorized() && (overall.isEmpty() || overall == QLatin1String("in_progress"))) {
-            self->timer_->start(pollMs);
-        } else {
-            self->active_ = false;
-        }
-        emit self->changed();
+        if (error.unauthorized()) return self->settle(false);
+        // DP-02: and where the commit is being deployed (jobs with an environment).
+        self->session_->deployments(self->sha_, [self, request](const QList<Deployment>& deployments, const Error& error) {
+            if (!self || request != self->request_) return;
+            if (error.ok()) {
+                // The latest of each environment.
+                QList<Deployment> latest;
+                for (const Deployment& d : deployments)
+                    if (std::none_of(latest.cbegin(), latest.cend(), [&d](const Deployment& l) { return l.environment == d.environment; }))
+                        latest << d;
+                self->deployments_ = latest;
+            }
+            const QString overall = self->overall();
+            if (self->runs_.isEmpty() && QDateTime::currentMSecsSinceEpoch() - self->since_ > waitMs) {
+                self->gaveUp_ = true;
+                self->settle(false);
+            } else {
+                self->settle(overall.isEmpty() || overall == QLatin1String("in_progress"));
+            }
+        });
     });
+}
+
+void RunFollower::settle(bool keepAsking) {
+    if (keepAsking) {
+        timer_->start(pollMs);
+        emit changed();
+        return;
+    }
+    const bool was = active_;
+    active_ = false;
+    emit changed();
+    if (was) emit finished();
+}
+
+QString RunFollower::overall() const {
+    QString runs = overallRuns(runs_);
+    if (runs.isEmpty()) return {};
+    for (const Deployment& d : deployments_) {
+        const QString s = deploymentState(d.state);
+        if (s == QLatin1String("queued") || s == QLatin1String("in_progress")) return QStringLiteral("in_progress");
+        if (s == QLatin1String("failure") && runs != QLatin1String("in_progress")) runs = QStringLiteral("failure");
+    }
+    return runs;
 }
 
 QString RunFollower::summary() const {
@@ -490,17 +577,26 @@ QString RunFollower::summary() const {
     if (gaveUp_) return tr("No GitHub Actions ran for %1.").arg(where);
     const QString overall = this->overall();
     if (overall.isEmpty()) return tr("○ Waiting for GitHub Actions on %1…").arg(where);
+    // DP-02: each environment, with how its deployment went.
+    QString deployed;
+    for (const Deployment& d : deployments_) {
+        const QString s = deploymentState(d.state);
+        if (s == QLatin1String("neutral")) continue;
+        deployed += QStringLiteral(" · %1 %2").arg(d.environment, mark(s));
+    }
     if (overall == QLatin1String("in_progress")) {
         const int active = int(std::count_if(runs_.cbegin(), runs_.cend(), [](const WorkflowRun& r) { return r.active(); }));
         QDateTime first;
         for (const WorkflowRun& r : runs_)
             if (!first.isValid() || r.started < first) first = r.started;
-        return tr("● GitHub Actions on %1: %2 of %3 running · %4").arg(where).arg(active).arg(runs_.size()).arg(duration(first, {}, now()));
+        return tr("● GitHub Actions on %1: %2 of %3 running · %4").arg(where).arg(active).arg(runs_.size()).arg(duration(first, {}, now())) + deployed;
     }
-    if (overall == QLatin1String("success")) return tr("✓ GitHub Actions on %1 passed").arg(where);
-    if (overall == QLatin1String("cancelled")) return tr("⊘ GitHub Actions on %1 cancelled").arg(where);
+    if (overall == QLatin1String("success")) return tr("✓ GitHub Actions on %1 passed").arg(where) + deployed;
+    if (overall == QLatin1String("cancelled")) return tr("⊘ GitHub Actions on %1 cancelled").arg(where) + deployed;
     QStringList failed;
     for (const WorkflowRun& r : runs_)
         if (stateOf(r.status, r.conclusion) == QLatin1String("failure")) failed << r.name;
+    for (const Deployment& d : deployments_)
+        if (deploymentState(d.state) == QLatin1String("failure")) failed << d.environment;
     return tr("✗ GitHub Actions on %1 failed: %2").arg(where, failed.join(QStringLiteral(", ")));
 }
