@@ -17,6 +17,7 @@
 #include "ui/git/GitHubDialogs.h"
 #include "ui/git/GitSideBar.h"
 #include "ui/git/PullRequestsView.h"
+#include "ui/git/ActionsView.h"
 #include "ui/git/RepositoryWindow.h"
 
 using namespace plumacode;
@@ -47,19 +48,26 @@ void RepositoryWindow::findGitHub() {
         if (self->github_) {
             self->pullList_->setSession(nullptr);
             self->pullView_->setSession(nullptr);
+            self->runList_->setSession(nullptr);
+            self->runView_->setSession(nullptr);
+            self->follower_->setSession(nullptr);
             self->github_->deleteLater();
             self->github_ = nullptr;
         }
         self->githubRemote_ = repo ? remote : QString();
         self->sideBar_->setPullRequests(repo.has_value(), -1);
+        self->sideBar_->setActions(repo.has_value(), 0);
         if (self->repository_) self->sideBar_->update(*self->repository_);
         if (!repo) {
-            if (self->showingPullRequests()) self->showWorkingCopy();
+            if (self->showingPullRequests() || self->showingActions()) self->showWorkingCopy();
             return;
         }
         self->github_ = new Session(*repo, self);
         self->pullList_->setSession(self->github_);
         self->pullView_->setSession(self->github_);
+        self->runList_->setSession(self->github_);
+        self->runView_->setSession(self->github_);
+        self->follower_->setSession(self->github_);
         self->github_->connectAccount();
     });
 }
@@ -74,6 +82,23 @@ void RepositoryWindow::showPullRequests() {
         const QSignalBlocker block(sideBar_->tree());
         sideBar_->tree()->setCurrentItem(item);
     }
+}
+
+bool RepositoryWindow::showingActions() const { return middleStack_->currentWidget() == runList_; }
+
+void RepositoryWindow::showActions() {
+    if (!github_) return;
+    middleStack_->setCurrentWidget(runList_);
+    rightStack_->setCurrentWidget(runView_);
+    if (QTreeWidgetItem* item = sideBar_->itemFor(GitSideBar::Kind::Actions, {}); item && sideBar_->tree()->currentItem() != item) {
+        const QSignalBlocker block(sideBar_->tree());
+        sideBar_->tree()->setCurrentItem(item);
+    }
+}
+
+void RepositoryWindow::followRuns(const QString& sha, const QString& branch) {
+    if (!github_ || github_->state() != Session::State::Ready || sha.isEmpty()) return;
+    follower_->follow(sha, branch);
 }
 
 void RepositoryWindow::signInToGitHub() {

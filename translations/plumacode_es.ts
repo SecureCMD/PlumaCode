@@ -2,6 +2,21 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es" sourcelanguage="en">
 <context>
+    <name>Actions</name>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1 min %2 s</source>
+        <translation>%1 min %2 s</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 h %2 min</translation>
+    </message>
+</context>
+<context>
     <name>BlameView</name>
     <message>
         <source>Blame — %1</source>
@@ -1565,6 +1580,14 @@ Doble clic para abrirlo</translation>
     <message>
         <source>The repository&apos;s pull requests on GitHub</source>
         <translation>Los pull requests del repositorio en GitHub</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>Actions</translation>
+    </message>
+    <message>
+        <source>The repository&apos;s GitHub Actions: its workflow runs, their jobs and steps</source>
+        <translation>Las GitHub Actions del repositorio: sus ejecuciones, sus jobs y sus pasos</translation>
     </message>
 </context>
 <context>
@@ -7097,6 +7120,191 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Open a Pull Re&amp;quest for %1…</source>
         <translation>Abrir un pull re&amp;quest de %1…</translation>
+    </message>
+    <message>
+        <source>Show the runs in Actions</source>
+        <translation>Ver las ejecuciones en Actions</translation>
+    </message>
+</context>
+<context>
+    <name>RunFollower</name>
+    <message>
+        <source>No GitHub Actions ran for %1.</source>
+        <translation>No se ha ejecutado ninguna GitHub Action para %1.</translation>
+    </message>
+    <message>
+        <source>○ Waiting for GitHub Actions on %1…</source>
+        <translation>○ Esperando a las GitHub Actions de %1…</translation>
+    </message>
+    <message>
+        <source>● GitHub Actions on %1: %2 of %3 running · %4</source>
+        <translation>● GitHub Actions de %1: %2 de %3 en curso · %4</translation>
+    </message>
+    <message>
+        <source>✓ GitHub Actions on %1 passed</source>
+        <translation>✓ GitHub Actions de %1: todo bien</translation>
+    </message>
+    <message>
+        <source>⊘ GitHub Actions on %1 cancelled</source>
+        <translation>⊘ GitHub Actions de %1: canceladas</translation>
+    </message>
+    <message>
+        <source>✗ GitHub Actions on %1 failed: %2</source>
+        <translation>✗ GitHub Actions de %1: falló %2</translation>
+    </message>
+</context>
+<context>
+    <name>RunList</name>
+    <message>
+        <source>Succeeded</source>
+        <translation>Bien</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Falló</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Cancelado</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>En curso</translation>
+    </message>
+    <message>
+        <source>Queued</source>
+        <translation>En cola</translation>
+    </message>
+    <message>
+        <source>Skipped</source>
+        <translation>Omitido</translation>
+    </message>
+    <message>
+        <source>Neutral</source>
+        <translation>Neutro</translation>
+    </message>
+    <message>
+        <source>Push</source>
+        <translation>Push</translation>
+    </message>
+    <message>
+        <source>Pull request</source>
+        <translation>Pull request</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>Manual</translation>
+    </message>
+    <message>
+        <source>Scheduled</source>
+        <translation>Programado</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>Release</translation>
+    </message>
+    <message>
+        <source>All Branches</source>
+        <translation>Todas las ramas</translation>
+    </message>
+    <message>
+        <source>This Branch</source>
+        <translation>Esta rama</translation>
+    </message>
+    <message>
+        <source>Which runs</source>
+        <translation>Qué ejecuciones</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Ask GitHub again</source>
+        <translation>Preguntar otra vez a GitHub</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Estado</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Ejecución</translation>
+    </message>
+    <message>
+        <source>Branch</source>
+        <translation>Rama</translation>
+    </message>
+    <message>
+        <source>Event</source>
+        <translation>Evento</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tiempo</translation>
+    </message>
+    <message>
+        <source>Workflow runs</source>
+        <translation>Ejecuciones de workflows</translation>
+    </message>
+    <message>
+        <source>Sign in to GitHub to follow this repository&apos;s GitHub Actions.</source>
+        <translation>Inicia sesión en GitHub para seguir las GitHub Actions de este repositorio.</translation>
+    </message>
+    <message>
+        <source>&amp;Sign In to GitHub…</source>
+        <translation>&amp;Iniciar sesión en GitHub…</translation>
+    </message>
+    <message>
+        <source>Looking for your GitHub account…</source>
+        <translation>Buscando tu cuenta de GitHub…</translation>
+    </message>
+    <message>
+        <source>No workflow has run here yet.</source>
+        <translation>Todavía no se ha ejecutado ningún workflow aquí.</translation>
+    </message>
+</context>
+<context>
+    <name>RunView</name>
+    <message>
+        <source>Choose a run to see its jobs.</source>
+        <translation>Elige una ejecución para ver sus jobs.</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Open on &amp;GitHub</source>
+        <translation>Abrir en &amp;GitHub</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Estado</translation>
+    </message>
+    <message>
+        <source>Job and step</source>
+        <translation>Job y paso</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tiempo</translation>
+    </message>
+    <message>
+        <source>Jobs</source>
+        <translation>Jobs</translation>
+    </message>
+    <message>
+        <source>Could not read the run.</source>
+        <translation>No se pudo leer la ejecución.</translation>
+    </message>
+    <message>
+        <source>%1 · %2 on %3 · commit %4</source>
+        <translation>%1 · %2 en %3 · commit %4</translation>
+    </message>
+    <message>
+        <source>attempt %1</source>
+        <translation>intento %1</translation>
     </message>
 </context>
 <context>

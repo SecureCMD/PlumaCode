@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
+//
+// DP-01: GitHub Actions as the repository window shows them: the workflow runs of a repository
+// (of a commit, of a branch), their jobs and each job's steps, read from the REST API into plain
+// structs. No network here.
+
+#pragma once
+
+#include <QDateTime>
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+
+namespace plumacode::github {
+
+struct WorkflowStep {
+    int number = 0;
+    QString name;
+    QString status;      // "queued", "in_progress", "completed"
+    QString conclusion;  // "success", "failure", "skipped", "cancelled"…
+    QDateTime started;
+    QDateTime completed;
+};
+
+struct WorkflowJob {
+    qint64 id = 0;
+    qint64 runId = 0;
+    QString name;
+    QString status;
+    QString conclusion;
+    QDateTime started;
+    QDateTime completed;
+    QString url;  // on the web
+    QList<WorkflowStep> steps;
+};
+
+struct WorkflowRun {
+    qint64 id = 0;
+    QString name;     // the workflow's ("CI")
+    QString title;    // what started it (the commit's subject, the pull request's title)
+    QString event;    // "push", "pull_request", "workflow_dispatch"…
+    QString status;   // "queued", "in_progress", "waiting", "requested", "pending", "completed"
+    QString conclusion;
+    QString branch;
+    QString sha;
+    int number = 0;   // the workflow's run number
+    int attempt = 1;
+    QString actor;
+    QDateTime created;
+    QDateTime started;
+    QDateTime updated;
+    QString url;
+    bool active() const { return status != QLatin1String("completed"); }
+};
+
+QList<WorkflowRun> parseRuns(const QJsonObject& json);
+WorkflowRun parseRun(const QJsonObject& json);
+QList<WorkflowJob> parseJobs(const QJsonObject& json);
+
+// What a run, job or step is at, in one word: "queued", "in_progress", "success", "failure",
+// "cancelled", "skipped" or "neutral". Waiting, requested and pending count as queued; timed
+// out, startup failure and action required as failure; stale as cancelled.
+QString stateOf(const QString& status, const QString& conclusion);
+
+// All of them as one: "" (none), "in_progress" while any is not done, else "failure" if any
+// failed, else "cancelled" if any was, else "success".
+QString overallRuns(const QList<WorkflowRun>& runs);
+
+// How long it took, or has taken up to `now`: "45 s", "3 min 12 s", "1 h 4 min"; empty
+// without a start.
+QString duration(const QDateTime& start, const QDateTime& end, const QDateTime& now);
+
+}  // namespace plumacode::github

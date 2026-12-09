@@ -603,6 +603,19 @@ repository window's side bar has **Pull Requests**, with how many are open:
   deleting the branch after. **Check Out** brings its branch here (a pull request from a fork
   becomes `pr/NUMBER`). **Ready for Review** for a draft.
 
+### GitHub Actions
+
+**Actions**, below Pull Requests in the side bar, lists the repository's workflow runs, newest
+first, of every branch or of the one checked out: each one's state (queued, running, passed,
+failed, cancelled), workflow, what started it, branch and how long it took. Choosing one shows
+its jobs and their steps with how long each has taken; what is running or failed is open, and a
+double click opens a job's log on GitHub. While something runs it asks GitHub again every few
+seconds (only while the window is in front).
+
+Merging a pull request in PlumaCode, or pushing, follows the runs of that commit: the status
+bar says how they go (`● GitHub Actions on develop: 1 of 2 running · 3 min 12 s`, then
+`✓ … passed` or `✗ … failed: CI`), and a click on it shows them in Actions.
+
 ## Folders on servers (SSH)
 
 **File → Connect to Server…** opens a folder on another machine over SSH: type a host from your
