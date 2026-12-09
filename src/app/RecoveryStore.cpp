@@ -151,8 +151,10 @@ void RecoveryStore::writeDue() {
 void RecoveryStore::backup(DocumentTab* tab) {
     auto it = tracked_.find(tab);
     if (it == tracked_.end()) return;
-    // JS-05: a document in the large file view is not read whole for a copy.
-    if (!tab->isModified() || tab->isLoading() || tab->isLargeView()) {
+    // JS-05: a document in the large file view is not read whole for a copy, unless it holds
+    // its text in memory (JS-06).
+    const bool large = tab->isLargeView();
+    if (!tab->isModified() || tab->isLoading() || (large && !tab->holdsLargeTextInMemory())) {
         if (it->backedUp) remove(it->id);
         it->backedUp = false;
         return;
@@ -168,7 +170,7 @@ void RecoveryStore::backup(DocumentTab* tab) {
     const QString textPath = session.filePath(it->id + QStringLiteral(".txt"));
     const QString metaPath = session.filePath(it->id + QStringLiteral(".json"));
     const QByteArray meta = QJsonDocument(describe(tab)).toJson(QJsonDocument::Compact);
-    QByteArray text = tab->content();  // a snapshot; the disk work is done off the GUI thread
+    QByteArray text = large ? tab->largeTextInMemory().value_or(QByteArray()) : tab->content();  // a snapshot; the disk work is done off the GUI thread
     writer_.start([this, textPath, metaPath, meta, text = std::move(text)] {
         // The text first: a copy is only recovered when its description exists.
         if (writeAtomically(textPath, text)) writeAtomically(metaPath, meta);

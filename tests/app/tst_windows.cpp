@@ -296,6 +296,26 @@ private slots:
         other->showStartScreen();
         QTest::keyClick(other->startScreen()->findChild<QListWidget*>(), Qt::Key_Escape);
         QVERIFY(!other->startScreen()->isVisible());
+        // A file opened from outside (Finder, `open -a`) while it shows goes in front of it,
+        // also one that is read in the background.
+        for (const qint64 size : {qint64(10), qint64(64) << 20}) {
+            const QString path = files_ + QStringLiteral("/opened-%1.txt").arg(size);
+            {
+                QFile f(path);
+                QVERIFY(f.open(QIODevice::WriteOnly));
+                QByteArray line(79, 'x');
+                line += '\n';
+                for (qint64 written = 0; written < size; written += line.size()) f.write(line);
+            }
+            MainWindow* third = manager.newWindow();
+            third->show();
+            QVERIFY(QTest::qWaitForWindowExposed(third));
+            third->showStartScreen();
+            QVERIFY(third->startScreen()->isVisible());
+            third->openFiles({path});
+            QTRY_VERIFY_WITH_TIMEOUT(third->currentDocument() && !third->currentDocument()->isLoading(), 20000);
+            QVERIFY2(!third->startScreen()->isVisible(), qPrintable(QString::number(size)));
+        }
         for (MainWindow* window : manager.windows()) window->setClosingForQuit();
     }
 
