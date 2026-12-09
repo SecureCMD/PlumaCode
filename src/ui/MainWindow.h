@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QMainWindow>
+#include <QDialog>
 #include <QPointer>
 #include <QSet>
 #include <QString>
@@ -74,6 +75,8 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
+    // AB-01: the version and where it runs, one line (what About copies).
+    static QString aboutText();
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
 
@@ -233,6 +236,7 @@ public:
     void showStartScreen();
     void hideStartScreen();
     QWidget* startScreen() const { return startScreen_; }
+    QDialog* aboutDialog() const { return aboutDialog_; }
     QStringList recentCommands() const { return recentCommands_; }
     void setRecentCommands(const QStringList& commands) { recentCommands_ = commands; }
 
@@ -371,6 +375,7 @@ public:
     QList<DocumentTab*> recentTabs() const;
     // K-10: the keys of the zone with the focus and of every command (F1).
     void showKeysHelp();
+    void showAbout();
     QuickPanel* keysHelpPanel() const { return keysPanel_; }
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();
@@ -479,6 +484,7 @@ private:
     bool writeTo(DocumentTab* tab, const QString& path);
     bool confirmClose(DocumentTab* tab);
     void currentChanged();
+    void leaveStartScreenIfOpen();
     void markActiveGroup();
     void updateTabTitles();
     void updateTitle();
@@ -524,6 +530,7 @@ private:
     QStringList themeValues_;
     bool themeSelectorPreviewing_ = false;  // T-18: the "theme" setting of each item of themesPanel_
     QWidget* startScreen_ = nullptr;
+    QPointer<QDialog> aboutDialog_;  // AB-01
     static QString recentText(const QString& path);
     QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
     QList<QPointer<QAction>> keysActions_;
