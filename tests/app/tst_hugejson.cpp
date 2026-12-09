@@ -589,6 +589,22 @@ void TestHugeJson::minifyToLargeView() {
     QVERIFY(!minified.trimmed().contains('\n'));
     QTRY_VERIFY(tab->largeView()->lineCount().has_value());
 
+    // The session keeps the minified text (it is in memory) and gives it back in the large file
+    // view, never in the code editor, where its line would take seconds.
+    {
+        const QList<MainWindow::SessionTab> session = window.sessionTabs(true);
+        QCOMPARE(session.size(), 1);
+        QVERIFY(session[0].modified);
+        QCOMPARE(session[0].doc.text, minified);
+        Window other;
+        other.restoreSession(session, 0);
+        DocumentTab* restored = other.currentDocument();
+        QVERIFY(restored && restored->isLargeView());
+        QVERIFY(restored->isModified());
+        QCOMPARE(restored->editor()->send(SCI_GETLENGTH), 0);
+        QCOMPARE(restored->largeView()->buffer().bytes(), minified);
+    }
+
     // Typed in, then undone twice: the typing, and the minifying.
     QTest::keyClick(tab->largeView(), Qt::Key_X);
     QCOMPARE(tab->largeView()->buffer().bytes(), "x" + minified);
