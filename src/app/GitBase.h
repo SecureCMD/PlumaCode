@@ -34,7 +34,8 @@ Base indexVersion(const QString& file, Backend backend, const QString& program =
 
 // DG-12: the files of the repository of `folder` that differ from the last commit, by their
 // path from `folder`: 'M' modified (in the index or not), 'A' added, 'U' untracked. Empty if
-// `folder` is in no repository or git cannot tell. `gitDir` receives the .git folder.
+// `folder` is in no repository or git cannot tell. `gitDir` receives the .git folder. Like
+// `git status`, it writes to the index what it found unchanged (only the files' times).
 QHash<QString, QChar> status(const QString& folder, Backend backend, const QString& program = {}, QString* gitDir = nullptr);
 
 }  // namespace git
