@@ -5146,6 +5146,26 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Open in Large File View</source>
         <translation>Abrir en la vista de archivos grandes</translation>
     </message>
+    <message>
+        <source>&amp;About PlumaCode</source>
+        <translation>&amp;Acerca de PlumaCode</translation>
+    </message>
+    <message>
+        <source>About PlumaCode</source>
+        <translation>Acerca de PlumaCode</translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation>Versión %1</translation>
+    </message>
+    <message>
+        <source>Qt %1 · %2 · %3</source>
+        <translation>Qt %1 · %2 · %3</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>

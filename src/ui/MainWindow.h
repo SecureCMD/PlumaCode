@@ -74,6 +74,8 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
+    // AB-01: the version and where it runs, one line (what About copies).
+    static QString aboutText();
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
 
@@ -370,6 +372,7 @@ public:
     QList<DocumentTab*> recentTabs() const;
     // K-10: the keys of the zone with the focus and of every command (F1).
     void showKeysHelp();
+    void showAbout();
     QuickPanel* keysHelpPanel() const { return keysPanel_; }
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();

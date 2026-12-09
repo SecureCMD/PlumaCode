@@ -16,6 +16,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QTimer>
 #include <QHash>
@@ -29,6 +30,7 @@
 #include <QProgressDialog>
 #include <QMimeData>
 #include <QPushButton>
+#include <QSysInfo>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QScrollBar>
@@ -2024,6 +2026,39 @@ void MainWindow::createMenus() {
     command(help, "show_keys", tr("&Keys and Commands…"), [this] { showKeysHelp(); });
     // T-10: every colour of the theme at once, to see it while editing it.
     command(help, "theme_sample", tr("Theme &Sample"), [this] { openThemeSample(); });
+    // AB-01: the version, in Help on every system (NoRole: macOS would move it out by its
+    // text); on macOS also where its apps have it, the application menu.
+    help->addSeparator();
+    command(help, "about", tr("&About PlumaCode"), [this] { showAbout(); })->setMenuRole(QAction::NoRole);
+#ifdef Q_OS_MACOS
+    help->addAction(tr("About PlumaCode"), this, [this] { showAbout(); })->setMenuRole(QAction::AboutRole);
+#endif
+}
+
+QString MainWindow::aboutText() {
+    const QString version = QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral(PLUMACODE_VERSION)
+                                                                             : QCoreApplication::applicationVersion();
+    return QStringLiteral("PlumaCode %1 (Qt %2, %3, %4)")
+        .arg(version, QString::fromLatin1(qVersion()), QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture());
+}
+
+void MainWindow::showAbout() {
+    QMessageBox box(this);
+    box.setWindowTitle(tr("About PlumaCode"));
+    box.setIconPixmap(QApplication::windowIcon().pixmap(64, 64));
+    const QString version = QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral(PLUMACODE_VERSION)
+                                                                             : QCoreApplication::applicationVersion();
+    box.setText(QStringLiteral("<b>PlumaCode</b><br>") + tr("Version %1").arg(version.toHtmlEscaped()));
+    box.setInformativeText(tr("Qt %1 · %2 · %3")
+                               .arg(QString::fromLatin1(qVersion()), QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture())
+                               .toHtmlEscaped() +
+                           QStringLiteral("<br><br>© 2026 SECURE CODE METADYNAMICS SL · MIT"));
+    // For a bug report: the version and where it runs, as text.
+    QPushButton* copy = box.addButton(tr("Copy"), QMessageBox::ActionRole);
+    box.addButton(QMessageBox::Ok);
+    box.setDefaultButton(QMessageBox::Ok);
+    box.exec();
+    if (box.clickedButton() == copy) QGuiApplication::clipboard()->setText(aboutText());
 }
 
 QMenuBar* MainWindow::windowMenuBar() {
