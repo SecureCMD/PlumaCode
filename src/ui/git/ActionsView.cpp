@@ -10,10 +10,15 @@
 #include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QHBoxLayout>
+#include <QFontDatabase>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
+#include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSignalBlocker>
+#include <QSplitter>
+#include <QTextBlock>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QToolButton>
@@ -286,6 +291,15 @@ RunView::RunView(QWidget* parent) : QWidget(parent) {
     refresh_ = new QToolButton(page);
     refresh_->setText(tr("Refresh"));
     head->addWidget(refresh_);
+    // DP-04: what can be done with it.
+    rerun_ = new QPushButton(tr("Re-run &Failed Jobs"), page);
+    rerun_->setObjectName(QStringLiteral("runRerunButton"));
+    rerun_->hide();
+    head->addWidget(rerun_);
+    cancel_ = new QPushButton(tr("&Cancel Run"), page);
+    cancel_->setObjectName(QStringLiteral("runCancelButton"));
+    cancel_->hide();
+    head->addWidget(cancel_);
     web_ = new QPushButton(tr("Open on &GitHub"), page);
     web_->setObjectName(QStringLiteral("runWebButton"));
     head->addWidget(web_);
@@ -307,7 +321,29 @@ RunView::RunView(QWidget* parent) : QWidget(parent) {
     jobList_->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     for (int c : {0, 2}) jobList_->header()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
     jobList_->setAccessibleName(tr("Jobs"));
-    p->addWidget(jobList_, 1);
+    // DP-04: the chosen job's log under the jobs.
+    split_ = new QSplitter(Qt::Vertical, page);
+    split_->setChildrenCollapsible(false);
+    split_->addWidget(jobList_);
+    auto* logBox = new QWidget(split_);
+    auto* l = new QVBoxLayout(logBox);
+    l->setContentsMargins(0, 4, 0, 0);
+    l->setSpacing(2);
+    logTitle_ = new QLabel(logBox);
+    logTitle_->setObjectName(QStringLiteral("runLogTitle"));
+    l->addWidget(logTitle_);
+    log_ = new QPlainTextEdit(logBox);
+    log_->setObjectName(QStringLiteral("runLog"));
+    log_->setReadOnly(true);
+    log_->setLineWrapMode(QPlainTextEdit::NoWrap);
+    log_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    log_->setAccessibleName(tr("Job log"));
+    l->addWidget(log_, 1);
+    split_->addWidget(logBox);
+    split_->setStretchFactor(0, 2);
+    split_->setStretchFactor(1, 3);
+    logBox->hide();
+    p->addWidget(split_, 1);
     // DP-02: the environments its commit went to.
     deployLabel_ = new QLabel(tr("Deployments"), page);
     QFont bold = deployLabel_->font();
@@ -349,6 +385,125 @@ RunView::RunView(QWidget* parent) : QWidget(parent) {
         const QString url = item->data(0, kIdRole).toString();
         if (!url.isEmpty()) QDesktopServices::openUrl(QUrl(url));
     });
+    connect(jobList_, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
+        if (!item) return;
+        logChosen_ = true;
+        showLog(chosenJob());
+    });
+    connect(rerun_, &QPushButton::clicked, this, &RunView::rerunFailed);
+    connect(cancel_, &QPushButton::clicked, this, &RunView::cancelRun);
+}
+
+qint64 RunView::chosenJob() const {
+    const QTreeWidgetItem* item = jobList_->currentItem();
+    if (!item) return 0;
+    if (item->parent()) item = item->parent();
+    return item->data(1, kIdRole).toLongLong();
+}
+
+void RunView::showLog(qint64 jobId) {
+    logJob_ = jobId;
+    const auto job = std::find_if(jobs_.cbegin(), jobs_.cend(), [jobId](const WorkflowJob& j) { return j.id == jobId; });
+    // GitHub gives the log once the job is done; a running one is read when it ends.
+    if (job != jobs_.cend() && !job->status.isEmpty() && job->status == QLatin1String("completed") && !logs_.contains(jobId) &&
+        !logReading_.contains(jobId) && !logErrors_.contains(jobId) && session_) {
+        logReading_.insert(jobId);
+        const qint64 run = id_;
+        QPointer<RunView> self(this);
+        session_->jobLog(jobId, [self, run, jobId](const QByteArray& raw, const Error& error) {
+            if (!self || self->id_ != run) return;
+            self->logReading_.remove(jobId);
+            if (error.ok()) self->logs_.insert(jobId, readableLog(raw));
+            else self->logErrors_.insert(jobId, error.message);
+            if (self->logJob_ == jobId) self->renderLog();
+        });
+    }
+    renderLog();
+}
+
+void RunView::renderLog() {
+    QWidget* box = log_->parentWidget();
+    const auto job = std::find_if(jobs_.cbegin(), jobs_.cend(), [this](const WorkflowJob& j) { return j.id == logJob_; });
+    if (logJob_ == 0 || job == jobs_.cend()) {
+        box->hide();
+        return;
+    }
+    box->show();
+    const QString title = tr("Log of %1").arg(job->name);
+    QString text;
+    QList<int> errors;
+    if (const auto it = logs_.constFind(logJob_); it != logs_.cend()) {
+        logTitle_->setText(it->cut ? title + QStringLiteral(" · ") + tr("only its end, it is very long") : title);
+        text = it->text;
+        errors = it->errorLines;
+    } else if (logErrors_.contains(logJob_)) {
+        logTitle_->setText(title);
+        text = tr("Could not read the log: %1").arg(logErrors_.value(logJob_));
+    } else if (job->status != QLatin1String("completed")) {
+        logTitle_->setText(title);
+        text = tr("The log is here once the job is done.");
+    } else {
+        logTitle_->setText(title);
+        text = tr("Reading the log…");
+    }
+    if (log_->toPlainText() == text) return;  // keep where the person scrolled to
+    log_->setPlainText(text);
+    // The errors in red, and the first one in sight.
+    QList<QTextEdit::ExtraSelection> marks;
+    QColor back = colour(QStringLiteral("failure")).color();
+    back.setAlpha(60);
+    for (int line : errors) {
+        QTextEdit::ExtraSelection mark;
+        mark.cursor = QTextCursor(log_->document()->findBlockByNumber(line));
+        mark.format.setBackground(back);
+        mark.format.setProperty(QTextFormat::FullWidthSelection, true);
+        marks << mark;
+    }
+    log_->setExtraSelections(marks);
+    QTextCursor at(log_->document());
+    if (!errors.isEmpty()) at = QTextCursor(log_->document()->findBlockByNumber(errors.first()));
+    else at.movePosition(QTextCursor::End);
+    log_->setTextCursor(at);
+    log_->centerCursor();
+}
+
+void RunView::rerunFailed() {
+    if (!session_ || id_ == 0) return;
+    rerun_->setEnabled(false);
+    const qint64 run = id_;
+    QPointer<RunView> self(this);
+    session_->rerunFailed(run, [self, run](const Error& error) {
+        if (!self || self->id_ != run) return;
+        self->rerun_->setEnabled(true);
+        if (!error.ok()) {
+            emit self->failed(tr("Could not run the failed jobs again."), error.message);
+            return;
+        }
+        // The new attempt's jobs: their logs are new too.
+        self->logs_.clear();
+        self->logErrors_.clear();
+        self->run_.status = QStringLiteral("queued");
+        self->run_.conclusion.clear();
+        self->render();
+        emit self->restarted(self->run_.sha, self->run_.branch);
+        self->reload();
+    });
+}
+
+void RunView::cancelRun() {
+    if (!session_ || id_ == 0) return;
+    cancel_->setEnabled(false);
+    const qint64 run = id_;
+    QPointer<RunView> self(this);
+    session_->cancelRun(run, [self, run](const Error& error) {
+        if (!self || self->id_ != run) return;
+        self->cancel_->setEnabled(true);
+        if (!error.ok()) {
+            emit self->failed(tr("Could not cancel the run."), error.message);
+            return;
+        }
+        self->reload();
+    });
 }
 
 void RunView::setSession(Session* session) {
@@ -365,6 +520,13 @@ void RunView::showRun(qint64 id) {
         deployList_->clear();
         deployLabel_->hide();
         deployList_->hide();
+        logJob_ = 0;
+        logChosen_ = false;
+        logs_.clear();
+        logErrors_.clear();
+        logReading_.clear();
+        log_->clear();
+        log_->parentWidget()->hide();
     }
     id_ = id;
     if (id == 0) {
@@ -420,7 +582,13 @@ void RunView::render() {
     if (run_.attempt > 1) info += QStringLiteral(" · ") + tr("attempt %1").arg(run_.attempt);
     info_->setText(info);
 
-    // The jobs again, keeping which ones were opened or closed.
+    const QString runState = stateOf(run_.status, run_.conclusion);
+    rerun_->setVisible(!run_.active() && (runState == QLatin1String("failure") || runState == QLatin1String("cancelled")));
+    cancel_->setVisible(run_.active() && !run_.status.isEmpty());
+
+    // The jobs again, keeping which ones were opened or closed, and the chosen row.
+    QTreeWidgetItem* was = jobList_->currentItem();
+    const int wasStep = was && was->parent() ? was->parent()->indexOfChild(was) : -1;
     QHash<qint64, bool> expanded;
     for (int i = 0; i < jobList_->topLevelItemCount(); ++i) {
         const QTreeWidgetItem* item = jobList_->topLevelItem(i);
@@ -451,6 +619,30 @@ void RunView::render() {
         const bool open = js == QLatin1String("in_progress") || js == QLatin1String("failure");
         item->setExpanded(expanded.value(j.id, open));
     }
+    // Choosing the same row again, quietly.
+    {
+        const QSignalBlocker quiet(jobList_);
+        for (int i = 0; i < jobList_->topLevelItemCount(); ++i) {
+            QTreeWidgetItem* item = jobList_->topLevelItem(i);
+            if (item->data(1, kIdRole).toLongLong() != logJob_ || logJob_ == 0) continue;
+            jobList_->setCurrentItem(wasStep >= 0 && wasStep < item->childCount() ? item->child(wasStep) : item);
+        }
+    }
+    // Nothing chosen yet: the first failed job's log.
+    if (!logChosen_ && !run_.active()) {
+        const auto bad = std::find_if(jobs_.cbegin(), jobs_.cend(), [](const WorkflowJob& j) {
+            return stateOf(j.status, j.conclusion) == QLatin1String("failure");
+        });
+        if (bad != jobs_.cend() && bad->id != logJob_) {
+            for (int i = 0; i < jobList_->topLevelItemCount(); ++i) {
+                if (jobList_->topLevelItem(i)->data(1, kIdRole).toLongLong() != bad->id) continue;
+                const QSignalBlocker quiet(jobList_);
+                jobList_->setCurrentItem(jobList_->topLevelItem(i));
+            }
+            showLog(bad->id);
+        }
+    }
+    if (logJob_ != 0) showLog(logJob_);
 
     deployList_->clear();
     for (const Deployment& d : deployments_) {

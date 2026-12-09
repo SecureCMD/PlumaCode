@@ -15,6 +15,14 @@
         <source>%1 h %2 min</source>
         <translation>%1 h %2 min</translation>
     </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Error: %1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Aviso: %1</translation>
+    </message>
 </context>
 <context>
     <name>BlameView</name>
@@ -7333,6 +7341,46 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Replaced by a later deployment</source>
         <translation>Reemplazado por un deployment posterior</translation>
+    </message>
+    <message>
+        <source>Re-run &amp;Failed Jobs</source>
+        <translation>Relanzar los &amp;fallidos</translation>
+    </message>
+    <message>
+        <source>&amp;Cancel Run</source>
+        <translation>&amp;Cancelar ejecución</translation>
+    </message>
+    <message>
+        <source>Job log</source>
+        <translation>Log del job</translation>
+    </message>
+    <message>
+        <source>Log of %1</source>
+        <translation>Log de %1</translation>
+    </message>
+    <message>
+        <source>only its end, it is very long</source>
+        <translation>solo el final, es muy largo</translation>
+    </message>
+    <message>
+        <source>Could not read the log: %1</source>
+        <translation>No se pudo leer el log: %1</translation>
+    </message>
+    <message>
+        <source>The log is here once the job is done.</source>
+        <translation>El log aparece aquí cuando el job termina.</translation>
+    </message>
+    <message>
+        <source>Reading the log…</source>
+        <translation>Leyendo el log…</translation>
+    </message>
+    <message>
+        <source>Could not run the failed jobs again.</source>
+        <translation>No se pudieron relanzar los jobs fallidos.</translation>
+    </message>
+    <message>
+        <source>Could not cancel the run.</source>
+        <translation>No se pudo cancelar la ejecución.</translation>
     </message>
 </context>
 <context>

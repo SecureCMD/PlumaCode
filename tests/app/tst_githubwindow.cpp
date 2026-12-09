@@ -426,6 +426,59 @@ private slots:
         // "This Branch": the runs of the branch checked out.
         window.runList()->scopeBox()->setCurrentIndex(1);
         QTRY_VERIFY(gh.requestsTo("GET /repos/o/r/actions/runs").last().query.contains(QLatin1String("branch=main")));
+
+        // DP-04: a run that failed: the failed job's log shows by itself, its error in sight;
+        // its failed jobs run again, and the status bar follows them.
+        gh.on("GET /repos/o/r/actions/runs/5", runJson(5, QStringLiteral("CI"), QStringLiteral("completed"), QStringLiteral("failure")));
+        QJsonObject failedJobs = jobsJson(5);
+        QJsonArray jobArray = failedJobs.value(u"jobs").toArray();
+        QJsonObject sanitizers = jobArray[1].toObject();
+        sanitizers.insert(QStringLiteral("status"), QStringLiteral("completed"));
+        sanitizers.insert(QStringLiteral("conclusion"), QStringLiteral("failure"));
+        sanitizers.insert(QStringLiteral("completed_at"), QStringLiteral("2026-12-09T10:05:00Z"));
+        jobArray[1] = sanitizers;
+        failedJobs.insert(QStringLiteral("jobs"), jobArray);
+        gh.on("GET /repos/o/r/actions/runs/5/jobs", failedJobs);
+        QByteArray log;
+        for (int i = 0; i < 200; ++i) log += "2026-12-09T10:01:00.0000000Z line " + QByteArray::number(i) + "\n";
+        log += "2026-12-09T10:04:59.0000000Z ##[error]Process completed with exit code 1.\n";
+        gh.on("GET /repos/o/r/actions/jobs/52/logs", [&gh](const FakeGitHub::Request&) {
+            return FakeGitHub::Answer{302, {}, {{"Location", (gh.url() + QStringLiteral("/storage/52.txt")).toUtf8()}}};
+        });
+        gh.on("GET /storage/52.txt", [log](const FakeGitHub::Request&) { return FakeGitHub::Answer{200, log, {}}; });
+        run->reload();
+        QTRY_VERIFY(run->rerunButton()->isVisible());
+        QVERIFY(!run->cancelButton()->isVisible());
+        QTRY_COMPARE(run->logJobId(), 52);
+        QPlainTextEdit* logView = run->logView();
+        QTRY_VERIFY(logView->toPlainText().endsWith(QLatin1String("Error: Process completed with exit code 1.")));
+        QVERIFY(logView->isVisible());
+        QCOMPARE(logView->textCursor().blockNumber(), 200);
+        QCOMPARE(logView->extraSelections().size(), 1);
+        QCOMPARE(jobs->currentItem()->text(1), QStringLiteral("Sanitizers"));
+        // Another job: its log instead.
+        gh.on("GET /repos/o/r/actions/jobs/51/logs", QJsonObject{{QStringLiteral("message"), QStringLiteral("Not Found")}}, 404);
+        jobs->setCurrentItem(jobs->topLevelItem(0)->child(1));
+        QCOMPARE(run->logJobId(), 51);
+        QTRY_VERIFY(logView->toPlainText().startsWith(QLatin1String("Could not read the log")));
+        // A refresh keeps the job chosen.
+        run->reload();
+        QTRY_VERIFY(!run->loading());
+        QCOMPARE(run->logJobId(), 51);
+        QCOMPARE(jobs->currentItem()->text(1), QStringLiteral("2. Build"));
+        gh.on("POST /repos/o/r/actions/runs/5/rerun-failed-jobs", QJsonObject{}, 201);
+        state = QStringLiteral("in_progress");
+        gh.on("GET /repos/o/r/actions/runs/5", runJson(5, QStringLiteral("CI"), QStringLiteral("queued"), {}));
+        run->rerunButton()->click();
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/rerun-failed-jobs").size(), 1);
+        QTRY_VERIFY(window.runFollower()->following());
+        QCOMPARE(window.runFollower()->sha(), QStringLiteral("m3rg3"));
+        QTRY_VERIFY(run->cancelButton()->isVisible());
+        QVERIFY(!run->rerunButton()->isVisible());
+        // Cancelled while it runs.
+        gh.on("POST /repos/o/r/actions/runs/5/cancel", QJsonObject{}, 202);
+        run->cancelButton()->click();
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/cancel").size(), 1);
     }
 
     // GH-06: a pull request of a branch not on GitHub yet: pushed, then opened.
