@@ -160,14 +160,20 @@ code editor, and **Open in the Code Editor**; undo goes back across both. A text
 that would take more than 60% of the computer's memory asks first, and opens in the large file
 view instead (or the hex editor).
 
-The **large file view** (**View → Large File View**, or from that question) edits text files
+The **large file view** (**View → Large File View**, Ctrl+K L, or from that question) edits text files
 of any size, larger than the memory too: it reads the file as it is shown, so a file of 20 GB
 opens and jumps to its end at once and takes a few tens of MB of memory, and typing anywhere is
 as fast as in a small file, even in a single line of hundreds of MB. Lines wrap at the width of
 the window, colours come from the language's lexer from the start of each line shown, and the
 lines are counted in the background (line numbers and **Go to Line** once they are). It has its
 own Find bar (Cmd/Ctrl+F, F3), undo and redo, and saves a block at a time. It does not fold,
-nor show changes from git, nor keep a copy for recovery; text that is not UTF-8 shows as `\xNN`.
+nor show changes from git, nor keep a copy for recovery of a file it reads from the disk (text
+it holds in memory, such as a minified JSON, has one); text that is not UTF-8 shows as `\xNN`.
+
+The status bar shows which of the two a text document is in, **Editor | Large File**, and a
+click on the other half takes it there (as Ctrl+K L does), keeping the caret and the selection.
+Unsaved changes go across too, and undo at the start goes back to the view they came from. Going
+to the code editor with a line too long for it asks first.
 
 ### Changed lines
 

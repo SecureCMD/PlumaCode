@@ -325,6 +325,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             if (group != tabs_ && group->isAncestorOf(now)) setActiveGroup(group);
     });
     connect(statusBar_, &StatusBar::markdownModeToggleRequested, this, &MainWindow::toggleMarkdownMode);
+    connect(statusBar_, &StatusBar::viewSwitchRequested, this, &MainWindow::switchView);
     connect(statusBar_, &StatusBar::branchClicked, this, &MainWindow::switchBranch);
     connect(statusBar_, &StatusBar::reopenRequested, this, [this](plumacode::Encoding encoding) {
         if (DocumentTab* tab = currentDocument()) reopen(tab, encoding);
@@ -1863,19 +1864,11 @@ void MainWindow::createMenus() {
     });
     hexAction_->setCheckable(true);
     // JS-05: the file in the large file view, or back in the code editor.
-    command(view, "toggle_large_view", tr("Large File View"), [this] {
-        DocumentTab* tab = currentDocument();
-        if (!tab || tab->isUntitled()) return;
-        if (tab->isModified()) {
-            showError(tr("Large File View"), tr("Save the document first: the large file view reads the file."));
-            return;
-        }
-        QString error;
-        const DocumentTab::LoadResult result =
-            tab->isLargeView() ? tab->openInCodeEditor(&error) : tab->loadInLargeView(tab->path(), &error);
-        if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) showError(tr("Large File View"), error);
-        currentChanged();
+    // LV-01: also the status bar's switch.
+    largeViewAction_ = command(view, "toggle_large_view", tr("Large File View"), [this] {
+        if (DocumentTab* tab = currentDocument()) switchView(!tab->isLargeView());
     });
+    largeViewAction_->setCheckable(true);
     // HX-05: writing over the bytes or inserting them (Insert, where there is that key); in the
     // code editor, over the text.
     command(view, "toggle_overwrite", tr("Overwrite"), [this, hex] {
@@ -4163,6 +4156,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     connect(tab, &DocumentTab::linkActivated, this, [this, tab](const QString& url) { openLink(tab, url); });
     connect(tab, &DocumentTab::formatChanged, this, [this, tab] {
         if (hexAction_ && tab == currentDocument()) hexAction_->setChecked(tab->isHexView());  // HX-09
+        if (largeViewAction_ && tab == currentDocument()) largeViewAction_->setChecked(tab->isLargeView());
         if (tab == currentDocument())
             for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab->isHexView());
     });
@@ -4729,6 +4723,7 @@ void MainWindow::currentChanged() {
     leaveStartScreenIfOpen();
     DocumentTab* tab = currentDocument();
     if (hexAction_) hexAction_->setChecked(tab && tab->isHexView());
+    if (largeViewAction_) largeViewAction_->setChecked(tab && tab->isLargeView());
     for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab && tab->isHexView());
     if (tab) {
         checkDisk(tab);
@@ -5335,6 +5330,45 @@ qint64 MainWindow::physicalMemory() {
 
 void MainWindow::setPhysicalMemory(qint64 bytes) {
     givenMemory = bytes;
+}
+
+bool MainWindow::switchView(bool large) {
+    DocumentTab* tab = currentDocument();
+    if (!tab || tab->isLargeView() == large) {
+        currentChanged();  // the switch shows the view it is in
+        return false;
+    }
+    QString error;
+    bool ok = false;
+    if (large) {
+        ok = tab->showInLargeView(&error);
+    } else {
+        if (const QString why = tab->viewSwitchBlocked(); !why.isEmpty()) {
+            error = why;
+        } else if (const qint64 longest = tab->longLineForEditor(); longest > 0) {
+            // LV-02: the code editor lays a line out whole at each key (about 0.45 s a MB).
+            const double mb = double(longest) / (1024 * 1024);
+            QMessageBox box(QMessageBox::Warning, tr("Code Editor"),
+                            tr("This text has a line of %1 MB. In the code editor each key in it takes about %2 s.")
+                                .arg(QLocale().toString(mb, 'f', 1), QLocale().toString(std::max(0.1, mb * 0.45), 'f', 1)),
+                            QMessageBox::Cancel, this);
+            box.setObjectName(QStringLiteral("longLineQuestion"));
+            box.setInformativeText(tr("The large file view stays fast with lines of any length."));
+            QPushButton* open = box.addButton(tr("Open in the Code Editor"), QMessageBox::AcceptRole);
+            open->setObjectName(QStringLiteral("openAnyway"));
+            box.setDefaultButton(qobject_cast<QPushButton*>(box.button(QMessageBox::Cancel)));
+            box.exec();
+            if (box.clickedButton() != open) {
+                currentChanged();
+                return false;
+            }
+        }
+        if (error.isEmpty()) ok = tab->showInCodeEditor(&error);
+    }
+    if (!ok && !error.isEmpty()) showError(tr("Large File View"), error);
+    currentChanged();
+    if (ok) tab->setFocus();
+    return ok;
 }
 
 MainWindow::HugeFileAnswer MainWindow::askToOpenHuge(const QString& path, qint64 size, qint64 needed, qint64 memory) {
