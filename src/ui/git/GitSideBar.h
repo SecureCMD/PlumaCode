@@ -26,7 +26,7 @@ class GitSideBar : public QWidget {
 
 public:
     enum class Kind { Section, WorkingCopy, Stashes, Stash, Folder, Local, Remote, RemoteName, Tag, History, Reflog, Submodule, Worktree,
-                      PullRequests };
+                      PullRequests, Actions };
     static constexpr int kKindRole = Qt::UserRole;
     static constexpr int kNameRole = Qt::UserRole + 1;
 
@@ -45,6 +45,8 @@ public:
     // GH-02: "Pull Requests" in the workspace, for a repository on GitHub, with how many are open
     // (-1: not known yet). Shown from the next update().
     void setPullRequests(bool shown, int open);
+    // DP-01: "Actions" below it, with how many runs are not done.
+    void setActions(bool shown, int active);
 
 signals:
     void checkoutRequested(const QString& branch);
@@ -59,6 +61,8 @@ signals:
     void reflogChosen();
     // GH-02: Pull Requests chosen.
     void pullRequestsChosen();
+    // DP-01: Actions chosen.
+    void actionsChosen();
     // GT-43: a submodule (its path from the root) or another worktree (its full path) to open.
     void submoduleOpenRequested(const QString& path);
     void worktreeOpenRequested(const QString& path);
@@ -73,4 +77,6 @@ private:
     bool built_ = false;
     bool pullRequests_ = false;
     int openPulls_ = -1;
+    bool actions_ = false;
+    int activeRuns_ = 0;
 };

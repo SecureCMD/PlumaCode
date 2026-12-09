@@ -58,6 +58,7 @@ GitSideBar::GitSideBar(QWidget* parent) : QWidget(parent) {
         case Kind::Stash: emit stashChosen(item->data(0, kNameRole).toString()); break;
         case Kind::Reflog: emit reflogChosen(); break;
         case Kind::PullRequests: emit pullRequestsChosen(); break;
+        case Kind::Actions: emit actionsChosen(); break;
         default: break;
         }
     });
@@ -93,6 +94,12 @@ void GitSideBar::setPullRequests(bool shown, int open) {
     if (QTreeWidgetItem* item = itemFor(Kind::PullRequests, {})) item->setText(1, open > 0 ? QString::number(open) : QString());
 }
 
+void GitSideBar::setActions(bool shown, int active) {
+    actions_ = shown;
+    activeRuns_ = active;
+    if (QTreeWidgetItem* item = itemFor(Kind::Actions, {})) item->setText(1, active > 0 ? QString::number(active) : QString());
+}
+
 void GitSideBar::activate(QTreeWidgetItem* item) {
     if (!item) return;
     const QString name = item->data(0, kNameRole).toString();
@@ -103,6 +110,7 @@ void GitSideBar::activate(QTreeWidgetItem* item) {
     case Kind::History: emit historyChosen({}); break;
     case Kind::Reflog: emit reflogChosen(); break;
     case Kind::PullRequests: emit pullRequestsChosen(); break;
+    case Kind::Actions: emit actionsChosen(); break;
     case Kind::Submodule: emit submoduleOpenRequested(name); break;
     case Kind::Worktree: emit worktreeOpenRequested(name); break;
     default: item->setExpanded(!item->isExpanded()); break;
@@ -182,6 +190,9 @@ void GitSideBar::update(const GitRepository& repository) {
     if (pullRequests_)
         leaf(workspace, Kind::PullRequests, tr("Pull Requests"), {}, openPulls_ > 0 ? QString::number(openPulls_) : QString())
             ->setToolTip(0, tr("The repository's pull requests on GitHub"));
+    if (actions_)
+        leaf(workspace, Kind::Actions, tr("Actions"), {}, activeRuns_ > 0 ? QString::number(activeRuns_) : QString())
+            ->setToolTip(0, tr("The repository's GitHub Actions: its workflow runs, their jobs and steps"));
     if (!repository.stashes().isEmpty()) {
         QTreeWidgetItem* stashes = leaf(workspace, Kind::Stashes, tr("Stashes"), {}, QString::number(repository.stashes().size()));
         for (const gitparse::Stash& s : repository.stashes()) {

@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
+//
+// DP-01: GitHub Actions in the repository window. The runs in the middle (of every branch or of
+// the current one, newest first), the one chosen at the right with its jobs and their steps and
+// how long each has taken; and following the runs of one commit (the one a merge made, the one
+// pushed) until they are done, for the status bar. Everything refreshes by itself while
+// something is running.
+
+#pragma once
+
+#include <QPointer>
+#include <QWidget>
+
+#include "github/GitHubSession.h"
+
+class QComboBox;
+class QLabel;
+class QPushButton;
+class QStackedWidget;
+class QTimer;
+class QToolButton;
+class QTreeWidget;
+class QTreeWidgetItem;
+
+class RunList : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit RunList(QWidget* parent = nullptr);
+
+    void setSession(plumacode::github::Session* session);
+    // The branch "This branch" shows.
+    void setCurrentBranch(const QString& branch);
+    // The runs of this commit are in bold (the one being followed).
+    void setFollowed(const QString& sha);
+    void reload();
+    void select(qint64 id);
+    qint64 currentId() const;
+    const QList<plumacode::github::WorkflowRun>& runs() const { return runs_; }
+    // How many are not done (the side bar's number).
+    int activeCount() const;
+
+    QTreeWidget* list() const { return list_; }
+    QComboBox* scopeBox() const { return scope_; }
+    QPushButton* signInButton() const { return signIn_; }
+    QLabel* messageLabel() const { return message_; }
+    bool loading() const { return loading_; }
+
+signals:
+    void runChosen(qint64 id);
+    void signInRequested();
+    void activeCountChanged(int count);
+
+private:
+    void sessionChanged();
+    void fill();
+    void tick();
+
+    QPointer<plumacode::github::Session> session_;
+    QComboBox* scope_ = nullptr;
+    QToolButton* refresh_ = nullptr;
+    QStackedWidget* stack_ = nullptr;
+    QTreeWidget* list_ = nullptr;
+    QWidget* signedOut_ = nullptr;
+    QPushButton* signIn_ = nullptr;
+    QLabel* message_ = nullptr;
+    QTimer* timer_ = nullptr;
+    QList<plumacode::github::WorkflowRun> runs_;
+    QString branch_;
+    QString followed_;
+    int active_ = -1;
+    int request_ = 0;
+    int idleTicks_ = 0;
+    bool loading_ = false;
+};
+
+class RunView : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit RunView(QWidget* parent = nullptr);
+
+    void setSession(plumacode::github::Session* session);
+    // Shows run `id` (0: nothing), asking GitHub for it and its jobs.
+    void showRun(qint64 id);
+    void reload();
+    qint64 runId() const { return id_; }
+    const plumacode::github::WorkflowRun& run() const { return run_; }
+    const QList<plumacode::github::WorkflowJob>& jobs() const { return jobs_; }
+    bool loading() const { return loading_ > 0; }
+
+    QLabel* titleLabel() const { return title_; }
+    QLabel* stateLabel() const { return state_; }
+    QLabel* infoLabel() const { return info_; }
+    QTreeWidget* jobList() const { return jobList_; }
+    QPushButton* webButton() const { return web_; }
+
+signals:
+    void failed(const QString& what, const QString& error);
+
+private:
+    void render();
+
+    QPointer<plumacode::github::Session> session_;
+    qint64 id_ = 0;
+    int request_ = 0;
+    int loading_ = 0;
+    plumacode::github::WorkflowRun run_;
+    QList<plumacode::github::WorkflowJob> jobs_;
+    QStackedWidget* stack_ = nullptr;
+    QLabel* empty_ = nullptr;
+    QLabel* title_ = nullptr;
+    QLabel* state_ = nullptr;
+    QLabel* info_ = nullptr;
+    QPushButton* web_ = nullptr;
+    QToolButton* refresh_ = nullptr;
+    QTreeWidget* jobList_ = nullptr;
+    QTimer* timer_ = nullptr;
+};
+
+// Follows the runs of one commit until all of them are done: they show up a few seconds after
+// the push or the merge, so it asks until some do (giving up after a few minutes without any).
+class RunFollower : public QObject {
+    Q_OBJECT
+
+public:
+    explicit RunFollower(QObject* parent = nullptr);
+
+    void setSession(plumacode::github::Session* session);
+    void follow(const QString& sha, const QString& branch);
+    void stop();
+    QString sha() const { return sha_; }
+    QString branch() const { return branch_; }
+    const QList<plumacode::github::WorkflowRun>& runs() const { return runs_; }
+    // overallRuns() of them; "" while none showed up.
+    QString overall() const { return plumacode::github::overallRuns(runs_); }
+    // Still asking GitHub.
+    bool following() const;
+    // No run showed up in time.
+    bool gaveUp() const { return gaveUp_; }
+
+    // How long between questions, and how long to wait for the first run (tests).
+    static void setIntervalsForTesting(int pollMs, int waitMs);
+
+    // The words the status bar shows.
+    QString summary() const;
+
+signals:
+    void changed();
+
+private:
+    void ask();
+
+    QPointer<plumacode::github::Session> session_;
+    QTimer* timer_ = nullptr;
+    QString sha_;
+    QString branch_;
+    QList<plumacode::github::WorkflowRun> runs_;
+    qint64 since_ = 0;
+    int request_ = 0;
+    bool gaveUp_ = false;
+    bool active_ = false;
+};
