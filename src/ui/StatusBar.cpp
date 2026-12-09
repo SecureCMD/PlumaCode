@@ -4,6 +4,7 @@
 #include "ui/StatusBar.h"
 
 #include <QActionGroup>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QToolButton>
@@ -96,6 +97,41 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
     markdownMode_->hide();
     addPermanentWidget(markdownMode_);
     connect(markdownMode_, &QToolButton::clicked, this, &StatusBar::markdownModeToggleRequested);
+    // LV-01: which view a text document is in, two halves of one control; the other one a click
+    // away. The checked half in the selection's colours, in every theme.
+    viewSwitch_ = new QWidget(this);
+    viewSwitch_->setObjectName(QStringLiteral("viewSwitch"));
+    viewSwitch_->setAccessibleName(tr("View"));
+    auto* switchLayout = new QHBoxLayout(viewSwitch_);
+    switchLayout->setContentsMargins(0, 1, 0, 1);
+    switchLayout->setSpacing(0);
+    auto half = [this, switchLayout](const QString& name, const QString& text, const QString& tip, bool large) {
+        auto* button = new QToolButton(viewSwitch_);
+        button->setObjectName(name);
+        button->setText(text);
+        button->setToolTip(tip);
+        button->setCheckable(true);
+        button->setAutoRaise(true);
+        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        button->setFocusPolicy(Qt::NoFocus);
+        switchLayout->addWidget(button);
+        connect(button, &QToolButton::clicked, this, [this, button, large] {
+            // The click only asks: the check follows the view the document ends up in.
+            button->setChecked(!button->isChecked());
+            emit viewSwitchRequested(large);
+        });
+        return button;
+    };
+    editorView_ = half(QStringLiteral("viewSwitchEditor"), tr("Editor"), tr("The code editor: everything works, but very long lines or huge files are slow"), false);
+    largeView_ = half(QStringLiteral("viewSwitchLarge"), tr("Large File"),
+                      tr("The large file view: any size and any line length stay fast; no folding, git marks or multiple carets"), true);
+    viewSwitch_->setStyleSheet(QStringLiteral(
+        "QWidget#viewSwitch { border: 1px solid palette(mid); border-radius: 3px; }"
+        "QToolButton { border: none; border-radius: 0px; padding: 0px 7px; background: transparent; }"
+        "QToolButton:checked { background: palette(highlight); color: palette(highlighted-text); }"));
+    viewSwitch_->setAttribute(Qt::WA_StyledBackground);
+    viewSwitch_->hide();
+    addPermanentWidget(viewSwitch_);
     // NF-07: screen readers say what each field is, not only "UTF-8" or "LF".
     indentation_ = addField(indentationMenu_, tr("Indentation"));
     encoding_ = addField(encodingMenu_, tr("Encoding"));
@@ -139,7 +175,8 @@ void StatusBar::setDocument(DocumentTab* tab) {
     tab_ = tab;
     if (tab) {
         connections_ << connect(tab, &DocumentTab::caretMoved, this, &StatusBar::updatePosition)
-                     << connect(tab, &DocumentTab::formatChanged, this, &StatusBar::updateFormat);
+                     << connect(tab, &DocumentTab::formatChanged, this, &StatusBar::updateFormat)
+                     << connect(tab, &DocumentTab::documentReplaced, this, &StatusBar::updateFormat);
     }
     updatePosition();
     updateFormat();
@@ -181,6 +218,7 @@ void StatusBar::updateFormat() {
         w->setVisible(tab_ != nullptr);
     if (!tab_) {
         markdownMode_->hide();
+        viewSwitch_->hide();
         return;
     }
     const bool hex = tab_->isHexView();  // HX-09: bytes, without encoding or line endings
@@ -196,6 +234,10 @@ void StatusBar::updateFormat() {
                                       QLatin1StringView(plumacode::lineEndingName(tab_->format().lineEnding)))
                                 : QString());
     language_->setText(languageText());
+    // LV-01: text documents only (not a Markdown preview, the hex editor or an image).
+    viewSwitch_->setVisible(!tab_->isMarkdownView() && !hex && !tab_->isImage());
+    editorView_->setChecked(!tab_->isLargeView());
+    largeView_->setChecked(tab_->isLargeView());
     markdownMode_->setVisible((tab_->isMarkdown() && !hex) || tab_->isImage());
     markdownMode_->setText(markdownModeText());
     markdownMode_->setToolTip(tab_->isImage() ? tr("Switch between the image and its code")

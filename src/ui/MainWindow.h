@@ -411,6 +411,9 @@ public:
     bool toggleMarkdownMode();
     // IM-01: an image file between the preview and its code.
     bool toggleImagePreview();
+    // LV-01, LV-02: the current document to the large file view (true) or to the code editor,
+    // asking first when a line is too long for the code editor. False if it stayed.
+    bool switchView(bool large);
     // MD-08: a link of `tab` (Cmd/Ctrl+click): web addresses go to the browser, local files
     // open in a tab (or in their application, if they are not text), "#heading" scrolls there.
     void openLink(DocumentTab* tab, const QString& url);
@@ -516,6 +519,7 @@ private:
     MenuBarExtras* menuBarExtras_ = nullptr;  // MB-01
     QuickPanel* documentsPanel_ = nullptr;
     QuickPanel* recentPanel_ = nullptr;
+    QAction* largeViewAction_ = nullptr;  // LV-01, checked for a document in the large file view
     QAction* hexAction_ = nullptr;  // HX-09, checked for a document in the hex editor
     QList<QPointer<DocumentTab>> recentTabs_;    // by last use, most recent first
     QList<QPointer<DocumentTab>> recentShown_;   // what recentPanel_ lists, by its ids

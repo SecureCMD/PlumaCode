@@ -12,6 +12,9 @@
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QToolButton>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -36,6 +39,7 @@
 #include "ui/DocumentTab.h"
 #include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
+#include "ui/StatusBar.h"
 
 namespace {
 
@@ -197,6 +201,7 @@ private slots:
     void minifyToLargeView();
     void undoAcrossViewsAfterRestart();
     void tooLargeForMemory();
+    void viewSwitch();
 
 private:
     QTemporaryDir dir_;
@@ -517,6 +522,12 @@ void TestHugeJson::formatOffered() {
     undo();
     QVERIFY(tab->isLargeView());
     QVERIFY(!tab->isModified());
+    // (LV-02: asked first, the line being too long for the code editor.)
+    QTimer::singleShot(0, [] {
+        for (QWidget* w : QApplication::topLevelWidgets())
+            if (auto* box = qobject_cast<QMessageBox*>(w); box && box->objectName() == QLatin1String("longLineQuestion"))
+                box->findChild<QPushButton*>(QStringLiteral("openAnyway"))->click();
+    });
     window.commands().action(QStringLiteral("toggle_large_view"))->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(!tab->isLoading(), 20000);
     QVERIFY(!tab->isLargeView());
@@ -801,6 +812,117 @@ void TestHugeJson::tooLargeForMemory() {
     QTRY_VERIFY_WITH_TIMEOUT(!tab->isLoading(), 20000);
     QVERIFY(!tab->isLargeView());
     QVERIFY(tab->editor()->text().startsWith("[\n{},   {\n"));
+}
+
+// LV-01, LV-02: the status bar's switch between the code editor and the large file view: the
+// caret stays; unsaved text goes across and undo comes back; a line too long for the code
+// editor is asked about first.
+void TestHugeJson::viewSwitch() {
+    const QString path = dir_.filePath(QStringLiteral("switch.json"));
+    const QByteArray json = "[\n  {\"a\": 1},\n  {\"b\": 2}\n]\n";
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(json);
+    }
+    Window window;
+    window.resize(900, 600);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    open(window, path);
+    DocumentTab* tab = window.currentDocument();
+    EditorView* editor = tab->editor();
+    StatusBar* status = window.statusBarWidget();
+    QToolButton* toEditor = status->editorViewButton();
+    QToolButton* toLarge = status->largeViewButton();
+    QVERIFY(status->viewSwitch()->isVisible());
+    QVERIFY(toEditor->isChecked());
+    QVERIFY(!toLarge->isChecked());
+
+    // A file not changed: read again in the other view, the caret where it was.
+    editor->send(SCI_SETSEL, 4, 9);
+    toLarge->click();
+    QVERIFY(tab->isLargeView());
+    QVERIFY(toLarge->isChecked());
+    QVERIFY(!toEditor->isChecked());
+    QVERIFY(window.commands().action(QStringLiteral("toggle_large_view"))->isChecked());
+    QVERIFY(!tab->isModified());
+    QCOMPARE(tab->largeView()->anchor(), 4);
+    QCOMPARE(tab->largeView()->caret(), 9);
+    QVERIFY(tab->largeView()->hasFocus() || !window.isActiveWindow());
+    tab->largeView()->setSelection(12, 12);
+    // A click on the half already checked does nothing.
+    toLarge->click();
+    QVERIFY(tab->isLargeView());
+    QVERIFY(toLarge->isChecked());
+    toEditor->click();
+    QVERIFY(!tab->isLargeView());
+    QVERIFY(toEditor->isChecked());
+    QVERIFY(!tab->isModified());
+    QCOMPARE(editor->send(SCI_GETCURRENTPOS), 12);
+
+    // Unsaved: across with the text, typed in there, back; undo goes back over both.
+    editor->send(SCI_GOTOPOS, 0);
+    editor->send(SCI_REPLACESEL, 0, reinterpret_cast<sptr_t>("E"));
+    QVERIFY(tab->isModified());
+    window.commands().action(QStringLiteral("toggle_large_view"))->trigger();
+    QVERIFY(tab->isLargeView());
+    QVERIFY(tab->isModified());
+    QCOMPARE(tab->largeView()->buffer().bytes(), "E" + json);
+    QCOMPARE(tab->largeView()->caret(), 1);
+    QTest::keyClick(tab->largeView(), Qt::Key_L);
+    QCOMPARE(tab->largeView()->buffer().bytes(), "El" + json);
+    toEditor->click();
+    QVERIFY(!tab->isLargeView());
+    QCOMPARE(QByteArray(editor->text().data(), editor->text().size()), "El" + json);
+    QCOMPARE(editor->send(SCI_GETCURRENTPOS), 2);
+    window.commands().action(QStringLiteral("undo"))->trigger();
+    QCOMPARE(QByteArray(editor->text().data(), editor->text().size()), "E" + json);
+    window.commands().action(QStringLiteral("undo"))->trigger();
+    QCOMPARE(QByteArray(editor->text().data(), editor->text().size()), json);
+    QVERIFY(!tab->isModified());
+
+    // A line too long for the code editor: asked first; Cancel stays, Open goes.
+    const qint64 was = DocumentTab::jsonLongLine();
+    struct Restore {
+        qint64 was;
+        ~Restore() { DocumentTab::setJsonLongLine(was); }
+    } restore{was};
+    DocumentTab::setJsonLongLine(16);
+    const QString longPath = dir_.filePath(QStringLiteral("long.json"));
+    const QByteArray longJson = "[" + QByteArray(40, '1').replace("11", "1,") + "1]\n";
+    {
+        QFile f(longPath);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(longJson);
+    }
+    open(window, longPath);
+    tab = window.currentDocument();
+    QVERIFY(tab->isLargeView());  // JS-06
+    QVERIFY(status->largeViewButton()->isChecked());
+    QVERIFY(tab->longLineForEditor() >= 16);
+    auto answer = [](const QString& button) {
+        QTimer::singleShot(0, [button] {
+            for (QWidget* w : QApplication::topLevelWidgets())
+                if (auto* box = qobject_cast<QMessageBox*>(w); box && box->objectName() == QLatin1String("longLineQuestion")) {
+                    if (button.isEmpty()) box->button(QMessageBox::Cancel)->click();
+                    else box->findChild<QPushButton*>(button)->click();
+                }
+        });
+    };
+    answer({});
+    status->editorViewButton()->click();
+    QVERIFY(tab->isLargeView());
+    QVERIFY(status->largeViewButton()->isChecked());
+    answer(QStringLiteral("openAnyway"));
+    status->editorViewButton()->click();
+    QTRY_VERIFY(!tab->isLargeView());
+    QTRY_COMPARE(QByteArray(tab->editor()->text().data(), tab->editor()->text().size()), longJson);
+    QVERIFY(status->editorViewButton()->isChecked());
+
+    // Not for a hex document.
+    QVERIFY(tab->toggleHexMode());
+    QVERIFY(!status->viewSwitch()->isVisible());
 }
 
 QTEST_MAIN(TestHugeJson)

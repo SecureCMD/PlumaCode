@@ -672,6 +672,22 @@
         <source>A file in the large file view is saved on this computer only.</source>
         <translation>Un archivo de la vista de archivos grandes solo se guarda en este equipo.</translation>
     </message>
+    <message>
+        <source>Only text documents change view.</source>
+        <translation>Solo los documentos de texto cambian de vista.</translation>
+    </message>
+    <message>
+        <source>Wait until the document has loaded or saved.</source>
+        <translation>Espera a que el documento termine de cargarse o guardarse.</translation>
+    </message>
+    <message>
+        <source>The large file view shows UTF-8 text only; this document is %1.</source>
+        <translation>La vista de archivos grandes solo muestra texto UTF-8; este documento está en %1.</translation>
+    </message>
+    <message>
+        <source>This text is too large for the code editor.</source>
+        <translation>Este texto es demasiado grande para el editor de código.</translation>
+    </message>
 </context>
 <context>
     <name>DosFileDialog</name>
@@ -5135,10 +5151,6 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Vista de archivos grandes</translation>
     </message>
     <message>
-        <source>Save the document first: the large file view reads the file.</source>
-        <translation>Guarda antes el documento: la vista de archivos grandes lee el archivo.</translation>
-    </message>
-    <message>
         <source>The large file view and the hex editor read it as it is shown, with little memory.</source>
         <translation>La vista de archivos grandes y el editor hexadecimal lo leen a medida que se muestra, con poca memoria.</translation>
     </message>
@@ -5169,6 +5181,22 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Copied</source>
         <translation>Copiado</translation>
+    </message>
+    <message>
+        <source>Code Editor</source>
+        <translation>Editor de código</translation>
+    </message>
+    <message>
+        <source>This text has a line of %1 MB. In the code editor each key in it takes about %2 s.</source>
+        <translation>Este texto tiene una línea de %1 MB. En el editor de código cada tecla en ella tarda unos %2 s.</translation>
+    </message>
+    <message>
+        <source>The large file view stays fast with lines of any length.</source>
+        <translation>La vista de archivos grandes sigue siendo rápida con líneas de cualquier longitud.</translation>
+    </message>
+    <message>
+        <source>Open in the Code Editor</source>
+        <translation>Abrir en el editor de código</translation>
     </message>
 </context>
 <context>
@@ -7359,6 +7387,26 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Who changed this line</source>
         <translation>Quién cambió esta línea</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Vista</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>The code editor: everything works, but very long lines or huge files are slow</source>
+        <translation>El editor de código: funciona todo, pero las líneas muy largas o los archivos enormes van lentos</translation>
+    </message>
+    <message>
+        <source>Large File</source>
+        <translation>Archivo grande</translation>
+    </message>
+    <message>
+        <source>The large file view: any size and any line length stay fast; no folding, git marks or multiple carets</source>
+        <translation>La vista de archivos grandes: rápida con cualquier tamaño y longitud de línea; sin plegado, marcas de git ni varios cursores</translation>
     </message>
 </context>
 <context>
