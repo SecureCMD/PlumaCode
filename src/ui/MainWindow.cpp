@@ -4658,7 +4658,7 @@ void MainWindow::updateTitle() {
 
 bool MainWindow::confirmCloseLarge() {
     for (DocumentTab* tab : documents())
-        if (tab->isLargeView() && !confirmClose(tab)) return false;
+        if (tab->isLargeView() && !tab->holdsLargeTextInMemory() && !confirmClose(tab)) return false;
     return true;
 }
 
@@ -4728,8 +4728,10 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
             list.append(s);
             continue;
         }
-        // JS-05: the large file view's changes are not kept (its text is not read whole).
-        const bool modified = tab->isModified() && withUnsaved && !tab->isLargeView();
+        // JS-05: the large file view's changes are not kept (its text is not read whole), unless
+        // it holds that text in memory (JS-06: a minified text).
+        const std::optional<QByteArray> inMemory = withUnsaved ? tab->largeTextInMemory() : std::nullopt;
+        const bool modified = tab->isModified() && withUnsaved && (!tab->isLargeView() || inMemory);
         if (tab->isUntitled() && !modified) continue;
         if (tab->isLoading()) {
             // Still loading: its file, without a position.
@@ -4749,7 +4751,7 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
         s.doc.large = tab->isLargeView();
         if (LargeTextView* l = tab->largeView()) s.view = {qsizetype(l->anchor()), qsizetype(l->caret()), qsizetype(l->top())};
         s.modified = modified;
-        if (modified) s.doc.text = tab->content();
+        if (modified) s.doc.text = inMemory ? *inMemory : tab->content();
         if (tab->isMarkdownView()) s.markdownSource = tab->markdownSourceMode() ? 1 : 0;
         if (TextTarget* target = tab->textTarget()) s.view = target->viewState();
         if (HexEditor* h = tab->hexEditor()) {
