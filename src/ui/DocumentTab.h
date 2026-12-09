@@ -169,6 +169,11 @@ public:
     EditorView* editor() const { return editor_; }
     // The document's text as UTF-8 with '\n', from whichever view shows it.
     QByteArray content() const;
+    // JS-06: the text of a large file view that holds it in memory, not in a file (a minified
+    // text, or one restored from the session): kept by the session and the recovery copies like
+    // the code editor's. nullopt otherwise.
+    std::optional<QByteArray> largeTextInMemory() const;
+    bool holdsLargeTextInMemory() const;
     // The view that has the text, for find and go to line.
     TextTarget* textTarget() const;
     QWidget* activeView() const;

@@ -363,6 +363,16 @@ QByteArray DocumentTab::content() const {
     return markdownActive_ ? markdown_->text().toUtf8() : editor_->content();
 }
 
+bool DocumentTab::holdsLargeTextInMemory() const {
+    if (primary_) return primary_->holdsLargeTextInMemory();
+    return largeActive_ && !large_->buffer().isFileBacked();
+}
+
+std::optional<QByteArray> DocumentTab::largeTextInMemory() const {
+    if (!holdsLargeTextInMemory()) return std::nullopt;
+    return document()->large_->buffer().bytes();
+}
+
 qint64 DocumentTab::contentSize() const {
     if (hexActive_) return hex_->view()->buffer().size();
     if (largeActive_) return large_->buffer().size();
@@ -1252,10 +1262,25 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
         emit modifiedChanged();
         return;
     }
-    editor_->setContent(utf8);
-    Language chosen = LanguageRegistry::forFile(path_, firstLine());
+    const qsizetype firstEnd = utf8.indexOf('\n');
+    Language chosen = LanguageRegistry::forFile(path_, QByteArrayView(utf8).first(firstEnd < 0 ? utf8.size() : firstEnd));
     for (const Language& l : LanguageRegistry::all())
         if (l.name == language) chosen = l;
+    const qint64 longest = longestLine(utf8);
+    if (longest >= jsonLongLineBytes && path_ != keepInEditorPath_) {
+        // JS-06: a line too long for the code editor (a minified text, unsaved): back in the
+        // large file view, as unsaved changes.
+        editor_->setContent({});
+        setLanguage(chosen);
+        showBytesInLarge(utf8, {});
+        recovered_ = true;
+        noticeLongLine(longest);
+        emit formatChanged();
+        return;
+    }
+    if (largeActive_) leaveLarge();
+    dropLargeHistory();
+    editor_->setContent(utf8);
     setLanguage(chosen);
     applyIndentation(detectIndentation_);
     if (isMarkdownLanguage(chosen) && wantsMarkdownView(utf8.size())) showMarkdown(QString::fromUtf8(utf8));
