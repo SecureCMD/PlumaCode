@@ -5166,6 +5166,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Copy</source>
         <translation>Copiar</translation>
     </message>
+    <message>
+        <source>Copied</source>
+        <translation>Copiado</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
