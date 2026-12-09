@@ -550,6 +550,61 @@ private slots:
         QCOMPARE(merge.value(u"merge_method").toString(), QStringLiteral("squash"));
         QCOMPARE(merge.value(u"sha").toString(), QStringLiteral("abc123"));
 
+        // DP-04: a job's log, through the redirect GitHub answers with (the token stays at GitHub).
+        gh.on("GET /repos/o/r/actions/jobs/51/logs", [&gh](const FakeGitHub::Request&) {
+            return FakeGitHub::Answer{302, {}, {{"Location", (gh.url() + QStringLiteral("/storage/51.txt?sig=x")).toUtf8()}}};
+        });
+        gh.on("GET /storage/51.txt", [](const FakeGitHub::Request&) {
+            return FakeGitHub::Answer{200,
+                                      "\xEF\xBB\xBF" "2026-12-09T10:00:10.1234567Z ##[group]Run make\r\n"
+                                      "2026-12-09T10:00:11.0000000Z \x1B[36;1mmake all\x1B[0m\r\n"
+                                      "2026-12-09T10:00:12.0000000Z ##[endgroup]\r\n"
+                                      "2026-12-09T10:00:13.0000000Z ##[warning]old flag\r\n"
+                                      "2026-12-09T10:00:14.0000000Z ##[error]Process completed with exit code 2.\r\n",
+                                      {}};
+        });
+        QByteArray raw;
+        done = false;
+        s.jobLog(51, [&](const QByteArray& log, const Error& e) {
+            QVERIFY2(e.ok(), qPrintable(e.message));
+            raw = log;
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QVERIFY(gh.requestsTo("GET /repos/o/r/actions/jobs/51/logs").last().headers.contains("authorization"));
+        QVERIFY(!gh.requestsTo("GET /storage/51.txt").last().headers.contains("authorization"));
+        const JobLog log = readableLog(raw);
+        QCOMPARE(log.text, QStringLiteral("▸ Run make\nmake all\nWarning: old flag\nError: Process completed with exit code 2."));
+        QCOMPARE(log.errorLines, QList<int>{3});
+        QVERIFY(!log.cut);
+        const JobLog end = readableLog("line one\nline two\nline three\n", 15);
+        QVERIFY(end.cut);
+        QCOMPARE(end.text, QStringLiteral("line three"));
+
+        // DP-04: the failed jobs again; cancelling.
+        gh.on("POST /repos/o/r/actions/runs/5/rerun-failed-jobs", QJsonObject{}, 201);
+        gh.on("POST /repos/o/r/actions/runs/5/cancel", QJsonObject{}, 202);
+        int answered = 0;
+        s.rerunFailed(5, [&](const Error& e) {
+            QVERIFY(e.ok());
+            ++answered;
+        });
+        s.cancelRun(5, [&](const Error& e) {
+            QVERIFY(e.ok());
+            ++answered;
+        });
+        QTRY_COMPARE(answered, 2);
+        QCOMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/rerun-failed-jobs").size(), 1);
+        QCOMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/cancel").size(), 1);
+        gh.on("POST /repos/o/r/actions/runs/5/cancel", QJsonObject{{QStringLiteral("message"), QStringLiteral("Cannot cancel a workflow run that is completed.")}}, 409);
+        QString why;
+        s.cancelRun(5, [&](const Error& e) {
+            why = e.message;
+            ++answered;
+        });
+        QTRY_COMPARE(answered, 3);
+        QVERIFY2(why.contains(QLatin1String("completed")), qPrintable(why));
+
         // A token GitHub stops taking: signed out.
         gh.on("GET /repos/o/r/pulls", QJsonObject{{QStringLiteral("message"), QStringLiteral("Bad credentials")}}, 401);
         done = false;

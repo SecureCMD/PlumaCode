@@ -9,13 +9,17 @@
 
 #pragma once
 
+#include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QWidget>
 
 #include "github/GitHubSession.h"
 
 class QComboBox;
 class QLabel;
+class QPlainTextEdit;
+class QSplitter;
 class QPushButton;
 class QStackedWidget;
 class QTimer;
@@ -98,12 +102,25 @@ public:
     QTreeWidget* jobList() const { return jobList_; }
     QTreeWidget* deploymentList() const { return deployList_; }
     QPushButton* webButton() const { return web_; }
+    // DP-04: run the failed jobs again; cancel it while it runs.
+    QPushButton* rerunButton() const { return rerun_; }
+    QPushButton* cancelButton() const { return cancel_; }
+    // DP-04: the log of the chosen job (of the first failed one, if none was chosen).
+    QPlainTextEdit* logView() const { return log_; }
+    qint64 logJobId() const { return logJob_; }
+    void showLog(qint64 jobId);
+    void rerunFailed();
+    void cancelRun();
 
 signals:
     void failed(const QString& what, const QString& error);
+    // DP-04: GitHub took the order; the run's commit is worth following again.
+    void restarted(const QString& sha, const QString& branch);
 
 private:
     void render();
+    void renderLog();
+    qint64 chosenJob() const;
 
     QPointer<plumacode::github::Session> session_;
     qint64 id_ = 0;
@@ -122,7 +139,18 @@ private:
     QPushButton* web_ = nullptr;
     QToolButton* refresh_ = nullptr;
     QTreeWidget* jobList_ = nullptr;
+    QPushButton* rerun_ = nullptr;
+    QPushButton* cancel_ = nullptr;
+    QSplitter* split_ = nullptr;
+    QLabel* logTitle_ = nullptr;
+    QPlainTextEdit* log_ = nullptr;
     QTimer* timer_ = nullptr;
+    // The job whose log is shown, its logs as read (done jobs only), and those being read.
+    qint64 logJob_ = 0;
+    bool logChosen_ = false;
+    QHash<qint64, plumacode::github::JobLog> logs_;
+    QHash<qint64, QString> logErrors_;
+    QSet<qint64> logReading_;
 };
 
 // Follows the runs of one commit until all of them are done: they show up a few seconds after

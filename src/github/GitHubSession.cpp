@@ -436,6 +436,37 @@ void Session::jobs(qint64 runId, JobsDone done) {
                  });
 }
 
+void Session::jobLog(qint64 jobId, LogDone done) {
+    if (!client_) return done({}, Error{401, {}});
+    QPointer<Session> self(this);
+    client_->getText(client_->repoPath(QStringLiteral("/actions/jobs/%1/logs").arg(jobId)), [self, done](const QByteArray& log, const Error& error) {
+        // No handle(): a 401 may come from the storage the log is in, not from GitHub.
+        if (self) done(log, error);
+    });
+}
+
+void Session::rerunFailed(qint64 runId, ErrorDone done) {
+    if (!client_) return done(Error{401, {}});
+    QPointer<Session> self(this);
+    client_->send("POST", client_->repoPath(QStringLiteral("/actions/runs/%1/rerun-failed-jobs").arg(runId)), {},
+                  [self, done](const QJsonValue&, const Error& error) {
+                      if (!self) return;
+                      self->handle(error);
+                      done(error);
+                  });
+}
+
+void Session::cancelRun(qint64 runId, ErrorDone done) {
+    if (!client_) return done(Error{401, {}});
+    QPointer<Session> self(this);
+    client_->send("POST", client_->repoPath(QStringLiteral("/actions/runs/%1/cancel").arg(runId)), {},
+                  [self, done](const QJsonValue&, const Error& error) {
+                      if (!self) return;
+                      self->handle(error);
+                      done(error);
+                  });
+}
+
 void Session::deleteBranch(const QString& branch, ErrorDone done) {
     QPointer<Session> self(this);
     client_->send("DELETE", client_->repoPath(QStringLiteral("/git/refs/heads/%1").arg(encoded(branch))), {},

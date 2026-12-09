@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QJsonArray>
+#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -141,6 +142,42 @@ QString duration(const QDateTime& start, const QDateTime& end, const QDateTime& 
     if (s < 60) return QCoreApplication::translate("Actions", "%1 s").arg(s);
     if (s < 3600) return QCoreApplication::translate("Actions", "%1 min %2 s").arg(s / 60).arg(s % 60);
     return QCoreApplication::translate("Actions", "%1 h %2 min").arg(s / 3600).arg(s % 3600 / 60);
+}
+
+JobLog readableLog(const QByteArray& raw, qsizetype keep) {
+    JobLog out;
+    QByteArray bytes = raw;
+    if (bytes.size() > keep) {
+        bytes = bytes.right(keep);
+        bytes.remove(0, bytes.indexOf('\n') + 1);  // from a whole line
+        out.cut = true;
+    }
+    if (bytes.startsWith("\xEF\xBB\xBF")) bytes.remove(0, 3);
+    static const QRegularExpression stamp(QStringLiteral("^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?Z ?"));
+    static const QRegularExpression ansi(QStringLiteral("\x1B\\[[0-9;]*[A-Za-z]"));
+    QStringList lines;
+    const QStringList in = QString::fromUtf8(bytes).split(u'\n');
+    for (QString line : in) {
+        if (line.endsWith(u'\r')) line.chop(1);
+        line.remove(stamp);
+        line.remove(ansi);
+        if (line.startsWith(QLatin1String("##[endgroup]"))) continue;
+        if (line.startsWith(QLatin1String("##[group]"))) {
+            line = QStringLiteral("▸ ") + line.mid(9);
+        } else if (line.startsWith(QLatin1String("##[error]"))) {
+            out.errorLines << int(lines.size());
+            line = QCoreApplication::translate("Actions", "Error: %1").arg(line.mid(9));
+        } else if (line.startsWith(QLatin1String("##[warning]"))) {
+            line = QCoreApplication::translate("Actions", "Warning: %1").arg(line.mid(11));
+        } else if (line.startsWith(QLatin1String("##["))) {
+            const qsizetype close = line.indexOf(u']');
+            if (close > 0) line = line.mid(close + 1);
+        }
+        lines << line;
+    }
+    while (!lines.isEmpty() && lines.last().isEmpty()) lines.removeLast();
+    out.text = lines.join(u'\n');
+    return out;
 }
 
 }  // namespace plumacode::github

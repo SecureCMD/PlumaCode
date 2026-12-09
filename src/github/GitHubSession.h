@@ -131,6 +131,12 @@ public:
     // A run's jobs (of its latest attempt), with their steps.
     using JobsDone = std::function<void(const QList<WorkflowJob>& jobs, const Error& error)>;
     void jobs(qint64 runId, JobsDone done);
+    // DP-04: a job's log (plain text, once it is done); running a run's failed jobs again;
+    // cancelling a run.
+    using LogDone = std::function<void(const QByteArray& log, const Error& error)>;
+    void jobLog(qint64 jobId, LogDone done);
+    void rerunFailed(qint64 runId, ErrorDone done);
+    void cancelRun(qint64 runId, ErrorDone done);
 
 signals:
     void stateChanged();
