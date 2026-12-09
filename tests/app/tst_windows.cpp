@@ -13,6 +13,12 @@
 #include <QGuiApplication>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QClipboard>
+#include <QDialog>
+#include <QLabel>
+#include <QPushButton>
+#include <QMenuBar>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeView>
@@ -74,6 +80,40 @@ private slots:
         QVERIFY(writeFile(files_ + QStringLiteral("/project/main.cpp")));
         settings_ = dir_.filePath(QStringLiteral("config-%1/settings.jsonc").arg(count_));
         SettingsStore::setUserPathForTesting(settings_);
+    }
+
+    // AB-01: About, in the Help menu, says the version and where it runs.
+    void aboutInHelp() {
+        MainWindow w;
+        QAction* about = w.commands().action(QStringLiteral("about"));
+        QVERIFY(about);
+        QCOMPARE(about->menuRole(), QAction::NoRole);
+        bool inHelp = false;
+        for (QAction* top : w.menuBar()->actions())
+            if (top->menu() && top->text().remove(u'&') == QStringLiteral("Help")) inHelp = top->menu()->actions().contains(about);
+        QVERIFY(inHelp);
+        const QString text = MainWindow::aboutText();
+        QVERIFY2(QRegularExpression(QStringLiteral("^PlumaCode \\d+\\.\\d+\\.\\d+ \\(Qt ")).match(text).hasMatch(), qPrintable(text));
+        QVERIFY(text.contains(QString::fromLatin1(qVersion())));
+        // A window of its own (one at a time), with the logo; Copy puts that line on the
+        // clipboard.
+        w.show();
+        about->trigger();
+        QDialog* dialog = w.aboutDialog();
+        QVERIFY(dialog && dialog->isVisible());
+        about->trigger();
+        QCOMPARE(w.aboutDialog(), dialog);
+        auto* version = dialog->findChild<QLabel*>(QStringLiteral("aboutVersion"));
+        QVERIFY(version && version->text().contains(QRegularExpression(QStringLiteral("\\d+\\.\\d+\\.\\d+"))));
+        bool logo = false;
+        for (QLabel* label : dialog->findChildren<QLabel*>()) logo = logo || !label->pixmap().isNull();
+        QVERIFY(logo);
+        QGuiApplication::clipboard()->clear();
+        QTest::mouseClick(dialog->findChild<QPushButton*>(QStringLiteral("aboutCopy")), Qt::LeftButton);
+        QCOMPARE(QGuiApplication::clipboard()->text(), text);
+        dialog->close();
+        QTRY_VERIFY(!w.aboutDialog());
+        w.setClosingForQuit();
     }
 
     void newWindows() {

@@ -98,7 +98,7 @@ private slots:
                                   // R-30: neither has VS Code (on Windows only).
                                   QStringLiteral("open_wsl_folder"), QStringLiteral("open_wsl_folder_in_new_window"),
                                   QStringLiteral("compare_with"), QStringLiteral("move_to_window"),
-                                  QStringLiteral("theme_sample"), QStringLiteral("compare_with_base"),
+                                  QStringLiteral("theme_sample"), QStringLiteral("about"), QStringLiteral("compare_with_base"),
                                   // HX-11..HX-15: the hex editor's tools, from the Bytes menu and the palette.
                                   QStringLiteral("toggle_hex_inspector"), QStringLiteral("hex_copy_as_hex"),
                                   QStringLiteral("hex_copy_as_c"), QStringLiteral("hex_copy_as_python"),
