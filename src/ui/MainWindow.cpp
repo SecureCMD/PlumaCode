@@ -3712,6 +3712,16 @@ void MainWindow::showTab(DocumentTab* tab) {
     if (!group) return;
     group->setCurrentWidget(tab);
     setActiveGroup(group);
+    // A file opened into the empty tab that was already current: no tab change to hide the
+    // start screen (opened from Finder or `open -a` once it shows).
+    leaveStartScreenIfOpen();
+}
+
+void MainWindow::leaveStartScreenIfOpen() {
+    // WS-10: the start screen goes once something is open.
+    if (!startScreen_ || startScreen_->isHidden()) return;
+    const QList<DocumentTab*> docs = documents();
+    if (!folder_.isEmpty() || docs.size() > 1 || (docs.size() == 1 && !docs.first()->isPristine())) hideStartScreen();
 }
 
 void MainWindow::applyLayout(const QJsonObject& tree) {
@@ -4586,11 +4596,7 @@ void MainWindow::markActiveGroup() {
 
 void MainWindow::currentChanged() {
     markActiveGroup();
-    // WS-10: the start screen goes once something is open.
-    if (startScreen_ && !startScreen_->isHidden()) {
-        const QList<DocumentTab*> docs = documents();
-        if (!folder_.isEmpty() || docs.size() > 1 || (docs.size() == 1 && !docs.first()->isPristine())) hideStartScreen();
-    }
+    leaveStartScreenIfOpen();
     DocumentTab* tab = currentDocument();
     if (hexAction_) hexAction_->setChecked(tab && tab->isHexView());
     for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab && tab->isHexView());
