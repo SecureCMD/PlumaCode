@@ -13,6 +13,12 @@
 #include <QGuiApplication>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QClipboard>
+#include <QDialog>
+#include <QLabel>
+#include <QPushButton>
+#include <QMenuBar>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeView>
@@ -74,6 +80,40 @@ private slots:
         QVERIFY(writeFile(files_ + QStringLiteral("/project/main.cpp")));
         settings_ = dir_.filePath(QStringLiteral("config-%1/settings.jsonc").arg(count_));
         SettingsStore::setUserPathForTesting(settings_);
+    }
+
+    // AB-01: About, in the Help menu, says the version and where it runs.
+    void aboutInHelp() {
+        MainWindow w;
+        QAction* about = w.commands().action(QStringLiteral("about"));
+        QVERIFY(about);
+        QCOMPARE(about->menuRole(), QAction::NoRole);
+        bool inHelp = false;
+        for (QAction* top : w.menuBar()->actions())
+            if (top->menu() && top->text().remove(u'&') == QStringLiteral("Help")) inHelp = top->menu()->actions().contains(about);
+        QVERIFY(inHelp);
+        const QString text = MainWindow::aboutText();
+        QVERIFY2(QRegularExpression(QStringLiteral("^PlumaCode \\d+\\.\\d+\\.\\d+ \\(Qt ")).match(text).hasMatch(), qPrintable(text));
+        QVERIFY(text.contains(QString::fromLatin1(qVersion())));
+        // A window of its own (one at a time), with the logo; Copy puts that line on the
+        // clipboard.
+        w.show();
+        about->trigger();
+        QDialog* dialog = w.aboutDialog();
+        QVERIFY(dialog && dialog->isVisible());
+        about->trigger();
+        QCOMPARE(w.aboutDialog(), dialog);
+        auto* version = dialog->findChild<QLabel*>(QStringLiteral("aboutVersion"));
+        QVERIFY(version && version->text().contains(QRegularExpression(QStringLiteral("\\d+\\.\\d+\\.\\d+"))));
+        bool logo = false;
+        for (QLabel* label : dialog->findChildren<QLabel*>()) logo = logo || !label->pixmap().isNull();
+        QVERIFY(logo);
+        QGuiApplication::clipboard()->clear();
+        QTest::mouseClick(dialog->findChild<QPushButton*>(QStringLiteral("aboutCopy")), Qt::LeftButton);
+        QCOMPARE(QGuiApplication::clipboard()->text(), text);
+        dialog->close();
+        QTRY_VERIFY(!w.aboutDialog());
+        w.setClosingForQuit();
     }
 
     void newWindows() {
@@ -256,6 +296,26 @@ private slots:
         other->showStartScreen();
         QTest::keyClick(other->startScreen()->findChild<QListWidget*>(), Qt::Key_Escape);
         QVERIFY(!other->startScreen()->isVisible());
+        // A file opened from outside (Finder, `open -a`) while it shows goes in front of it,
+        // also one that is read in the background.
+        for (const qint64 size : {qint64(10), qint64(64) << 20}) {
+            const QString path = files_ + QStringLiteral("/opened-%1.txt").arg(size);
+            {
+                QFile f(path);
+                QVERIFY(f.open(QIODevice::WriteOnly));
+                QByteArray line(79, 'x');
+                line += '\n';
+                for (qint64 written = 0; written < size; written += line.size()) f.write(line);
+            }
+            MainWindow* third = manager.newWindow();
+            third->show();
+            QVERIFY(QTest::qWaitForWindowExposed(third));
+            third->showStartScreen();
+            QVERIFY(third->startScreen()->isVisible());
+            third->openFiles({path});
+            QTRY_VERIFY_WITH_TIMEOUT(third->currentDocument() && !third->currentDocument()->isLoading(), 20000);
+            QVERIFY2(!third->startScreen()->isVisible(), qPrintable(QString::number(size)));
+        }
         for (MainWindow* window : manager.windows()) window->setClosingForQuit();
     }
 
