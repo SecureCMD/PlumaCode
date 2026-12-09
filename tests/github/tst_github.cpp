@@ -15,6 +15,7 @@
 #include "core/GitParse.h"
 #include "github/GitHub.h"
 #include "github/GitHubAccount.h"
+#include "github/GitHubActions.h"
 #include "github/GitHubClient.h"
 #include "github/GitHubSession.h"
 
@@ -185,6 +186,33 @@ private slots:
                                                                 {QStringLiteral("state"), QStringLiteral("error")}}}}});
         QCOMPARE(statuses.size(), 1);
         QCOMPARE(statuses.first().conclusion, QStringLiteral("failure"));
+    }
+
+    void runStates() {
+        // DP-01: each of GitHub's words as one of a few.
+        QCOMPARE(stateOf(QStringLiteral("waiting"), {}), QStringLiteral("queued"));
+        QCOMPARE(stateOf(QStringLiteral("in_progress"), {}), QStringLiteral("in_progress"));
+        QCOMPARE(stateOf(QStringLiteral("completed"), QStringLiteral("timed_out")), QStringLiteral("failure"));
+        QCOMPARE(stateOf(QStringLiteral("completed"), QStringLiteral("stale")), QStringLiteral("cancelled"));
+        QCOMPARE(stateOf(QStringLiteral("completed"), QStringLiteral("skipped")), QStringLiteral("skipped"));
+        auto run = [](const QString& status, const QString& conclusion) {
+            WorkflowRun r;
+            r.status = status;
+            r.conclusion = conclusion;
+            return r;
+        };
+        const WorkflowRun ok = run(QStringLiteral("completed"), QStringLiteral("success"));
+        const WorkflowRun bad = run(QStringLiteral("completed"), QStringLiteral("failure"));
+        const WorkflowRun stopped = run(QStringLiteral("completed"), QStringLiteral("cancelled"));
+        QCOMPARE(overallRuns({}), QString());
+        QCOMPARE(overallRuns({ok, ok}), QStringLiteral("success"));
+        QCOMPARE(overallRuns({ok, stopped}), QStringLiteral("cancelled"));
+        QCOMPARE(overallRuns({stopped, bad}), QStringLiteral("failure"));
+        QCOMPARE(overallRuns({bad, run(QStringLiteral("queued"), {})}), QStringLiteral("in_progress"));
+        const QDateTime t0 = QDateTime::fromString(QStringLiteral("2026-12-09T10:00:00Z"), Qt::ISODate);
+        QCOMPARE(duration(t0, t0.addSecs(45), {}), QStringLiteral("45 s"));
+        QCOMPARE(duration(t0, {}, t0.addSecs(3 * 3600 + 125)), QStringLiteral("3 h 2 min"));
+        QCOMPARE(duration({}, t0, t0), QString());
     }
 
     void pages() {
@@ -443,13 +471,55 @@ private slots:
         QCOMPARE(c.value(u"side").toString(), QStringLiteral("RIGHT"));
 
         // GH-08: merge with squash.
-        gh.on("PUT /repos/o/r/pulls/7/merge", QJsonObject{{QStringLiteral("merged"), true}});
+        gh.on("PUT /repos/o/r/pulls/7/merge", QJsonObject{{QStringLiteral("merged"), true}, {QStringLiteral("sha"), QStringLiteral("m3rg3")}});
         done = false;
-        s.merge(7, QStringLiteral("squash"), QStringLiteral("Dark mode (#7)"), {}, QStringLiteral("abc123"), [&](const Error& e) {
+        QString mergeSha;
+        s.merge(7, QStringLiteral("squash"), QStringLiteral("Dark mode (#7)"), {}, QStringLiteral("abc123"), [&](const QString& sha, const Error& e) {
             QVERIFY(e.ok());
+            mergeSha = sha;
             done = true;
         });
         QTRY_VERIFY(done);
+        QCOMPARE(mergeSha, QStringLiteral("m3rg3"));
+
+        // DP-01: the runs of the merge's commit, of a branch, of all; a run's jobs and steps.
+        gh.on("GET /repos/o/r/actions/runs", runsJson({runJson(5, QStringLiteral("CI"), QStringLiteral("in_progress"), {}),
+                                                       runJson(4, QStringLiteral("Release"), QStringLiteral("completed"), QStringLiteral("success"))}));
+        QList<WorkflowRun> runs;
+        done = false;
+        s.runs(mergeSha, QStringLiteral("ignored"), [&](const QList<WorkflowRun>& r, const Error& e) {
+            QVERIFY(e.ok());
+            runs = r;
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QCOMPARE(gh.requestsTo("GET /repos/o/r/actions/runs").last().query, QStringLiteral("per_page=30&head_sha=m3rg3"));
+        QCOMPARE(runs.size(), 2);
+        QCOMPARE(runs[0].id, 5);
+        QCOMPARE(runs[0].name, QStringLiteral("CI"));
+        QCOMPARE(runs[0].branch, QStringLiteral("develop"));
+        QVERIFY(runs[0].active());
+        QVERIFY(!runs[1].active());
+        QCOMPARE(overallRuns(runs), QStringLiteral("in_progress"));
+        done = false;
+        s.runs({}, QStringLiteral("feature/x"), [&](const QList<WorkflowRun>&, const Error&) { done = true; });
+        QTRY_VERIFY(done);
+        QCOMPARE(gh.requestsTo("GET /repos/o/r/actions/runs").last().query, QStringLiteral("per_page=30&branch=feature/x"));
+        gh.on("GET /repos/o/r/actions/runs/5/jobs", jobsJson(5));
+        QList<WorkflowJob> jobs;
+        done = false;
+        s.jobs(5, [&](const QList<WorkflowJob>& j, const Error& e) {
+            QVERIFY(e.ok());
+            jobs = j;
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QCOMPARE(jobs.size(), 2);
+        QCOMPARE(jobs[0].name, QStringLiteral("Linux"));
+        QCOMPARE(stateOf(jobs[0].status, jobs[0].conclusion), QStringLiteral("success"));
+        QCOMPARE(jobs[1].steps.size(), 2);
+        QCOMPARE(stateOf(jobs[1].steps[1].status, jobs[1].steps[1].conclusion), QStringLiteral("in_progress"));
+        QCOMPARE(duration(jobs[0].started, jobs[0].completed, {}), QStringLiteral("12 min 5 s"));
         const QJsonObject merge = gh.requestsTo("PUT /repos/o/r/pulls/7/merge").last().json();
         QCOMPARE(merge.value(u"merge_method").toString(), QStringLiteral("squash"));
         QCOMPARE(merge.value(u"sha").toString(), QStringLiteral("abc123"));

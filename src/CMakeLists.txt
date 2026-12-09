@@ -63,6 +63,8 @@ qt_add_library(plumacore STATIC
     fs/Paths.h
     github/GitHub.cpp
     github/GitHub.h
+    github/GitHubActions.cpp
+    github/GitHubActions.h
     github/GitHubAccount.cpp
     github/GitHubAccount.h
     github/GitHubClient.cpp
@@ -239,6 +241,8 @@ qt_add_library(plumaapp STATIC
     ui/git/RepositoriesPanel.h
     ui/git/PullRequestsView.cpp
     ui/git/PullRequestsView.h
+    ui/git/ActionsView.cpp
+    ui/git/ActionsView.h
     ui/git/RepositoryActions.cpp
     ui/git/RepositoryGitHub.cpp
     ui/git/DiffView.h
