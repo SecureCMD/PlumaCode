@@ -47,6 +47,10 @@ public:
     // POST, PATCH, PUT, DELETE with a JSON body.
     void send(const QByteArray& verb, const QString& path, const QJsonObject& body, Done done);
     void graphql(const QString& query, const QJsonObject& variables, Done done);
+    // DP-04: a plain text answer (a job's log). GitHub answers with a redirect to a signed address
+    // somewhere else, followed here without the token.
+    using TextDone = std::function<void(const QByteArray& text, const Error& error)>;
+    void getText(const QString& path, TextDone done);
 
     // Where the repository's calls go: "/repos/OWNER/NAME" + `rest`.
     QString repoPath(const QString& rest = {}) const;
@@ -60,7 +64,8 @@ public:
 
 private:
     QString urlOf(const QString& path) const;
-    QNetworkReply* start(const QByteArray& verb, const QString& url, const QByteArray& body, const QByteArray& accept = {});
+    QNetworkReply* start(const QByteArray& verb, const QString& url, const QByteArray& body, const QByteArray& accept = {},
+                         bool followRedirects = true);
     void finish(QNetworkReply* reply, const QString& url, bool cache, const Done& done);
 
     Repo repo_;

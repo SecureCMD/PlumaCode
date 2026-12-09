@@ -609,8 +609,11 @@ repository window's side bar has **Pull Requests**, with how many are open:
 first, of every branch or of the one checked out: each one's state (queued, running, passed,
 failed, cancelled), workflow, what started it, branch and how long it took. Choosing one shows
 its jobs and their steps with how long each has taken; what is running or failed is open, and a
-double click opens a job's log on GitHub. While something runs it asks GitHub again every few
-seconds (only while the window is in front).
+double click opens a job's log on GitHub. Choosing a job shows its log below, without the times
+and with its errors marked; a failed run opens at the failed job's first error. **Re-run Failed
+Jobs** runs them again (and the status bar follows them), and **Cancel Run** stops one that is
+running. While something runs it asks GitHub again every few seconds (only while the window is in
+front).
 
 Merging a pull request in PlumaCode, or pushing, follows the runs of that commit and where it
 is deployed (the jobs with an environment): the status bar says how they go
