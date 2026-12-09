@@ -368,17 +368,51 @@ void Session::resolveThread(const QString& threadId, bool resolve, ErrorDone don
     });
 }
 
-void Session::merge(int number, const QString& method, const QString& title, const QString& message, const QString& sha, ErrorDone done) {
+void Session::merge(int number, const QString& method, const QString& title, const QString& message, const QString& sha, MergeDone done) {
     QJsonObject body{{QStringLiteral("merge_method"), method}};
     if (!title.isEmpty()) body.insert(QStringLiteral("commit_title"), title);
     if (!message.isEmpty()) body.insert(QStringLiteral("commit_message"), message);
     if (!sha.isEmpty()) body.insert(QStringLiteral("sha"), sha);
     QPointer<Session> self(this);
     client_->send("PUT", client_->repoPath(QStringLiteral("/pulls/%1/merge").arg(number)), body,
-                  [self, done](const QJsonValue&, const Error& error) {
+                  [self, done](const QJsonValue& json, const Error& error) {
                       if (self) self->handle(error);
-                      done(error);
+                      done(json.toObject().value(u"sha").toString(), error);
                   });
+}
+
+void Session::runs(const QString& sha, const QString& branch, RunsDone done) {
+    if (!client_) return done({}, Error{401, {}});
+    QString query = QStringLiteral("?per_page=30");
+    if (!sha.isEmpty()) query += QStringLiteral("&head_sha=") + sha;
+    else if (!branch.isEmpty()) query += QStringLiteral("&branch=") + QString::fromUtf8(QUrl::toPercentEncoding(branch));
+    QPointer<Session> self(this);
+    client_->get(client_->repoPath(QStringLiteral("/actions/runs") + query), [self, done](const QJsonValue& json, const Error& error) {
+        if (!self) return;
+        self->handle(error);
+        done(parseRuns(json.toObject()), error);
+    });
+}
+
+void Session::run(qint64 id, RunDone done) {
+    if (!client_) return done({}, Error{401, {}});
+    QPointer<Session> self(this);
+    client_->get(client_->repoPath(QStringLiteral("/actions/runs/%1").arg(id)), [self, done](const QJsonValue& json, const Error& error) {
+        if (!self) return;
+        self->handle(error);
+        done(error.ok() ? parseRun(json.toObject()) : WorkflowRun{}, error);
+    });
+}
+
+void Session::jobs(qint64 runId, JobsDone done) {
+    if (!client_) return done({}, Error{401, {}});
+    QPointer<Session> self(this);
+    client_->get(client_->repoPath(QStringLiteral("/actions/runs/%1/jobs?per_page=100").arg(runId)),
+                 [self, done](const QJsonValue& json, const Error& error) {
+                     if (!self) return;
+                     self->handle(error);
+                     done(parseJobs(json.toObject()), error);
+                 });
 }
 
 void Session::deleteBranch(const QString& branch, ErrorDone done) {
