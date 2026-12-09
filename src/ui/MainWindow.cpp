@@ -3247,6 +3247,14 @@ void MainWindow::refreshTreeStatus() {
         connect(statusTimer_, &QTimer::timeout, this, &MainWindow::refreshTreeStatus);
         connect(indexer_, &plumacode::FileIndexer::filesChanged, statusTimer_, qOverload<>(&QTimer::start));
     }
+    // One at a time: a refresh can take long (hashing large files), and the changes it hears of
+    // meanwhile would start more, each reading every repository again. Once more after it.
+    if (statusRunning_) {
+        statusAgain_ = true;
+        return;
+    }
+    statusRunning_ = true;
+    statusAgain_ = false;
     const git::Backend backend = s.git == plumacode::Settings::Git::System ? git::Backend::System : git::Backend::Builtin;
     const QString folder = folder_;
     const QString program = s.gitPath;
@@ -3278,7 +3286,10 @@ void MainWindow::refreshTreeStatus() {
             }
         }
         QMetaObject::invokeMethod(qApp, [self, folder, status, gitDirs] {
-            if (!self || self->folder_ != folder || !self->sideBar_) return;
+            if (!self) return;
+            self->statusRunning_ = false;
+            if (self->statusAgain_ && self->statusTimer_) self->statusTimer_->start();
+            if (self->folder_ != folder || !self->sideBar_) return;
             self->sideBar_->setStatus(status, QColor::fromRgb(self->theme_.editor.diffModified), QColor::fromRgb(self->theme_.editor.diffAdded));
             // The repositories' index and HEAD change with git add, commits and checkouts.
             if (gitDirs.isEmpty()) return;
