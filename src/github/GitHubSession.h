@@ -13,6 +13,7 @@
 #include <functional>
 
 #include "github/GitHub.h"
+#include "github/GitHubActions.h"
 #include "github/GitHubClient.h"
 
 namespace plumacode::github {
@@ -112,9 +113,21 @@ public:
                       const QList<DraftComment>& comments, ErrorDone done);
     void resolveThread(const QString& threadId, bool resolve, ErrorDone done);
     // GH-08: "merge", "squash" or "rebase"; `sha`: what was seen (GitHub refuses if the head moved).
-    void merge(int number, const QString& method, const QString& title, const QString& message, const QString& sha, ErrorDone done);
+    // `done` gets the commit the merge made on the base (DP-01 follows its runs).
+    using MergeDone = std::function<void(const QString& mergeSha, const Error& error)>;
+    void merge(int number, const QString& method, const QString& title, const QString& message, const QString& sha, MergeDone done);
     void deleteBranch(const QString& branch, ErrorDone done);
     void markReady(const QString& nodeId, ErrorDone done);
+
+    // DP-01: GitHub Actions. The runs, newest first (at most 30), of a commit (`sha`), else of a
+    // branch, else all of them.
+    using RunsDone = std::function<void(const QList<WorkflowRun>& runs, const Error& error)>;
+    void runs(const QString& sha, const QString& branch, RunsDone done);
+    using RunDone = std::function<void(const WorkflowRun& run, const Error& error)>;
+    void run(qint64 id, RunDone done);
+    // A run's jobs (of its latest attempt), with their steps.
+    using JobsDone = std::function<void(const QList<WorkflowJob>& jobs, const Error& error)>;
+    void jobs(qint64 runId, JobsDone done);
 
 signals:
     void stateChanged();
