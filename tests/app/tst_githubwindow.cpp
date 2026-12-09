@@ -23,6 +23,7 @@
 #include <QTest>
 #include <QTextBrowser>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeWidget>
 
 #include <functional>
@@ -34,6 +35,7 @@
 #include "github/GitHubAccount.h"
 #include "github/GitHubClient.h"
 #include "github/GitHubSession.h"
+#include "ui/git/ActionsView.h"
 #include "ui/git/DiffView.h"
 #include "ui/git/GitHubDialogs.h"
 #include "ui/git/GitSideBar.h"
@@ -127,6 +129,7 @@ private slots:
     void initTestCase() {
         if (!GitTestRepo::available()) QSKIP("git is not installed");
         account::setProgramsForTesting({}, {});
+        RunFollower::setIntervalsForTesting(50, 10000);
     }
 
     void init() { account::forgetAllForTesting(); }
@@ -322,7 +325,7 @@ private slots:
                                             {QStringLiteral("allow_squash_merge"), true},
                                             {QStringLiteral("allow_rebase_merge"), false}});
         gh.on("GET /repos/o/r/branches", QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("main")}}});
-        gh.on("PUT /repos/o/r/pulls/7/merge", QJsonObject{{QStringLiteral("merged"), true}});
+        gh.on("PUT /repos/o/r/pulls/7/merge", QJsonObject{{QStringLiteral("merged"), true}, {QStringLiteral("sha"), QStringLiteral("m3rg3")}});
         gh.on("DELETE /repos/o/r/git/refs/heads/feature/x", QJsonObject{}, 204);
         whenShown<MergePullRequestDialog>(QStringLiteral("mergePullRequest"), [](MergePullRequestDialog* d) {
             QCOMPARE(d->methodBox()->count(), 2);  // no rebase in this repository
@@ -339,6 +342,58 @@ private slots:
         QCOMPARE(merge.value(u"merge_method").toString(), QStringLiteral("squash"));
         QCOMPARE(merge.value(u"sha").toString(), QStringLiteral("abc123"));
         QTRY_COMPARE(gh.requestsTo("DELETE /repos/o/r/git/refs/heads/feature/x").size(), 1);
+
+        // DP-01: the merge's commit is followed: first no run yet, then one running, in the
+        // status bar; a click shows it in Actions with its jobs; then it is done.
+        QToolButton* status = window.actionsStatus();
+        QTRY_VERIFY(status->isVisible());
+        QVERIFY(status->text().contains(QLatin1String("Waiting")));
+        QVERIFY(window.runFollower()->following());
+        QCOMPARE(window.runFollower()->sha(), QStringLiteral("m3rg3"));
+        QCOMPARE(window.runFollower()->branch(), QStringLiteral("develop"));
+        QString state = QStringLiteral("in_progress");
+        gh.on("GET /repos/o/r/actions/runs", [&state](const FakeGitHub::Request&) {
+            const QJsonObject run = runJson(5, QStringLiteral("CI"), state, state == QLatin1String("completed") ? QStringLiteral("success") : QString());
+            return FakeGitHub::Answer{200, QJsonDocument(runsJson({run})).toJson(QJsonDocument::Compact), {}};
+        });
+        gh.on("GET /repos/o/r/actions/runs/5", [&state](const FakeGitHub::Request&) {
+            const QJsonObject run = runJson(5, QStringLiteral("CI"), state, state == QLatin1String("completed") ? QStringLiteral("success") : QString());
+            return FakeGitHub::Answer{200, QJsonDocument(run).toJson(QJsonDocument::Compact), {}};
+        });
+        gh.on("GET /repos/o/r/actions/runs/5/jobs", jobsJson(5));
+        QTRY_VERIFY(status->text().contains(QLatin1String("1 of 1 running")));
+        QVERIFY(status->text().contains(QLatin1String("develop")));
+        QVERIFY(gh.requestsTo("GET /repos/o/r/actions/runs").last().query.contains(QLatin1String("head_sha=m3rg3")));
+        QVERIFY(window.sideBar()->itemFor(GitSideBar::Kind::Actions, {}));
+        status->click();
+        QVERIFY(window.showingActions());
+        QTreeWidget* runs = window.runList()->list();
+        QTRY_COMPARE(runs->topLevelItemCount(), 1);
+        QVERIFY(runs->topLevelItem(0)->text(1).startsWith(QLatin1String("CI #41")));
+        QVERIFY(runs->topLevelItem(0)->font(1).bold());  // the one followed
+        // (The side bar is built again when the repository changes: the item is looked for each time.)
+        QTRY_COMPARE(window.sideBar()->itemFor(GitSideBar::Kind::Actions, {})->text(1), QStringLiteral("1"));
+        RunView* run = window.runView();
+        QCOMPARE(run->runId(), 5);
+        QTreeWidget* jobs = run->jobList();
+        QTRY_COMPARE(jobs->topLevelItemCount(), 2);
+        QCOMPARE(jobs->topLevelItem(0)->text(1), QStringLiteral("Linux"));
+        QCOMPARE(jobs->topLevelItem(0)->text(0), QStringLiteral("✓"));
+        QCOMPARE(jobs->topLevelItem(0)->text(2), QStringLiteral("12 min 5 s"));
+        QVERIFY(!jobs->topLevelItem(0)->isExpanded());
+        QCOMPARE(jobs->topLevelItem(1)->text(0), QStringLiteral("●"));
+        QVERIFY(jobs->topLevelItem(1)->isExpanded());  // running: open
+        QCOMPARE(jobs->topLevelItem(1)->childCount(), 2);
+        QCOMPARE(jobs->topLevelItem(1)->child(1)->text(1), QStringLiteral("2. Build"));
+        QVERIFY(run->stateLabel()->text().contains(QLatin1String("Running")));
+        shot(&window, QStringLiteral("github-actions"));
+        state = QStringLiteral("completed");
+        QTRY_VERIFY(status->text().contains(QLatin1String("passed")));
+        QVERIFY(!window.runFollower()->following());
+        QCOMPARE(window.runFollower()->overall(), QStringLiteral("success"));
+        // "This Branch": the runs of the branch checked out.
+        window.runList()->scopeBox()->setCurrentIndex(1);
+        QTRY_VERIFY(gh.requestsTo("GET /repos/o/r/actions/runs").last().query.contains(QLatin1String("branch=main")));
     }
 
     // GH-06: a pull request of a branch not on GitHub yet: pushed, then opened.
