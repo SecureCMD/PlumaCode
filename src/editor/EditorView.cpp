@@ -10,6 +10,7 @@
 #include <Scintilla.h>
 
 #include <QApplication>
+#include <QDataStream>
 #include <QFontDatabase>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -616,6 +617,75 @@ bool EditorView::isModified() const {
 
 void EditorView::markSaved() {
     send(SCI_SETSAVEPOINT);
+}
+
+namespace {
+
+constexpr quint32 kUndoMagic = 0x50435548;  // "PCUH"
+constexpr quint32 kUndoVersion = 1;
+
+}  // namespace
+
+std::optional<QByteArray> EditorView::undoHistory(qint64 limit, bool savePoint) const {
+    const int actions = int(send(SCI_GETUNDOACTIONS));
+    if (actions <= 0) return std::nullopt;
+    QByteArray out;
+    QDataStream stream(&out, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    const qint32 save = savePoint ? qint32(send(SCI_GETUNDOSAVEPOINT)) : -1;
+    const qint32 detach = qint32(send(SCI_GETUNDODETACH));
+    stream << kUndoMagic << kUndoVersion << qint32(actions) << save << (savePoint || detach >= 0 ? detach : qint32(send(SCI_GETUNDOSAVEPOINT)))
+           << qint32(send(SCI_GETUNDOCURRENT));
+    QByteArray text;
+    // In order from the first: Scintilla reads its stack forwards (other orders are O(n²)).
+    for (int i = 0; i < actions; ++i) {
+        const auto length = send(SCI_GETUNDOACTIONTEXT, uptr_t(i), 0);
+        if (out.size() + length > limit) return std::nullopt;
+        text.resize(length);
+        if (length > 0) send(SCI_GETUNDOACTIONTEXT, uptr_t(i), reinterpret_cast<sptr_t>(text.data()));
+        stream << qint32(send(SCI_GETUNDOACTIONTYPE, uptr_t(i))) << qint64(send(SCI_GETUNDOACTIONPOSITION, uptr_t(i)))
+               << qint64(length);
+        stream.writeRawData(text.constData(), int(length));
+    }
+    return out;
+}
+
+bool EditorView::restoreUndoHistory(const QByteArray& history, bool savePoint) {
+    send(SCI_EMPTYUNDOBUFFER);
+    QDataStream stream(history);
+    stream.setVersion(QDataStream::Qt_6_0);
+    quint32 magic = 0, version = 0;
+    qint32 actions = 0, save = -1, detach = -1, current = 0;
+    stream >> magic >> version >> actions >> save >> detach >> current;
+    if (stream.status() != QDataStream::Ok || magic != kUndoMagic || version != kUndoVersion || actions <= 0) return false;
+    QByteArray text;
+    for (qint32 i = 0; i < actions; ++i) {
+        qint32 type = 0;
+        qint64 position = 0, length = 0;
+        stream >> type >> position >> length;
+        if (stream.status() != QDataStream::Ok || length < 0 || length > history.size()) {
+            send(SCI_EMPTYUNDOBUFFER);
+            return false;
+        }
+        text.resize(length);
+        if (stream.readRawData(text.data(), int(length)) != length) {
+            send(SCI_EMPTYUNDOBUFFER);
+            return false;
+        }
+        send(SCI_PUSHUNDOACTIONTYPE, uptr_t(type), sptr_t(position));
+        send(SCI_CHANGELASTUNDOACTIONTEXT, uptr_t(length), reinterpret_cast<sptr_t>(text.constData()));
+    }
+    send(SCI_SETUNDOSAVEPOINT, uptr_t(savePoint ? save : -1));
+    send(SCI_SETUNDODETACH, uptr_t(savePoint || detach >= 0 ? detach : save));
+    send(SCI_SETUNDOTENTATIVE, uptr_t(-1));  // as Scintilla advises: the tentative change committed
+    send(SCI_SETSTATUS, SC_STATUS_OK);
+    send(SCI_SETUNDOCURRENT, uptr_t(current));  // last: it checks the history against the text
+    if (send(SCI_GETSTATUS) != SC_STATUS_OK) {
+        send(SCI_SETSTATUS, SC_STATUS_OK);
+        send(SCI_EMPTYUNDOBUFFER);
+        return false;
+    }
+    return true;
 }
 
 bool EditorView::usesTabs() const {

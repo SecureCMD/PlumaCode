@@ -130,6 +130,79 @@ private slots:
         QCOMPARE(readFile(b), QByteArray("x = 1\ny = 2\n"));
     }
 
+    // UH-01: undo goes on where it was left, as in Sublime Text: through the saved state (not
+    // modified there), into a file kept unchanged since; a file that changed on disk keeps the
+    // history of its unsaved text, never "unmodified" again, and one read again from a changed
+    // file has none.
+    void undoComesBack() {
+        const QString a = files_ + QStringLiteral("/a.txt");
+        const QString b = files_ + QStringLiteral("/b.txt");
+        const QString c = files_ + QStringLiteral("/c.txt");
+        const QString d = files_ + QStringLiteral("/d.txt");
+        QVERIFY(writeFile(a, "one\n"));
+        QVERIFY(writeFile(b, "x\n"));
+        QVERIFY(writeFile(c, "c\n"));
+        QVERIFY(writeFile(d, "d\n"));
+        SessionStore store(root_);
+        {
+            Window w;
+            w.setSession(&store);
+            QVERIFY(w.openFile(a));
+            typeAtEnd(w.currentDocument(), "two\n");
+            QVERIFY(w.save(w.currentDocument()));
+            typeAtEnd(w.currentDocument(), "three\n");
+            QVERIFY(w.openFile(b));
+            typeAtEnd(w.currentDocument(), "y\n");
+            QVERIFY(w.save(w.currentDocument()));
+            QVERIFY(w.openFile(c));
+            typeAtEnd(w.currentDocument(), "more");
+            QVERIFY(w.openFile(d));
+            typeAtEnd(w.currentDocument(), "e\n");
+            QVERIFY(w.save(w.currentDocument()));
+            DocumentTab* untitled = w.newDocument();
+            typeAtEnd(untitled, "scratch");
+            QVERIFY(w.close());
+        }
+        QTest::qWait(20);  // another modification time
+        QVERIFY(writeFile(c, "changed\n"));
+        QVERIFY(writeFile(d, "d\ne\nf\n"));
+        const auto saved = store.load();
+        QVERIFY(saved);
+        Window w2;
+        w2.restoreSession(saved->tabs, saved->current);
+        const QList<DocumentTab*> docs = w2.documents();
+        QCOMPARE(docs.size(), 5);
+        auto undo = [](DocumentTab* tab) { tab->editor()->send(SCI_UNDO); };
+        // a.txt: unsaved "three", then the saved state, then before it.
+        QCOMPARE(docs[0]->content(), QByteArray("one\ntwo\nthree\n"));
+        QVERIFY(docs[0]->isModified());
+        undo(docs[0]);
+        QCOMPARE(docs[0]->content(), QByteArray("one\ntwo\n"));
+        QVERIFY(!docs[0]->isModified());
+        undo(docs[0]);
+        QCOMPARE(docs[0]->content(), QByteArray("one\n"));
+        QVERIFY(docs[0]->isModified());
+        docs[0]->editor()->send(SCI_REDO);
+        QVERIFY(!docs[0]->isModified());
+        // b.txt, saved: read from its file again, with its history.
+        QVERIFY(!docs[1]->isModified());
+        undo(docs[1]);
+        QCOMPARE(docs[1]->content(), QByteArray("x\n"));
+        QVERIFY(docs[1]->isModified());
+        // c.txt changed on disk: its unsaved text undoes, and stays modified.
+        QCOMPARE(docs[2]->content(), QByteArray("c\nmore"));
+        undo(docs[2]);
+        QCOMPARE(docs[2]->content(), QByteArray("c\n"));
+        QVERIFY(docs[2]->isModified());
+        // d.txt changed on disk, and it had no unsaved text: the file's text, no history.
+        QCOMPARE(docs[3]->content(), QByteArray("d\ne\nf\n"));
+        QVERIFY(!docs[3]->editor()->send(SCI_CANUNDO));
+        // The untitled one: back to empty.
+        undo(docs[4]);
+        QCOMPARE(docs[4]->content(), QByteArray());
+        QVERIFY(!docs[4]->isModified());
+    }
+
     void wordWrapIsKeptForTheWindow() {
         // E-08: a window that turned word wrap on or off keeps it in the session; one that did
         // not choose follows the setting.
@@ -237,10 +310,11 @@ private slots:
         w.setSession(&store);
         typeAtEnd(w.currentDocument(), "first");
         QVERIFY(store.save(&w, true));
-        QCOMPARE(QDir(root_ + QStringLiteral("/unsaved")).entryList(QDir::Files).size(), 1);
+        // Its text and its undo history (UH-01).
+        QCOMPARE(QDir(root_ + QStringLiteral("/unsaved")).entryList(QDir::Files).size(), 2);
         typeAtEnd(w.currentDocument(), " second");
         QVERIFY(store.save(&w, true));
-        QCOMPARE(QDir(root_ + QStringLiteral("/unsaved")).entryList(QDir::Files).size(), 1);
+        QCOMPARE(QDir(root_ + QStringLiteral("/unsaved")).entryList(QDir::Files).size(), 2);
         QCOMPARE(store.load()->tabs.first().doc.text, QByteArray("first second"));
         w.currentDocument()->editor()->send(SCI_CLEARALL);
         w.currentDocument()->editor()->send(SCI_SETSAVEPOINT);

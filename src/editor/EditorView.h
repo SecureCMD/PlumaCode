@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include <ScintillaEditBase.h>
 
 #include <QByteArray>
@@ -98,6 +100,16 @@ public:
 
     bool isModified() const;
     void markSaved();
+
+    // UH-01: the undo history, to be kept with the session and given back to the same text
+    // (Scintilla's undo save and restore). nullopt when there is none or it would take more
+    // than `limit` bytes.
+    // Without `savePoint` it leaves out where the text was saved (it was not the file's).
+    std::optional<QByteArray> undoHistory(qint64 limit, bool savePoint = true) const;
+    // Gives back a history from undoHistory() to the text it was taken with, replacing the
+    // current one. Without `savePoint` the saved state is not in it (the file changed since).
+    // False if it does not fit the text: the history is then empty.
+    bool restoreUndoHistory(const QByteArray& history, bool savePoint);
 
     // Indentation (U-02; detection comes with E-03).
     bool usesTabs() const;
