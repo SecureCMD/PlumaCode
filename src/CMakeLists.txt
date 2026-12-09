@@ -241,6 +241,8 @@ qt_add_library(plumaapp STATIC
     ui/git/RepositoriesPanel.h
     ui/git/PullRequestsView.cpp
     ui/git/PullRequestsView.h
+    ui/SystemNotice.cpp
+    ui/SystemNotice.h
     ui/git/ActionsView.cpp
     ui/git/ActionsView.h
     ui/git/RepositoryActions.cpp
@@ -352,9 +354,10 @@ qt_add_resources(plumaapp "keymaps"
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm macos/MacClock.h macos/MacClock.mm
-                                    macos/FileAssociationsMac.mm)
-    set_source_files_properties(macos/MacWindows.mm macos/MacClock.mm macos/FileAssociationsMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(plumaapp PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers")
+                                    macos/FileAssociationsMac.mm macos/MacNotice.h macos/MacNotice.mm)
+    set_source_files_properties(macos/MacWindows.mm macos/MacClock.mm macos/FileAssociationsMac.mm macos/MacNotice.mm
+                                PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(plumaapp PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers" "-framework UserNotifications")
 else()
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
 endif()
