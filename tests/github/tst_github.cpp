@@ -204,6 +204,10 @@ private slots:
         const WorkflowRun ok = run(QStringLiteral("completed"), QStringLiteral("success"));
         const WorkflowRun bad = run(QStringLiteral("completed"), QStringLiteral("failure"));
         const WorkflowRun stopped = run(QStringLiteral("completed"), QStringLiteral("cancelled"));
+        // DP-02.
+        QCOMPARE(deploymentState(QStringLiteral("pending")), QStringLiteral("queued"));
+        QCOMPARE(deploymentState(QStringLiteral("error")), QStringLiteral("failure"));
+        QCOMPARE(deploymentState(QStringLiteral("inactive")), QStringLiteral("neutral"));
         QCOMPARE(overallRuns({}), QString());
         QCOMPARE(overallRuns({ok, ok}), QStringLiteral("success"));
         QCOMPARE(overallRuns({ok, stopped}), QStringLiteral("cancelled"));
@@ -520,6 +524,28 @@ private slots:
         QCOMPARE(jobs[1].steps.size(), 2);
         QCOMPARE(stateOf(jobs[1].steps[1].status, jobs[1].steps[1].conclusion), QStringLiteral("in_progress"));
         QCOMPARE(duration(jobs[0].started, jobs[0].completed, {}), QStringLiteral("12 min 5 s"));
+
+        // DP-02: the commit's deployments, each with its latest status.
+        gh.on("GET /repos/o/r/deployments", QJsonArray{deploymentJson(90, QStringLiteral("production")), deploymentJson(89, QStringLiteral("staging"))});
+        gh.on("GET /repos/o/r/deployments/90/statuses",
+              QJsonArray{deploymentStatusJson(QStringLiteral("success"), QStringLiteral("https://example.com")), deploymentStatusJson(QStringLiteral("in_progress"))});
+        gh.on("GET /repos/o/r/deployments/89/statuses", QJsonArray{});
+        QList<Deployment> deployments;
+        done = false;
+        s.deployments(QStringLiteral("m3rg3"), [&](const QList<Deployment>& d, const Error& e) {
+            QVERIFY(e.ok());
+            deployments = d;
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QCOMPARE(gh.requestsTo("GET /repos/o/r/deployments").last().query, QStringLiteral("sha=m3rg3&per_page=30"));
+        QCOMPARE(deployments.size(), 2);
+        QCOMPARE(deployments[0].environment, QStringLiteral("production"));
+        QCOMPARE(deployments[0].state, QStringLiteral("success"));  // the latest
+        QCOMPARE(deployments[0].environmentUrl, QStringLiteral("https://example.com"));
+        QVERIFY(!deployments[0].active());
+        QCOMPARE(deployments[1].state, QString());  // no status yet: queued
+        QVERIFY(deployments[1].active());
         const QJsonObject merge = gh.requestsTo("PUT /repos/o/r/pulls/7/merge").last().json();
         QCOMPARE(merge.value(u"merge_method").toString(), QStringLiteral("squash"));
         QCOMPARE(merge.value(u"sha").toString(), QStringLiteral("abc123"));

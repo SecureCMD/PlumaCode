@@ -69,6 +69,47 @@ QList<WorkflowJob> parseJobs(const QJsonObject& json) {
     return out;
 }
 
+bool Deployment::active() const {
+    const QString s = deploymentState(state);
+    return s == QLatin1String("queued") || s == QLatin1String("in_progress");
+}
+
+QList<Deployment> parseDeployments(const QJsonArray& json) {
+    QList<Deployment> out;
+    for (const QJsonValue& v : json) {
+        const QJsonObject o = v.toObject();
+        Deployment d;
+        d.id = qint64(o.value(u"id").toDouble());
+        d.environment = o.value(u"environment").toString();
+        d.sha = o.value(u"sha").toString();
+        d.ref = o.value(u"ref").toString();
+        d.creator = o.value(u"creator").toObject().value(u"login").toString();
+        d.created = date(o.value(u"created_at"));
+        d.updated = date(o.value(u"updated_at"));
+        out << d;
+    }
+    return out;
+}
+
+void applyDeploymentStatus(Deployment& deployment, const QJsonArray& statuses) {
+    if (statuses.isEmpty()) return;
+    const QJsonObject o = statuses.first().toObject();
+    deployment.state = o.value(u"state").toString();
+    deployment.environmentUrl = o.value(u"environment_url").toString();
+    deployment.logUrl = o.value(u"log_url").toString();
+    if (deployment.logUrl.isEmpty()) deployment.logUrl = o.value(u"target_url").toString();
+    deployment.updated = date(o.value(u"created_at"));
+}
+
+QString deploymentState(const QString& state) {
+    if (state.isEmpty() || state == QLatin1String("queued") || state == QLatin1String("pending") || state == QLatin1String("waiting"))
+        return QStringLiteral("queued");
+    if (state == QLatin1String("in_progress")) return QStringLiteral("in_progress");
+    if (state == QLatin1String("success")) return QStringLiteral("success");
+    if (state == QLatin1String("inactive")) return QStringLiteral("neutral");
+    return QStringLiteral("failure");
+}
+
 QString stateOf(const QString& status, const QString& conclusion) {
     if (status == QLatin1String("in_progress")) return QStringLiteral("in_progress");
     if (status != QLatin1String("completed")) return QStringLiteral("queued");

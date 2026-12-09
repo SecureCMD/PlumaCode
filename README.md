@@ -612,9 +612,14 @@ its jobs and their steps with how long each has taken; what is running or failed
 double click opens a job's log on GitHub. While something runs it asks GitHub again every few
 seconds (only while the window is in front).
 
-Merging a pull request in PlumaCode, or pushing, follows the runs of that commit: the status
-bar says how they go (`● GitHub Actions on develop: 1 of 2 running · 3 min 12 s`, then
-`✓ … passed` or `✗ … failed: CI`), and a click on it shows them in Actions.
+Merging a pull request in PlumaCode, or pushing, follows the runs of that commit and where it
+is deployed (the jobs with an environment): the status bar says how they go
+(`● GitHub Actions on develop: 1 of 2 running · 3 min 12 s · production ●`, then
+`✓ … passed · production ✓` or `✗ … failed: CI`), and a click on it shows them in Actions.
+Under a run's jobs are the deployments of its commit, with their environment and its address (a
+double click opens it). When they finish while the window is not in front, the system says so
+(Notification Centre on macOS, the desktop's notifications on Linux, a notice from the
+notification area on Windows), and the Dock icon or taskbar button asks for attention.
 
 ## Folders on servers (SSH)
 
