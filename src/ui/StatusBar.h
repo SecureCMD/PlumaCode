@@ -52,10 +52,16 @@ public:
     QString connectionText() const;
 
     QString markdownModeText() const;
+    // LV-01: "Editor | Large File", the view of a text document; the one it is in, checked.
+    QWidget* viewSwitch() const { return viewSwitch_; }
+    QToolButton* editorViewButton() const { return editorView_; }
+    QToolButton* largeViewButton() const { return largeView_; }
 
 signals:
     // MD-02: the Markdown field was clicked (live preview <-> source).
     void markdownModeToggleRequested();
+    // LV-01: the switch was clicked: to the large file view (true) or the code editor.
+    void viewSwitchRequested(bool large);
     // "Reopen with Encoding": the main window handles it, since it may need to ask the user.
     void reopenRequested(plumacode::Encoding encoding);
     void branchClicked();
@@ -76,6 +82,9 @@ private:
     QToolButton* lineEnding_ = nullptr;
     QToolButton* language_ = nullptr;
     QToolButton* markdownMode_ = nullptr;
+    QWidget* viewSwitch_ = nullptr;
+    QToolButton* editorView_ = nullptr;
+    QToolButton* largeView_ = nullptr;
     QToolButton* connection_ = nullptr;
     QToolButton* branch_ = nullptr;
     QToolButton* blame_ = nullptr;
