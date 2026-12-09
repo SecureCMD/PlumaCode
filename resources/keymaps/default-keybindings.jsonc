@@ -107,6 +107,8 @@
     { "keys": "Ctrl+Shift+O", "command": "toggle_outline" },
     { "keys": "Alt+Z", "command": "toggle_word_wrap" },
     { "keys": "Ctrl+K, H", "command": "toggle_hex" },
+    // LV-01: the code editor or the large file view, as the status bar's switch.
+    { "keys": "Ctrl+K, L", "command": "toggle_large_view" },
     // GT-01, GT-05: the repository window, and switching branches.
     { "keys": "Ctrl+K, G", "command": "open_repository" },
     { "keys": "Ctrl+K, B", "command": "switch_branch" },

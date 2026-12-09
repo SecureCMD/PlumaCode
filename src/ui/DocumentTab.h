@@ -249,6 +249,17 @@ public:
     bool isLargeView() const { return document()->largeActive_; }
     LargeTextView* largeView() const { return document()->largeActive_ ? document()->large_ : nullptr; }
     bool toggleHexMode(QString* error = nullptr);
+    // LV-01: the code editor or the large file view, as the status bar's switch chooses. Why
+    // the document cannot change view now ("" when it can).
+    QString viewSwitchBlocked() const;
+    // LV-02: the longest line the code editor would be given, when it is too long for it (over
+    // jsonLongLine()); 0 otherwise.
+    qint64 longLineForEditor() const;
+    // LV-01, LV-02: to the other view, keeping the caret, the selection and the unsaved changes;
+    // undo at the start goes back to the view it came from. A file not changed is read again
+    // from the disk instead.
+    bool showInLargeView(QString* error = nullptr);
+    bool showInCodeEditor(QString* error = nullptr);
     // HX-21: binary files on servers larger than this open in the hex editor read as shown,
     // instead of downloaded whole (64 MB; tests make it smaller).
     static qint64 serverHexLimit();
