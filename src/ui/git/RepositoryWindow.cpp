@@ -52,6 +52,7 @@
 #include "ui/git/GitSideBar.h"
 #include "ui/git/HistoryView.h"
 #include "ui/git/PullRequestsView.h"
+#include "ui/SystemNotice.h"
 #include "ui/git/ActionsView.h"
 
 using namespace plumacode;
@@ -292,6 +293,11 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
         showActions();
         runList_->reload();
         if (!follower_->runs().isEmpty()) runView_->showRun(follower_->runs().first().id);
+    });
+    // DP-03: done while the window is not in front: the system says so.
+    connect(follower_, &RunFollower::finished, this, [this] {
+        if (isActiveWindow() || follower_->summary().isEmpty()) return;
+        notice::show(this, repository_ ? tr("%1 — GitHub Actions").arg(repository_->name()) : tr("GitHub Actions"), follower_->summary());
     });
     connect(follower_, &RunFollower::changed, this, [this] {
         const QString text = follower_->summary();

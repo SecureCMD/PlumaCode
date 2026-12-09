@@ -35,6 +35,7 @@
 #include "github/GitHubAccount.h"
 #include "github/GitHubClient.h"
 #include "github/GitHubSession.h"
+#include "ui/SystemNotice.h"
 #include "ui/git/ActionsView.h"
 #include "ui/git/DiffView.h"
 #include "ui/git/GitHubDialogs.h"
@@ -387,10 +388,41 @@ private slots:
         QCOMPARE(jobs->topLevelItem(1)->child(1)->text(1), QStringLiteral("2. Build"));
         QVERIFY(run->stateLabel()->text().contains(QLatin1String("Running")));
         shot(&window, QStringLiteral("github-actions"));
+        // DP-02: the run deploys to production: followed until the deployment is done too, and
+        // shown under the run's jobs.
+        QString deployState = QStringLiteral("in_progress");
+        gh.on("GET /repos/o/r/deployments", QJsonArray{deploymentJson(90, QStringLiteral("production"))});
+        gh.on("GET /repos/o/r/deployments/90/statuses", [&deployState](const FakeGitHub::Request&) {
+            const QJsonArray statuses{deploymentStatusJson(deployState, QStringLiteral("https://example.com"))};
+            return FakeGitHub::Answer{200, QJsonDocument(statuses).toJson(QJsonDocument::Compact), {}};
+        });
+        QTRY_VERIFY2(status->text().contains(QStringLiteral("production ●")), qPrintable(status->text()));
+        run->reload();
+        QTRY_COMPARE(run->deploymentList()->topLevelItemCount(), 1);
+        QVERIFY(run->deploymentList()->isVisible());
+        QCOMPARE(run->deploymentList()->topLevelItem(0)->text(1), QStringLiteral("production"));
+        QCOMPARE(run->deploymentList()->topLevelItem(0)->text(2), QStringLiteral("https://example.com"));
         state = QStringLiteral("completed");
+        QTRY_VERIFY(!window.runFollower()->runs().isEmpty() && !window.runFollower()->runs().first().active());
+        QVERIFY(window.runFollower()->following());  // the deployment is not done
+        QVERIFY(status->text().contains(QLatin1String("running")));
+        // DP-03: done while another window is in front: the system says so.
+        QStringList notices;
+        notice::setHandlerForTesting([&notices](const QString& title, const QString& body) { notices << title + u'|' + body; });
+        QWidget other;
+        other.resize(200, 100);
+        other.show();
+        other.activateWindow();
+        QTRY_VERIFY(!window.isActiveWindow());
+        deployState = QStringLiteral("success");
         QTRY_VERIFY(status->text().contains(QLatin1String("passed")));
+        QVERIFY(status->text().contains(QStringLiteral("production ✓")));
         QVERIFY(!window.runFollower()->following());
         QCOMPARE(window.runFollower()->overall(), QStringLiteral("success"));
+        QTRY_COMPARE(notices.size(), 1);
+        QVERIFY(notices[0].contains(QLatin1String("GitHub Actions")));
+        QVERIFY(notices[0].contains(QLatin1String("passed")));
+        notice::setHandlerForTesting({});
         // "This Branch": the runs of the branch checked out.
         window.runList()->scopeBox()->setCurrentIndex(1);
         QTRY_VERIFY(gh.requestsTo("GET /repos/o/r/actions/runs").last().query.contains(QLatin1String("branch=main")));

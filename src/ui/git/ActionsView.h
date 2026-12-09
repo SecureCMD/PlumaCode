@@ -88,12 +88,15 @@ public:
     qint64 runId() const { return id_; }
     const plumacode::github::WorkflowRun& run() const { return run_; }
     const QList<plumacode::github::WorkflowJob>& jobs() const { return jobs_; }
+    // DP-02: where its commit was deployed.
+    const QList<plumacode::github::Deployment>& deployments() const { return deployments_; }
     bool loading() const { return loading_ > 0; }
 
     QLabel* titleLabel() const { return title_; }
     QLabel* stateLabel() const { return state_; }
     QLabel* infoLabel() const { return info_; }
     QTreeWidget* jobList() const { return jobList_; }
+    QTreeWidget* deploymentList() const { return deployList_; }
     QPushButton* webButton() const { return web_; }
 
 signals:
@@ -108,7 +111,10 @@ private:
     int loading_ = 0;
     plumacode::github::WorkflowRun run_;
     QList<plumacode::github::WorkflowJob> jobs_;
+    QList<plumacode::github::Deployment> deployments_;
     QStackedWidget* stack_ = nullptr;
+    QLabel* deployLabel_ = nullptr;
+    QTreeWidget* deployList_ = nullptr;
     QLabel* empty_ = nullptr;
     QLabel* title_ = nullptr;
     QLabel* state_ = nullptr;
@@ -133,8 +139,10 @@ public:
     QString sha() const { return sha_; }
     QString branch() const { return branch_; }
     const QList<plumacode::github::WorkflowRun>& runs() const { return runs_; }
-    // overallRuns() of them; "" while none showed up.
-    QString overall() const { return plumacode::github::overallRuns(runs_); }
+    // DP-02: the commit's deployments (the latest of each environment).
+    const QList<plumacode::github::Deployment>& deployments() const { return deployments_; }
+    // overallRuns() of the runs and the deployments; "" while no run showed up.
+    QString overall() const;
     // Still asking GitHub.
     bool following() const;
     // No run showed up in time.
@@ -148,15 +156,19 @@ public:
 
 signals:
     void changed();
+    // DP-03: it stopped following by itself: everything done, or nothing ran.
+    void finished();
 
 private:
     void ask();
+    void settle(bool keepAsking);
 
     QPointer<plumacode::github::Session> session_;
     QTimer* timer_ = nullptr;
     QString sha_;
     QString branch_;
     QList<plumacode::github::WorkflowRun> runs_;
+    QList<plumacode::github::Deployment> deployments_;
     qint64 since_ = 0;
     int request_ = 0;
     bool gaveUp_ = false;

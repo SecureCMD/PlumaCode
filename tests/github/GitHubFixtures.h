@@ -153,4 +153,17 @@ inline QJsonObject jobsJson(qint64 id) {
     return {{QStringLiteral("total_count"), 2}, {QStringLiteral("jobs"), QJsonArray{linux, sanitizers}}};
 }
 
+// DP-02: deployment `id` of commit m3rg3 to `environment`, and a status of it.
+inline QJsonObject deploymentJson(qint64 id, const QString& environment) {
+    return {{QStringLiteral("id"), double(id)}, {QStringLiteral("environment"), environment}, {QStringLiteral("sha"), QStringLiteral("m3rg3")},
+            {QStringLiteral("ref"), QStringLiteral("develop")}, {QStringLiteral("creator"), user(QStringLiteral("github-actions[bot]"))},
+            {QStringLiteral("created_at"), QStringLiteral("2026-12-09T10:05:00Z")}};
+}
+
+inline QJsonObject deploymentStatusJson(const QString& state, const QString& url = {}) {
+    return {{QStringLiteral("state"), state}, {QStringLiteral("environment_url"), url},
+            {QStringLiteral("log_url"), QStringLiteral("https://github.com/o/r/actions/runs/5")},
+            {QStringLiteral("created_at"), QStringLiteral("2026-12-09T10:06:00Z")}};
+}
+
 }  // namespace githubfixtures

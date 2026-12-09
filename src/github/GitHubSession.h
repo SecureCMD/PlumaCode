@@ -125,6 +125,9 @@ public:
     void runs(const QString& sha, const QString& branch, RunsDone done);
     using RunDone = std::function<void(const WorkflowRun& run, const Error& error)>;
     void run(qint64 id, RunDone done);
+    // DP-02: the deployments of a commit, each with its latest status.
+    using DeploymentsDone = std::function<void(const QList<Deployment>& deployments, const Error& error)>;
+    void deployments(const QString& sha, DeploymentsDone done);
     // A run's jobs (of its latest attempt), with their steps.
     using JobsDone = std::function<void(const QList<WorkflowJob>& jobs, const Error& error)>;
     void jobs(qint64 runId, JobsDone done);
