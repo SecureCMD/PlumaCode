@@ -101,6 +101,11 @@ RunList::RunList(QWidget* parent) : QWidget(parent) {
     workflow_->setAccessibleName(tr("Workflow"));
     workflow_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     bar->addWidget(workflow_);
+    runWorkflow_ = new QPushButton(tr("Run &Workflow…"), this);
+    runWorkflow_->setObjectName(QStringLiteral("runWorkflowStart"));
+    runWorkflow_->setEnabled(false);
+    runWorkflow_->setToolTip(tr("Choose a workflow to run it by hand"));
+    bar->addWidget(runWorkflow_);
     bar->addStretch(1);
     refresh_ = new QToolButton(this);
     refresh_->setText(tr("Refresh"));
@@ -147,6 +152,12 @@ RunList::RunList(QWidget* parent) : QWidget(parent) {
     timer_->start();
     connect(scope_, &QComboBox::currentIndexChanged, this, &RunList::reload);
     connect(workflow_, &QComboBox::currentIndexChanged, this, &RunList::reload);
+    connect(workflow_, &QComboBox::currentIndexChanged, this, &RunList::workflowChosen);
+    connect(runWorkflow_, &QPushButton::clicked, this, [this] {
+        const qint64 id = workflow_->currentData().toLongLong();
+        for (const Workflow& w : workflows_)
+            if (w.id == id) emit runWorkflowRequested(w);
+    });
     connect(refresh_, &QToolButton::clicked, this, [this] {
         loadWorkflows();
         reload();
@@ -225,8 +236,18 @@ void RunList::fillWorkflows() {
     }
     const int at = workflow_->findData(chosen);
     workflow_->setCurrentIndex(at < 0 ? 0 : at);
+    workflowChosen();
     // The one chosen is gone (its file was deleted): all of them again.
     if (at < 0 && chosen != 0) reload();
+}
+
+void RunList::workflowChosen() {
+    const qint64 id = workflow_->currentData().toLongLong();
+    const auto w = std::find_if(workflows_.cbegin(), workflows_.cend(), [id](const Workflow& w) { return w.id == id; });
+    runWorkflow_->setEnabled(w != workflows_.cend() && w->enabled());
+    runWorkflow_->setToolTip(w == workflows_.cend() ? tr("Choose a workflow to run it by hand")
+                             : w->enabled()         ? tr("Run %1 by hand, on a branch").arg(w->name)
+                                                    : tr("%1 is disabled").arg(w->name));
 }
 
 void RunList::chooseWorkflow(qint64 id) {
