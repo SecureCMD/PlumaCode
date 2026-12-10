@@ -42,6 +42,7 @@ class RunView;
 
 namespace plumacode::github {
 class Session;
+struct Workflow;
 struct PullRequest;
 }  // namespace plumacode::github
 
@@ -154,6 +155,8 @@ public:
     void showActions();
     bool showingActions() const;
     void followRuns(const QString& sha, const QString& branch);
+    // AW-05: asks for the branch and the inputs, has GitHub run it, and follows it.
+    void runWorkflow(const plumacode::github::Workflow& workflow);
     // GH-08: its branch here: the remote branch (fetched first) or, from a fork, pr/NUMBER.
     void checkoutPullRequest(const plumacode::github::PullRequest& pull);
 
