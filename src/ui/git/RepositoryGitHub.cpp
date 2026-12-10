@@ -15,6 +15,7 @@
 #include "git/GitRunner.h"
 #include "github/GitHubSession.h"
 #include "ui/git/GitHubDialogs.h"
+#include "ui/git/RunWorkflowDialog.h"
 #include "ui/git/GitSideBar.h"
 #include "ui/git/PullRequestsView.h"
 #include "ui/git/ActionsView.h"
@@ -99,6 +100,22 @@ void RepositoryWindow::showActions() {
 void RepositoryWindow::followRuns(const QString& sha, const QString& branch) {
     if (!github_ || github_->state() != Session::State::Ready || sha.isEmpty()) return;
     follower_->follow(sha, branch);
+}
+
+void RepositoryWindow::runWorkflow(const Workflow& workflow) {
+    if (!github_ || github_->state() != Session::State::Ready) return;
+    QString branch = runList_->currentBranch();
+    if (branch.isEmpty() && repository_) branch = repository_->status().branch;
+    RunWorkflowDialog dialog(github_, workflow, branch, this);
+    if (dialog.exec() != QDialog::Accepted) return;
+    const QString ref = dialog.branch();
+    statusBar()->showMessage(tr("GitHub will run %1 on %2 in a few seconds.").arg(workflow.name, ref), 8000);
+    // The run is of the branch's latest commit: followed as after a push.
+    QPointer<RepositoryWindow> self(this);
+    github_->branchHead(ref, [self, ref](const QString& sha, const Error& error) {
+        if (!self || !error.ok() || sha.isEmpty()) return;
+        self->followRuns(sha, ref);
+    });
 }
 
 void RepositoryWindow::signInToGitHub() {

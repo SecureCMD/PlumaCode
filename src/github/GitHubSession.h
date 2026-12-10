@@ -145,6 +145,14 @@ public:
     void rerunAll(qint64 runId, ErrorDone done, bool debug = false);
     void rerunJob(qint64 jobId, ErrorDone done, bool debug = false);
     void cancelRun(qint64 runId, ErrorDone done);
+    // AW-05: running a workflow by hand: its file on a branch, the repository's branches, the
+    // commit a branch is at, and the order (`inputs`: name → value, as text).
+    using TextDone = std::function<void(const QString& text, const Error& error)>;
+    void fileAt(const QString& path, const QString& ref, TextDone done);
+    using BranchesDone = std::function<void(const QStringList& branches, const Error& error)>;
+    void branches(BranchesDone done);
+    void branchHead(const QString& branch, TextDone done);
+    void dispatch(qint64 workflowId, const QString& ref, const QJsonObject& inputs, ErrorDone done);
 
 signals:
     void stateChanged();

@@ -615,7 +615,9 @@ and with its errors marked; a failed run opens at the failed job's first error. 
 runs the failed jobs or all of them again, optionally with debug logging, and a job's context
 menu runs that job again; the status bar follows the new attempt. A run that ran more than once
 lets you choose an earlier attempt to see its jobs and logs. **Cancel Run** stops one that is
-running. While something runs it asks GitHub again every few seconds (only while the window is in
+running. **Run Workflow…**, with a workflow chosen, runs it by hand as the web's "Run workflow"
+does: choose the branch, and fill in the inputs its file asks for there (text, yes/no, a choice,
+a number); the status bar then follows the run. While something runs it asks GitHub again every few seconds (only while the window is in
 front).
 
 Merging a pull request in PlumaCode, or pushing, follows the runs of that commit and where it

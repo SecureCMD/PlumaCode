@@ -18,6 +18,7 @@
 #include "github/GitHubActions.h"
 #include "github/GitHubClient.h"
 #include "github/GitHubSession.h"
+#include "github/WorkflowDispatch.h"
 
 using namespace plumacode;
 using namespace plumacode::github;
@@ -29,6 +30,76 @@ class TestGitHub : public QObject {
 
 private slots:
     void initTestCase() { account::setProgramsForTesting({}, {}); }
+
+    // AW-05: what a workflow file asks for to run by hand.
+    void workflowDispatchInputs() {
+        // The common shape, with comments, quotes, a block description, a choice and a boolean.
+        const QString release = QStringLiteral(
+            "name: Release\n"
+            "\n"
+            "on:\n"
+            "  push:\n"
+            "    tags: ['v*']   # releases\n"
+            "  workflow_dispatch:\n"
+            "    inputs:\n"
+            "      version:\n"
+            "        description: \"Version to release (e.g. 3.9.0)\"\n"
+            "        required: true\n"
+            "      channel:\n"
+            "        description: Where it goes\n"
+            "        type: choice\n"
+            "        default: beta\n"
+            "        options:\n"
+            "          - stable\n"
+            "          - beta # the default\n"
+            "          - 'nightly #1'\n"
+            "      dry_run:\n"
+            "        type: boolean\n"
+            "        default: false\n"
+            "        description: |\n"
+            "          Build everything,\n"
+            "          publish nothing.\n"
+            "      count:\n"
+            "        type: number\n"
+            "        default: 3\n"
+            "\n"
+            "jobs:\n"
+            "  build:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - run: echo \"on: nothing here\"\n");
+        const auto inputs = dispatchInputs(release);
+        QVERIFY(inputs);
+        QCOMPARE(inputs->size(), 4);
+        QCOMPARE(inputs->at(0).name, QStringLiteral("version"));  // the file's order
+        QCOMPARE(inputs->at(0).description, QStringLiteral("Version to release (e.g. 3.9.0)"));
+        QVERIFY(inputs->at(0).required);
+        QCOMPARE(inputs->at(0).type, QStringLiteral("string"));
+        QCOMPARE(inputs->at(1).type, QStringLiteral("choice"));
+        QCOMPARE(inputs->at(1).options, (QStringList{QStringLiteral("stable"), QStringLiteral("beta"), QStringLiteral("nightly #1")}));
+        QCOMPARE(inputs->at(1).defaultValue, QStringLiteral("beta"));
+        QVERIFY(!inputs->at(1).required);
+        QCOMPARE(inputs->at(2).type, QStringLiteral("boolean"));
+        QCOMPARE(inputs->at(2).defaultValue, QStringLiteral("false"));
+        QCOMPARE(inputs->at(2).description, QStringLiteral("Build everything,\npublish nothing."));
+        QCOMPARE(inputs->at(3).defaultValue, QStringLiteral("3"));
+
+        // The short shapes; and files that cannot be run by hand.
+        QVERIFY(dispatchInputs(QStringLiteral("on: workflow_dispatch\njobs: {}\n"))->isEmpty());
+        QVERIFY(dispatchInputs(QStringLiteral("on: [push, workflow_dispatch]\n"))->isEmpty());
+        QVERIFY(dispatchInputs(QStringLiteral("\"on\":\n  - push\n  - workflow_dispatch\n"))->isEmpty());
+        QVERIFY(dispatchInputs(QStringLiteral("on:\n  workflow_dispatch:\n  push:\n    branches: [main]\n"))->isEmpty());
+        QVERIFY(dispatchInputs(QStringLiteral("on:\r\n  workflow_dispatch:\r\n    inputs:\r\n      a:\r\n        required: true\r\n"))->size() == 1);
+        QVERIFY(!dispatchInputs(QStringLiteral("on: push\n")));
+        QVERIFY(!dispatchInputs(QStringLiteral("on:\n  push:\n  pull_request:\n# workflow_dispatch:\n")));
+        QVERIFY(!dispatchInputs(QStringLiteral("name: x\njobs:\n  a:\n    steps:\n      - run: echo on: workflow_dispatch\n")));
+        // Flow maps and lists in the inputs.
+        const auto flow = dispatchInputs(QStringLiteral("on:\n  workflow_dispatch:\n    inputs:\n      env: {type: choice, options: [dev, prod], required: true}\n"));
+        QVERIFY(flow);
+        QCOMPARE(flow->size(), 1);
+        QCOMPARE(flow->at(0).options, (QStringList{QStringLiteral("dev"), QStringLiteral("prod")}));
+        QVERIFY(flow->at(0).required);
+    }
 
     void init() {
         account::forgetAllForTesting();
@@ -637,6 +708,46 @@ private slots:
         QTRY_COMPARE(got, 2);
         QCOMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/rerun").last().json().value(u"enable_debug_logging").toBool(), true);
         QVERIFY(!gh.requestsTo("POST /repos/o/r/actions/jobs/52/rerun").last().json().contains(u"enable_debug_logging"));
+
+        // AW-05: the workflow's file on a branch, the branches, a branch's commit, the order.
+        gh.on("GET /repos/o/r/contents/.github/workflows/ci.yml", [](const FakeGitHub::Request& r) {
+            const QByteArray text = "on: workflow_dispatch\n";
+            return FakeGitHub::Answer{200, QJsonDocument(QJsonObject{{QStringLiteral("content"), QString::fromLatin1(text.toBase64() + "\n")},
+                                                                     {QStringLiteral("ref_seen"), r.query}}).toJson(), {}};
+        });
+        QString file;
+        done = false;
+        s.fileAt(QStringLiteral(".github/workflows/ci.yml"), QStringLiteral("feature/x"), [&](const QString& t, const Error& e) {
+            QVERIFY(e.ok());
+            file = t;
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QCOMPARE(file, QStringLiteral("on: workflow_dispatch\n"));
+        QCOMPARE(gh.requestsTo("GET /repos/o/r/contents/.github/workflows/ci.yml").last().query, QStringLiteral("ref=feature/x"));
+        gh.on("GET /repos/o/r/branches", QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("main")}},
+                                                    QJsonObject{{QStringLiteral("name"), QStringLiteral("develop")}}});
+        gh.on("GET /repos/o/r/branches/develop", QJsonObject{{QStringLiteral("commit"), QJsonObject{{QStringLiteral("sha"), QStringLiteral("d3v")}}}});
+        gh.on("POST /repos/o/r/actions/workflows/7/dispatches", QJsonObject{}, 204);
+        got = 0;
+        s.branches([&](const QStringList& b, const Error& e) {
+            QVERIFY(e.ok());
+            QCOMPARE(b, (QStringList{QStringLiteral("main"), QStringLiteral("develop")}));
+            ++got;
+        });
+        s.branchHead(QStringLiteral("develop"), [&](const QString& sha, const Error& e) {
+            QVERIFY(e.ok());
+            QCOMPARE(sha, QStringLiteral("d3v"));
+            ++got;
+        });
+        s.dispatch(7, QStringLiteral("develop"), QJsonObject{{QStringLiteral("version"), QStringLiteral("3.9.0")}}, [&](const Error& e) {
+            QVERIFY(e.ok());
+            ++got;
+        });
+        QTRY_COMPARE(got, 3);
+        const QJsonObject order = gh.requestsTo("POST /repos/o/r/actions/workflows/7/dispatches").last().json();
+        QCOMPARE(order.value(u"ref").toString(), QStringLiteral("develop"));
+        QCOMPARE(order.value(u"inputs").toObject().value(u"version").toString(), QStringLiteral("3.9.0"));
 
         // DP-04: the failed jobs again; cancelling.
         gh.on("POST /repos/o/r/actions/runs/5/rerun-failed-jobs", QJsonObject{}, 201);
