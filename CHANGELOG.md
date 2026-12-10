@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.9.0
+
+GitHub Actions in the repository window (runs, jobs, logs, re-running, running a workflow by hand, deployments), huge files and very long lines in the large file view, and undo that survives a restart.
 
 - **Huge JSON files:** a JSON file of hundreds of MB is coloured only where it is shown, so jumping to its end or anywhere in it paints at once (it waited for the whole file before: 4.5 s for 100 MB); the folding of the rest comes in the background, without blocking.
 - **Format JSON and Minify JSON** (Edit menu): a value on each line, indented as the document is, or the whitespace taken out, in the background with a Cancel button, undone in one step. Only whitespace moves. A minified JSON file (a single line of over 1 MB) offers to be formatted when it opens.
