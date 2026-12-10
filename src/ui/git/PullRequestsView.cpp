@@ -1133,7 +1133,7 @@ void PullRequestView::merge() {
         const bool deleteBranch = dialog.deleteBranch() && !info.deleteBranchOnMerge;
         self->busy(true);
         self->session_->merge(pull.number, dialog.method(), dialog.commitTitle(), dialog.commitMessage(), pull.headSha,
-                              [self, pull, deleteBranch](const Error& error) {
+                              [self, pull, deleteBranch](const QString& mergeSha, const Error& error) {
                                   if (!self) return;
                                   self->busy(false);
                                   if (!error.ok()) {
@@ -1141,6 +1141,7 @@ void PullRequestView::merge() {
                                       return;
                                   }
                                   emit self->message(tr("Pull request #%1 merged.").arg(pull.number));
+                                  if (!mergeSha.isEmpty()) emit self->merged(mergeSha, pull.baseRef);
                                   auto after = [self, pull] {
                                       if (!self) return;
                                       self->reload();

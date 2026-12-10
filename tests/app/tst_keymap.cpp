@@ -79,6 +79,8 @@ private slots:
                                   QStringLiteral("git_file_history"), QStringLiteral("git_blame"), QStringLiteral("git_line_history"),
                                   // MR-05: neither has it.
                                   QStringLiteral("show_repositories"),
+                                  // JS-03: Sublime formats with packages.
+                                  QStringLiteral("format_json"), QStringLiteral("minify_json"),
                                   QStringLiteral("close_folder"), QStringLiteral("reveal_in_side_bar"),
                                   QStringLiteral("system_integration"), QStringLiteral("install_command"),
                                   QStringLiteral("zoom_window"), QStringLiteral("bring_all_to_front"),
@@ -94,7 +96,7 @@ private slots:
                                   // R-30: neither has VS Code (on Windows only).
                                   QStringLiteral("open_wsl_folder"), QStringLiteral("open_wsl_folder_in_new_window"),
                                   QStringLiteral("compare_with"), QStringLiteral("move_to_window"),
-                                  QStringLiteral("theme_sample"), QStringLiteral("compare_with_base"),
+                                  QStringLiteral("theme_sample"), QStringLiteral("about"), QStringLiteral("compare_with_base"),
                                   // HX-11..HX-15: the hex editor's tools, from the Bytes menu and the palette.
                                   QStringLiteral("toggle_hex_inspector"), QStringLiteral("hex_copy_as_hex"),
                                   QStringLiteral("hex_copy_as_c"), QStringLiteral("hex_copy_as_python"),

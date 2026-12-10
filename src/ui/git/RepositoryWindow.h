@@ -36,9 +36,13 @@ class QTimer;
 class QuickPanel;
 class PullRequestList;
 class PullRequestView;
+class RunFollower;
+class RunList;
+class RunView;
 
 namespace plumacode::github {
 class Session;
+struct Workflow;
 struct PullRequest;
 }  // namespace plumacode::github
 
@@ -143,6 +147,16 @@ public:
     // GH-06: a pull request of `branch` (empty: the current one), pushing it first if GitHub does
     // not have all of it.
     void newPullRequest(const QString& branch = {});
+    // DP-01: GitHub Actions: the runs, and following those of a commit in the status bar.
+    RunList* runList() const { return runList_; }
+    RunView* runView() const { return runView_; }
+    RunFollower* runFollower() const { return follower_; }
+    QToolButton* actionsStatus() const { return actionsStatus_; }
+    void showActions();
+    bool showingActions() const;
+    void followRuns(const QString& sha, const QString& branch);
+    // AW-05: asks for the branch and the inputs, has GitHub run it, and follows it.
+    void runWorkflow(const plumacode::github::Workflow& workflow);
     // GH-08: its branch here: the remote branch (fetched first) or, from a fork, pr/NUMBER.
     void checkoutPullRequest(const plumacode::github::PullRequest& pull);
 
@@ -250,4 +264,9 @@ private:
     QString remotesSeen_;
     PullRequestList* pullList_ = nullptr;
     PullRequestView* pullView_ = nullptr;
+    RunList* runList_ = nullptr;
+    RunView* runView_ = nullptr;
+    RunFollower* follower_ = nullptr;
+    QToolButton* actionsStatus_ = nullptr;
+    QTimer* actionsStatusHide_ = nullptr;
 };

@@ -25,8 +25,13 @@
 #include <Scintilla.h>
 
 #include <atomic>
+#include <climits>
+#include <cstring>
 
+#include "core/JsonFormat.h"
+#include "core/SystemMemory.h"
 #include "editor/EditorView.h"
+#include "editor/LargeTextView.h"
 #include "ui/ChangeMarkers.h"
 #include "ui/ConflictMarkers.h"
 #include "fs/FileSystem.h"
@@ -49,6 +54,57 @@ namespace {
 constexpr qsizetype kBinaryProbeBytes = 8 * 1024;
 qint64 backgroundThreshold = 1024 * 1024;
 qint64 markdownLimit = 5 * 1024 * 1024;  // MD-NF-6
+// JS-06: the longest line the code editor is given. Scintilla lays a line out whole at each key
+// (about 0.45 s a MB of non-ASCII text): longer ones are shown in the large file view.
+qint64 jsonLongLineBytes = 256 * 1024;
+constexpr qint64 kLongLineScanLimit = qint64(1) << 30;  // larger files: JS-04 asks first
+
+// The longest run of bytes without '\n' in `text`, carrying `run` from the text before.
+qint64 longestLine(QByteArrayView text, qint64& run) {
+    qint64 longest = 0;
+    const char* p = text.data();
+    const char* const end = p + text.size();
+    while (p < end) {
+        const auto* nl = static_cast<const char*>(std::memchr(p, '\n', size_t(end - p)));
+        if (!nl) {
+            run += end - p;
+            break;
+        }
+        longest = std::max(longest, run + (nl - p));
+        run = 0;
+        p = nl + 1;
+    }
+    return std::max(longest, run);
+}
+
+qint64 longestLine(QByteArrayView text) {
+    qint64 run = 0;
+    return longestLine(text, run);
+}
+
+// The longest line of a file, in bytes; -1 if it cannot be read.
+qint64 longestLineOf(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return -1;
+    std::vector<char> data(size_t(1) << 20);
+    qint64 longest = 0, run = 0;
+    for (;;) {
+        const qint64 n = file.read(data.data(), qint64(data.size()));
+        if (n < 0) return -1;
+        if (n == 0) return longest;
+        longest = std::max(longest, longestLine(QByteArrayView(data.data(), n), run));
+    }
+}
+
+// The start of a file is UTF-8 (the large file view shows the bytes as UTF-8).
+bool startsAsUtf8(QByteArray start) {
+    if (start.startsWith("\xFF\xFE") || start.startsWith("\xFE\xFF")) return false;  // UTF-16
+    // Not a character cut at the end of the sample.
+    int cut = 0;
+    while (cut < 4 && cut < start.size() && (uchar(start[start.size() - 1 - cut]) & 0xC0) == 0x80) ++cut;
+    if (cut < start.size() && uchar(start[start.size() - 1 - cut]) >= 0xC0) start.chop(cut + 1);
+    return QByteArrayView(start).isValidUtf8();
+}
 
 bool isMarkdownLanguage(const Language& language) {
     return language.lexer && qstrcmp(language.lexer, "markdown") == 0;
@@ -156,16 +212,25 @@ DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
             }
         }
     });
-    connect(editor_, &ScintillaEditBase::notifyChange, this, &DocumentTab::contentChanged);
+    // The text itself (Scintilla's notifyChange comes for fold levels and marks too: once a
+    // line for a large file's folding).
+    connect(editor_, &ScintillaEditBase::modified, this, [this](Scintilla::ModificationFlags type, auto...) {
+        if (int(type) & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) emit contentChanged();
+    });
     // GT-40: conflicts git left in the file, with buttons to choose a side.
     conflicts_ = new ConflictMarkers(editor_);
     connect(this, &DocumentTab::loadFinished, conflicts_, &ConflictMarkers::schedule);
+    connect(this, &DocumentTab::loadFinished, this, [this](bool ok) {
+        if (ok) offerJsonFormat();
+    });
     connect(this, &DocumentTab::documentReplaced, conflicts_, &ConflictMarkers::schedule);
 }
 
 DocumentTab::~DocumentTab() {
     if (primary_) primary_->views_.removeAll(this);
     cancelLoad();
+    // A JSON being formatted stops at its next piece (the application waits for the pool on exit).
+    if (reformat_) reformat_->cancelled = true;
 }
 
 DocumentTab* DocumentTab::viewOf(DocumentTab* document, QWidget* parent) {
@@ -260,12 +325,14 @@ QList<DocumentTab*> DocumentTab::views() const {
 
 QWidget* DocumentTab::viewport() const {
     if (imageActive_) return image_->canvasViewport();
+    if (largeActive_) return large_->viewport();
     if (hexActive_) return hex_->view()->viewport();
     return markdownActive_ ? markdown_->viewport() : editor_->viewport();
 }
 
 QWidget* DocumentTab::activeView() const {
     if (imageActive_) return image_;
+    if (largeActive_) return large_;
     if (hexActive_) return hex_->view();
     return markdownActive_ ? static_cast<QWidget*>(markdown_) : editor_;
 }
@@ -273,6 +340,7 @@ QWidget* DocumentTab::activeView() const {
 TextTarget* DocumentTab::textTarget() const {
     if (imageActive_) return nullptr;  // IM-01: no text to find in
     if (hexActive_) return nullptr;  // the hex editor has its own find and go-to bar (HX-07, HX-08)
+    if (largeActive_) return nullptr;  // JS-05: so has the large file view
     return markdownActive_ ? static_cast<TextTarget*>(markdownTarget_.get()) : editor_;
 }
 
@@ -290,20 +358,41 @@ bool DocumentTab::wantsMarkdownView(qint64 size) const {
 
 QByteArray DocumentTab::content() const {
     if (hexActive_) return hex_->view()->buffer().bytes();
+    // JS-05: not read whole (comparisons, blame and outlines see nothing).
+    if (largeActive_) return {};
     return markdownActive_ ? markdown_->text().toUtf8() : editor_->content();
+}
+
+bool DocumentTab::holdsLargeTextInMemory() const {
+    if (primary_) return primary_->holdsLargeTextInMemory();
+    return largeActive_ && !large_->buffer().isFileBacked();
+}
+
+std::optional<QByteArray> DocumentTab::largeTextInMemory() const {
+    if (!holdsLargeTextInMemory()) return std::nullopt;
+    return document()->large_->buffer().bytes();
+}
+
+qint64 DocumentTab::contentSize() const {
+    if (hexActive_) return hex_->view()->buffer().size();
+    if (largeActive_) return large_->buffer().size();
+    return markdownActive_ ? markdown_->text().size() : editor_->send(SCI_GETLENGTH);
 }
 
 int DocumentTab::caretLine() const {
     if (hexActive_) return 0;
+    if (largeActive_) return int(std::min<qint64>(large_->caretLine().value_or(0), INT_MAX));
     return markdownActive_ ? markdown_->textCursor().blockNumber() + 1 : editor_->caretLine();
 }
 
 int DocumentTab::caretColumn() const {
     if (hexActive_) return 0;
+    if (largeActive_) return int(std::min<qint64>(large_->caretColumn().value_or(0), INT_MAX));
     return markdownActive_ ? markdown_->textCursor().positionInBlock() + 1 : editor_->caretColumn();
 }
 
 qsizetype DocumentTab::selectedCharacters() const {
+    if (largeActive_) return qsizetype(std::abs(large_->caret() - large_->anchor()));
     if (hexActive_) {
         const auto [start, end] = hex_->view()->selection();
         return qsizetype(end - start);
@@ -378,7 +467,7 @@ bool DocumentTab::isMarkdown() const {
 
 bool DocumentTab::toggleMarkdownMode(bool evenIfLarge) {
     if (primary_) return false;  // a view stays in the code editor (G-03)
-    if (isLoading() || hexActive_) return false;
+    if (isLoading() || hexActive_ || largeActive_) return false;
     if (markdownActive_) {
         markdown_->setSourceMode(!markdown_->sourceMode());
         emit formatChanged();
@@ -406,6 +495,397 @@ void DocumentTab::noticeLargeMarkdown(qint64 size) {
                               .arg(double(size) / (1024 * 1024), 0, 'f', 1)
                               .arg(markdownLimit / (1024 * 1024)),
                           {{tr("Show Preview Anyway"), [this] { toggleMarkdownMode(true); }}, {tr("OK"), nullptr}});
+}
+
+DocumentTab::LoadResult DocumentTab::loadInHex(const QString& path, QString* error) {
+    if (primary_) return primary_->loadInHex(path, error);
+    QString message;
+    const QString absolute = QFileInfo(path).absoluteFilePath();
+    cancelLoad();
+    const LoadResult result = loadHex(absolute, std::nullopt, localStamp(absolute), message);
+    if (error) *error = message;
+    return result;
+}
+
+qint64 DocumentTab::editorMemoryFor(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return 0;
+    const QByteArray sample = file.read(1 << 20);
+    if (plumacode::looksBinary(QByteArrayView(sample).first(std::min(sample.size(), kBinaryProbeBytes)))) return 0;
+    const qint64 size = file.size();
+    const qint64 lines = sample.isEmpty() ? 1 : (sample.count('\n') + 1) * (size / sample.size() + 1);
+    // Measured: 1 GB of JSON in 60 million lines takes 3.3 GB (text, styles, line starts,
+    // fold levels, the lines' layout).
+    return 2 * size + 20 * lines;
+}
+
+qint64 DocumentTab::jsonLongLine() {
+    return jsonLongLineBytes;
+}
+
+void DocumentTab::setJsonLongLine(qint64 bytes) {
+    jsonLongLineBytes = bytes;
+}
+
+void DocumentTab::offerJsonFormat() {
+    if (markdownActive_ || hexActive_ || largeActive_ || imageActive_ || path_ == keepInEditorPath_ || !editor_->language().lexer ||
+        std::strcmp(editor_->language().lexer, "json") != 0)
+        return;
+    // Minified: few lines, one of them very long (Scintilla lays a line out whole at each change).
+    const sptr_t lines = editor_->send(SCI_GETLINECOUNT);
+    if (editor_->send(SCI_GETLENGTH) < jsonLongLineBytes || lines > 100000) return;
+    sptr_t longest = 0;
+    for (sptr_t line = 0; line < lines; ++line) longest = std::max(longest, editor_->send(SCI_LINELENGTH, line));
+    if (longest < jsonLongLineBytes) return;
+    infoBar_->showMessage(tr("This JSON has a line of %1 MB: typing in it is slow. Formatted, with a value on each line, "
+                             "it is not.")
+                              .arg(double(longest) / (1024 * 1024), 0, 'f', 1),
+                          {{tr("Format JSON"), [this] { reformatJson(false); }},
+                           // JS-05: or edit it as it is, where a long line is not slow.
+                           {tr("Open in Large File View"), [this] { loadInLargeView(path_); }},
+                           {tr("Keep It on One Line"), nullptr}});
+}
+
+void DocumentTab::reformatJson(bool minify) {
+    if (primary_) {
+        primary_->reformatJson(minify);
+        return;
+    }
+    if (reformat_ || job_ || markdownActive_ || hexActive_ || imageActive_ || locked_) return;
+    const bool fromLarge = largeActive_;
+    QByteArray text;
+    if (fromLarge) {
+        // JS-06: the large view's text, read whole (formatted, it goes to the code editor).
+        const plumacode::ByteBuffer& buffer = large_->buffer();
+        if (large_->isReadOnly()) return;
+        if (large_->isModified() && !largeFromEditor_ && !largeDirty_) {
+            infoBar_->showMessage(tr("Save the file first: formatting it here cannot be undone past its changes."),
+                                  {{tr("OK"), nullptr}});
+            return;
+        }
+        const qint64 memory = plumacode::physicalMemory();
+        if ((memory > 0 && buffer.size() > memory / 4) || buffer.size() > (qint64(1) << 31) - 1) {
+            infoBar_->showMessage(tr("This file is too large to format here."), {{tr("OK"), nullptr}});
+            return;
+        }
+        text = buffer.bytes();
+    } else {
+        const QByteArrayView view = editor_->text();
+        text = QByteArray(view.data(), view.size());
+    }
+    plumacode::json::FormatOptions options;
+    options.minify = minify;
+    options.indent = editor_->indentUnit();
+
+    auto job = std::make_shared<LoadJob>();
+    job->total = std::max<qint64>(1, text.size());
+    reformat_ = job;
+    setReadOnly(true);
+    progress_->setValue(0);
+    progress_->show();
+    auto* timer = new QTimer(this);
+    timer->setInterval(50);
+    connect(timer, &QTimer::timeout, this, [this, job, timer] {
+        if (reformat_ != job) {
+            timer->deleteLater();
+            return;
+        }
+        progress_->setValue(int(1000 * job->consumed / job->total));
+    });
+    timer->start();
+    infoBar_->showMessage(minify ? tr("Minifying the JSON…") : tr("Formatting the JSON…"),
+                          {{tr("Cancel"), [this] { cancelReformat(); }}});
+
+    QThreadPool::globalInstance()->start([job, text = std::move(text), options, minify, fromLarge,
+                                          self = QPointer<DocumentTab>(this)] {
+        plumacode::json::FormatResult result = plumacode::json::format(text, options, [&job](qsizetype read) {
+            job->consumed = read;
+            return !job->cancelled.load();
+        });
+        if (job->cancelled.load()) return;
+        const qint64 longest = result.text ? longestLine(*result.text) : 0;
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, job, result = std::move(result), minify, fromLarge, longest] {
+            if (!self || self->reformat_ != job) return;
+            self->reformat_.reset();
+            self->progress_->hide();
+            self->setReadOnly(false);
+            self->infoBar_->dismiss();
+            self->reformatDone(minify, fromLarge, result.text, result.error, longest);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void DocumentTab::reformatDone(bool minify, bool fromLarge, const std::optional<QByteArray>& text, const QString& error,
+                               qint64 longest) {
+    if (!text) {
+        infoBar_->showMessage((minify ? tr("The JSON was not minified: %1") : tr("The JSON was not formatted: %1")).arg(error),
+                              {{tr("OK"), nullptr}});
+        return;
+    }
+    if (fromLarge != largeActive_) return;  // the document went to the other view meanwhile
+    const bool longLines = longest >= jsonLongLineBytes && path_ != keepInEditorPath_;
+    if (!fromLarge) {
+        if (editor_->text() == QByteArrayView(*text)) return;
+        if (longLines) {
+            // JS-06: a line too long for the code editor (minified, say): shown in the large file
+            // view; the code editor keeps the text it had, and undo goes back to it.
+            largeFromEditor_ = true;
+            showBytesInLarge(*text, [this] { backFromLarge(); });
+            noticeLongLine(longest);
+            return;
+        }
+        editor_->send(SCI_BEGINUNDOACTION);
+        editor_->send(SCI_SETTARGETRANGE, 0, editor_->send(SCI_GETLENGTH));
+        editor_->send(SCI_REPLACETARGET, text->size(), reinterpret_cast<sptr_t>(text->constData()));
+        editor_->send(SCI_ENDUNDOACTION);
+        editor_->send(SCI_GOTOPOS, 0);
+        return;
+    }
+    if (large_->buffer().bytes() == *text) return;
+    if (longLines) {
+        // Still too long for the code editor: in the large view again; undo shows what it had.
+        std::function<void()> undo;
+        if (largeFromEditor_) {
+            undo = [this] { backFromLarge(); };
+        } else {
+            const bool memory = !large_->buffer().isFileBacked();
+            const QByteArray before = memory ? large_->buffer().bytes() : QByteArray();
+            const bool dirty = largeDirty_;
+            undo = [this, memory, before, dirty] {
+                if (memory) {
+                    showBytesInLarge(before, {});
+                    largeDirty_ = dirty || savedSinceSwitch_;
+                } else {
+                    const bool saved = savedSinceSwitch_;
+                    loadInLargeView(path_);
+                    largeDirty_ = saved;  // the file has the text saved since
+                }
+                emit modifiedChanged();
+            };
+        }
+        showBytesInLarge(*text, std::move(undo));
+        return;
+    }
+    // Formatted: to the code editor, where everything else works; the large view stays behind
+    // it, and undo at the start of the editor's history goes back to it.
+    if (largeFromEditor_) {
+        // The editor still has the text before the large view: the new one in one undo step.
+        backFromLarge();
+        editor_->send(SCI_BEGINUNDOACTION);
+        editor_->send(SCI_SETTARGETRANGE, 0, editor_->send(SCI_GETLENGTH));
+        editor_->send(SCI_REPLACETARGET, text->size(), reinterpret_cast<sptr_t>(text->constData()));
+        editor_->send(SCI_ENDUNDOACTION);
+        editor_->send(SCI_GOTOPOS, 0);
+        return;
+    }
+    const bool hadFocus = large_->isAncestorOf(QApplication::focusWidget());
+    leaveLarge(false);
+    editor_->setContent(*text);
+    largeBehind_ = true;
+    savedSinceSwitch_ = false;
+    viewDirty_ = true;  // not what the file has
+    if (hadFocus) editor_->setFocus();
+    emit documentReplaced();
+    emit modifiedChanged();
+    emit contentChanged();
+}
+
+bool DocumentTab::undoIntoLarge() {
+    if (primary_) return primary_->undoIntoLarge();
+    if (!largeBehind_ || largeActive_ || editor_->send(SCI_CANUNDO)) return false;
+    largeBehind_ = false;
+    const bool saved = savedSinceSwitch_;
+    editor_->setContent({});
+    viewDirty_ = false;
+    showLarge();
+    largeDirty_ = largeDirty_ || saved;  // the file has the editor's text, saved since
+    savedSinceSwitch_ = false;
+    emit documentReplaced();
+    emit modifiedChanged();
+    emit contentChanged();
+    return true;
+}
+
+void DocumentTab::backFromLarge() {
+    const bool saved = savedSinceSwitch_;
+    leaveLarge();
+    largeFromEditor_ = false;
+    largeDirty_ = false;
+    savedSinceSwitch_ = false;
+    viewDirty_ = viewDirty_ || saved;  // the file has the large view's text, saved since
+    emit documentReplaced();
+    emit modifiedChanged();
+    emit contentChanged();
+}
+
+void DocumentTab::showBytesInLarge(const QByteArray& bytes, std::function<void()> undo) {
+    ensureLarge();
+    large_->openBytes(bytes, path_);
+    large_->setUndoBefore(std::move(undo));
+    largeDirty_ = true;
+    savedSinceSwitch_ = false;
+    showLarge();
+    emit documentReplaced();
+    emit modifiedChanged();
+    emit contentChanged();
+}
+
+void DocumentTab::noticeLongLine(qint64 longest) {
+    QList<InfoBar::Action> actions;
+    if (language().lexer && std::strcmp(language().lexer, "json") == 0)
+        actions.append({tr("Format JSON"), [this] { reformatJson(false); }});
+    if (!largeFromEditor_ && !path_.isEmpty() && !isModified())
+        actions.append({tr("Open in the Code Editor"), [this] { openInCodeEditor(); }});
+    actions.append({tr("OK"), nullptr});
+    infoBar_->showMessage(tr("This text has a line of %1 MB, too long for the code editor: it is shown in the large file view, "
+                             "where typing in it is fast.")
+                              .arg(double(longest) / (1024 * 1024), 0, 'f', 1),
+                          actions);
+}
+
+QString DocumentTab::viewSwitchBlocked() const {
+    const DocumentTab* d = document();
+    if (d->markdownActive_ || d->hexActive_ || d->imageActive_) return tr("Only text documents change view.");
+    if (isLoading() || d->saving_ || d->waiting_ || d->reformat_) return tr("Wait until the document has loaded or saved.");
+    if (plumacode::paths::isRemote(d->path_)) return tr("The large file view opens files of this computer only.");
+    if (!d->largeActive_ && d->format_.encoding != Encoding::Utf8 && d->format_.encoding != Encoding::Utf8Bom)
+        return tr("The large file view shows UTF-8 text only; this document is %1.")
+            .arg(QLatin1StringView(plumacode::encodingName(d->format_.encoding)));
+    if (!d->views().isEmpty() || primary_) return tr("Close the other views of this document first.");
+    return {};
+}
+
+qint64 DocumentTab::longLineForEditor() const {
+    const DocumentTab* d = document();
+    if (!d->largeActive_) return 0;
+    qint64 longest = 0;
+    if (d->largeFromEditor_ && d->editor_->text() == QByteArrayView(d->large_->buffer().bytes())) return 0;  // the editor's own text comes back
+    if (d->large_->isModified() || d->largeDirty_ || !d->large_->buffer().isFileBacked()) {
+        const plumacode::ByteBuffer& buffer = d->large_->buffer();
+        if (buffer.size() > (qint64(1) << 31) - 1) return buffer.size();
+        longest = longestLine(buffer.bytes());
+    } else {
+        longest = longestLineOf(d->path_);
+    }
+    return longest >= jsonLongLineBytes ? longest : 0;
+}
+
+bool DocumentTab::showInLargeView(QString* error) {
+    if (primary_) return primary_->showInLargeView(error);
+    if (largeActive_) return true;
+    if (const QString why = viewSwitchBlocked(); !why.isEmpty()) {
+        if (error) *error = why;
+        return false;
+    }
+    const qint64 anchor = editor_->send(SCI_GETANCHOR);
+    const qint64 caret = editor_->send(SCI_GETCURRENTPOS);
+    const bool bom = format_.encoding == Encoding::Utf8Bom;
+    if (!isModified() && !path_.isEmpty()) {
+        // The file as it is on the disk, read as it is shown.
+        const LoadResult result = loadInLargeView(path_, error);
+        if (result != LoadResult::Ok) return false;
+        large_->setSelection(anchor + (bom ? 3 : 0), caret + (bom ? 3 : 0));
+        return true;
+    }
+    // Unsaved: the editor's text, kept in memory; undo at its start comes back here.
+    const QByteArrayView text = editor_->text();
+    largeFromEditor_ = true;
+    showBytesInLarge(QByteArray(text.data(), text.size()), [this] { backFromLarge(); });
+    large_->setSelection(anchor, caret);
+    return true;
+}
+
+bool DocumentTab::showInCodeEditor(QString* error) {
+    if (primary_) return primary_->showInCodeEditor(error);
+    if (!largeActive_) return true;
+    if (const QString why = viewSwitchBlocked(); !why.isEmpty()) {
+        if (error) *error = why;
+        return false;
+    }
+    const qint64 anchor = large_->anchor();
+    const qint64 caret = large_->caret();
+    auto place = [this, anchor, caret](qint64 shift) {
+        const qint64 length = editor_->send(SCI_GETLENGTH);
+        editor_->send(SCI_SETSEL, std::clamp<qint64>(anchor - shift, 0, length), std::clamp<qint64>(caret - shift, 0, length));
+        editor_->send(SCI_SCROLLCARET);
+    };
+    if (largeFromEditor_) {
+        // It came from the editor: the editor's text and history back, with the changes made
+        // here as one more undo step.
+        // (Saved meanwhile, its buffer is not "modified", but still not the editor's text.)
+        const QByteArray text = large_->buffer().bytes();
+        const bool changed = editor_->text() != QByteArrayView(text);
+        backFromLarge();
+        if (changed) {
+            editor_->send(SCI_BEGINUNDOACTION);
+            editor_->send(SCI_SETTARGETRANGE, 0, editor_->send(SCI_GETLENGTH));
+            editor_->send(SCI_REPLACETARGET, text.size(), reinterpret_cast<sptr_t>(text.constData()));
+            editor_->send(SCI_ENDUNDOACTION);
+        }
+        place(0);
+        return true;
+    }
+    if (!large_->isModified() && !largeDirty_ && large_->buffer().isFileBacked() && !path_.isEmpty()) {
+        // The file, unchanged: read again in the code editor, long lines and all.
+        const LoadResult result = openInCodeEditor(error);
+        if (result == LoadResult::Ok) {
+            place(format_.encoding == Encoding::Utf8Bom ? 3 : 0);
+        } else if (result == LoadResult::Loading) {
+            auto once = std::make_shared<QMetaObject::Connection>();
+            *once = connect(this, &DocumentTab::loadFinished, this, [this, once, place](bool ok) {
+                disconnect(*once);
+                if (ok) place(format_.encoding == Encoding::Utf8Bom ? 3 : 0);
+            });
+        } else {
+            return false;
+        }
+        return true;
+    }
+    // Unsaved text, or text only in memory: to the editor; the large view stays behind it, and
+    // undo at the start of the editor's history goes back to it.
+    const plumacode::ByteBuffer& buffer = large_->buffer();
+    const qint64 memory = plumacode::physicalMemory();
+    if ((memory > 0 && buffer.size() > memory / 4) || buffer.size() > (qint64(1) << 31) - 1) {
+        if (error) *error = tr("This text is too large for the code editor.");
+        return false;
+    }
+    const QByteArray text = buffer.bytes();
+    const bool hadFocus = large_->isAncestorOf(QApplication::focusWidget());
+    leaveLarge(false);
+    editor_->setContent(text);
+    largeBehind_ = true;
+    savedSinceSwitch_ = false;
+    viewDirty_ = true;  // not what the file has
+    if (hadFocus) editor_->setFocus();
+    place(0);
+    emit documentReplaced();
+    emit modifiedChanged();
+    emit contentChanged();
+    return true;
+}
+
+DocumentTab::LoadResult DocumentTab::openInCodeEditor(QString* error) {
+    if (primary_) return primary_->openInCodeEditor(error);
+    keepInEditorPath_ = path_;
+    return load(path_, error);
+}
+
+void DocumentTab::dropLargeHistory() {
+    largeFromEditor_ = largeDirty_ = largeBehind_ = savedSinceSwitch_ = false;
+    if (large_ && !largeActive_) large_->close();
+}
+
+void DocumentTab::cancelReformat() {
+    if (primary_) {
+        primary_->cancelReformat();
+        return;
+    }
+    if (!reformat_) return;
+    reformat_->cancelled = true;
+    reformat_.reset();
+    progress_->hide();
+    setReadOnly(false);
+    infoBar_->dismiss();
 }
 
 void DocumentTab::applyMarkdownAppearance() {
@@ -450,6 +930,7 @@ void DocumentTab::setZoom(int zoom) {
     editor_->setZoom(zoom);
     applyMarkdownAppearance();
     applyHexAppearance();
+    applyLargeAppearance();
 }
 
 qint64 DocumentTab::backgroundLoadThreshold() {
@@ -503,6 +984,22 @@ DocumentTab::LoadResult DocumentTab::load(const QString& path, QString* error, b
         }
         const LoadResult result = loadMarkdown(absolute, bytes, encoding, stamp, view, message);
         return result == LoadResult::Ok ? result : fail(result);
+    }
+    // JS-06: a line too long for the code editor: in the large file view, unless asked for here.
+    if (!binary && !encoding && absolute != keepInEditorPath_ && file.size() >= jsonLongLineBytes &&
+        file.size() <= kLongLineScanLimit && views().isEmpty() && startsAsUtf8(file.peek(64 * 1024))) {
+        const qint64 longest = longestLineOf(absolute);
+        if (longest >= jsonLongLineBytes) {
+            file.close();
+            if (loadInLargeView(absolute) == LoadResult::Ok) {
+                noticeLongLine(longest);
+                return LoadResult::Ok;
+            }
+            if (!file.open(QIODevice::ReadOnly)) {
+                message = file.errorString();
+                return fail(LoadResult::Error);
+            }
+        }
     }
     cancelLoad();
     forcedEncoding_ = encoding;
@@ -762,6 +1259,7 @@ void DocumentTab::decodeInBackground(const std::shared_ptr<LoadJob>& job, Scinti
 DocumentTab::LoadResult DocumentTab::reload(QString* error) {
     if (primary_) return primary_->reload(error);
     if (isUntitled()) return LoadResult::Error;
+    if (largeActive_) return loadInLargeView(path_, error);
     if (hexActive_) {
         // In the hex editor again, whatever the file is.
         if (plumacode::paths::isRemote(path_)) {
@@ -801,6 +1299,8 @@ void DocumentTab::finishLoad(const QString& path, const plumacode::TextFormat& f
     saveFailed_ = false;
     if (markdownActive_) showCode({});
     if (hexActive_) leaveHex();
+    if (largeActive_) leaveLarge();
+    dropLargeHistory();
     editor_->adoptDocument(document);
     emit documentReplaced();
     if (isMarkdownLanguage(LanguageRegistry::forPath(path_)) && !wantsMarkdownView(stamp.size))
@@ -847,6 +1347,8 @@ void DocumentTab::startNew(const QString& path) {
     viewDirty_ = false;
     if (markdownActive_) showCode({});
     if (hexActive_) leaveHex();
+    if (largeActive_) leaveLarge();
+    dropLargeHistory();
     leaveImage();
     editor_->setContent({});
     applyIndentation(false);
@@ -881,16 +1383,107 @@ void DocumentTab::restore(const QString& path, const plumacode::TextFormat& form
         emit modifiedChanged();
         return;
     }
-    editor_->setContent(utf8);
-    Language chosen = LanguageRegistry::forFile(path_, firstLine());
+    const qsizetype firstEnd = utf8.indexOf('\n');
+    Language chosen = LanguageRegistry::forFile(path_, QByteArrayView(utf8).first(firstEnd < 0 ? utf8.size() : firstEnd));
     for (const Language& l : LanguageRegistry::all())
         if (l.name == language) chosen = l;
+    const qint64 longest = longestLine(utf8);
+    if (longest >= jsonLongLineBytes && path_ != keepInEditorPath_) {
+        // JS-06: a line too long for the code editor (a minified text, unsaved): back in the
+        // large file view, as unsaved changes.
+        editor_->setContent({});
+        setLanguage(chosen);
+        showBytesInLarge(utf8, {});
+        recovered_ = true;
+        noticeLongLine(longest);
+        emit formatChanged();
+        return;
+    }
+    if (largeActive_) leaveLarge();
+    dropLargeHistory();
+    editor_->setContent(utf8);
     setLanguage(chosen);
     applyIndentation(detectIndentation_);
     if (isMarkdownLanguage(chosen) && wantsMarkdownView(utf8.size())) showMarkdown(QString::fromUtf8(utf8));
     recovered_ = true;
     endImageLoad(wantsImage(path_, false));
     emit formatChanged();
+    emit modifiedChanged();
+}
+
+DocumentTab::History DocumentTab::history() const {
+    if (primary_) return primary_->history();
+    History h;
+    if (hexActive_ || markdownActive_ || isLoading()) return h;
+    // The editor's save point is the file's only when its text was read from it or saved.
+    const bool editorSaved = !recovered_ && !viewDirty_ && !missing_;
+    h.editorSaved = editorSaved;
+    if (largeActive_) {
+        if (largeFromEditor_) {
+            // Undo at the start of the large view goes back to the code editor's text.
+            h.behind = History::Behind::Editor;
+            h.behindText = editor_->content();
+            h.behindUndo = editor_->undoHistory(kHistoryLimit, editorSaved).value_or(QByteArray());
+        }
+        return h;
+    }
+    h.undo = editor_->undoHistory(kHistoryLimit, editorSaved).value_or(QByteArray());
+    if (largeBehind_ && large_) {
+        // Undo at the start of the editor's history goes back to the large view's text.
+        if (large_->buffer().isFileBacked()) {
+            if (!largeDirty_) h.behind = History::Behind::LargeFile;
+        } else if (large_->buffer().size() <= kHistoryLimit) {
+            h.behind = History::Behind::LargeInMemory;
+            h.behindText = large_->buffer().bytes();
+        }
+    }
+    return h;
+}
+
+void DocumentTab::restoreHistory(const History& history, const DiskStamp& stamp) {
+    if (primary_) return primary_->restoreHistory(history, stamp);
+    if (history.isEmpty() || hexActive_ || markdownActive_ || isLoading()) return;
+    // The file as it was when the history was taken (or none, untitled).
+    const bool sameFile = isUntitled() || (stamp_ == stamp && checkDisk() == DiskState::Unchanged);
+    if (largeActive_) {
+        if (history.behind != History::Behind::Editor || !(recovered_ || largeDirty_ || sameFile)) return;
+        editor_->setContent(history.behindText);
+        const bool restored = !history.behindUndo.isEmpty() && editor_->restoreUndoHistory(history.behindUndo, sameFile);
+        // Its save point is the file's: with no history, its text is.
+        const bool saved = sameFile && history.editorSaved && (!restored || editor_->send(SCI_GETUNDOSAVEPOINT) >= 0);
+        // Back in the code editor, modified only if its text is not the file's (the large view's
+        // own changes keep the tab modified meanwhile).
+        viewDirty_ = !saved;
+        recovered_ = false;
+        largeFromEditor_ = true;
+        large_->setUndoBefore([this] { backFromLarge(); });
+        return;
+    }
+    // A text read from the file again gets its history only if the file is the same; a
+    // restored one always (it is the text the history was taken with), without the save point
+    // if the file changed.
+    if (!recovered_ && !sameFile) return;
+    if (!history.undo.isEmpty() && editor_->restoreUndoHistory(history.undo, sameFile) && recovered_ &&
+        editor_->send(SCI_GETUNDOSAVEPOINT) >= 0)
+        recovered_ = false;  // the history reaches the file's text: modified as Scintilla says
+    switch (history.behind) {
+    case History::Behind::LargeInMemory:
+        ensureLarge();
+        large_->openBytes(history.behindText, path_);
+        largeBehind_ = true;
+        largeDirty_ = true;
+        break;
+    case History::Behind::LargeFile:
+        if (!sameFile || path_.isEmpty()) break;
+        ensureLarge();
+        if (large_->open(path_)) {
+            largeBehind_ = true;
+            largeDirty_ = false;
+        }
+        break;
+    default:
+        break;
+    }
     emit modifiedChanged();
 }
 
@@ -901,6 +1494,40 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, b
         return SaveResult::Busy;
     }
     QByteArray bytes;
+    if (largeActive_ && plumacode::paths::isRemote(plumacode::paths::absolute(path))) {
+        if (error) *error = tr("A file in the large file view is saved on this computer only.");
+        return SaveResult::Error;
+    }
+    if ((largeActive_ || hexActive_) && !plumacode::paths::isRemote(plumacode::paths::absolute(path))) {
+        // JS-05: a block at a time, without reading it all (a file of any size); read again
+        // from the new file when it is the one opened.
+        plumacode::ByteBuffer& buffer = largeActive_ ? large_->buffer() : hex_->view()->buffer();
+        if (buffer.isComplete()) {
+            const QString absolute = plumacode::paths::absolute(path);
+            setReadOnly(true);
+            progress_->setValue(0);
+            progress_->show();
+            const qint64 total = std::max<qint64>(1, buffer.size());
+            auto progress = [this, total](qint64 written) {
+                progress_->setValue(int(1000 * written / total));
+                QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+                return true;
+            };
+            QString message;
+            const bool ok = largeActive_ ? large_->save(absolute, &message, progress) : buffer.saveTo(absolute, &message, progress);
+            progress_->hide();
+            setReadOnly(false);
+            if (!ok) {
+                if (error) *error = message;
+                return SaveResult::Error;
+            }
+            if (hexActive_) hex_->view()->update();
+            if (largeActive_) largeDirty_ = false;
+            emit modifiedChanged();
+            written(absolute, localStamp(absolute));
+            return SaveResult::Ok;
+        }
+    }
     if (hexActive_) {
         // HX-09: the bytes as they are. A large file is read as it is shown: all of it first,
         // before writing over it.
@@ -975,6 +1602,7 @@ void DocumentTab::written(const QString& absolute, const DiskStamp& stamp) {
         if (wasUntitledPlain) setLanguage(LanguageRegistry::forFile(path_, firstLine()));
     }
     stamp_ = stamp;
+    savedSinceSwitch_ = true;
     format_.mixedLineEndings = false;  // the file now has a single style
     recovered_ = false;
     missing_ = false;
@@ -1023,6 +1651,7 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     }
     applyMarkdownAppearance();
     applyHexAppearance();
+    applyLargeAppearance();
     applyImageAppearance();
     emit formatChanged();  // the status bar shows the indentation
 }
@@ -1046,16 +1675,19 @@ QString DocumentTab::fileName() const {
 
 bool DocumentTab::isPristine() const {
     if (primary_ || !views().isEmpty()) return false;  // a document shown twice is not replaced
-    const bool empty = hexActive_ ? hex_->view()->buffer().isEmpty()
+    const bool empty = largeActive_ ? large_->buffer().isEmpty()
+                       : hexActive_ ? hex_->view()->buffer().isEmpty()
                        : markdownActive_ ? markdown_->document()->isEmpty() : editor_->send(SCI_GETLENGTH) == 0;
     return path_.isEmpty() && !isLoading() && !isModified() && empty;
 }
 
 bool DocumentTab::isModified() const {
     if (primary_) return primary_->isModified();
-    const bool edited = hexActive_ ? hex_->view()->buffer().isModified()
+    const bool edited = largeActive_ ? large_->isModified()
+                        : hexActive_ ? hex_->view()->buffer().isModified()
                         : markdownActive_ ? markdown_->document()->isModified() : editor_->isModified();
-    return formatDirty_ || recovered_ || missing_ || viewDirty_ || saving_ || saveFailed_ || edited;
+    return formatDirty_ || recovered_ || missing_ || viewDirty_ || saving_ || saveFailed_ || edited ||
+           (largeActive_ && largeDirty_);
 }
 
 DocumentTab::DiskState DocumentTab::compare(const DiskStamp& now) const {
@@ -1128,6 +1760,7 @@ bool DocumentTab::canEncode() const {
 
 const Language& DocumentTab::language() const {
     if (primary_) return primary_->language();
+    if (largeActive_) return large_->language();
     return editor_->language();
 }
 
@@ -1141,6 +1774,7 @@ void DocumentTab::setLanguage(const Language& language) {
         emit modifiedChanged();
     }
     editor_->setLanguage(language);
+    if (large_) large_->setLanguage(language);
     emit formatChanged();
 }
 
@@ -1161,6 +1795,7 @@ void DocumentTab::setReadOnly(bool readOnly) {
     editor_->send(SCI_SETREADONLY, readOnly ? 1 : 0);
     if (markdown_) markdown_->setReadOnly(readOnly);
     if (hex_) hex_->view()->setReadOnly(readOnly);
+    if (large_) large_->setReadOnly(readOnly);
 }
 
 void DocumentTab::setAccessibleTitle(const QString& title) {
@@ -1299,6 +1934,8 @@ DocumentTab::LoadResult DocumentTab::loadHexBuffer(const QString& absolute, plum
 
 void DocumentTab::showHex(plumacode::ByteBuffer buffer) {
     leaveImage();
+    if (largeActive_) leaveLarge();
+    dropLargeHistory();
     if (!hex_) {
         hex_ = new HexEditor(this);
         hex_->hide();
@@ -1362,6 +1999,90 @@ void DocumentTab::applyHexAppearance() {
     hex_->setMinimapVisible(settings_.hexMinimap);
 }
 
+void DocumentTab::applyLargeAppearance() {
+    if (!large_) return;
+    large_->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? settings_.fontFamily : theme_.editor.fontFamily,
+                          theme_.editor.fontSize > 0 ? theme_.editor.fontSize : settings_.fontSize, zoom_);
+    large_->setTabWidth(int(editor_->send(SCI_GETTABWIDTH)));
+    large_->setIndentUnit(editor_->indentUnit());
+}
+
+DocumentTab::LoadResult DocumentTab::loadInLargeView(const QString& path, QString* error) {
+    if (primary_) return primary_->loadInLargeView(path, error);
+    if (plumacode::paths::isRemote(path)) {
+        if (error) *error = tr("The large file view opens files of this computer only.");
+        return LoadResult::Error;
+    }
+    if (!views().isEmpty()) {
+        if (error) *error = tr("Close the other views of this document first.");
+        return LoadResult::Error;
+    }
+    cancelLoad();
+    const QString absolute = QFileInfo(path).absoluteFilePath();
+    const DiskStamp stamp = localStamp(absolute);
+    ensureLarge();
+    QString message;
+    if (!large_->open(absolute, &message)) {
+        if (error) *error = message;
+        return LoadResult::Error;
+    }
+    const bool hadFocus = isAncestorOf(QApplication::focusWidget());
+    if (markdownActive_) showCode({});
+    if (hexActive_) leaveHex();
+    leaveImage();
+    editor_->setContent({});
+    path_ = absolute;
+    format_ = {};
+    format_.lineEnding = large_->lineEnding() == "\r\n" ? LineEnding::CRLF : LineEnding::LF;
+    forcedEncoding_.reset();
+    verbatim_ = false;
+    stamp_ = stamp;
+    recovered_ = missing_ = viewDirty_ = saveFailed_ = false;
+    largeFromEditor_ = largeDirty_ = largeBehind_ = savedSinceSwitch_ = false;
+    setLanguage(LanguageRegistry::forPath(path_));
+    showLarge();
+    if (hadFocus) large_->setFocus();
+    setFormatDirty(false);
+    emit documentReplaced();
+    emit formatChanged();
+    emit modifiedChanged();
+    emit loadFinished(true, {});
+    return LoadResult::Ok;
+}
+
+void DocumentTab::leaveLarge(bool close) {
+    const bool hadFocus = large_->isAncestorOf(QApplication::focusWidget());
+    largeActive_ = false;
+    large_->hide();
+    if (close) large_->close();  // lets go of the file
+    editor_->show();
+    setFocusProxy(editor_);
+    if (hadFocus) editor_->setFocus();
+}
+
+void DocumentTab::ensureLarge() {
+    if (large_) return;
+    large_ = new LargeTextView(this);
+    large_->hide();
+    layout()->addWidget(large_);
+    large_->setAccessibleName(accessibleTitle_);
+    connect(large_, &LargeTextView::caretMoved, this, &DocumentTab::caretMoved);
+    connect(large_, &LargeTextView::contentChanged, this, &DocumentTab::contentChanged);
+    connect(large_, &LargeTextView::modificationChanged, this, &DocumentTab::modifiedChanged);
+}
+
+void DocumentTab::showLarge() {
+    const bool hadFocus = isAncestorOf(QApplication::focusWidget());
+    large_->setLanguage(language());
+    applyLargeAppearance();
+    large_->setReadOnly(locked_ || editor_->send(SCI_GETREADONLY));
+    largeActive_ = true;
+    editor_->hide();
+    large_->show();
+    setFocusProxy(large_);
+    if (hadFocus) large_->setFocus();
+}
+
 std::optional<QByteArray> DocumentTab::encodedText(QString* error) const {
     if (format_.encoding == Encoding::Utf8 && format_.lineEnding == LineEnding::LF) return content();  // already the file's format
     std::optional<QByteArray> encoded = plumacode::encodeText(QString::fromUtf8(content()), format_);
@@ -1376,6 +2097,7 @@ bool DocumentTab::toggleHexMode(QString* error) {
         return false;
     };
     if (primary_) return refuse(tr("A second view of a document cannot be shown in hexadecimal."));
+    if (largeActive_) return refuse(tr("A file in the large file view cannot be shown in hexadecimal."));
     if (isLoading() || saving_ || waiting_) return refuse(tr("Wait until the file has loaded or saved."));
     if (!views().isEmpty()) return refuse(tr("Close the other views of this document first."));
     const bool dirty = isModified();

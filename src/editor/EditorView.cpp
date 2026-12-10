@@ -10,11 +10,15 @@
 #include <Scintilla.h>
 
 #include <QApplication>
+#include <QDataStream>
 #include <QFontDatabase>
 #include <QKeyEvent>
+#include <QMouseEvent>
+#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <set>
 #include <vector>
@@ -24,6 +28,7 @@
 #include "editor/EditorAccessible.h"
 #include "editor/PixelFonts.h"
 #include "editor/IndentFolder.h"
+#include "editor/JsonLexer.h"
 
 #include "core/SyntaxHighlighter.h"
 #include "core/Theme.h"
@@ -92,6 +97,8 @@ constexpr int kColourIndicator = INDICATOR_CONTAINER + 2;      // E-09: a code's
 constexpr int kColourTextIndicator = INDICATOR_CONTAINER + 3;  // and black or white text on it
 constexpr int kBracketIndicator = INDICATOR_CONTAINER + 4;     // E-31: a bracket's pair colour
 constexpr int kFoldMargin = 2;
+constexpr sptr_t kLongLine = sptr_t(64) << 10;  // minified code
+constexpr int kAutomaticFold = SC_AUTOMATICFOLD_SHOW | SC_AUTOMATICFOLD_CLICK | SC_AUTOMATICFOLD_CHANGE;
 
 // Scintilla colours are 0xBBGGRR.
 constexpr sptr_t bgr(plumacode::Rgb rgb) {
@@ -137,8 +144,100 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
     // E-31: what the brackets before a change were stays; after it, read again.
     connect(this, &ScintillaEditBase::modified, this, [this](Scintilla::ModificationFlags type, Scintilla::Position position, auto...) {
         if (!(int(type) & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT))) return;
+        // JS-01: the JSON lexer colours that line and what follows again.
+        if (lazyLexer_) {
+            // In a long line (minified), what comes well before the change keeps its colours.
+            const sptr_t lineStart = send(SCI_POSITIONFROMLINE, send(SCI_LINEFROMPOSITION, position));
+            const jsonlexer::Change change{lineStart, position - lineStart > kLongLine ? position - 4096 : lineStart};
+            send(SCI_PRIVATELEXERCALL, jsonlexer::kChanged, reinterpret_cast<sptr_t>(&change));
+        }
         if (bracketStates_.size() > size_t(position / kBracketStep + 1)) bracketStates_.resize(size_t(position / kBracketStep + 1));
     });
+}
+
+void EditorView::paintEvent(QPaintEvent* event) {
+    if (lazyLexer_) colourShown();
+    ScintillaEditBase::paintEvent(event);
+    if (lazyLexer_) foldInBackground();
+}
+
+void EditorView::mousePressEvent(QMouseEvent* event) {
+    // A click on a fold arrow folds the whole block: its lines' levels first.
+    if (lazyLexer_) {
+        sptr_t margins = 0;
+        for (sptr_t n = 0, count = send(SCI_GETMARGINS); n < count; ++n) margins += send(SCI_GETMARGINWIDTHN, n);
+        if (event->position().x() < margins) foldPending();
+    }
+    ScintillaEditBase::mousePressEvent(event);
+}
+
+void EditorView::colourShown() {
+    const auto [from, to] = shownText(1, 4096);
+    const jsonlexer::Range shown{from, to};
+    jsonlexer::Range previous{-1, -1};
+    for (;;) {
+        jsonlexer::Range gap = shown;
+        send(SCI_PRIVATELEXERCALL, jsonlexer::kNextGap, reinterpret_cast<sptr_t>(&gap));
+        if (gap.from >= gap.to || (gap.from == previous.from && gap.to == previous.to)) break;
+        previous = gap;
+        send(SCI_PRIVATELEXERCALL, jsonlexer::kExact, 1);
+        send(SCI_COLOURISE, gap.from, gap.to);
+        send(SCI_PRIVATELEXERCALL, jsonlexer::kExact, 0);
+    }
+}
+
+std::pair<sptr_t, sptr_t> EditorView::shownText(sptr_t moreLines, sptr_t margin) const {
+    const sptr_t firstShown = send(SCI_GETFIRSTVISIBLELINE);
+    const sptr_t firstLine = std::max<sptr_t>(0, send(SCI_DOCLINEFROMVISIBLE, firstShown) - moreLines);
+    const sptr_t lastLine = std::min<sptr_t>(send(SCI_DOCLINEFROMVISIBLE, firstShown + send(SCI_LINESONSCREEN)) + moreLines,
+                                             send(SCI_GETLINECOUNT) - 1);
+    sptr_t from = send(SCI_POSITIONFROMLINE, firstLine);
+    sptr_t to = send(SCI_GETLINEENDPOSITION, lastLine);
+    // A long line (minified code) only as far as the screen shows it, give or take: wrapped,
+    // from the characters at the corners; otherwise from the columns scrolled to (asking for
+    // the corners would lay the whole line out).
+    if (to - from > kLongLine) {
+        if (wordWrap()) {
+            from = std::max<sptr_t>(from, send(SCI_POSITIONFROMPOINT, 0, 0) - margin);
+            to = std::min<sptr_t>(to, send(SCI_POSITIONFROMPOINT, width(), height()) + margin);
+        } else {
+            const sptr_t column = std::max<sptr_t>(1, send(SCI_TEXTWIDTH, STYLE_DEFAULT, reinterpret_cast<sptr_t>("M")));
+            const sptr_t first = send(SCI_GETXOFFSET) / column, shown = width() / column;
+            from = std::min(send(SCI_GETLINEENDPOSITION, firstLine), from + std::max<sptr_t>(0, first - margin));
+            to = std::min(to, send(SCI_POSITIONFROMLINE, lastLine) + first + shown + margin);
+        }
+    }
+    return {from, std::max(from, to)};
+}
+
+void EditorView::foldInBackground() {
+    if (!foldTimer_) {
+        foldTimer_ = new QTimer(this);
+        foldTimer_->setSingleShot(true);
+        foldTimer_->setInterval(0);
+        connect(foldTimer_, &QTimer::timeout, this, [this] {
+            if (!lazyLexer_) return;
+            const bool more = foldStep(jsonlexer::kIdle);
+            if (bracketsPending_) colourBracketPairs();
+            if (more || bracketsPending_) foldTimer_->start();
+        });
+    }
+    if (!foldTimer_->isActive()) foldTimer_->start();
+}
+
+void EditorView::foldPending() {
+    if (lazyLexer_) foldStep(jsonlexer::kFoldAll);
+}
+
+bool EditorView::foldStep(int operation) {
+    // Scintilla unfolds a block whose first line stops being a fold point, so that no line stays
+    // hidden; with none hidden that is not needed, and for each new fold point it reads the
+    // lines after it (styling them first): most of the time, for lines folded the first time.
+    const bool noneHidden = send(SCI_GETALLLINESVISIBLE) != 0;
+    if (noneHidden) send(SCI_SETAUTOMATICFOLD, SC_AUTOMATICFOLD_SHOW | SC_AUTOMATICFOLD_CLICK);
+    const bool more = send(SCI_PRIVATELEXERCALL, operation) != 0;
+    if (noneHidden) send(SCI_SETAUTOMATICFOLD, kAutomaticFold);
+    return more;
 }
 
 void EditorView::keyPressEvent(QKeyEvent* event) {
@@ -256,7 +355,7 @@ void EditorView::applyDefaults() {
     for (const int marker : {SC_MARKNUM_FOLDERSUB, SC_MARKNUM_FOLDERTAIL, SC_MARKNUM_FOLDERMIDTAIL})
         send(SCI_MARKERDEFINE, marker, SC_MARK_EMPTY);
     // Clicking an arrow folds, editing a folded line or moving the caret into it unfolds it.
-    send(SCI_SETAUTOMATICFOLD, SC_AUTOMATICFOLD_SHOW | SC_AUTOMATICFOLD_CLICK | SC_AUTOMATICFOLD_CHANGE);
+    send(SCI_SETAUTOMATICFOLD, kAutomaticFold);
     send(SCI_SETFOLDFLAGS, SC_FOLDFLAG_LINEAFTER_CONTRACTED);
     send(SCI_BRACEHIGHLIGHTINDICATOR, 1, kBraceIndicator);
     // E-09: each range's own colour, given with its value (showColourCodes).
@@ -423,8 +522,10 @@ bool EditorView::wordWrap() const {
 
 void EditorView::setLanguage(const Language& language) {
     language_ = language;
+    lazyLexer_ = language_.lexer != nullptr && std::strcmp(language_.lexer, "json") == 0;
     if (language_.lexer != nullptr) {
         Scintilla::ILexer5* lexer = CreateLexer(language_.lexer);
+        if (lazyLexer_) lexer = jsonlexer::create(lexer);
         send(SCI_SETILEXER, 0, reinterpret_cast<sptr_t>(lexer));
         send(SCI_SETKEYWORDS, 0, reinterpret_cast<sptr_t>(language_.keywords));
         // E-07: fold levels from the lexer (braces, tags, indentation for Python and YAML).
@@ -453,7 +554,10 @@ void EditorView::setContent(const QByteArray& utf8) {
 
 Scintilla::ILoader* EditorView::createLoader(qsizetype expectedBytes) {
     const auto lines = send(SCI_GETLINECOUNT);
-    auto* loader = reinterpret_cast<Scintilla::ILoader*>(send(SCI_CREATELOADER, uptr_t(expectedBytes), SC_DOCUMENTOPTION_DEFAULT));
+    // JS-04: past 2 GB, positions do not fit in Scintilla's default 32 bits (a file of 1 GB
+    // may grow there, or be UTF-16 that grows as UTF-8).
+    const sptr_t options = expectedBytes >= (qsizetype(1) << 30) ? SC_DOCUMENTOPTION_TEXT_LARGE : SC_DOCUMENTOPTION_DEFAULT;
+    auto* loader = reinterpret_cast<Scintilla::ILoader*>(send(SCI_CREATELOADER, uptr_t(expectedBytes), options));
     if (lines > 1) {
         // SCI_CREATELOADER also resets this view's line visibility (Scintilla 5.6.9: Editor.cxx,
         // Message::CreateLoader), after which only the first line is displayed. Giving the view
@@ -513,6 +617,75 @@ bool EditorView::isModified() const {
 
 void EditorView::markSaved() {
     send(SCI_SETSAVEPOINT);
+}
+
+namespace {
+
+constexpr quint32 kUndoMagic = 0x50435548;  // "PCUH"
+constexpr quint32 kUndoVersion = 1;
+
+}  // namespace
+
+std::optional<QByteArray> EditorView::undoHistory(qint64 limit, bool savePoint) const {
+    const int actions = int(send(SCI_GETUNDOACTIONS));
+    if (actions <= 0) return std::nullopt;
+    QByteArray out;
+    QDataStream stream(&out, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    const qint32 save = savePoint ? qint32(send(SCI_GETUNDOSAVEPOINT)) : -1;
+    const qint32 detach = qint32(send(SCI_GETUNDODETACH));
+    stream << kUndoMagic << kUndoVersion << qint32(actions) << save << (savePoint || detach >= 0 ? detach : qint32(send(SCI_GETUNDOSAVEPOINT)))
+           << qint32(send(SCI_GETUNDOCURRENT));
+    QByteArray text;
+    // In order from the first: Scintilla reads its stack forwards (other orders are O(n²)).
+    for (int i = 0; i < actions; ++i) {
+        const auto length = send(SCI_GETUNDOACTIONTEXT, uptr_t(i), 0);
+        if (out.size() + length > limit) return std::nullopt;
+        text.resize(length);
+        if (length > 0) send(SCI_GETUNDOACTIONTEXT, uptr_t(i), reinterpret_cast<sptr_t>(text.data()));
+        stream << qint32(send(SCI_GETUNDOACTIONTYPE, uptr_t(i))) << qint64(send(SCI_GETUNDOACTIONPOSITION, uptr_t(i)))
+               << qint64(length);
+        stream.writeRawData(text.constData(), int(length));
+    }
+    return out;
+}
+
+bool EditorView::restoreUndoHistory(const QByteArray& history, bool savePoint) {
+    send(SCI_EMPTYUNDOBUFFER);
+    QDataStream stream(history);
+    stream.setVersion(QDataStream::Qt_6_0);
+    quint32 magic = 0, version = 0;
+    qint32 actions = 0, save = -1, detach = -1, current = 0;
+    stream >> magic >> version >> actions >> save >> detach >> current;
+    if (stream.status() != QDataStream::Ok || magic != kUndoMagic || version != kUndoVersion || actions <= 0) return false;
+    QByteArray text;
+    for (qint32 i = 0; i < actions; ++i) {
+        qint32 type = 0;
+        qint64 position = 0, length = 0;
+        stream >> type >> position >> length;
+        if (stream.status() != QDataStream::Ok || length < 0 || length > history.size()) {
+            send(SCI_EMPTYUNDOBUFFER);
+            return false;
+        }
+        text.resize(length);
+        if (stream.readRawData(text.data(), int(length)) != length) {
+            send(SCI_EMPTYUNDOBUFFER);
+            return false;
+        }
+        send(SCI_PUSHUNDOACTIONTYPE, uptr_t(type), sptr_t(position));
+        send(SCI_CHANGELASTUNDOACTIONTEXT, uptr_t(length), reinterpret_cast<sptr_t>(text.constData()));
+    }
+    send(SCI_SETUNDOSAVEPOINT, uptr_t(savePoint ? save : -1));
+    send(SCI_SETUNDODETACH, uptr_t(savePoint || detach >= 0 ? detach : save));
+    send(SCI_SETUNDOTENTATIVE, uptr_t(-1));  // as Scintilla advises: the tentative change committed
+    send(SCI_SETSTATUS, SC_STATUS_OK);
+    send(SCI_SETUNDOCURRENT, uptr_t(current));  // last: it checks the history against the text
+    if (send(SCI_GETSTATUS) != SC_STATUS_OK) {
+        send(SCI_SETSTATUS, SC_STATUS_OK);
+        send(SCI_EMPTYUNDOBUFFER);
+        return false;
+    }
+    return true;
 }
 
 bool EditorView::usesTabs() const {
@@ -884,82 +1057,75 @@ void EditorView::setBracketPairColours(bool on) {
 void EditorView::colourBracketPairs() {
     // The lines on screen, a few more around them.
     const sptr_t length = send(SCI_GETLENGTH);
-    const sptr_t firstShown = send(SCI_GETFIRSTVISIBLELINE);
-    const sptr_t firstLine = std::max<sptr_t>(0, send(SCI_DOCLINEFROMVISIBLE, firstShown) - 2);
-    const sptr_t lastLine = std::min<sptr_t>(send(SCI_DOCLINEFROMVISIBLE, firstShown + send(SCI_LINESONSCREEN)) + 2,
-                                             send(SCI_GETLINECOUNT) - 1);
-    sptr_t from = send(SCI_POSITIONFROMLINE, firstLine);
-    sptr_t to = send(SCI_GETLINEENDPOSITION, lastLine);
-    // A long line (minified code) only as far as the screen shows it, give or take: wrapped,
-    // from the characters at the corners; otherwise from the columns scrolled to (asking for
-    // the corners would lay the whole line out).
-    constexpr sptr_t kLong = sptr_t(64) << 10, kMargin = 1024;
-    if (to - from > kLong) {
-        if (wordWrap()) {
-            from = std::max<sptr_t>(from, send(SCI_POSITIONFROMPOINT, 0, 0) - kMargin);
-            to = std::min<sptr_t>(to, send(SCI_POSITIONFROMPOINT, width(), height()) + kMargin);
-        } else {
-            const sptr_t column = std::max<sptr_t>(1, send(SCI_TEXTWIDTH, STYLE_DEFAULT, reinterpret_cast<sptr_t>("M")));
-            const sptr_t first = send(SCI_GETXOFFSET) / column, shown = width() / column;
-            from = std::min(send(SCI_GETLINEENDPOSITION, firstLine), from + std::max<sptr_t>(0, first - kMargin));
-            to = std::min(to, send(SCI_POSITIONFROMLINE, lastLine) + first + shown + kMargin);
-        }
-    }
-    to = std::max(from, to);
+    const auto [from, to] = shownText(2, 1024);
     send(SCI_SETINDICATORCURRENT, kBracketIndicator);
     send(SCI_INDICATORCLEARRANGE, from, to - from);
     // Only code has brackets that pair (not plain text), and up to a size that reads quickly.
     constexpr sptr_t kMaxBytes = sptr_t(64) << 20;
-    if (!bracketColours_ || language_.lexer == nullptr || to <= from || length > kMaxBytes) return;
-
-    // Another document (a file loaded, a view of another): read again from its start.
-    if (const sptr_t document = send(SCI_GETDOCPOINTER); document != bracketDocument_) {
-        bracketDocument_ = document;
-        bracketStates_.clear();
-    }
-    if (bracketStates_.empty()) bracketStates_.emplace_back();
-    send(SCI_COLOURISE, send(SCI_GETENDSTYLED), to);  // strings and comments known up to here
-
-    // From the last state known before what is on screen, the text with its styles at once.
-    const size_t state = std::min(bracketStates_.size() - 1, size_t(from / kBracketStep));
-    std::string open = bracketStates_[state];
-    const sptr_t start = sptr_t(state) * kBracketStep;
-    std::string styled(size_t(to - start) * 2 + 2, '\0');
-    Sci_TextRangeFull range{{start, to}, styled.data()};
-    send(SCI_GETSTYLEDTEXTFULL, 0, reinterpret_cast<sptr_t>(&range));
+    if (!bracketColours_ || language_.lexer == nullptr || to <= from || (length > kMaxBytes && !lazyLexer_)) return;
 
     const plumacode::Theme::Editor& e = theme_.editor;
     const std::vector<plumacode::Rgb> colours = e.bracketColors(theme_.dark);
     std::vector<std::pair<sptr_t, plumacode::Rgb>> paint;
-    // Whether a style is a string's or a comment's, once for each style met.
-    std::array<signed char, 256> skipped;
-    skipped.fill(-1);
-    for (sptr_t i = 0, n = to - start; i < n; ++i) {
-        const sptr_t at = start + i;
-        if (at % kBracketStep == 0 && size_t(at / kBracketStep) == bracketStates_.size()) bracketStates_.push_back(open);
-        const char c = styled[size_t(i) * 2];
-        const bool opening = c == '(' || c == '[' || c == '{';
-        if (!opening && c != ')' && c != ']' && c != '}') continue;
-        const int style = int(static_cast<unsigned char>(styled[size_t(i) * 2 + 1]));
-        if (skipped[size_t(style)] < 0) {
-            const plumacode::Token token = plumacode::tokenForStyle(language_.lexer, style);
-            skipped[size_t(style)] = token == plumacode::Token::Comment || token == plumacode::Token::String;
-        }
-        if (skipped[size_t(style)]) continue;
-        if (opening) {
+    std::string open;
+    // Each bracket in turn: an opening one at its depth, a closing one at its pair's (closing
+    // those left open inside the pair), in red without a pair.
+    auto pair = [&](sptr_t at, char c) {
+        if (c == '(' || c == '[' || c == '{') {
             if (at >= from) paint.emplace_back(at, colours[open.size() % colours.size()]);
             open.push_back(c);
-            continue;
+            return;
         }
-        const char pair = c == ')' ? '(' : c == ']' ? '[' : '{';
-        const size_t match = open.find_last_of(pair);
+        const size_t match = open.find_last_of(c == ')' ? '(' : c == ']' ? '[' : '{');
         if (match == std::string::npos) {
             if (at >= from) paint.emplace_back(at, e.unmatchedBracketColor());
-            continue;
+            return;
         }
-        // Brackets left open inside this pair are closed with it.
         open.resize(match);
         if (at >= from) paint.emplace_back(at, colours[open.size() % colours.size()]);
+    };
+
+    if (lazyLexer_) {
+        // JS-01: the JSON lexer's scan knows them, without the styles (only those shown are
+        // coloured); until it has got there, later.
+        jsonlexer::Brackets brackets{from, to};
+        send(SCI_PRIVATELEXERCALL, jsonlexer::kBrackets, reinterpret_cast<sptr_t>(&brackets));
+        bracketsPending_ = !brackets.known;
+        if (!brackets.known) return;
+        open = std::move(brackets.open);
+        for (const auto& [at, c] : brackets.found) pair(at, c);
+    } else {
+        // Another document (a file loaded, a view of another): read again from its start.
+        if (const sptr_t document = send(SCI_GETDOCPOINTER); document != bracketDocument_) {
+            bracketDocument_ = document;
+            bracketStates_.clear();
+        }
+        if (bracketStates_.empty()) bracketStates_.emplace_back();
+        send(SCI_COLOURISE, send(SCI_GETENDSTYLED), to);  // strings and comments known up to here
+
+        // From the last state known before what is on screen, the text with its styles at once.
+        const size_t state = std::min(bracketStates_.size() - 1, size_t(from / kBracketStep));
+        open = bracketStates_[state];
+        const sptr_t start = sptr_t(state) * kBracketStep;
+        std::string styled(size_t(to - start) * 2 + 2, '\0');
+        Sci_TextRangeFull range{{start, to}, styled.data()};
+        send(SCI_GETSTYLEDTEXTFULL, 0, reinterpret_cast<sptr_t>(&range));
+
+        // Whether a style is a string's or a comment's, once for each style met.
+        std::array<signed char, 256> skipped;
+        skipped.fill(-1);
+        for (sptr_t i = 0, n = to - start; i < n; ++i) {
+            const sptr_t at = start + i;
+            if (at % kBracketStep == 0 && size_t(at / kBracketStep) == bracketStates_.size()) bracketStates_.push_back(open);
+            const char c = styled[size_t(i) * 2];
+            if (c != '(' && c != '[' && c != '{' && c != ')' && c != ']' && c != '}') continue;
+            const int style = int(static_cast<unsigned char>(styled[size_t(i) * 2 + 1]));
+            if (skipped[size_t(style)] < 0) {
+                const plumacode::Token token = plumacode::tokenForStyle(language_.lexer, style);
+                skipped[size_t(style)] = token == plumacode::Token::Comment || token == plumacode::Token::String;
+            }
+            if (!skipped[size_t(style)]) pair(at, c);
+        }
     }
     send(SCI_SETINDICATORCURRENT, kBracketIndicator);
     for (const auto& [at, colour] : paint) {

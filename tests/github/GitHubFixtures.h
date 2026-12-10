@@ -96,4 +96,87 @@ inline void serveDetail(FakeGitHub& gh) {
               .object());
 }
 
+// DP-01: a workflow run of o/r, and its jobs.
+inline QJsonObject runJson(qint64 id, const QString& name, const QString& status, const QString& conclusion,
+                           const QString& sha = QStringLiteral("m3rg3"), const QString& branch = QStringLiteral("develop")) {
+    return QJsonObject{
+        {QStringLiteral("id"), double(id)},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("display_title"), QStringLiteral("Merge pull request #7 from o/feature/x")},
+        {QStringLiteral("event"), QStringLiteral("push")},
+        {QStringLiteral("status"), status},
+        {QStringLiteral("conclusion"), conclusion.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(conclusion)},
+        {QStringLiteral("head_branch"), branch},
+        {QStringLiteral("head_sha"), sha},
+        {QStringLiteral("run_number"), 41},
+        {QStringLiteral("run_attempt"), 1},
+        {QStringLiteral("actor"), user(QStringLiteral("ana"))},
+        {QStringLiteral("created_at"), QStringLiteral("2026-12-09T10:00:00Z")},
+        {QStringLiteral("run_started_at"), QStringLiteral("2026-12-09T10:00:05Z")},
+        {QStringLiteral("updated_at"), QStringLiteral("2026-12-09T10:03:00Z")},
+        {QStringLiteral("html_url"), QStringLiteral("https://github.com/o/r/actions/runs/%1").arg(id)},
+    };
+}
+
+inline QJsonObject runsJson(const QJsonArray& runs) {
+    return {{QStringLiteral("total_count"), runs.size()}, {QStringLiteral("workflow_runs"), runs}};
+}
+
+inline QJsonObject stepJson(int number, const QString& name, const QString& status, const QString& conclusion, const QString& start,
+                            const QString& end) {
+    return {{QStringLiteral("number"), number}, {QStringLiteral("name"), name}, {QStringLiteral("status"), status},
+            {QStringLiteral("conclusion"), conclusion.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(conclusion)},
+            {QStringLiteral("started_at"), start}, {QStringLiteral("completed_at"), end.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(end)}};
+}
+
+// Run `id`: "Linux" done, "Sanitizers" building.
+inline QJsonObject jobsJson(qint64 id) {
+    QJsonObject linux{{QStringLiteral("id"), double(id * 10 + 1)}, {QStringLiteral("run_id"), double(id)}, {QStringLiteral("name"), QStringLiteral("Linux")},
+                      {QStringLiteral("status"), QStringLiteral("completed")}, {QStringLiteral("conclusion"), QStringLiteral("success")},
+                      {QStringLiteral("started_at"), QStringLiteral("2026-12-09T10:00:10Z")},
+                      {QStringLiteral("completed_at"), QStringLiteral("2026-12-09T10:12:15Z")},
+                      {QStringLiteral("html_url"), QStringLiteral("https://github.com/o/r/actions/runs/%1/job/1").arg(id)},
+                      {QStringLiteral("steps"), QJsonArray{stepJson(1, QStringLiteral("Set up job"), QStringLiteral("completed"), QStringLiteral("success"),
+                                                                   QStringLiteral("2026-12-09T10:00:10Z"), QStringLiteral("2026-12-09T10:00:12Z")),
+                                                          stepJson(2, QStringLiteral("Build"), QStringLiteral("completed"), QStringLiteral("success"),
+                                                                   QStringLiteral("2026-12-09T10:00:12Z"), QStringLiteral("2026-12-09T10:12:15Z"))}}};
+    QJsonObject sanitizers{{QStringLiteral("id"), double(id * 10 + 2)}, {QStringLiteral("run_id"), double(id)},
+                           {QStringLiteral("name"), QStringLiteral("Sanitizers")}, {QStringLiteral("status"), QStringLiteral("in_progress")},
+                           {QStringLiteral("conclusion"), QJsonValue(QJsonValue::Null)},
+                           {QStringLiteral("started_at"), QStringLiteral("2026-12-09T10:00:10Z")},
+                           {QStringLiteral("completed_at"), QJsonValue(QJsonValue::Null)},
+                           {QStringLiteral("html_url"), QStringLiteral("https://github.com/o/r/actions/runs/%1/job/2").arg(id)},
+                           {QStringLiteral("steps"), QJsonArray{stepJson(1, QStringLiteral("Set up job"), QStringLiteral("completed"), QStringLiteral("success"),
+                                                                        QStringLiteral("2026-12-09T10:00:10Z"), QStringLiteral("2026-12-09T10:00:12Z")),
+                                                               stepJson(2, QStringLiteral("Build"), QStringLiteral("in_progress"), {},
+                                                                        QStringLiteral("2026-12-09T10:00:12Z"), {})}}};
+    return {{QStringLiteral("total_count"), 2}, {QStringLiteral("jobs"), QJsonArray{linux, sanitizers}}};
+}
+
+// AW-01: the repository's workflows: CI and a disabled Nightly.
+inline QJsonObject workflowsJson() {
+    auto one = [](qint64 id, const QString& name, const QString& path, const QString& state) {
+        return QJsonObject{{QStringLiteral("id"), double(id)}, {QStringLiteral("name"), name}, {QStringLiteral("path"), path},
+                           {QStringLiteral("state"), state},
+                           {QStringLiteral("html_url"), QStringLiteral("https://github.com/o/r/blob/main/") + path}};
+    };
+    return {{QStringLiteral("total_count"), 2},
+            {QStringLiteral("workflows"), QJsonArray{one(8, QStringLiteral("Nightly"), QStringLiteral(".github/workflows/nightly.yml"),
+                                                         QStringLiteral("disabled_manually")),
+                                                     one(7, QStringLiteral("CI"), QStringLiteral(".github/workflows/ci.yml"), QStringLiteral("active"))}}};
+}
+
+// DP-02: deployment `id` of commit m3rg3 to `environment`, and a status of it.
+inline QJsonObject deploymentJson(qint64 id, const QString& environment) {
+    return {{QStringLiteral("id"), double(id)}, {QStringLiteral("environment"), environment}, {QStringLiteral("sha"), QStringLiteral("m3rg3")},
+            {QStringLiteral("ref"), QStringLiteral("develop")}, {QStringLiteral("creator"), user(QStringLiteral("github-actions[bot]"))},
+            {QStringLiteral("created_at"), QStringLiteral("2026-12-09T10:05:00Z")}};
+}
+
+inline QJsonObject deploymentStatusJson(const QString& state, const QString& url = {}) {
+    return {{QStringLiteral("state"), state}, {QStringLiteral("environment_url"), url},
+            {QStringLiteral("log_url"), QStringLiteral("https://github.com/o/r/actions/runs/5")},
+            {QStringLiteral("created_at"), QStringLiteral("2026-12-09T10:06:00Z")}};
+}
+
 }  // namespace githubfixtures

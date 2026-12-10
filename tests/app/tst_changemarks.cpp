@@ -21,6 +21,7 @@
 
 #include <Scintilla.h>
 
+#include "app/GitBase.h"
 #include "app/SettingsStore.h"
 #include "editor/EditorView.h"
 #include "ui/ChangeMarkers.h"
@@ -319,6 +320,40 @@ private slots:
         QVERIFY(run({QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"), QStringLiteral("second")}));
         QTRY_COMPARE_WITH_TIMEOUT(shown(QStringLiteral("new.txt")), QStringLiteral("new.txt"), kTimeout);
         QCOMPARE(shown(QStringLiteral("src/main.c")), QStringLiteral("main.c"));
+    }
+
+    // DG-12: as `git status`, the status keeps in the index that a file whose times changed
+    // has the same content, so the next one does not read it again (a tracked image of 1 GB
+    // was hashed at each refresh, on every core).
+    void statusRefreshesTheIndex() {
+        const QString git = QStandardPaths::findExecutable(QStringLiteral("git"));
+        if (git.isEmpty()) QSKIP("git is not installed");
+        const QString repo = root_ + QStringLiteral("/refresh");
+        QVERIFY(writeFile(repo + QStringLiteral("/big.bin"), QByteArray(1 << 20, 'x')));
+        auto run = [&](const QStringList& args, QByteArray* out = nullptr) {
+            QProcess p;
+            p.setWorkingDirectory(repo);
+            p.start(git, QStringList{QStringLiteral("-c"), QStringLiteral("user.name=t"), QStringLiteral("-c"),
+                                     QStringLiteral("user.email=t@example.com")} + args);
+            const bool ok = p.waitForFinished(20000) && p.exitCode() == 0;
+            if (out) *out = p.readAllStandardOutput();
+            return ok;
+        };
+        QVERIFY(run({QStringLiteral("init"), QStringLiteral("-q")}));
+        QVERIFY(run({QStringLiteral("add"), QStringLiteral(".")}));
+        QVERIFY(run({QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"), QStringLiteral("first")}));
+        // Its times changed, not its content: the index no longer vouches for it.
+        QFile file(repo + QStringLiteral("/big.bin"));
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(-3600), QFileDevice::FileModificationTime));
+        file.close();
+        QByteArray stale;
+        QVERIFY(run({QStringLiteral("diff-files"), QStringLiteral("--name-only")}, &stale));  // does not refresh the index
+        QCOMPARE(stale.trimmed(), QByteArray("big.bin"));
+        QVERIFY(git::status(repo, git::Backend::Builtin).isEmpty());  // unchanged
+        QByteArray after;
+        QVERIFY(run({QStringLiteral("diff-files"), QStringLiteral("--name-only")}, &after));
+        QCOMPARE(after.trimmed(), QByteArray());  // the index knows now
     }
 
     // DG-13: the document beside its base, read-only at the left, compared.

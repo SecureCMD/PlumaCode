@@ -16,6 +16,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QTimer>
 #include <QHash>
@@ -29,6 +30,12 @@
 #include <QProgressDialog>
 #include <QMimeData>
 #include <QPushButton>
+#include <QSysInfo>
+#include <QSvgRenderer>
+#include <QGraphicsOpacityEffect>
+#include <QDialog>
+#include <QHBoxLayout>
+#include <QPixmap>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QScrollBar>
@@ -52,6 +59,7 @@
 #include <QPointer>
 #include <QScopedValueRollback>
 #include <QScrollArea>
+#include <QLocale>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyleHints>
@@ -60,9 +68,11 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <cstring>
 #include <tuple>
 
 #include "app/CommandLine.h"
+#include "core/SystemMemory.h"
 #include "app/GitBase.h"
 #include "core/LineDiff.h"
 #include "core/ThemeImport.h"
@@ -75,6 +85,7 @@
 #include "ui/git/RepositoryWindow.h"
 #include "fs/FileSystem.h"
 #include "editor/EditorView.h"
+#include "editor/LargeTextView.h"
 #include "markdown/MarkdownView.h"
 #include "macos/MacWindows.h"
 #include "markdown/MdOutline.h"
@@ -314,6 +325,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             if (group != tabs_ && group->isAncestorOf(now)) setActiveGroup(group);
     });
     connect(statusBar_, &StatusBar::markdownModeToggleRequested, this, &MainWindow::toggleMarkdownMode);
+    connect(statusBar_, &StatusBar::viewSwitchRequested, this, &MainWindow::switchView);
     connect(statusBar_, &StatusBar::branchClicked, this, &MainWindow::switchBranch);
     connect(statusBar_, &StatusBar::reopenRequested, this, [this](plumacode::Encoding encoding) {
         if (DocumentTab* tab = currentDocument()) reopen(tab, encoding);
@@ -1432,35 +1444,44 @@ void MainWindow::createMenus() {
     using ViewFn = std::function<void(QTextEdit*)>;
     using EditorFn = std::function<void(EditorView*)>;
     using HexFn = std::function<void(HexView*)>;
-    auto editCommand = [this, edit, command](const char* id, const QString& text, FieldFn field, ViewFn markdown, EditorFn code, HexFn hex) {
-        command(edit, id, text, [this, field, markdown, code, hex] {
+    using LargeFn = std::function<void(LargeTextView*)>;
+    auto editCommand = [this, edit, command](const char* id, const QString& text, FieldFn field, ViewFn markdown, EditorFn code, HexFn hex,
+                                             LargeFn large) {
+        command(edit, id, text, [this, field, markdown, code, hex, large] {
             if (auto* line = qobject_cast<QLineEdit*>(QApplication::focusWidget())) {
                 field(line);
             } else if (DocumentTab* tab = currentDocument()) {
-                if (HexEditor* h = tab->hexEditor()) hex(h->view());
+                if (LargeTextView* l = tab->largeView()) large(l);  // JS-05
+                else if (HexEditor* h = tab->hexEditor()) hex(h->view());
                 else if (plumamd::MarkdownView* view = tab->markdownView()) markdown(view);
                 else code(tab->editor());
             }
         });
     };
     auto message = [](int message) { return [message](EditorView* e) { e->send(message); }; };
-    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo, message(SCI_UNDO), &HexView::undo);
-    editCommand("redo", tr("&Redo"), &QLineEdit::redo, &QTextEdit::redo, message(SCI_REDO), &HexView::redo);
+    editCommand("undo", tr("&Undo"), &QLineEdit::undo, &QTextEdit::undo,
+                [this](EditorView* e) {
+                    // JS-06: at the start of a text formatted from the large file view, back to it.
+                    if (DocumentTab* tab = currentDocument(); tab && tab->undoIntoLarge()) return;
+                    e->send(SCI_UNDO);
+                },
+                &HexView::undo, &LargeTextView::undo);
+    editCommand("redo", tr("&Redo"), &QLineEdit::redo, &QTextEdit::redo, message(SCI_REDO), &HexView::redo, &LargeTextView::redo);
     edit->addSeparator();
     // As in Sublime, with nothing selected they cut or copy the whole line (and pasting it
     // then inserts it as a line above the caret).
-    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, &EditorView::cut, &HexView::cut);
-    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, &EditorView::copy, &HexView::copy);
-    editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, &EditorView::paste, &HexView::paste);
+    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, &EditorView::cut, &HexView::cut, &LargeTextView::cut);
+    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, &EditorView::copy, &HexView::copy, &LargeTextView::copy);
+    editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, &EditorView::paste, &HexView::paste, &LargeTextView::paste);
     edit->addSeparator();
-    editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, message(SCI_SELECTALL), &HexView::selectAll);
+    editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, message(SCI_SELECTALL), &HexView::selectAll, &LargeTextView::selectAll);
     edit->addSeparator();
     // Commands of the code editor; the Markdown view does not have them.
     using CodeFn = std::function<void(EditorView*)>;
     auto codeCommand = [this, command](QMenu* menu, const char* id, const QString& text, CodeFn fn) {
         return command(menu, id, text, [this, fn] {
             DocumentTab* tab = currentDocument();
-            if (tab && !tab->isMarkdownView() && !tab->isHexView()) fn(tab->editor());
+            if (tab && !tab->isMarkdownView() && !tab->isHexView() && !tab->isLargeView()) fn(tab->editor());
         });
     };
     codeCommand(edit, "toggle_comment", tr("Toggle Comme&nt"), &EditorView::toggleComment);
@@ -1487,6 +1508,18 @@ void MainWindow::createMenus() {
     codeCommand(folding, "unfold_all", tr("Unfold A&ll"), &EditorView::unfoldAll);
     // E-06.
     codeCommand(edit, "move_to_brackets", tr("Go to &Matching Bracket"), &EditorView::goToMatchingBracket);
+    // JS-03: only on JSON (moving whitespace would break other code).
+    auto reformatJson = [this](bool minify) {
+        return [this, minify](EditorView* editor) {
+            if (!editor->language().lexer || std::strcmp(editor->language().lexer, "json") != 0) {
+                statusBar_->showMessage(tr("Only a JSON document can be formatted or minified."), 5000);
+                return;
+            }
+            currentDocument()->reformatJson(minify);
+        };
+    };
+    codeCommand(edit, "format_json", tr("Format &JSON"), reformatJson(false));
+    codeCommand(edit, "minify_json", tr("Minif&y JSON"), reformatJson(true));
 
     // HX-13..HX-15: the hex editor's tools on the selected bytes; only there.
     using HexToolFn = std::function<void(HexEditor*)>;
@@ -1727,12 +1760,20 @@ void MainWindow::createMenus() {
         DocumentTab* tab = currentDocument();
         return tab ? tab->hexEditor() : nullptr;
     };
-    command(find, "show_find", tr("&Find…"), [this, hex] {
-        if (HexEditor* h = hex()) h->openFind();
+    // JS-05: and in the large file view, its own.
+    auto large = [this]() -> LargeTextView* {
+        DocumentTab* tab = currentDocument();
+        return tab ? tab->largeView() : nullptr;
+    };
+    command(find, "show_find", tr("&Find…"), [this, hex, large] {
+        if (LargeTextView* l = large()) l->showFindBar();
+        else if (HexEditor* h = hex()) h->openFind();
         else findBar()->showFind();
     });
-    command(find, "find_next", tr("Find &Next"), [this, hex] {
-        if (HexEditor* h = hex()) {
+    command(find, "find_next", tr("Find &Next"), [this, hex, large] {
+        if (LargeTextView* l = large()) {
+            l->findAgain(true);
+        } else if (HexEditor* h = hex()) {
             if (!h->findNext(true)) h->openFind();
         } else if (findBar()->findField()->text().isEmpty()) {
             findBar()->showFind();
@@ -1740,8 +1781,10 @@ void MainWindow::createMenus() {
             findBar()->findNext();
         }
     });
-    command(find, "find_prev", tr("Find &Previous"), [this, hex] {
-        if (HexEditor* h = hex()) {
+    command(find, "find_prev", tr("Find &Previous"), [this, hex, large] {
+        if (LargeTextView* l = large()) {
+            l->findAgain(false);
+        } else if (HexEditor* h = hex()) {
             if (!h->findNext(false)) h->openFind();
         } else if (findBar()->findField()->text().isEmpty()) {
             findBar()->showFind();
@@ -1779,8 +1822,9 @@ void MainWindow::createMenus() {
     });
     find->addSeparator();
     command(find, "goto_anything", tr("Goto &Anything…"), [this] { showGotoAnything(); });
-    command(find, "goto_line", tr("&Go to Line…"), [this, hex] {
-        if (HexEditor* h = hex()) h->openGoTo();  // HX-08: an offset
+    command(find, "goto_line", tr("&Go to Line…"), [this, hex, large] {
+        if (LargeTextView* l = large()) l->showGoToBar();
+        else if (HexEditor* h = hex()) h->openGoTo();  // HX-08: an offset
         else goToLineBar()->open();
     });
 
@@ -1819,6 +1863,12 @@ void MainWindow::createMenus() {
         currentChanged();
     });
     hexAction_->setCheckable(true);
+    // JS-05: the file in the large file view, or back in the code editor.
+    // LV-01: also the status bar's switch.
+    largeViewAction_ = command(view, "toggle_large_view", tr("Large File View"), [this] {
+        if (DocumentTab* tab = currentDocument()) switchView(!tab->isLargeView());
+    });
+    largeViewAction_->setCheckable(true);
     // HX-05: writing over the bytes or inserting them (Insert, where there is that key); in the
     // code editor, over the text.
     command(view, "toggle_overwrite", tr("Overwrite"), [this, hex] {
@@ -1974,6 +2024,118 @@ void MainWindow::createMenus() {
     command(help, "show_keys", tr("&Keys and Commands…"), [this] { showKeysHelp(); });
     // T-10: every colour of the theme at once, to see it while editing it.
     command(help, "theme_sample", tr("Theme &Sample"), [this] { openThemeSample(); });
+    // AB-01: the version, in Help on every system (NoRole: macOS would move it out by its
+    // text); on macOS also where its apps have it, the application menu.
+    help->addSeparator();
+    command(help, "about", tr("&About PlumaCode"), [this] { showAbout(); })->setMenuRole(QAction::NoRole);
+#ifdef Q_OS_MACOS
+    help->addAction(tr("About PlumaCode"), this, [this] { showAbout(); })->setMenuRole(QAction::AboutRole);
+#endif
+}
+
+QString MainWindow::aboutText() {
+    const QString version = QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral(PLUMACODE_VERSION)
+                                                                             : QCoreApplication::applicationVersion();
+    return QStringLiteral("PlumaCode %1 (Qt %2, %3, %4)")
+        .arg(version, QString::fromLatin1(qVersion()), QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture());
+}
+
+void MainWindow::showAbout() {
+    // A window of its own, as macOS apps have it, not modal: one at a time.
+    if (aboutDialog_) {
+        aboutDialog_->raise();
+        aboutDialog_->activateWindow();
+        return;
+    }
+    auto* dialog = new QDialog(this);
+    aboutDialog_ = dialog;
+    dialog->setObjectName(QStringLiteral("aboutDialog"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("About PlumaCode"));
+    auto* layout = new QVBoxLayout(dialog);
+    layout->setContentsMargins(40, 32, 40, 24);
+    layout->setSpacing(0);
+
+    // The logo, drawn from its SVG at the screen's resolution.
+    const int side = 128;
+    const qreal ratio = devicePixelRatioF();
+    QPixmap logo(QSize(side, side) * ratio);
+    logo.fill(Qt::transparent);
+    {
+        QPainter painter(&logo);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QSvgRenderer(QStringLiteral(":/logo/plumacode.svg")).render(&painter);
+    }
+    logo.setDevicePixelRatio(ratio);
+    auto* icon = new QLabel(dialog);
+    icon->setPixmap(logo);
+    icon->setAlignment(Qt::AlignCenter);
+    icon->setAccessibleName(QStringLiteral("PlumaCode"));
+    layout->addWidget(icon);
+    layout->addSpacing(16);
+
+    // Sizes in each label's own style sheet: the theme's (U-03) sets the window's font and
+    // would win over setFont().
+    const qreal base = dialog->font().pointSizeF() > 0 ? dialog->font().pointSizeF() : 13;
+    auto* name = new QLabel(QStringLiteral("PlumaCode"), dialog);
+    name->setStyleSheet(QStringLiteral("font-size: %1pt; font-weight: 600;").arg(base * 1.9));
+    name->setAlignment(Qt::AlignCenter);
+    layout->addWidget(name);
+    layout->addSpacing(4);
+
+    const QString version = QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral(PLUMACODE_VERSION)
+                                                                             : QCoreApplication::applicationVersion();
+    auto* versionLabel = new QLabel(tr("Version %1").arg(version), dialog);
+    versionLabel->setObjectName(QStringLiteral("aboutVersion"));
+    versionLabel->setStyleSheet(QStringLiteral("font-size: %1pt;").arg(base * 1.15));
+    versionLabel->setAlignment(Qt::AlignCenter);
+    versionLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(versionLabel);
+    layout->addSpacing(18);
+
+    // The details, quieter (by opacity: the theme sets the colours).
+    auto addQuiet = [&](const QString& text) {
+        auto* label = new QLabel(text, dialog);
+        label->setStyleSheet(QStringLiteral("font-size: %1pt;").arg(base * 0.9));
+        auto* faint = new QGraphicsOpacityEffect(label);
+        faint->setOpacity(0.6);
+        label->setGraphicsEffect(faint);
+        label->setAlignment(Qt::AlignCenter);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        layout->addWidget(label);
+        return label;
+    };
+    addQuiet(tr("Qt %1 · %2 · %3").arg(QString::fromLatin1(qVersion()), QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture()));
+    layout->addSpacing(4);
+    addQuiet(QStringLiteral("© 2026 SECURE CODE METADYNAMICS SL · MIT"));
+    layout->addSpacing(24);
+
+    // For a bug report: the version and where it runs, as one line of text.
+    auto* buttons = new QHBoxLayout;
+    buttons->addStretch();
+    auto* copy = new QPushButton(tr("Copy"), dialog);
+    copy->setObjectName(QStringLiteral("aboutCopy"));
+    copy->setAutoDefault(false);
+    connect(copy, &QPushButton::clicked, dialog, [copy] {
+        QGuiApplication::clipboard()->setText(aboutText());
+        copy->setText(tr("Copied"));
+        QTimer::singleShot(1500, copy, [copy] { copy->setText(tr("Copy")); });
+    });
+    auto* close = new QPushButton(tr("OK"), dialog);
+    close->setDefault(true);
+    connect(close, &QPushButton::clicked, dialog, &QDialog::accept);
+    for (QPushButton* button : {copy, close}) button->setMinimumWidth(96);
+    buttons->setSpacing(10);
+    buttons->addWidget(copy);
+    buttons->addWidget(close);
+    buttons->addStretch();
+    layout->addLayout(buttons);
+
+    dialog->setMinimumWidth(380);
+    dialog->layout()->setSizeConstraint(QLayout::SetFixedSize);
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
 }
 
 QMenuBar* MainWindow::windowMenuBar() {
@@ -3078,6 +3240,14 @@ void MainWindow::refreshTreeStatus() {
         connect(statusTimer_, &QTimer::timeout, this, &MainWindow::refreshTreeStatus);
         connect(indexer_, &plumacode::FileIndexer::filesChanged, statusTimer_, qOverload<>(&QTimer::start));
     }
+    // One at a time: a refresh can take long (hashing large files), and the changes it hears of
+    // meanwhile would start more, each reading every repository again. Once more after it.
+    if (statusRunning_) {
+        statusAgain_ = true;
+        return;
+    }
+    statusRunning_ = true;
+    statusAgain_ = false;
     const git::Backend backend = s.git == plumacode::Settings::Git::System ? git::Backend::System : git::Backend::Builtin;
     const QString folder = folder_;
     const QString program = s.gitPath;
@@ -3109,7 +3279,10 @@ void MainWindow::refreshTreeStatus() {
             }
         }
         QMetaObject::invokeMethod(qApp, [self, folder, status, gitDirs] {
-            if (!self || self->folder_ != folder || !self->sideBar_) return;
+            if (!self) return;
+            self->statusRunning_ = false;
+            if (self->statusAgain_ && self->statusTimer_) self->statusTimer_->start();
+            if (self->folder_ != folder || !self->sideBar_) return;
             self->sideBar_->setStatus(status, QColor::fromRgb(self->theme_.editor.diffModified), QColor::fromRgb(self->theme_.editor.diffAdded));
             // The repositories' index and HEAD change with git add, commits and checkouts.
             if (gitDirs.isEmpty()) return;
@@ -3662,6 +3835,16 @@ void MainWindow::showTab(DocumentTab* tab) {
     if (!group) return;
     group->setCurrentWidget(tab);
     setActiveGroup(group);
+    // A file opened into the empty tab that was already current: no tab change to hide the
+    // start screen (opened from Finder or `open -a` once it shows).
+    leaveStartScreenIfOpen();
+}
+
+void MainWindow::leaveStartScreenIfOpen() {
+    // WS-10: the start screen goes once something is open.
+    if (!startScreen_ || startScreen_->isHidden()) return;
+    const QList<DocumentTab*> docs = documents();
+    if (!folder_.isEmpty() || docs.size() > 1 || (docs.size() == 1 && !docs.first()->isPristine())) hideStartScreen();
 }
 
 void MainWindow::applyLayout(const QJsonObject& tree) {
@@ -3973,6 +4156,7 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     connect(tab, &DocumentTab::linkActivated, this, [this, tab](const QString& url) { openLink(tab, url); });
     connect(tab, &DocumentTab::formatChanged, this, [this, tab] {
         if (hexAction_ && tab == currentDocument()) hexAction_->setChecked(tab->isHexView());  // HX-09
+        if (largeViewAction_ && tab == currentDocument()) largeViewAction_->setChecked(tab->isLargeView());
         if (tab == currentDocument())
             for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab->isHexView());
     });
@@ -4068,6 +4252,23 @@ bool MainWindow::openFile(const QString& path) {
         return false;
     }
 
+    // JS-04: a text file that would take most of the memory: the large file view (JS-05) or the
+    // hex editor read it as shown.
+    bool inHex = false, inLarge = false;
+    constexpr qint64 kLargeFile = qint64(64) << 20;
+    if (info.exists() && info.size() >= kLargeFile) {
+        const qint64 needed = DocumentTab::editorMemoryFor(absolute);
+        const qint64 memory = physicalMemory();
+        if (memory > 0 && needed > memory / 10 * 6) {
+            switch (askToOpenHuge(absolute, info.size(), needed, memory)) {
+            case HugeFileAnswer::Cancel: return false;
+            case HugeFileAnswer::Large: inLarge = true; break;
+            case HugeFileAnswer::Hex: inHex = true; break;
+            case HugeFileAnswer::Open: break;
+            }
+        }
+    }
+
     // An untitled, untouched tab is replaced instead of left behind.
     DocumentTab* current = currentDocument();
     DocumentTab* tab = current && current->isPristine() ? current : nullptr;
@@ -4079,7 +4280,10 @@ bool MainWindow::openFile(const QString& path) {
         tab->startNew(absolute);
     } else {
         QString error;
-        const DocumentTab::LoadResult result = tab->load(absolute, &error);  // HX-02: binaries in hex
+        const DocumentTab::LoadResult result =
+            inLarge ? tab->loadInLargeView(absolute, &error)
+            : inHex ? tab->loadInHex(absolute, &error)
+                    : tab->load(absolute, &error);  // HX-02: binaries in hex
         if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
             showError(tr("Open File"), tr("Cannot open %1:\n%2").arg(QDir::toNativeSeparators(absolute), error));
             ok = false;
@@ -4516,13 +4720,10 @@ void MainWindow::markActiveGroup() {
 
 void MainWindow::currentChanged() {
     markActiveGroup();
-    // WS-10: the start screen goes once something is open.
-    if (startScreen_ && !startScreen_->isHidden()) {
-        const QList<DocumentTab*> docs = documents();
-        if (!folder_.isEmpty() || docs.size() > 1 || (docs.size() == 1 && !docs.first()->isPristine())) hideStartScreen();
-    }
+    leaveStartScreenIfOpen();
     DocumentTab* tab = currentDocument();
     if (hexAction_) hexAction_->setChecked(tab && tab->isHexView());
+    if (largeViewAction_) largeViewAction_->setChecked(tab && tab->isLargeView());
     for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab && tab->isHexView());
     if (tab) {
         checkDisk(tab);
@@ -4586,6 +4787,12 @@ void MainWindow::updateTitle() {
     setWindowTitle(tab->fileName() + QStringLiteral("[*]") + folder + QStringLiteral(" — PlumaCode"));
 }
 
+bool MainWindow::confirmCloseLarge() {
+    for (DocumentTab* tab : documents())
+        if (tab->isLargeView() && !tab->holdsLargeTextInMemory() && !confirmClose(tab)) return false;
+    return true;
+}
+
 bool MainWindow::confirmCloseAll() {
     for (DocumentTab* tab : documents())
         if (!confirmClose(tab)) return false;
@@ -4609,7 +4816,10 @@ bool MainWindow::acceptClose() {
         // WS-04, WS-06: a window with a folder keeps its state with the folder; with hot exit
         // also its unsaved changes, without asking.
         if (!folder_.isEmpty() && session_) {
-            if (settings_->settings().hotExit && saveFolderState(true)) return true;
+            if (settings_->settings().hotExit) {
+                if (!confirmCloseLarge()) return false;
+                if (saveFolderState(true)) return true;
+            }
             if (!confirmCloseAll()) return false;
             saveFolderState(false);
             return true;
@@ -4617,7 +4827,10 @@ bool MainWindow::acceptClose() {
         return confirmCloseAll();
     }
     // F-06, hot exit: the session keeps the unsaved changes; nothing to ask.
-    if (session_ && settings_->settings().hotExit && session_->save(this, true)) return true;
+    if (session_ && settings_->settings().hotExit) {
+        if (!confirmCloseLarge()) return false;
+        if (session_->save(this, true)) return true;
+    }
     if (!confirmCloseAll()) return false;
     if (session_) session_->save(this, false);  // the open files, for next time
     return true;
@@ -4646,7 +4859,10 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
             list.append(s);
             continue;
         }
-        const bool modified = tab->isModified() && withUnsaved;
+        // JS-05: the large file view's changes are not kept (its text is not read whole), unless
+        // it holds that text in memory (JS-06: a minified text).
+        const std::optional<QByteArray> inMemory = withUnsaved ? tab->largeTextInMemory() : std::nullopt;
+        const bool modified = tab->isModified() && withUnsaved && (!tab->isLargeView() || inMemory);
         if (tab->isUntitled() && !modified) continue;
         if (tab->isLoading()) {
             // Still loading: its file, without a position.
@@ -4663,10 +4879,13 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
         s.doc.language = tab->language().name;
         s.doc.stamp = tab->diskStamp();
         s.doc.hex = tab->isHexView();
+        s.doc.large = tab->isLargeView();
+        if (LargeTextView* l = tab->largeView()) s.view = {qsizetype(l->anchor()), qsizetype(l->caret()), qsizetype(l->top())};
         s.modified = modified;
-        if (modified) s.doc.text = tab->content();
+        if (modified) s.doc.text = inMemory ? *inMemory : tab->content();
         if (tab->isMarkdownView()) s.markdownSource = tab->markdownSourceMode() ? 1 : 0;
         if (TextTarget* target = tab->textTarget()) s.view = target->viewState();
+        if (withUnsaved) s.history = tab->history();  // UH-01: undo after the next start too
         if (HexEditor* h = tab->hexEditor()) {
             // HX-17: in hex, the caret's offset and the bookmarks.
             const HexView* v = h->view();
@@ -4711,7 +4930,7 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
                 tab->restore(path, s.doc.format, s.doc.language, s.doc.text, s.doc.stamp, s.doc.hex);
             } else {
                 QString error;
-                const DocumentTab::LoadResult result = tab->load(path, &error);
+                const DocumentTab::LoadResult result = s.doc.large ? tab->loadInLargeView(path, &error) : tab->load(path, &error);
                 if (result != DocumentTab::LoadResult::Ok && result != DocumentTab::LoadResult::Loading) {
                     groupOf(tab)->removeTab(groupOf(tab)->indexOf(tab));
                     tab->deleteLater();
@@ -4726,9 +4945,16 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
             const QList<plumacode::hextools::Bookmark> bookmarks = s.bookmarks;
             const quint64 baseAddress = s.baseAddress;
             const QString charTable = s.charTable;
-            auto place = [this, tab, view, bookmarks, baseAddress, charTable] {
+            const DocumentTab::History history = s.history;
+            const DocumentTab::DiskStamp stamp = s.doc.stamp;
+            auto place = [this, tab, view, bookmarks, baseAddress, charTable, history, stamp] {
+                tab->restoreHistory(history, stamp);  // UH-01
                 applyRememberedMarkdownMode(tab);
                 if (TextTarget* target = tab->textTarget()) target->restoreViewState(view);
+                if (LargeTextView* l = tab->largeView()) {
+                    l->setSelection(view.anchor, view.caret);
+                    l->scrollTo(view.scroll);
+                }
                 if (HexEditor* h = tab->hexEditor()) {
                     h->view()->setBookmarks(bookmarks);
                     h->view()->setBaseAddress(baseAddress);
@@ -5092,6 +5318,75 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     default: break;
     }
     return QMainWindow::eventFilter(watched, event);
+}
+
+namespace {
+qint64 givenMemory = 0;
+}
+
+qint64 MainWindow::physicalMemory() {
+    return givenMemory > 0 ? givenMemory : plumacode::physicalMemory();
+}
+
+void MainWindow::setPhysicalMemory(qint64 bytes) {
+    givenMemory = bytes;
+}
+
+bool MainWindow::switchView(bool large) {
+    DocumentTab* tab = currentDocument();
+    if (!tab || tab->isLargeView() == large) {
+        currentChanged();  // the switch shows the view it is in
+        return false;
+    }
+    QString error;
+    bool ok = false;
+    if (large) {
+        ok = tab->showInLargeView(&error);
+    } else {
+        if (const QString why = tab->viewSwitchBlocked(); !why.isEmpty()) {
+            error = why;
+        } else if (const qint64 longest = tab->longLineForEditor(); longest > 0) {
+            // LV-02: the code editor lays a line out whole at each key (about 0.45 s a MB).
+            const double mb = double(longest) / (1024 * 1024);
+            QMessageBox box(QMessageBox::Warning, tr("Code Editor"),
+                            tr("This text has a line of %1 MB. In the code editor each key in it takes about %2 s.")
+                                .arg(QLocale().toString(mb, 'f', 1), QLocale().toString(std::max(0.1, mb * 0.45), 'f', 1)),
+                            QMessageBox::Cancel, this);
+            box.setObjectName(QStringLiteral("longLineQuestion"));
+            box.setInformativeText(tr("The large file view stays fast with lines of any length."));
+            QPushButton* open = box.addButton(tr("Open in the Code Editor"), QMessageBox::AcceptRole);
+            open->setObjectName(QStringLiteral("openAnyway"));
+            box.setDefaultButton(qobject_cast<QPushButton*>(box.button(QMessageBox::Cancel)));
+            box.exec();
+            if (box.clickedButton() != open) {
+                currentChanged();
+                return false;
+            }
+        }
+        if (error.isEmpty()) ok = tab->showInCodeEditor(&error);
+    }
+    if (!ok && !error.isEmpty()) showError(tr("Large File View"), error);
+    currentChanged();
+    if (ok) tab->setFocus();
+    return ok;
+}
+
+MainWindow::HugeFileAnswer MainWindow::askToOpenHuge(const QString& path, qint64 size, qint64 needed, qint64 memory) {
+    auto gb = [](qint64 bytes) { return QLocale().toString(double(bytes) / (qint64(1) << 30), 'f', 1); };
+    QMessageBox box(QMessageBox::Warning, tr("Open File"),
+                    tr("%1 is %2 GB. As text it needs about %3 GB of memory, and this computer has %4 GB.")
+                        .arg(QFileInfo(path).fileName(), gb(size), gb(needed), gb(memory)),
+                    QMessageBox::Cancel, this);
+    box.setInformativeText(tr("The large file view and the hex editor read it as it is shown, with little memory."));
+    QPushButton* large = box.addButton(tr("Open in Large File View"), QMessageBox::AcceptRole);
+    QPushButton* hex = box.addButton(tr("Open in Hex Editor"), QMessageBox::AcceptRole);
+    QPushButton* anyway = box.addButton(tr("Open as Text Anyway"), QMessageBox::DestructiveRole);
+    box.setDefaultButton(large);
+    box.exec();
+    if (box.clickedButton() == large) return HugeFileAnswer::Large;
+    if (box.clickedButton() == hex) return HugeFileAnswer::Hex;
+    if (box.clickedButton() == anyway) return HugeFileAnswer::Open;
+    return HugeFileAnswer::Cancel;
 }
 
 MainWindow::Answer MainWindow::askToSave(DocumentTab* tab) {

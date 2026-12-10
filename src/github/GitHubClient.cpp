@@ -40,8 +40,10 @@ QString Client::urlOf(const QString& path) const {
     return base + path;
 }
 
-QNetworkReply* Client::start(const QByteArray& verb, const QString& url, const QByteArray& body, const QByteArray& accept) {
+QNetworkReply* Client::start(const QByteArray& verb, const QString& url, const QByteArray& body, const QByteArray& accept,
+                              bool followRedirects) {
     QNetworkRequest request{QUrl(url)};
+    if (!followRedirects) request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setRawHeader("Accept", accept.isEmpty() ? QByteArray("application/vnd.github+json") : accept);
     request.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
     request.setRawHeader("User-Agent", "PlumaCode");
@@ -133,6 +135,39 @@ void Client::send(const QByteArray& verb, const QString& path, const QJsonObject
     QPointer<Client> self(this);
     connect(reply, &QNetworkReply::finished, this, [self, reply, url, done] {
         if (self) self->finish(reply, url, false, done);
+    });
+}
+
+void Client::getText(const QString& path, TextDone done) {
+    const QString url = urlOf(path);
+    // By hand: the token goes to GitHub only.
+    QNetworkReply* reply = start("GET", url, QByteArray(), {}, false);
+    QPointer<Client> self(this);
+    connect(reply, &QNetworkReply::finished, this, [self, reply, url, done] {
+        reply->deleteLater();
+        if (!self) return;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QByteArray body = reply->readAll();
+        if (status >= 200 && status < 300) return done(body, {});
+        const QUrl to = reply->url().resolved(QUrl(QString::fromUtf8(reply->rawHeader("Location"))));
+        if (status < 300 || status >= 400 || !to.isValid() || to.isEmpty()) {
+            const QString networkError = status == 0 ? reply->errorString() : QString();
+            return done({}, Error{status, explain(status, body, networkError)});
+        }
+        // The signed address needs nothing else, and must not get the token.
+        QNetworkRequest request{to};
+        request.setRawHeader("User-Agent", "PlumaCode");
+        request.setTransferTimeout(60000);
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        ++self->requests_;
+        QNetworkReply* second = self->network_->get(request);
+        connect(second, &QNetworkReply::finished, self, [second, done] {
+            second->deleteLater();
+            const int status = second->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QByteArray body = second->readAll();
+            if (status >= 200 && status < 300) return done(body, {});
+            done({}, Error{status, explain(status, body, status == 0 ? second->errorString() : QString())});
+        });
     });
 }
 

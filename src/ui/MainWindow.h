@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QMainWindow>
+#include <QDialog>
 #include <QPointer>
 #include <QSet>
 #include <QString>
@@ -74,6 +75,8 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
+    // AB-01: the version and where it runs, one line (what About copies).
+    static QString aboutText();
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
 
@@ -111,6 +114,7 @@ public:
         DocumentTab::DiskStamp stamp;
         QString windowFolder;  // WS-08: the folder of the window it was in ("" for none)
         bool hex = false;      // HX-10: in the hex editor; `text` are its bytes
+        bool large = false;    // JS-05: in the large file view (never with `text`)
     };
     void restoreDocuments(const QList<RecoveredDocument>& recovered);
 
@@ -126,6 +130,7 @@ public:
         QList<plumacode::hextools::Bookmark> bookmarks;  // HX-17
         quint64 baseAddress = 0;                         // HX-26
         QString charTable;                               // HX-34: a .tbl file
+        DocumentTab::History history;                    // UH-01: with hot exit
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -142,6 +147,9 @@ public:
     WindowManager* manager() const { return manager_; }
     // Asks about each document with unsaved changes; false if the user cancelled.
     bool confirmCloseAll();
+    // JS-05: a document in the large file view keeps no copy of its unsaved changes, so closing
+    // with hot exit asks about those too.
+    bool confirmCloseLarge();
     // From now on closes without asking: the session already has everything (quitting).
     void setClosingForQuit() { closingForQuit_ = true; }
     // WS-04: keeps the window's state (tabs, groups, side bar, size; with `withUnsaved` its
@@ -228,6 +236,7 @@ public:
     void showStartScreen();
     void hideStartScreen();
     QWidget* startScreen() const { return startScreen_; }
+    QDialog* aboutDialog() const { return aboutDialog_; }
     QStringList recentCommands() const { return recentCommands_; }
     void setRecentCommands(const QStringList& commands) { recentCommands_ = commands; }
 
@@ -366,6 +375,7 @@ public:
     QList<DocumentTab*> recentTabs() const;
     // K-10: the keys of the zone with the focus and of every command (F1).
     void showKeysHelp();
+    void showAbout();
     QuickPanel* keysHelpPanel() const { return keysPanel_; }
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();
@@ -401,6 +411,9 @@ public:
     bool toggleMarkdownMode();
     // IM-01: an image file between the preview and its code.
     bool toggleImagePreview();
+    // LV-01, LV-02: the current document to the large file view (true) or to the code editor,
+    // asking first when a line is too long for the code editor. False if it stayed.
+    bool switchView(bool large);
     // MD-08: a link of `tab` (Cmd/Ctrl+click): web addresses go to the browser, local files
     // open in a tab (or in their application, if they are not text), "#heading" scrolls there.
     void openLink(DocumentTab* tab, const QString& url);
@@ -412,6 +425,11 @@ public:
     void refreshOutline();
 
     enum class Answer { Save, Discard, Cancel };
+    // JS-04: a text file that would take most of the memory as text.
+    enum class HugeFileAnswer { Large, Hex, Open, Cancel };
+    // The computer's memory (bytes); tests give their own (0: the system's again).
+    static qint64 physicalMemory();
+    static void setPhysicalMemory(qint64 bytes);
 
 signals:
     void documentAdded(DocumentTab* tab);
@@ -428,6 +446,7 @@ protected:
     void changeEvent(QEvent* event) override;
     // User prompts. Virtual so that tests can answer them.
     virtual Answer askToSave(DocumentTab* tab);
+    virtual HugeFileAnswer askToOpenHuge(const QString& path, qint64 size, qint64 needed, qint64 memory);
     virtual bool askSaveAsUtf8(DocumentTab* tab, const QString& reason);
     virtual QString askSavePath(DocumentTab* tab);
     virtual QStringList askOpenPaths();
@@ -468,6 +487,7 @@ private:
     bool writeTo(DocumentTab* tab, const QString& path);
     bool confirmClose(DocumentTab* tab);
     void currentChanged();
+    void leaveStartScreenIfOpen();
     void markActiveGroup();
     void updateTabTitles();
     void updateTitle();
@@ -499,6 +519,7 @@ private:
     MenuBarExtras* menuBarExtras_ = nullptr;  // MB-01
     QuickPanel* documentsPanel_ = nullptr;
     QuickPanel* recentPanel_ = nullptr;
+    QAction* largeViewAction_ = nullptr;  // LV-01, checked for a document in the large file view
     QAction* hexAction_ = nullptr;  // HX-09, checked for a document in the hex editor
     QList<QPointer<DocumentTab>> recentTabs_;    // by last use, most recent first
     QList<QPointer<DocumentTab>> recentShown_;   // what recentPanel_ lists, by its ids
@@ -513,6 +534,7 @@ private:
     QStringList themeValues_;
     bool themeSelectorPreviewing_ = false;  // T-18: the "theme" setting of each item of themesPanel_
     QWidget* startScreen_ = nullptr;
+    QPointer<QDialog> aboutDialog_;  // AB-01
     static QString recentText(const QString& path);
     QPointer<DocumentTab> peekTab_;  // DG-05: the document showing a change's original
     QList<QPointer<QAction>> keysActions_;
@@ -525,6 +547,8 @@ private:
     QuickPanel* moveToWindowPanel_ = nullptr;
     QList<std::pair<QPointer<DocumentTab>, QPointer<DocumentTab>>> comparisons_;  // G-13
     QTimer* statusTimer_ = nullptr;             // DG-12
+    bool statusRunning_ = false;                // one refresh at a time
+    bool statusAgain_ = false;                  // asked for while one ran: once more after it
     void linkComparison(DocumentTab* left, DocumentTab* right);
     QFileSystemWatcher* gitWatcher_ = nullptr;
     std::pair<MainWindow*, DocumentTab*> tabFromOtherWindow(const QMimeData* mime) const;

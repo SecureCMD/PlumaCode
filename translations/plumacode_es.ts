@@ -2,6 +2,29 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es" sourcelanguage="en">
 <context>
+    <name>Actions</name>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1 min %2 s</source>
+        <translation>%1 min %2 s</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 h %2 min</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Error: %1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Aviso: %1</translation>
+    </message>
+</context>
+<context>
     <name>BlameView</name>
     <message>
         <source>Blame — %1</source>
@@ -607,6 +630,86 @@
     <message>
         <source>The file changed on the server meanwhile: open it again.</source>
         <translation>El archivo ha cambiado en el servidor mientras tanto: vuelve a abrirlo.</translation>
+    </message>
+    <message>
+        <source>This JSON has a line of %1 MB: typing in it is slow. Formatted, with a value on each line, it is not.</source>
+        <translation>Este JSON tiene una línea de %1 MB: escribir en ella es lento. Formateado, con un valor en cada línea, no lo es.</translation>
+    </message>
+    <message>
+        <source>Format JSON</source>
+        <translation>Formatear JSON</translation>
+    </message>
+    <message>
+        <source>Keep It on One Line</source>
+        <translation>Dejarlo en una línea</translation>
+    </message>
+    <message>
+        <source>Minifying the JSON…</source>
+        <translation>Minificando el JSON…</translation>
+    </message>
+    <message>
+        <source>Formatting the JSON…</source>
+        <translation>Formateando el JSON…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>The JSON was not minified: %1</source>
+        <translation>No se ha minificado el JSON: %1</translation>
+    </message>
+    <message>
+        <source>The JSON was not formatted: %1</source>
+        <translation>No se ha formateado el JSON: %1</translation>
+    </message>
+    <message>
+        <source>Open in Large File View</source>
+        <translation>Abrir en la vista de archivos grandes</translation>
+    </message>
+    <message>
+        <source>The large file view opens files of this computer only.</source>
+        <translation>La vista de archivos grandes solo abre archivos de este equipo.</translation>
+    </message>
+    <message>
+        <source>A file in the large file view cannot be shown in hexadecimal.</source>
+        <translation>Un archivo de la vista de archivos grandes no se puede mostrar en hexadecimal.</translation>
+    </message>
+    <message>
+        <source>Save the file first: formatting it here cannot be undone past its changes.</source>
+        <translation>Guarda antes el archivo: formatearlo aquí no se puede deshacer más allá de sus cambios.</translation>
+    </message>
+    <message>
+        <source>This file is too large to format here.</source>
+        <translation>Este archivo es demasiado grande para formatearlo aquí.</translation>
+    </message>
+    <message>
+        <source>Open in the Code Editor</source>
+        <translation>Abrir en el editor de código</translation>
+    </message>
+    <message>
+        <source>This text has a line of %1 MB, too long for the code editor: it is shown in the large file view, where typing in it is fast.</source>
+        <translation>Este texto tiene una línea de %1 MB, demasiado larga para el editor de código: se muestra en la vista de archivos grandes, donde escribir en ella es rápido.</translation>
+    </message>
+    <message>
+        <source>A file in the large file view is saved on this computer only.</source>
+        <translation>Un archivo de la vista de archivos grandes solo se guarda en este equipo.</translation>
+    </message>
+    <message>
+        <source>Only text documents change view.</source>
+        <translation>Solo los documentos de texto cambian de vista.</translation>
+    </message>
+    <message>
+        <source>Wait until the document has loaded or saved.</source>
+        <translation>Espera a que el documento termine de cargarse o guardarse.</translation>
+    </message>
+    <message>
+        <source>The large file view shows UTF-8 text only; this document is %1.</source>
+        <translation>La vista de archivos grandes solo muestra texto UTF-8; este documento está en %1.</translation>
+    </message>
+    <message>
+        <source>This text is too large for the code editor.</source>
+        <translation>Este texto es demasiado grande para el editor de código.</translation>
     </message>
 </context>
 <context>
@@ -1485,6 +1588,14 @@ Doble clic para abrirlo</translation>
     <message>
         <source>The repository&apos;s pull requests on GitHub</source>
         <translation>Los pull requests del repositorio en GitHub</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>Actions</translation>
+    </message>
+    <message>
+        <source>The repository&apos;s GitHub Actions: its workflow runs, their jobs and steps</source>
+        <translation>Las GitHub Actions del repositorio: sus ejecuciones, sus jobs y sus pasos</translation>
     </message>
 </context>
 <context>
@@ -3070,6 +3181,25 @@ Doble clic para abrirlo</translation>
     </message>
 </context>
 <context>
+    <name>JsonFormat</name>
+    <message>
+        <source>A closing bracket on line %1 has no opening one.</source>
+        <translation>Un corchete o llave de cierre de la línea %1 no tiene el de apertura.</translation>
+    </message>
+    <message>
+        <source>A string on line %1 does not end.</source>
+        <translation>Una cadena de la línea %1 no termina.</translation>
+    </message>
+    <message>
+        <source>A bracket is not closed.</source>
+        <translation>Un corchete o llave no se cierra.</translation>
+    </message>
+    <message>
+        <source>%1 brackets are not closed.</source>
+        <translation>%1 corchetes o llaves no se cierran.</translation>
+    </message>
+</context>
+<context>
     <name>Jsonc</name>
     <message>
         <source>line %1: %2</source>
@@ -3109,6 +3239,37 @@ Doble clic para abrirlo</translation>
     <message>
         <source>%1: &quot;command&quot; must be the name of a command, or &quot;&quot; to unbind the keys</source>
         <translation>%1: &quot;command&quot; debe ser el nombre de un comando, o &quot;&quot; para quitar el atajo</translation>
+    </message>
+</context>
+<context>
+    <name>LargeTextView</name>
+    <message>
+        <source>Large file</source>
+        <translation>Archivo grande</translation>
+    </message>
+    <message>
+        <source>Match Case</source>
+        <translation>Distinguir mayúsculas</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Counting lines… %1%</source>
+        <translation>Contando líneas… %1 %</translation>
+    </message>
+    <message>
+        <source>Line number</source>
+        <translation>Número de línea</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Go to Line</source>
+        <translation>Ir a la línea</translation>
     </message>
 </context>
 <context>
@@ -4991,6 +5152,82 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>Repositories of the &amp;Folder</source>
         <translation>Repositorios de la &amp;carpeta</translation>
+    </message>
+    <message>
+        <source>Only a JSON document can be formatted or minified.</source>
+        <translation>Solo se puede formatear o minificar un documento JSON.</translation>
+    </message>
+    <message>
+        <source>Format &amp;JSON</source>
+        <translation>Formatear &amp;JSON</translation>
+    </message>
+    <message>
+        <source>Minif&amp;y JSON</source>
+        <translation>Mini&amp;ficar JSON</translation>
+    </message>
+    <message>
+        <source>%1 is %2 GB. As text it needs about %3 GB of memory, and this computer has %4 GB.</source>
+        <translation>%1 ocupa %2 GB. Como texto necesita unos %3 GB de memoria, y este equipo tiene %4 GB.</translation>
+    </message>
+    <message>
+        <source>Open in Hex Editor</source>
+        <translation>Abrir en el editor hexadecimal</translation>
+    </message>
+    <message>
+        <source>Open as Text Anyway</source>
+        <translation>Abrir como texto igualmente</translation>
+    </message>
+    <message>
+        <source>Large File View</source>
+        <translation>Vista de archivos grandes</translation>
+    </message>
+    <message>
+        <source>The large file view and the hex editor read it as it is shown, with little memory.</source>
+        <translation>La vista de archivos grandes y el editor hexadecimal lo leen a medida que se muestra, con poca memoria.</translation>
+    </message>
+    <message>
+        <source>Open in Large File View</source>
+        <translation>Abrir en la vista de archivos grandes</translation>
+    </message>
+    <message>
+        <source>&amp;About PlumaCode</source>
+        <translation>&amp;Acerca de PlumaCode</translation>
+    </message>
+    <message>
+        <source>About PlumaCode</source>
+        <translation>Acerca de PlumaCode</translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation>Versión %1</translation>
+    </message>
+    <message>
+        <source>Qt %1 · %2 · %3</source>
+        <translation>Qt %1 · %2 · %3</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Copiado</translation>
+    </message>
+    <message>
+        <source>Code Editor</source>
+        <translation>Editor de código</translation>
+    </message>
+    <message>
+        <source>This text has a line of %1 MB. In the code editor each key in it takes about %2 s.</source>
+        <translation>Este texto tiene una línea de %1 MB. En el editor de código cada tecla en ella tarda unos %2 s.</translation>
+    </message>
+    <message>
+        <source>The large file view stays fast with lines of any length.</source>
+        <translation>La vista de archivos grandes sigue siendo rápida con líneas de cualquier longitud.</translation>
+    </message>
+    <message>
+        <source>Open in the Code Editor</source>
+        <translation>Abrir en el editor de código</translation>
     </message>
 </context>
 <context>
@@ -6892,6 +7129,386 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>Open a Pull Re&amp;quest for %1…</source>
         <translation>Abrir un pull re&amp;quest de %1…</translation>
     </message>
+    <message>
+        <source>Show the runs in Actions</source>
+        <translation>Ver las ejecuciones en Actions</translation>
+    </message>
+    <message>
+        <source>%1 — GitHub Actions</source>
+        <translation>%1 — GitHub Actions</translation>
+    </message>
+    <message>
+        <source>GitHub Actions</source>
+        <translation>GitHub Actions</translation>
+    </message>
+    <message>
+        <source>GitHub will run %1 on %2 in a few seconds.</source>
+        <translation>GitHub lanzará %1 en %2 en unos segundos.</translation>
+    </message>
+</context>
+<context>
+    <name>RunFollower</name>
+    <message>
+        <source>No GitHub Actions ran for %1.</source>
+        <translation>No se ha ejecutado ninguna GitHub Action para %1.</translation>
+    </message>
+    <message>
+        <source>○ Waiting for GitHub Actions on %1…</source>
+        <translation>○ Esperando a las GitHub Actions de %1…</translation>
+    </message>
+    <message>
+        <source>● GitHub Actions on %1: %2 of %3 running · %4</source>
+        <translation>● GitHub Actions de %1: %2 de %3 en curso · %4</translation>
+    </message>
+    <message>
+        <source>✓ GitHub Actions on %1 passed</source>
+        <translation>✓ GitHub Actions de %1: todo bien</translation>
+    </message>
+    <message>
+        <source>⊘ GitHub Actions on %1 cancelled</source>
+        <translation>⊘ GitHub Actions de %1: canceladas</translation>
+    </message>
+    <message>
+        <source>✗ GitHub Actions on %1 failed: %2</source>
+        <translation>✗ GitHub Actions de %1: falló %2</translation>
+    </message>
+</context>
+<context>
+    <name>RunList</name>
+    <message>
+        <source>Succeeded</source>
+        <translation>Bien</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Falló</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Cancelado</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>En curso</translation>
+    </message>
+    <message>
+        <source>Queued</source>
+        <translation>En cola</translation>
+    </message>
+    <message>
+        <source>Skipped</source>
+        <translation>Omitido</translation>
+    </message>
+    <message>
+        <source>Neutral</source>
+        <translation>Neutro</translation>
+    </message>
+    <message>
+        <source>Push</source>
+        <translation>Push</translation>
+    </message>
+    <message>
+        <source>Pull request</source>
+        <translation>Pull request</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>Manual</translation>
+    </message>
+    <message>
+        <source>Scheduled</source>
+        <translation>Programado</translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation>Release</translation>
+    </message>
+    <message>
+        <source>All Branches</source>
+        <translation>Todas las ramas</translation>
+    </message>
+    <message>
+        <source>This Branch</source>
+        <translation>Esta rama</translation>
+    </message>
+    <message>
+        <source>Which runs</source>
+        <translation>Qué ejecuciones</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Ask GitHub again</source>
+        <translation>Preguntar otra vez a GitHub</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Estado</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Ejecución</translation>
+    </message>
+    <message>
+        <source>Branch</source>
+        <translation>Rama</translation>
+    </message>
+    <message>
+        <source>Event</source>
+        <translation>Evento</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tiempo</translation>
+    </message>
+    <message>
+        <source>Workflow runs</source>
+        <translation>Ejecuciones de workflows</translation>
+    </message>
+    <message>
+        <source>Sign in to GitHub to follow this repository&apos;s GitHub Actions.</source>
+        <translation>Inicia sesión en GitHub para seguir las GitHub Actions de este repositorio.</translation>
+    </message>
+    <message>
+        <source>&amp;Sign In to GitHub…</source>
+        <translation>&amp;Iniciar sesión en GitHub…</translation>
+    </message>
+    <message>
+        <source>Looking for your GitHub account…</source>
+        <translation>Buscando tu cuenta de GitHub…</translation>
+    </message>
+    <message>
+        <source>No workflow has run here yet.</source>
+        <translation>Todavía no se ha ejecutado ningún workflow aquí.</translation>
+    </message>
+    <message>
+        <source>All Workflows</source>
+        <translation>Todos los workflows</translation>
+    </message>
+    <message>
+        <source>Workflow</source>
+        <translation>Workflow</translation>
+    </message>
+    <message>
+        <source>%1 (disabled)</source>
+        <translation>%1 (desactivado)</translation>
+    </message>
+    <message>
+        <source>Run &amp;Workflow…</source>
+        <translation>Lanzar &amp;workflow…</translation>
+    </message>
+    <message>
+        <source>Choose a workflow to run it by hand</source>
+        <translation>Elige un workflow para lanzarlo a mano</translation>
+    </message>
+    <message>
+        <source>Run %1 by hand, on a branch</source>
+        <translation>Lanzar %1 a mano, en una rama</translation>
+    </message>
+    <message>
+        <source>%1 is disabled</source>
+        <translation>%1 está desactivado</translation>
+    </message>
+</context>
+<context>
+    <name>RunView</name>
+    <message>
+        <source>Choose a run to see its jobs.</source>
+        <translation>Elige una ejecución para ver sus jobs.</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Open on &amp;GitHub</source>
+        <translation>Abrir en &amp;GitHub</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Estado</translation>
+    </message>
+    <message>
+        <source>Job and step</source>
+        <translation>Job y paso</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tiempo</translation>
+    </message>
+    <message>
+        <source>Jobs</source>
+        <translation>Jobs</translation>
+    </message>
+    <message>
+        <source>Could not read the run.</source>
+        <translation>No se pudo leer la ejecución.</translation>
+    </message>
+    <message>
+        <source>%1 · %2 on %3 · commit %4</source>
+        <translation>%1 · %2 en %3 · commit %4</translation>
+    </message>
+    <message>
+        <source>attempt %1</source>
+        <translation>intento %1</translation>
+    </message>
+    <message>
+        <source>Deployments</source>
+        <translation>Deployments</translation>
+    </message>
+    <message>
+        <source>Environment</source>
+        <translation>Entorno</translation>
+    </message>
+    <message>
+        <source>Where</source>
+        <translation>Dónde</translation>
+    </message>
+    <message>
+        <source>When</source>
+        <translation>Cuándo</translation>
+    </message>
+    <message>
+        <source>Replaced by a later deployment</source>
+        <translation>Reemplazado por un deployment posterior</translation>
+    </message>
+    <message>
+        <source>Re-run &amp;Failed Jobs</source>
+        <translation>Relanzar los &amp;fallidos</translation>
+    </message>
+    <message>
+        <source>&amp;Cancel Run</source>
+        <translation>&amp;Cancelar ejecución</translation>
+    </message>
+    <message>
+        <source>Job log</source>
+        <translation>Log del job</translation>
+    </message>
+    <message>
+        <source>Log of %1</source>
+        <translation>Log de %1</translation>
+    </message>
+    <message>
+        <source>only its end, it is very long</source>
+        <translation>solo el final, es muy largo</translation>
+    </message>
+    <message>
+        <source>Could not read the log: %1</source>
+        <translation>No se pudo leer el log: %1</translation>
+    </message>
+    <message>
+        <source>The log is here once the job is done.</source>
+        <translation>El log aparece aquí cuando el job termina.</translation>
+    </message>
+    <message>
+        <source>Reading the log…</source>
+        <translation>Leyendo el log…</translation>
+    </message>
+    <message>
+        <source>Could not run the failed jobs again.</source>
+        <translation>No se pudieron relanzar los jobs fallidos.</translation>
+    </message>
+    <message>
+        <source>Could not cancel the run.</source>
+        <translation>No se pudo cancelar la ejecución.</translation>
+    </message>
+    <message>
+        <source>Attempt</source>
+        <translation>Intento</translation>
+    </message>
+    <message>
+        <source>&amp;Re-run Jobs</source>
+        <translation>&amp;Relanzar jobs</translation>
+    </message>
+    <message>
+        <source>Re-run &amp;All Jobs</source>
+        <translation>Relanzar &amp;todos los jobs</translation>
+    </message>
+    <message>
+        <source>With &amp;Debug Logging</source>
+        <translation>Con log de &amp;depuración</translation>
+    </message>
+    <message>
+        <source>The runner and the steps write more to the log</source>
+        <translation>El runner y los pasos escriben más en el log</translation>
+    </message>
+    <message>
+        <source>Re-run This Job</source>
+        <translation>Relanzar este job</translation>
+    </message>
+    <message>
+        <source>Open on GitHub</source>
+        <translation>Abrir en GitHub</translation>
+    </message>
+    <message>
+        <source>Could not run the job again.</source>
+        <translation>No se pudo relanzar el job.</translation>
+    </message>
+    <message>
+        <source>Could not run the jobs again.</source>
+        <translation>No se pudieron relanzar los jobs.</translation>
+    </message>
+    <message>
+        <source>Attempt %1 (latest)</source>
+        <translation>Intento %1 (el último)</translation>
+    </message>
+    <message>
+        <source>Attempt %1</source>
+        <translation>Intento %1</translation>
+    </message>
+</context>
+<context>
+    <name>RunWorkflowDialog</name>
+    <message>
+        <source>Run Workflow %1</source>
+        <translation>Lanzar el workflow %1</translation>
+    </message>
+    <message>
+        <source>Runs %1 (%2) by hand, with what the file asks for on the branch chosen.</source>
+        <translation>Lanza %1 (%2) a mano, con lo que pide su archivo en la rama elegida.</translation>
+    </message>
+    <message>
+        <source>&amp;Branch:</source>
+        <translation>&amp;Rama:</translation>
+    </message>
+    <message>
+        <source>&amp;Run Workflow</source>
+        <translation>&amp;Lanzar workflow</translation>
+    </message>
+    <message>
+        <source>Reading %1 on %2…</source>
+        <translation>Leyendo %1 en %2…</translation>
+    </message>
+    <message>
+        <source>The branch %1 has no %2.</source>
+        <translation>La rama %1 no tiene %2.</translation>
+    </message>
+    <message>
+        <source>Could not read the workflow: %1</source>
+        <translation>No se pudo leer el workflow: %1</translation>
+    </message>
+    <message>
+        <source>This workflow cannot be run by hand on %1: its file has no workflow_dispatch trigger.</source>
+        <translation>Este workflow no se puede lanzar a mano en %1: su archivo no tiene el disparador workflow_dispatch.</translation>
+    </message>
+    <message>
+        <source>It asks for nothing.</source>
+        <translation>No pide nada.</translation>
+    </message>
+    <message>
+        <source>An environment of the repository</source>
+        <translation>Un entorno del repositorio</translation>
+    </message>
+    <message>
+        <source>Asking GitHub…</source>
+        <translation>Pidiéndoselo a GitHub…</translation>
+    </message>
+    <message>
+        <source>GitHub did not run it: %1</source>
+        <translation>GitHub no lo lanzó: %1</translation>
+    </message>
 </context>
 <context>
     <name>Settings</name>
@@ -7181,6 +7798,26 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Who changed this line</source>
         <translation>Quién cambió esta línea</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Vista</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>The code editor: everything works, but very long lines or huge files are slow</source>
+        <translation>El editor de código: funciona todo, pero las líneas muy largas o los archivos enormes van lentos</translation>
+    </message>
+    <message>
+        <source>Large File</source>
+        <translation>Archivo grande</translation>
+    </message>
+    <message>
+        <source>The large file view: any size and any line length stay fast; no folding, git marks or multiple carets</source>
+        <translation>La vista de archivos grandes: rápida con cualquier tamaño y longitud de línea; sin plegado, marcas de git ni varios cursores</translation>
     </message>
 </context>
 <context>

@@ -15,14 +15,20 @@
 #include <algorithm>
 
 #include "editor/EditorView.h"
+#include "fs/FileSystem.h"
 #include "ui/DocumentTab.h"
 
 namespace {
 
 bool writeAtomically(const QString& path, const QByteArray& bytes) {
-    QSaveFile file(path);
-    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+    QString error;
+    return plumacode::writeAtomically(path, bytes, &error);  // in pieces (JS-04: over 2 GB)
 }
+
+// JS-04: a document this large is copied (on the GUI thread) and written at most once a
+// minute; a smaller one a second after a change, as before.
+constexpr qint64 kLargeDocument = qint64(256) << 20;
+constexpr qint64 kLargeEveryMs = 60000;
 
 QJsonObject describe(const DocumentTab* tab) {
     const plumacode::TextFormat& f = tab->format();
@@ -145,17 +151,26 @@ void RecoveryStore::writeDue() {
 void RecoveryStore::backup(DocumentTab* tab) {
     auto it = tracked_.find(tab);
     if (it == tracked_.end()) return;
-    if (!tab->isModified() || tab->isLoading()) {
+    // JS-05: a document in the large file view is not read whole for a copy, unless it holds
+    // its text in memory (JS-06).
+    const bool large = tab->isLargeView();
+    if (!tab->isModified() || tab->isLoading() || (large && !tab->holdsLargeTextInMemory())) {
         if (it->backedUp) remove(it->id);
         it->backedUp = false;
         return;
     }
+    if (tab->contentSize() >= kLargeDocument && it->lastWrite.isValid() && it->lastWrite.elapsed() < kLargeEveryMs) {
+        dirty_.insert(tab);
+        if (!timer_->isActive()) timer_->start(int(kLargeEveryMs - it->lastWrite.elapsed()));
+        return;
+    }
+    it->lastWrite.start();
     it->backedUp = true;
     const QDir session(session_);
     const QString textPath = session.filePath(it->id + QStringLiteral(".txt"));
     const QString metaPath = session.filePath(it->id + QStringLiteral(".json"));
     const QByteArray meta = QJsonDocument(describe(tab)).toJson(QJsonDocument::Compact);
-    QByteArray text = tab->content();  // a snapshot; the disk work is done off the GUI thread
+    QByteArray text = large ? tab->largeTextInMemory().value_or(QByteArray()) : tab->content();  // a snapshot; the disk work is done off the GUI thread
     writer_.start([this, textPath, metaPath, meta, text = std::move(text)] {
         // The text first: a copy is only recovered when its description exists.
         if (writeAtomically(textPath, text)) writeAtomically(metaPath, meta);

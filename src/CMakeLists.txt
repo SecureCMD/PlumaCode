@@ -32,10 +32,12 @@ qt_add_library(plumacore STATIC
     core/GitParse.cpp
     core/GitParse.h
     core/FuzzyMatcher.h
+    core/JsonFormat.cpp
     core/Jsonc.cpp
     core/Jsonc.h
     core/LanguageRegistry.cpp
     core/LineDiff.cpp
+    core/LineIndex.cpp
     core/ThemeImport.cpp
     core/ThemeImport.h
     core/WordDiff.cpp
@@ -47,6 +49,7 @@ qt_add_library(plumacore STATIC
     core/SvgCss.h
     core/Settings.h
     core/SyntaxHighlighter.cpp
+    core/SystemMemory.cpp
     core/SyntaxHighlighter.h
     core/TextFile.cpp
     core/TextFile.h
@@ -60,6 +63,10 @@ qt_add_library(plumacore STATIC
     fs/Paths.h
     github/GitHub.cpp
     github/GitHub.h
+    github/GitHubActions.cpp
+    github/GitHubActions.h
+    github/WorkflowDispatch.cpp
+    github/WorkflowDispatch.h
     github/GitHubAccount.cpp
     github/GitHubAccount.h
     github/GitHubClient.cpp
@@ -213,6 +220,8 @@ qt_add_library(plumaapp STATIC
     editor/PixelFonts.h
     editor/EditorView.h
     editor/IndentFolder.cpp
+    editor/JsonLexer.cpp
+    editor/LargeTextView.cpp
     editor/IndentFolder.h
     ui/CommandRegistry.cpp
     ui/git/BlameView.cpp
@@ -230,10 +239,16 @@ qt_add_library(plumaapp STATIC
     ui/git/GitInputDialog.h
     ui/git/GitHubDialogs.cpp
     ui/git/GitHubDialogs.h
+    ui/git/RunWorkflowDialog.cpp
+    ui/git/RunWorkflowDialog.h
     ui/git/RepositoriesPanel.cpp
     ui/git/RepositoriesPanel.h
     ui/git/PullRequestsView.cpp
     ui/git/PullRequestsView.h
+    ui/SystemNotice.cpp
+    ui/SystemNotice.h
+    ui/git/ActionsView.cpp
+    ui/git/ActionsView.h
     ui/git/RepositoryActions.cpp
     ui/git/RepositoryGitHub.cpp
     ui/git/DiffView.h
@@ -343,9 +358,10 @@ qt_add_resources(plumaapp "keymaps"
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.mm macos/MacClock.h macos/MacClock.mm
-                                    macos/FileAssociationsMac.mm)
-    set_source_files_properties(macos/MacWindows.mm macos/MacClock.mm macos/FileAssociationsMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(plumaapp PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers")
+                                    macos/FileAssociationsMac.mm macos/MacNotice.h macos/MacNotice.mm)
+    set_source_files_properties(macos/MacWindows.mm macos/MacClock.mm macos/FileAssociationsMac.mm macos/MacNotice.mm
+                                PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(plumaapp PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers" "-framework UserNotifications")
 else()
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
 endif()

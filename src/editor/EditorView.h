@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include <ScintillaEditBase.h>
 
 #include <QByteArray>
@@ -23,6 +25,8 @@
 #include "core/LanguageRegistry.h"
 
 // Code editor widget: Scintilla configured with PlumaCode defaults.
+class QTimer;
+
 namespace Scintilla {
 class ILoader;
 }
@@ -97,6 +101,16 @@ public:
     bool isModified() const;
     void markSaved();
 
+    // UH-01: the undo history, to be kept with the session and given back to the same text
+    // (Scintilla's undo save and restore). nullopt when there is none or it would take more
+    // than `limit` bytes.
+    // Without `savePoint` it leaves out where the text was saved (it was not the file's).
+    std::optional<QByteArray> undoHistory(qint64 limit, bool savePoint = true) const;
+    // Gives back a history from undoHistory() to the text it was taken with, replacing the
+    // current one. Without `savePoint` the saved state is not in it (the file changed since).
+    // False if it does not fit the text: the history is then empty.
+    bool restoreUndoHistory(const QByteArray& history, bool savePoint);
+
     // Indentation (U-02; detection comes with E-03).
     bool usesTabs() const;
     int indentWidth() const;
@@ -169,10 +183,14 @@ public:
     // 1-based line and column of the main caret (tabs expanded), and selected characters.
     int caretLine() const;
     int caretColumn() const;
+    // One level of indentation as the document has it: a tab or so many spaces.
+    QByteArray indentUnit() const;
     qsizetype selectedCharacters() const;
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
     // E-06: true if the key was an auto-closed bracket or quote, already handled.
     bool typeBracket(QKeyEvent* event);
     void highlightBraces();
@@ -194,9 +212,22 @@ private:
     void applyStyles();
     void autoIndentNewLines();
     void outdentClosingBracket();
-    QByteArray indentUnit() const;
+
+    // JS-01: the lines about to be shown that the JSON lexer has not coloured yet; the fold
+    // levels it has not set yet, a few at a time in the background, or all of them before
+    // folding.
+    void colourShown();
+    // The text on screen, with `moreLines` lines around it; of a long line, only as far as
+    // it is shown, `margin` characters around it.
+    std::pair<sptr_t, sptr_t> shownText(sptr_t moreLines, sptr_t margin) const;
+    void foldInBackground();
+    void foldPending();
+    bool foldStep(int operation);
+    QTimer* foldTimer_ = nullptr;
+    bool bracketsPending_ = false;  // the JSON lexer's scan had not got to the lines shown
 
     Language language_ = LanguageRegistry::plainText();
+    bool lazyLexer_ = false;  // JS-01: the document's lexer colours what is shown (JSON)
     plumacode::Theme theme_;
     // The font size given to Scintilla: the setting, or for a pixel font its sharp size near it
     // (see PixelFonts.h), less the zoom that Scintilla adds.

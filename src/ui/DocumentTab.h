@@ -23,6 +23,7 @@ class ChangeMarkers;
 class ConflictMarkers;
 class EditorView;
 class HexEditor;
+class LargeTextView;
 class ImagePreview;
 class InfoBar;
 class MarkdownTarget;
@@ -66,7 +67,7 @@ public:
     const DocumentTab* document() const { return primary_ ? primary_.data() : this; }
     // The views of this document.
     QList<DocumentTab*> views() const;
-    bool canHaveViews() const { return !isView() && !markdownActive_; }
+    bool canHaveViews() const { return !isView() && !markdownActive_ && !largeActive_; }  // JS-05: one large file view
     // G-10: a read-only preview of a Markdown `document`, for the group beside it: it follows
     // the text as it is typed and the caret. It is not one of views().
     static DocumentTab* previewOf(DocumentTab* document, QWidget* parent = nullptr);
@@ -85,6 +86,13 @@ public:
     // Loads the file again as it was opened (same forced encoding or binary mode), keeping
     // the caret line and scroll position.
     LoadResult reload(QString* error = nullptr);
+    // JS-04: a local file in the hex editor, read as it is shown (little memory, any size).
+    LoadResult loadInHex(const QString& path, QString* error = nullptr);
+    // JS-04: about how much memory the code editor takes for this local text file (its text
+    // and styles, a byte each, and its lines, counted in its first MB); 0 for a binary one.
+    static qint64 editorMemoryFor(const QString& path);
+    // The size of content(), without copying it.
+    qint64 contentSize() const;
     bool isLoading() const { return document()->job_ != nullptr; }
     // Fraction of the file read so far, while loading.
     double loadProgress() const;
@@ -99,6 +107,24 @@ public:
     // With `hex`, `utf8` are the bytes of the hex editor (HX-10).
     void restore(const QString& path, const plumacode::TextFormat& format, const QString& language,
                  const QByteArray& utf8, const DiskStamp& stamp, bool hex = false);
+    // UH-01: what undo goes back through, kept with the session (hot exit) as Sublime Text
+    // does: the code editor's undo history and, JS-06, the other view's text that undo goes
+    // back to across views. The large file view's own edits are not kept.
+    struct History {
+        QByteArray undo;  // EditorView::undoHistory(); its save point only if it is the file's
+        enum class Behind { None, LargeInMemory, LargeFile, Editor };
+        Behind behind = Behind::None;
+        QByteArray behindText;  // LargeInMemory, Editor
+        QByteArray behindUndo;  // Editor
+        bool editorSaved = false;  // the code editor's save point (its text, with no history) is the file's
+        bool isEmpty() const { return undo.isEmpty() && behind == Behind::None; }
+    };
+    static constexpr qint64 kHistoryLimit = qint64(256) << 20;
+    History history() const;
+    // After restore() or a load of the same file: gives `history` back. `stamp` is the file's
+    // when the history was taken: a text read from a file that changed since gets none, and a
+    // restored text loses the save point.
+    void restoreHistory(const History& history, const DiskStamp& stamp);
     // Writes the document atomically and makes `path` its file. A file on a server is written
     // in the background (Saving), and only if it has not changed there since it was opened,
     // unless `overwrite`: saveFinished() says how it went (Conflict if it had changed).
@@ -161,6 +187,11 @@ public:
     EditorView* editor() const { return editor_; }
     // The document's text as UTF-8 with '\n', from whichever view shows it.
     QByteArray content() const;
+    // JS-06: the text of a large file view that holds it in memory, not in a file (a minified
+    // text, or one restored from the session): kept by the session and the recovery copies like
+    // the code editor's. nullopt otherwise.
+    std::optional<QByteArray> largeTextInMemory() const;
+    bool holdsLargeTextInMemory() const;
     // The view that has the text, for find and go to line.
     TextTarget* textTarget() const;
     QWidget* activeView() const;
@@ -191,12 +222,44 @@ public:
     static void setMarkdownSizeLimit(qint64 bytes);  // tests
     InfoBar* infoBar() const { return infoBar_; }
 
+    // JS-03: the JSON document formatted (a value per line, indented as the document is) or
+    // minified, on another thread; read-only meanwhile, with its progress and Cancel in the
+    // info bar. One undo step takes it back. Refused (said in the info bar) when the brackets
+    // do not pair. A JSON file opened with a line of over jsonLongLine() bytes offers it.
+    void reformatJson(bool minify);
+    bool isReformatting() const { return document()->reformat_ != nullptr; }
+    void cancelReformat();
+    // JS-06: undo at the start of the code editor's history, when its text came from the large
+    // file view (formatted there): back to the large view. False if there was nothing to go back to.
+    bool undoIntoLarge();
+    // Loads the file in the code editor, long lines and all (asked for: not in the large view).
+    LoadResult openInCodeEditor(QString* error = nullptr);
+    // The longest line the code editor is given (longer ones go to the large file view).
+    static qint64 jsonLongLine();
+    static void setJsonLongLine(qint64 bytes);  // tests
+
     // HX-09: the hex editor, in place of the code editor or the Markdown view. A binary file
     // opens in it; any document goes there and back with toggleHexMode(), keeping its unsaved
     // changes (the text as the file would have it; and back, decoded as when opening).
     bool isHexView() const { return document()->hexActive_; }
     HexEditor* hexEditor() const { return document()->hexActive_ ? document()->hex_ : nullptr; }
+    // JS-05: a local file in the view for files too large for the code editor, read as it is
+    // shown; saved a block at a time. No recovery copy is kept of it.
+    LoadResult loadInLargeView(const QString& path, QString* error = nullptr);
+    bool isLargeView() const { return document()->largeActive_; }
+    LargeTextView* largeView() const { return document()->largeActive_ ? document()->large_ : nullptr; }
     bool toggleHexMode(QString* error = nullptr);
+    // LV-01: the code editor or the large file view, as the status bar's switch chooses. Why
+    // the document cannot change view now ("" when it can).
+    QString viewSwitchBlocked() const;
+    // LV-02: the longest line the code editor would be given, when it is too long for it (over
+    // jsonLongLine()); 0 otherwise.
+    qint64 longLineForEditor() const;
+    // LV-01, LV-02: to the other view, keeping the caret, the selection and the unsaved changes;
+    // undo at the start goes back to the view it came from. A file not changed is read again
+    // from the disk instead.
+    bool showInLargeView(QString* error = nullptr);
+    bool showInCodeEditor(QString* error = nullptr);
     // HX-21: binary files on servers larger than this open in the hex editor read as shown,
     // instead of downloaded whole (64 MB; tests make it smaller).
     static qint64 serverHexLimit();
@@ -294,6 +357,17 @@ private:
     void showHex(plumacode::ByteBuffer buffer);
     void leaveHex();
     void applyHexAppearance();
+    void leaveLarge(bool close = true);
+    void applyLargeAppearance();
+    // JS-06: lines too long for the code editor (Scintilla lays a line out whole at each key)
+    // are shown in the large file view, which lays out only what is on screen.
+    void ensureLarge();
+    void showLarge();
+    void showBytesInLarge(const QByteArray& bytes, std::function<void()> undo);
+    void backFromLarge();
+    void dropLargeHistory();
+    void noticeLongLine(qint64 longest);
+    void reformatDone(bool minify, bool fromLarge, const std::optional<QByteArray>& text, const QString& error, qint64 longest);
     // IM-01. The widget the preview covers: the code editor, the Markdown view or the hex editor.
     QWidget* codeWidget() const;
     void showImage();
@@ -333,12 +407,16 @@ private:
     bool locked_ = false;       // setLocked()
     DiskStamp stamp_;
     std::shared_ptr<LoadJob> job_;
+    std::shared_ptr<LoadJob> reformat_;  // JS-03
+    void offerJsonFormat();
     plumamd::MarkdownView* markdown_ = nullptr;  // created for the first Markdown document
     QString accessibleTitle_;
     QString untitledName_;
     std::unique_ptr<MarkdownTarget> markdownTarget_;
     bool markdownActive_ = false;
     HexEditor* hex_ = nullptr;  // created for the first hex document
+    LargeTextView* large_ = nullptr;  // JS-05, created for the first large file
+    bool largeActive_ = false;
     bool hexActive_ = false;
     bool hexInspector_ = true;
     ImagePreview* image_ = nullptr;  // IM-01, created for the first image
@@ -350,6 +428,12 @@ private:
     quint64 hexGeneration_ = 0;  // a new buffer: replies for the old one are dropped
     plumacode::hextools::Display hexDisplay_;
     bool viewDirty_ = false;  // the text moved between views with unsaved changes
+    // JS-06
+    QString keepInEditorPath_;      // opened in the code editor anyway, long lines and all
+    bool largeFromEditor_ = false;  // the large view shows the editor's text reformatted: undo goes back to it
+    bool largeDirty_ = false;       // the large view's text, held in memory, is not saved
+    bool largeBehind_ = false;      // the editor's text came from the large view: undo at its start goes back
+    bool savedSinceSwitch_ = false; // saved since the text moved between the two
     plumacode::Settings settings_ = plumacode::Settings::defaults();
     plumacode::Theme theme_;
     std::optional<bool> markdownDark_;  // MD-18

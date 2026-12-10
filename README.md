@@ -20,7 +20,8 @@ From the [releases](https://github.com/SecureCMD/PlumaCode/releases):
 
 ## Goals
 
-- **Fast:** instant startup, low memory usage, smooth typing in very large files.
+- **Fast:** instant startup, low memory usage, smooth typing in very large files. A JSON file
+  of hundreds of MB keeps its colours and folding wherever you jump in it.
 - **Simple:** works well out of the box; no plugins, no mandatory configuration.
 - **Native:** C++20 and Qt 6. No Electron, no web views, no JavaScript.
 - **Markdown live preview:** edit Markdown directly on the rendered document, switch to
@@ -136,11 +137,43 @@ Alongside Sublime's keys, the whole window works as in an MS-DOS program:
   `"menuBarItems": []` hides them.
 
 Closing PlumaCode never asks about unsaved changes: they are kept, with the open tabs, and
-come back the next time it starts (set `"hotExit": false` to be asked instead). Recently
-opened files are in **File → Open Recent**.
+come back the next time it starts (set `"hotExit": false` to be asked instead). So does each
+tab's undo history, as in Sublime Text: undo goes on where it was left, through the saved state.
+A file that changed on disk meanwhile starts with no history; one with unsaved changes keeps it,
+and stays modified. Recently opened files are in **File → Open Recent**.
 
 **View → Command Palette…** (Cmd/Ctrl+Shift+P) runs any menu command by typing part of its
 name: `dupl` for Line: Duplicate Line, `py` for Language: Python.
+
+### Large files and JSON
+
+Files of hundreds of MB open without blocking the window, and typing in them stays instant. A
+JSON file is coloured only where it is shown, so jumping anywhere in one of hundreds of MB, or
+of several GB, paints at once; its folding comes in the background. **Edit → Format JSON**
+puts a value on each line, indented as the document is, and **Edit → Minify JSON** takes the
+whitespace out; both run in the background (Cancel in the bar above the document) and one undo
+takes them back. Only whitespace moves: strings, numbers and comments keep every byte. A text
+file with a line of over 256 KB (a minified JSON or JavaScript file) opens in the large file
+view, as does the result of minifying: the code editor lays a line out whole at every change,
+which takes about 0.45 s a MB. Its bar offers **Format JSON**, which puts the text back in the
+code editor, and **Open in the Code Editor**; undo goes back across both. A text file
+that would take more than 60% of the computer's memory asks first, and opens in the large file
+view instead (or the hex editor).
+
+The **large file view** (**View → Large File View**, Ctrl+K L, or from that question) edits text files
+of any size, larger than the memory too: it reads the file as it is shown, so a file of 20 GB
+opens and jumps to its end at once and takes a few tens of MB of memory, and typing anywhere is
+as fast as in a small file, even in a single line of hundreds of MB. Lines wrap at the width of
+the window, colours come from the language's lexer from the start of each line shown, and the
+lines are counted in the background (line numbers and **Go to Line** once they are). It has its
+own Find bar (Cmd/Ctrl+F, F3), undo and redo, and saves a block at a time. It does not fold,
+nor show changes from git, nor keep a copy for recovery of a file it reads from the disk (text
+it holds in memory, such as a minified JSON, has one); text that is not UTF-8 shows as `\xNN`.
+
+The status bar shows which of the two a text document is in, **Editor | Large File**, and a
+click on the other half takes it there (as Ctrl+K L does), keeping the caret and the selection.
+Unsaved changes go across too, and undo at the start goes back to the view they came from. Going
+to the code editor with a line too long for it asks first.
 
 ### Changed lines
 
@@ -570,6 +603,32 @@ repository window's side bar has **Pull Requests**, with how many are open:
   deleting the branch after. **Check Out** brings its branch here (a pull request from a fork
   becomes `pr/NUMBER`). **Ready for Review** for a draft.
 
+### GitHub Actions
+
+**Actions**, below Pull Requests in the side bar, lists the repository's workflow runs, newest
+first, of every branch or of the one checked out, and of every workflow or of one (disabled
+workflows say so): each one's state (queued, running, passed,
+failed, cancelled), workflow, what started it, branch and how long it took. Choosing one shows
+its jobs and their steps with how long each has taken; what is running or failed is open, and a
+double click opens a job's log on GitHub. Choosing a job shows its log below, without the times
+and with its errors marked; a failed run opens at the failed job's first error. **Re-run Jobs**
+runs the failed jobs or all of them again, optionally with debug logging, and a job's context
+menu runs that job again; the status bar follows the new attempt. A run that ran more than once
+lets you choose an earlier attempt to see its jobs and logs. **Cancel Run** stops one that is
+running. **Run Workflow…**, with a workflow chosen, runs it by hand as the web's "Run workflow"
+does: choose the branch, and fill in the inputs its file asks for there (text, yes/no, a choice,
+a number); the status bar then follows the run. While something runs it asks GitHub again every few seconds (only while the window is in
+front).
+
+Merging a pull request in PlumaCode, or pushing, follows the runs of that commit and where it
+is deployed (the jobs with an environment): the status bar says how they go
+(`● GitHub Actions on develop: 1 of 2 running · 3 min 12 s · production ●`, then
+`✓ … passed · production ✓` or `✗ … failed: CI`), and a click on it shows them in Actions.
+Under a run's jobs are the deployments of its commit, with their environment and its address (a
+double click opens it). When they finish while the window is not in front, the system says so
+(Notification Centre on macOS, the desktop's notifications on Linux, a notice from the
+notification area on Windows), and the Dock icon or taskbar button asks for attention.
+
 ## Folders on servers (SSH)
 
 **File → Connect to Server…** opens a folder on another machine over SSH: type a host from your
@@ -748,7 +807,7 @@ for macOS next to it; commit the results.
 | `tst_keymap` | Sublime's default keys on each system, the user's `keybindings.jsonc` (validated binding by binding and applied on save), and the command registry behind the menus |
 | `tst_fuzzy` | Fuzzy matching for the command palette: characters in order, word starts and consecutive runs ranked first, speed |
 | `tst_palette` | The command palette lists every menu item with its key, filters as you type, runs the chosen one, remembers recent commands and gives the focus back |
-| `tst_session` | Closing keeps the tabs and their unsaved changes without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
+| `tst_session` | Closing keeps the tabs, their unsaved changes and their undo history without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
 | `tst_resultfilter` | Filters on Find in Files' results: how they are written (`+`, `path:`, `/regex/i`), a path's text at a name's start, and one after another |
@@ -795,6 +854,10 @@ for macOS next to it; commit the results.
 | `finder_extension_bundle` | The app carries the Finder extension, signed with its sandbox (macOS) |
 | `tst_recovery` | Unsaved work survives `kill -9`: a child process is killed and a new instance recovers its documents, each into the window of its folder |
 | `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
+| `tst_lineindex` | The lines of a file too large to read whole, counted on another thread: the line of a position and the start of a line as the plain text says, before and after random edits; for JSON, whether each 64 KB point is inside a string |
+| `tst_largeview` | The large file view: rows the same wherever their layout starts (in a line of 300 KB, with wide and invalid characters), typing, deleting, undo and redo, the keys, find, go to line, saving a block at a time; 200 MB open, jump and type at once; typing in a minified line of 50 MB under 16 ms |
+| `tst_jsonformat` | Format and Minify JSON: only whitespace moves (strings, escapes, comments, words kept apart), empty containers, JSON Lines, unbalanced brackets and unended strings refused with their line, a round trip, cancelling |
+| `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown; Format JSON offered for it, cancelled, undone in one step, refused when broken; a file too large for the memory asks first (large file view, hex editor, as text, or not), and the large file view from the window (Edit menu, find, go to line, save, back to the code editor) |
 | `plumamd_bench`, `startup_smoke` | Performance targets |
 
 `cmake --preset asan && cmake --build --preset asan && ctest --preset asan` runs the same tests

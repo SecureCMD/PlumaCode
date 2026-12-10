@@ -13,6 +13,7 @@
 #include <functional>
 
 #include "github/GitHub.h"
+#include "github/GitHubActions.h"
 #include "github/GitHubClient.h"
 
 namespace plumacode::github {
@@ -112,9 +113,46 @@ public:
                       const QList<DraftComment>& comments, ErrorDone done);
     void resolveThread(const QString& threadId, bool resolve, ErrorDone done);
     // GH-08: "merge", "squash" or "rebase"; `sha`: what was seen (GitHub refuses if the head moved).
-    void merge(int number, const QString& method, const QString& title, const QString& message, const QString& sha, ErrorDone done);
+    // `done` gets the commit the merge made on the base (DP-01 follows its runs).
+    using MergeDone = std::function<void(const QString& mergeSha, const Error& error)>;
+    void merge(int number, const QString& method, const QString& title, const QString& message, const QString& sha, MergeDone done);
     void deleteBranch(const QString& branch, ErrorDone done);
     void markReady(const QString& nodeId, ErrorDone done);
+
+    // DP-01: GitHub Actions. The runs, newest first (at most 30), of a commit (`sha`), else of a
+    // branch, else all of them.
+    // AW-01: only those of workflow `workflowId` when it is not 0.
+    using RunsDone = std::function<void(const QList<WorkflowRun>& runs, const Error& error)>;
+    void runs(const QString& sha, const QString& branch, RunsDone done, qint64 workflowId = 0);
+    // AW-04: `attempt` 0 is the latest.
+    using RunDone = std::function<void(const WorkflowRun& run, const Error& error)>;
+    void run(qint64 id, RunDone done, int attempt = 0);
+    // AW-01: the repository's workflows, by name.
+    using WorkflowsDone = std::function<void(const QList<Workflow>& workflows, const Error& error)>;
+    void workflows(WorkflowsDone done);
+    // DP-02: the deployments of a commit, each with its latest status.
+    using DeploymentsDone = std::function<void(const QList<Deployment>& deployments, const Error& error)>;
+    void deployments(const QString& sha, DeploymentsDone done);
+    // A run's jobs (of its latest attempt), with their steps.
+    using JobsDone = std::function<void(const QList<WorkflowJob>& jobs, const Error& error)>;
+    void jobs(qint64 runId, JobsDone done, int attempt = 0);
+    // DP-04: a job's log (plain text, once it is done); running a run's failed jobs again;
+    // cancelling a run.
+    using LogDone = std::function<void(const QByteArray& log, const Error& error)>;
+    void jobLog(qint64 jobId, LogDone done);
+    void rerunFailed(qint64 runId, ErrorDone done, bool debug = false);
+    // AW-02, AW-03: all its jobs again; one job again (with what it needs).
+    void rerunAll(qint64 runId, ErrorDone done, bool debug = false);
+    void rerunJob(qint64 jobId, ErrorDone done, bool debug = false);
+    void cancelRun(qint64 runId, ErrorDone done);
+    // AW-05: running a workflow by hand: its file on a branch, the repository's branches, the
+    // commit a branch is at, and the order (`inputs`: name → value, as text).
+    using TextDone = std::function<void(const QString& text, const Error& error)>;
+    void fileAt(const QString& path, const QString& ref, TextDone done);
+    using BranchesDone = std::function<void(const QStringList& branches, const Error& error)>;
+    void branches(BranchesDone done);
+    void branchHead(const QString& branch, TextDone done);
+    void dispatch(qint64 workflowId, const QString& ref, const QJsonObject& inputs, ErrorDone done);
 
 signals:
     void stateChanged();
@@ -123,6 +161,8 @@ private:
     void ready(const QString& login);
     // GitHub turned the token down: forget it, say so.
     bool handle(const Error& error);
+    // A POST that only says whether it went (`debug`: with the runner's debug logging).
+    void post(const QString& path, bool debug, ErrorDone done);
 
     Repo repo_;
     State state_ = State::Looking;

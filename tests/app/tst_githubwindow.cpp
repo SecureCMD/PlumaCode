@@ -23,6 +23,7 @@
 #include <QTest>
 #include <QTextBrowser>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeWidget>
 
 #include <functional>
@@ -34,6 +35,9 @@
 #include "github/GitHubAccount.h"
 #include "github/GitHubClient.h"
 #include "github/GitHubSession.h"
+#include "ui/SystemNotice.h"
+#include "ui/git/ActionsView.h"
+#include "ui/git/RunWorkflowDialog.h"
 #include "ui/git/DiffView.h"
 #include "ui/git/GitHubDialogs.h"
 #include "ui/git/GitSideBar.h"
@@ -127,6 +131,7 @@ private slots:
     void initTestCase() {
         if (!GitTestRepo::available()) QSKIP("git is not installed");
         account::setProgramsForTesting({}, {});
+        RunFollower::setIntervalsForTesting(50, 10000);
     }
 
     void init() { account::forgetAllForTesting(); }
@@ -234,6 +239,7 @@ private slots:
     // GH-07, GH-08: comments on lines, a review, merging.
     void reviewAndMerge() {
         FakeGitHub gh;
+        gh.on("GET /repos/o/r/actions/workflows", workflowsJson());
         Client::setApiBaseForTesting(gh.url());
         gh.on("GET /user", user(QStringLiteral("me")));
         gh.on("GET /repos/o/r/pulls", QJsonArray{pullJson(7, QStringLiteral("Dark mode"))});
@@ -322,7 +328,7 @@ private slots:
                                             {QStringLiteral("allow_squash_merge"), true},
                                             {QStringLiteral("allow_rebase_merge"), false}});
         gh.on("GET /repos/o/r/branches", QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("main")}}});
-        gh.on("PUT /repos/o/r/pulls/7/merge", QJsonObject{{QStringLiteral("merged"), true}});
+        gh.on("PUT /repos/o/r/pulls/7/merge", QJsonObject{{QStringLiteral("merged"), true}, {QStringLiteral("sha"), QStringLiteral("m3rg3")}});
         gh.on("DELETE /repos/o/r/git/refs/heads/feature/x", QJsonObject{}, 204);
         whenShown<MergePullRequestDialog>(QStringLiteral("mergePullRequest"), [](MergePullRequestDialog* d) {
             QCOMPARE(d->methodBox()->count(), 2);  // no rebase in this repository
@@ -339,6 +345,265 @@ private slots:
         QCOMPARE(merge.value(u"merge_method").toString(), QStringLiteral("squash"));
         QCOMPARE(merge.value(u"sha").toString(), QStringLiteral("abc123"));
         QTRY_COMPARE(gh.requestsTo("DELETE /repos/o/r/git/refs/heads/feature/x").size(), 1);
+
+        // DP-01: the merge's commit is followed: first no run yet, then one running, in the
+        // status bar; a click shows it in Actions with its jobs; then it is done.
+        QToolButton* status = window.actionsStatus();
+        QTRY_VERIFY(status->isVisible());
+        QVERIFY(status->text().contains(QLatin1String("Waiting")));
+        QVERIFY(window.runFollower()->following());
+        QCOMPARE(window.runFollower()->sha(), QStringLiteral("m3rg3"));
+        QCOMPARE(window.runFollower()->branch(), QStringLiteral("develop"));
+        QString state = QStringLiteral("in_progress");
+        gh.on("GET /repos/o/r/actions/runs", [&state](const FakeGitHub::Request&) {
+            const QJsonObject run = runJson(5, QStringLiteral("CI"), state, state == QLatin1String("completed") ? QStringLiteral("success") : QString());
+            return FakeGitHub::Answer{200, QJsonDocument(runsJson({run})).toJson(QJsonDocument::Compact), {}};
+        });
+        gh.on("GET /repos/o/r/actions/runs/5", [&state](const FakeGitHub::Request&) {
+            const QJsonObject run = runJson(5, QStringLiteral("CI"), state, state == QLatin1String("completed") ? QStringLiteral("success") : QString());
+            return FakeGitHub::Answer{200, QJsonDocument(run).toJson(QJsonDocument::Compact), {}};
+        });
+        gh.on("GET /repos/o/r/actions/runs/5/jobs", jobsJson(5));
+        QTRY_VERIFY(status->text().contains(QLatin1String("1 of 1 running")));
+        QVERIFY(status->text().contains(QLatin1String("develop")));
+        QVERIFY(gh.requestsTo("GET /repos/o/r/actions/runs").last().query.contains(QLatin1String("head_sha=m3rg3")));
+        QVERIFY(window.sideBar()->itemFor(GitSideBar::Kind::Actions, {}));
+        status->click();
+        QVERIFY(window.showingActions());
+        QTreeWidget* runs = window.runList()->list();
+        QTRY_COMPARE(runs->topLevelItemCount(), 1);
+        QVERIFY(runs->topLevelItem(0)->text(1).startsWith(QLatin1String("CI #41")));
+        QVERIFY(runs->topLevelItem(0)->font(1).bold());  // the one followed
+        // (The side bar is built again when the repository changes: the item is looked for each time.)
+        QTRY_COMPARE(window.sideBar()->itemFor(GitSideBar::Kind::Actions, {})->text(1), QStringLiteral("1"));
+        RunView* run = window.runView();
+        QCOMPARE(run->runId(), 5);
+        QTreeWidget* jobs = run->jobList();
+        QTRY_COMPARE(jobs->topLevelItemCount(), 2);
+        QCOMPARE(jobs->topLevelItem(0)->text(1), QStringLiteral("Linux"));
+        QCOMPARE(jobs->topLevelItem(0)->text(0), QStringLiteral("✓"));
+        QCOMPARE(jobs->topLevelItem(0)->text(2), QStringLiteral("12 min 5 s"));
+        QVERIFY(!jobs->topLevelItem(0)->isExpanded());
+        QCOMPARE(jobs->topLevelItem(1)->text(0), QStringLiteral("●"));
+        QVERIFY(jobs->topLevelItem(1)->isExpanded());  // running: open
+        QCOMPARE(jobs->topLevelItem(1)->childCount(), 2);
+        QCOMPARE(jobs->topLevelItem(1)->child(1)->text(1), QStringLiteral("2. Build"));
+        QVERIFY(run->stateLabel()->text().contains(QLatin1String("Running")));
+        shot(&window, QStringLiteral("github-actions"));
+        // DP-02: the run deploys to production: followed until the deployment is done too, and
+        // shown under the run's jobs.
+        QString deployState = QStringLiteral("in_progress");
+        gh.on("GET /repos/o/r/deployments", QJsonArray{deploymentJson(90, QStringLiteral("production"))});
+        gh.on("GET /repos/o/r/deployments/90/statuses", [&deployState](const FakeGitHub::Request&) {
+            const QJsonArray statuses{deploymentStatusJson(deployState, QStringLiteral("https://example.com"))};
+            return FakeGitHub::Answer{200, QJsonDocument(statuses).toJson(QJsonDocument::Compact), {}};
+        });
+        QTRY_VERIFY2(status->text().contains(QStringLiteral("production ●")), qPrintable(status->text()));
+        run->reload();
+        QTRY_COMPARE(run->deploymentList()->topLevelItemCount(), 1);
+        QVERIFY(run->deploymentList()->isVisible());
+        QCOMPARE(run->deploymentList()->topLevelItem(0)->text(1), QStringLiteral("production"));
+        QCOMPARE(run->deploymentList()->topLevelItem(0)->text(2), QStringLiteral("https://example.com"));
+        state = QStringLiteral("completed");
+        QTRY_VERIFY(!window.runFollower()->runs().isEmpty() && !window.runFollower()->runs().first().active());
+        QVERIFY(window.runFollower()->following());  // the deployment is not done
+        QVERIFY(status->text().contains(QLatin1String("running")));
+        // DP-03: done while another window is in front: the system says so.
+        QStringList notices;
+        notice::setHandlerForTesting([&notices](const QString& title, const QString& body) { notices << title + u'|' + body; });
+        QWidget other;
+        other.resize(200, 100);
+        other.show();
+        other.activateWindow();
+        QTRY_VERIFY(!window.isActiveWindow());
+        deployState = QStringLiteral("success");
+        QTRY_VERIFY(status->text().contains(QLatin1String("passed")));
+        QVERIFY(status->text().contains(QStringLiteral("production ✓")));
+        QVERIFY(!window.runFollower()->following());
+        QCOMPARE(window.runFollower()->overall(), QStringLiteral("success"));
+        QTRY_COMPARE(notices.size(), 1);
+        QVERIFY(notices[0].contains(QLatin1String("GitHub Actions")));
+        QVERIFY(notices[0].contains(QLatin1String("passed")));
+        notice::setHandlerForTesting({});
+        // "This Branch": the runs of the branch checked out.
+        window.runList()->scopeBox()->setCurrentIndex(1);
+        QTRY_VERIFY(gh.requestsTo("GET /repos/o/r/actions/runs").last().query.contains(QLatin1String("branch=main")));
+
+        // DP-04: a run that failed: the failed job's log shows by itself, its error in sight;
+        // its failed jobs run again, and the status bar follows them.
+        gh.on("GET /repos/o/r/actions/runs/5", runJson(5, QStringLiteral("CI"), QStringLiteral("completed"), QStringLiteral("failure")));
+        QJsonObject failedJobs = jobsJson(5);
+        QJsonArray jobArray = failedJobs.value(u"jobs").toArray();
+        QJsonObject sanitizers = jobArray[1].toObject();
+        sanitizers.insert(QStringLiteral("status"), QStringLiteral("completed"));
+        sanitizers.insert(QStringLiteral("conclusion"), QStringLiteral("failure"));
+        sanitizers.insert(QStringLiteral("completed_at"), QStringLiteral("2026-12-09T10:05:00Z"));
+        jobArray[1] = sanitizers;
+        failedJobs.insert(QStringLiteral("jobs"), jobArray);
+        gh.on("GET /repos/o/r/actions/runs/5/jobs", failedJobs);
+        QByteArray log;
+        for (int i = 0; i < 200; ++i) log += "2026-12-09T10:01:00.0000000Z line " + QByteArray::number(i) + "\n";
+        log += "2026-12-09T10:04:59.0000000Z ##[error]Process completed with exit code 1.\n";
+        gh.on("GET /repos/o/r/actions/jobs/52/logs", [&gh](const FakeGitHub::Request&) {
+            return FakeGitHub::Answer{302, {}, {{"Location", (gh.url() + QStringLiteral("/storage/52.txt")).toUtf8()}}};
+        });
+        gh.on("GET /storage/52.txt", [log](const FakeGitHub::Request&) { return FakeGitHub::Answer{200, log, {}}; });
+        run->reload();
+        QTRY_VERIFY(run->rerunButton()->isVisible());
+        QVERIFY(!run->cancelButton()->isVisible());
+        QTRY_COMPARE(run->logJobId(), 52);
+        QPlainTextEdit* logView = run->logView();
+        QTRY_VERIFY(logView->toPlainText().endsWith(QLatin1String("Error: Process completed with exit code 1.")));
+        QVERIFY(logView->isVisible());
+        QCOMPARE(logView->textCursor().blockNumber(), 200);
+        QCOMPARE(logView->extraSelections().size(), 1);
+        QCOMPARE(jobs->currentItem()->text(1), QStringLiteral("Sanitizers"));
+        // Another job: its log instead.
+        gh.on("GET /repos/o/r/actions/jobs/51/logs", QJsonObject{{QStringLiteral("message"), QStringLiteral("Not Found")}}, 404);
+        jobs->setCurrentItem(jobs->topLevelItem(0)->child(1));
+        QCOMPARE(run->logJobId(), 51);
+        QTRY_VERIFY(logView->toPlainText().startsWith(QLatin1String("Could not read the log")));
+        // A refresh keeps the job chosen.
+        run->reload();
+        QTRY_VERIFY(!run->loading());
+        QCOMPARE(run->logJobId(), 51);
+        QCOMPARE(jobs->currentItem()->text(1), QStringLiteral("2. Build"));
+        gh.on("POST /repos/o/r/actions/runs/5/rerun-failed-jobs", QJsonObject{}, 201);
+        state = QStringLiteral("in_progress");
+        gh.on("GET /repos/o/r/actions/runs/5", runJson(5, QStringLiteral("CI"), QStringLiteral("queued"), {}));
+        QVERIFY(run->rerunFailedAction()->isEnabled());
+        run->rerunFailedAction()->trigger();
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/rerun-failed-jobs").size(), 1);
+        QTRY_VERIFY(window.runFollower()->following());
+        QCOMPARE(window.runFollower()->sha(), QStringLiteral("m3rg3"));
+        QTRY_VERIFY(run->cancelButton()->isVisible());
+        QVERIFY(!run->rerunButton()->isVisible());
+        // Cancelled while it runs.
+        gh.on("POST /repos/o/r/actions/runs/5/cancel", QJsonObject{}, 202);
+        run->cancelButton()->click();
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/cancel").size(), 1);
+
+        // AW-02: the second attempt passed: all the jobs again, with debug logging; failed
+        // jobs cannot (none failed).
+        QJsonObject second = runJson(5, QStringLiteral("CI"), QStringLiteral("completed"), QStringLiteral("success"));
+        second.insert(QStringLiteral("run_attempt"), 2);
+        gh.on("GET /repos/o/r/actions/runs/5", second);
+        QJsonObject passedJobs = jobsJson(5);
+        QJsonArray passedArray = passedJobs.value(u"jobs").toArray();
+        QJsonObject passedSanitizers = passedArray[1].toObject();
+        passedSanitizers.insert(QStringLiteral("id"), 62);
+        passedSanitizers.insert(QStringLiteral("status"), QStringLiteral("completed"));
+        passedSanitizers.insert(QStringLiteral("conclusion"), QStringLiteral("success"));
+        passedSanitizers.insert(QStringLiteral("completed_at"), QStringLiteral("2026-12-09T10:20:00Z"));
+        passedArray[1] = passedSanitizers;
+        passedJobs.insert(QStringLiteral("jobs"), passedArray);
+        gh.on("GET /repos/o/r/actions/runs/5/jobs", passedJobs);
+        gh.on("GET /repos/o/r/actions/jobs/62/logs", QJsonObject{{QStringLiteral("message"), QStringLiteral("Not Found")}}, 404);
+        run->reload();
+        QTRY_VERIFY(run->rerunButton()->isVisible());
+        QVERIFY(!run->rerunFailedAction()->isEnabled());
+        QVERIFY(run->rerunAllAction()->isEnabled());
+        // AW-04: both attempts; the first one shows its own (failed) jobs, and runs nothing again.
+        QTRY_VERIFY(run->attemptBox()->isVisible());
+        QTRY_VERIFY(!run->loading());
+        shot(&window, QStringLiteral("github-actions-rerun"));
+        QCOMPARE(run->attemptBox()->count(), 2);
+        QCOMPARE(run->attemptBox()->itemText(0), QStringLiteral("Attempt 2 (latest)"));
+        gh.on("GET /repos/o/r/actions/runs/5/attempts/1", runJson(5, QStringLiteral("CI"), QStringLiteral("completed"), QStringLiteral("failure")));
+        gh.on("GET /repos/o/r/actions/runs/5/attempts/1/jobs", failedJobs);
+        run->showAttempt(1);
+        QTRY_VERIFY(!run->loading() && jobs->topLevelItemCount() == 2 && jobs->topLevelItem(1)->text(0) == QStringLiteral("✗"));
+        QCOMPARE(run->shownAttempt(), 1);
+        QVERIFY(!run->rerunButton()->isVisible());
+        QCOMPARE(run->attemptBox()->currentData().toInt(), 1);
+        QTRY_COMPARE(run->logJobId(), 52);  // its failed job's log
+        {
+            QMenu* menu = run->jobMenu(jobs->topLevelItem(1));
+            QVERIFY(!menu->findChild<QAction*>(QStringLiteral("rerunJobAction"))->isEnabled());
+            delete menu;
+        }
+        run->showAttempt(2);  // the latest
+        QTRY_VERIFY(!run->loading() && jobs->topLevelItemCount() == 2 && jobs->topLevelItem(1)->text(0) == QStringLiteral("✓"));
+        QCOMPARE(run->shownAttempt(), 0);
+        QVERIFY(run->rerunButton()->isVisible());
+        gh.on("POST /repos/o/r/actions/runs/5/rerun", QJsonObject{}, 201);
+        run->debugLoggingAction()->setChecked(true);
+        run->rerunAllAction()->trigger();
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/rerun").size(), 1);
+        QVERIFY(gh.requestsTo("POST /repos/o/r/actions/runs/5/rerun").first().json().value(u"enable_debug_logging").toBool());
+        // AW-03: one job again, from its menu.
+        gh.on("GET /repos/o/r/actions/runs/5", second);
+        run->reload();
+        QTRY_VERIFY(!run->loading() && run->rerunButton()->isVisible());
+        gh.on("POST /repos/o/r/actions/jobs/62/rerun", QJsonObject{}, 201);
+        run->debugLoggingAction()->setChecked(false);
+        {
+            QMenu* menu = run->jobMenu(jobs->topLevelItem(1)->child(0));
+            QAction* again = menu->findChild<QAction*>(QStringLiteral("rerunJobAction"));
+            QVERIFY(again->isEnabled());
+            again->trigger();
+            delete menu;
+        }
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/jobs/62/rerun").size(), 1);
+
+        // AW-01: the workflows, and the runs of one.
+        QComboBox* workflowBox = window.runList()->workflowBox();
+        QTRY_COMPARE(workflowBox->count(), 3);
+        QCOMPARE(workflowBox->itemText(1), QStringLiteral("CI"));
+        QCOMPARE(workflowBox->itemText(2), QStringLiteral("Nightly (disabled)"));
+        gh.on("GET /repos/o/r/actions/workflows/7/runs", runsJson({runJson(5, QStringLiteral("CI"), QStringLiteral("completed"), QStringLiteral("success"))}));
+        window.runList()->chooseWorkflow(7);
+        QTRY_COMPARE(gh.requestsTo("GET /repos/o/r/actions/workflows/7/runs").size(), 1);
+        QVERIFY(gh.requestsTo("GET /repos/o/r/actions/workflows/7/runs").first().query.contains(QLatin1String("branch=main")));
+
+        // AW-05: CI run by hand on develop, with its inputs; then followed.
+        QPushButton* start = window.runList()->runWorkflowButton();
+        QVERIFY(start->isEnabled());
+        window.runList()->chooseWorkflow(8);  // disabled
+        QVERIFY(!start->isEnabled());
+        window.runList()->chooseWorkflow(7);
+        QVERIFY(start->isEnabled());
+        const QByteArray ciFile =
+            "on:\n  push:\n  workflow_dispatch:\n    inputs:\n      version:\n        required: true\n"
+            "      channel:\n        type: choice\n        options: [stable, beta]\n      dry_run:\n        type: boolean\n";
+        gh.on("GET /repos/o/r/contents/.github/workflows/ci.yml", [ciFile](const FakeGitHub::Request& r) {
+            // On main the file cannot be run by hand.
+            const QByteArray text = r.query.contains(QLatin1String("ref=main")) ? QByteArray("on: push\n") : ciFile;
+            return FakeGitHub::Answer{200, QJsonDocument(QJsonObject{{QStringLiteral("content"), QString::fromLatin1(text.toBase64())}}).toJson(), {}};
+        });
+        gh.on("GET /repos/o/r/branches", QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("main")}},
+                                                    QJsonObject{{QStringLiteral("name"), QStringLiteral("develop")}}});
+        gh.on("GET /repos/o/r/branches/develop", QJsonObject{{QStringLiteral("commit"), QJsonObject{{QStringLiteral("sha"), QStringLiteral("d3v")}}}});
+        gh.on("POST /repos/o/r/actions/workflows/7/dispatches", QJsonObject{}, 204);
+        bool asked = false;
+        whenShown<RunWorkflowDialog>(QStringLiteral("runWorkflow"), [&asked](RunWorkflowDialog* d) {
+            asked = true;
+            QCOMPARE(d->branch(), QStringLiteral("main"));  // the branch checked out
+            QTRY_VERIFY(!d->loading());
+            QVERIFY(!d->runButton()->isEnabled());
+            QVERIFY(d->messageLabel()->text().contains(QLatin1String("workflow_dispatch")));
+            QTRY_COMPARE(d->branchBox()->count(), 2);
+            d->branchBox()->setCurrentText(QStringLiteral("develop"));
+            QTRY_VERIFY(!d->loading() && d->inputs().size() == 3);
+            QVERIFY(!d->runButton()->isEnabled());  // version is required
+            qobject_cast<QLineEdit*>(d->inputWidget(QStringLiteral("version")))->setText(QStringLiteral("3.9.0"));
+            QVERIFY(d->runButton()->isEnabled());
+            qobject_cast<QComboBox*>(d->inputWidget(QStringLiteral("channel")))->setCurrentIndex(1);
+            qobject_cast<QCheckBox*>(d->inputWidget(QStringLiteral("dry_run")))->setChecked(true);
+            shot(d, QStringLiteral("github-run-workflow"));
+            d->runButton()->click();
+        });
+        start->click();
+        QVERIFY(asked);
+        QCOMPARE(gh.requestsTo("POST /repos/o/r/actions/workflows/7/dispatches").size(), 1);
+        const QJsonObject order = gh.requestsTo("POST /repos/o/r/actions/workflows/7/dispatches").first().json();
+        QCOMPARE(order.value(u"ref").toString(), QStringLiteral("develop"));
+        const QJsonObject values = order.value(u"inputs").toObject();
+        QCOMPARE(values.value(u"version").toString(), QStringLiteral("3.9.0"));
+        QCOMPARE(values.value(u"channel").toString(), QStringLiteral("beta"));
+        QCOMPARE(values.value(u"dry_run").toString(), QStringLiteral("true"));
+        QTRY_COMPARE(window.runFollower()->sha(), QStringLiteral("d3v"));
+        QCOMPARE(window.runFollower()->branch(), QStringLiteral("develop"));
     }
 
     // GH-06: a pull request of a branch not on GitHub yet: pushed, then opened.

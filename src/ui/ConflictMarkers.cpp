@@ -18,7 +18,9 @@ ConflictMarkers::ConflictMarkers(EditorView* editor) : QObject(editor), editor_(
     timer_->setSingleShot(true);
     timer_->setInterval(300);
     connect(timer_, &QTimer::timeout, this, &ConflictMarkers::scanNow);
-    connect(editor, &ScintillaEditBase::notifyChange, this, &ConflictMarkers::schedule);
+    connect(editor, &ScintillaEditBase::modified, this, [this](Scintilla::ModificationFlags type, auto...) {
+        if (int(type) & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) schedule();
+    });
     connect(editor, &ScintillaEditBase::updateUi, this, [this] {
         if (!conflicts_.isEmpty()) place();
     });

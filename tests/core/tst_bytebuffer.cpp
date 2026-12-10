@@ -173,6 +173,63 @@ private slots:
         QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
         QVERIFY(!ByteBuffer::fromFile(dir.filePath(QStringLiteral("missing"))));
     }
+    // JS-05: saved a block at a time; over its own file, it reads the new one from then on;
+    // cancelled, the file is as it was.
+    void saveTo() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("big.txt"));
+        QByteArray data;
+        for (int i = 0; data.size() < 9 * 1024 * 1024; ++i) data += "line " + QByteArray::number(i) + "\n";
+        {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        }
+        std::optional<ByteBuffer> b = ByteBuffer::fromFile(path, nullptr, 1024 * 1024);
+        QVERIFY(b && b->isFileBacked());
+        b->insert(10, "inserted ");
+        b->remove(5 * 1024 * 1024, 100);
+        b->insert(b->size(), "end\n");
+        data.insert(10, "inserted ");
+        data.remove(5 * 1024 * 1024, 100);
+        data += "end\n";
+        auto onDisk = [&path] {
+            QFile f(path);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        };
+
+        // Cancelled: nothing changes.
+        const QByteArray before = onDisk();
+        QString error;
+        QVERIFY(!b->saveTo(path, &error, [](qint64 written) { return written < (4 << 20); }));
+        QCOMPARE(onDisk(), before);
+        QVERIFY(b->isModified());
+        QCOMPARE(b->bytes(), data);
+
+        // Elsewhere: the history stays.
+        const QString other = dir.filePath(QStringLiteral("copy.txt"));
+        QVERIFY(b->saveTo(other, &error));
+        QFile copy(other);
+        QVERIFY(copy.open(QIODevice::ReadOnly));
+        QCOMPARE(copy.readAll(), data);
+        QVERIFY(!b->isModified());
+        QVERIFY(b->canUndo());
+
+        // Over its own file: read from the new one, with no history.
+        b->insert(0, "x");
+        data.insert(0, "x");
+        const quint64 version = b->version();
+        QVERIFY(b->saveTo(path, &error));
+        QCOMPARE(onDisk(), data);
+        QVERIFY(b->isFileBacked());
+        QVERIFY(!b->isModified());
+        QVERIFY(!b->canUndo());
+        QVERIFY(b->version() > version);
+        QCOMPARE(b->bytes(), data);
+        b->insert(1, "y");
+        QCOMPARE(b->read(0, 3), QByteArray("xyl"));
+    }
+
     void wildcardsAndReplaceAll() {
         ByteBuffer b(QByteArray::fromHex("4D5A90004D5B91004D5A9F00"));
         const QByteArray mask = QByteArray::fromHex("FF00F0");

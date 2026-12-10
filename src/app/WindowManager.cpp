@@ -157,6 +157,10 @@ bool WindowManager::prepareQuit() {
     const QList<MainWindow*> list = windows();
     if (list.isEmpty()) return true;
     const bool hotExit = session_ && list.first()->settings()->settings().hotExit;
+    // JS-05: the large file view keeps no copy of its changes: asked about even so.
+    if (hotExit)
+        for (MainWindow* window : list)
+            if (!window->confirmCloseLarge()) return false;
     if (!(hotExit && session_->save(list, true))) {
         for (MainWindow* window : list) {
             if (!window->confirmCloseAll()) return false;

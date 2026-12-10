@@ -52,6 +52,8 @@
 #include "ui/git/GitSideBar.h"
 #include "ui/git/HistoryView.h"
 #include "ui/git/PullRequestsView.h"
+#include "ui/SystemNotice.h"
+#include "ui/git/ActionsView.h"
 
 using namespace plumacode;
 
@@ -199,6 +201,11 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     middleStack_->addWidget(pullList_);
     pullView_ = new PullRequestView(rightStack_);
     rightStack_->addWidget(pullView_);
+    runList_ = new RunList(middleStack_);
+    middleStack_->addWidget(runList_);
+    runView_ = new RunView(rightStack_);
+    rightStack_->addWidget(runView_);
+    follower_ = new RunFollower(this);
     splitter_->addWidget(sideBar_);
     splitter_->addWidget(middleStack_);
     splitter_->addWidget(rightStack_);
@@ -226,6 +233,16 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     progressLayout->addWidget(cancel);
     statusBar()->addPermanentWidget(progress_);
     progress_->hide();
+    // DP-01: the runs of what was just merged or pushed, until they are done.
+    actionsStatus_ = new QToolButton(this);
+    actionsStatus_->setObjectName(QStringLiteral("actionsStatus"));
+    actionsStatus_->setAutoRaise(true);
+    actionsStatus_->setToolTip(tr("Show the runs in Actions"));
+    statusBar()->addPermanentWidget(actionsStatus_);
+    actionsStatus_->hide();
+    actionsStatusHide_ = new QTimer(this);
+    actionsStatusHide_->setSingleShot(true);
+    connect(actionsStatusHide_, &QTimer::timeout, actionsStatus_, &QWidget::hide);
     autoFetch_ = new QTimer(this);
     connect(autoFetch_, &QTimer::timeout, this, [this] {
         // In the background: no questions, no boxes; what failed is in the activity.
@@ -266,6 +283,42 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     connect(pullView_, &PullRequestView::failed, this, [this](const QString& what, const QString& error) { failed(what, error); });
     connect(pullView_, &PullRequestView::checkoutRequested, this, &RepositoryWindow::checkoutPullRequest);
     connect(pullView_, &PullRequestView::commitRequested, this, &RepositoryWindow::showCommit);
+    connect(pullView_, &PullRequestView::merged, this, &RepositoryWindow::followRuns);
+    connect(sideBar_, &GitSideBar::actionsChosen, this, &RepositoryWindow::showActions);
+    connect(runList_, &RunList::runChosen, runView_, &RunView::showRun);
+    connect(runList_, &RunList::signInRequested, this, &RepositoryWindow::signInToGitHub);
+    connect(runList_, &RunList::activeCountChanged, this, [this](int count) { sideBar_->setActions(github_ != nullptr, count); });
+    connect(runView_, &RunView::failed, this, [this](const QString& what, const QString& error) { statusBar()->showMessage(what + u' ' + error, 8000); });
+    connect(runList_, &RunList::runWorkflowRequested, this, &RepositoryWindow::runWorkflow);
+    // DP-04: run again: the status bar follows it as after a push.
+    connect(runView_, &RunView::restarted, this, [this](const QString& sha, const QString& branch) {
+        followRuns(sha, branch);
+        runList_->reload();
+    });
+    connect(actionsStatus_, &QToolButton::clicked, this, [this] {
+        showActions();
+        runList_->reload();
+        if (!follower_->runs().isEmpty()) runView_->showRun(follower_->runs().first().id);
+    });
+    // DP-03: done while the window is not in front: the system says so.
+    connect(follower_, &RunFollower::finished, this, [this] {
+        if (isActiveWindow() || follower_->summary().isEmpty()) return;
+        notice::show(this, repository_ ? tr("%1 — GitHub Actions").arg(repository_->name()) : tr("GitHub Actions"), follower_->summary());
+    });
+    connect(follower_, &RunFollower::changed, this, [this] {
+        const QString text = follower_->summary();
+        actionsStatus_->setText(text);
+        actionsStatus_->setVisible(!text.isEmpty());
+        runList_->setFollowed(follower_->sha());
+        // The list and the run shown follow too.
+        if (showingActions()) {
+            runList_->reload();
+            if (runView_->runId() != 0) runView_->reload();
+        }
+        // Done: it stays a minute, then goes.
+        if (!follower_->following() && !text.isEmpty()) actionsStatusHide_->start(60 * 1000);
+        else actionsStatusHide_->stop();
+    });
     connect(sideBar_, &GitSideBar::submoduleOpenRequested, this, [this](const QString& path) {
         if (repository_) emit openRepositoryRequested(repository_->filePath(path));
     });
@@ -368,6 +421,7 @@ void RepositoryWindow::repositoryChanged() {
     branchLabel_->setText(label);
     branchLabel_->setToolTip(status.upstream.isEmpty() ? tr("The branch follows no remote branch")
                                                        : tr("Follows %1").arg(status.upstream));
+    runList_->setCurrentBranch(status.branch);
     sideBar_->update(*repository_);
     findGitHub();
     updateRemoteActions();
@@ -906,7 +960,11 @@ void RepositoryWindow::push() {
     remoteStarted(tr("Pushing…"));
     const QPointer<RepositoryWindow> self(this);
     repository_->push([self, what](const GitRepository::Outcome& o) {
-        if (self) self->remoteEnded(what, o);
+        if (!self) return;
+        self->remoteEnded(what, o);
+        // DP-01: what was pushed starts its runs.
+        if (o.ok && self->repository_ && !self->repository_->status().oid.isEmpty())
+            self->followRuns(self->repository_->status().oid, self->repository_->status().branch);
     }, [self](const QString& line) {
         if (self) self->progressText_->setText(line);
     });

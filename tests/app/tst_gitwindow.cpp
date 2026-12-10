@@ -837,10 +837,14 @@ private slots:
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         auto branchHere = [&](const QString& name) { return !t.git({"branch", "--list", name}).isEmpty(); };
+        // A read already going (the file watcher's) ends first, with what was there before:
+        // only one asked for after it sees the files as they are now.
         auto refresh = [&] {
-            QSignalSpy spy(repo, &GitRepository::changed);
-            repo->refreshNow();
-            QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+            for (int i = 0; i < 2; ++i) {
+                QSignalSpy spy(repo, &GitRepository::changed);
+                repo->refreshNow();
+                QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+            }
         };
 
         // A new branch, checked out.
@@ -916,7 +920,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(t.git({"stash", "list"}).contains("half done"), 10000);
         QVERIFY(!QFile::exists(t.file(QStringLiteral("new.txt"))));
         refresh();
-        QCOMPARE(repo->stashes().size(), 1);
+        // A refresh the file watcher started before the stash may be the one that ended.
+        QTRY_COMPARE_WITH_TIMEOUT(repo->stashes().size(), 1, 10000);
         window.applyStash(QStringLiteral("stash@{0}"), true);
         QTRY_VERIFY_WITH_TIMEOUT(t.git({"stash", "list"}).isEmpty(), 10000);
         QCOMPARE(t.read(QStringLiteral("a.txt")), "dirty\n"_ba);
@@ -1102,10 +1107,14 @@ private slots:
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         RepositoryWindow::setConfirmDiscardForTesting(false);
+        // A read already going (the file watcher's) ends first, with what was there before:
+        // only one asked for after it sees the files as they are now.
         auto refresh = [&] {
-            QSignalSpy spy(repo, &GitRepository::changed);
-            repo->refreshNow();
-            QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+            for (int i = 0; i < 2; ++i) {
+                QSignalSpy spy(repo, &GitRepository::changed);
+                repo->refreshNow();
+                QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+            }
         };
         QVERIFY(!window.undoAction()->isEnabled());
 

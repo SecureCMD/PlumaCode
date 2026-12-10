@@ -141,6 +141,8 @@ signals:
     // GH-08: check the pull request out in the repository.
     void checkoutRequested(const plumacode::github::PullRequest& pull);
     void commitRequested(const QString& sha);
+    // DP-01: merged into `base` as commit `sha` (its runs are followed).
+    void merged(const QString& sha, const QString& base);
     // It changed on GitHub (commented, closed, merged…): the list says so too.
     void changed(int number);
     // How it went, for the status bar.
