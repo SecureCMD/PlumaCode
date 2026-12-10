@@ -41,6 +41,23 @@ WorkflowRun parseRun(const QJsonObject& o) {
     return r;
 }
 
+QList<Workflow> parseWorkflows(const QJsonObject& json) {
+    QList<Workflow> out;
+    for (const QJsonValue& v : json.value(u"workflows").toArray()) {
+        const QJsonObject o = v.toObject();
+        Workflow w;
+        w.id = qint64(o.value(u"id").toDouble());
+        w.name = o.value(u"name").toString();
+        w.path = o.value(u"path").toString();
+        w.state = o.value(u"state").toString();
+        w.url = o.value(u"html_url").toString();
+        if (w.name.isEmpty()) w.name = w.path.section(u'/', -1);
+        out << w;
+    }
+    std::sort(out.begin(), out.end(), [](const Workflow& a, const Workflow& b) { return a.name.localeAwareCompare(b.name) < 0; });
+    return out;
+}
+
 QList<WorkflowRun> parseRuns(const QJsonObject& json) {
     QList<WorkflowRun> out;
     for (const QJsonValue& v : json.value(u"workflow_runs").toArray()) out << parseRun(v.toObject());
