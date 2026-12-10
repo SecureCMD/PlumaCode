@@ -65,6 +65,8 @@ qt_add_library(plumacore STATIC
     github/GitHub.h
     github/GitHubActions.cpp
     github/GitHubActions.h
+    github/WorkflowDispatch.cpp
+    github/WorkflowDispatch.h
     github/GitHubAccount.cpp
     github/GitHubAccount.h
     github/GitHubClient.cpp
@@ -237,6 +239,8 @@ qt_add_library(plumaapp STATIC
     ui/git/GitInputDialog.h
     ui/git/GitHubDialogs.cpp
     ui/git/GitHubDialogs.h
+    ui/git/RunWorkflowDialog.cpp
+    ui/git/RunWorkflowDialog.h
     ui/git/RepositoriesPanel.cpp
     ui/git/RepositoriesPanel.h
     ui/git/PullRequestsView.cpp

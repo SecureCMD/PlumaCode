@@ -37,6 +37,7 @@
 #include "github/GitHubSession.h"
 #include "ui/SystemNotice.h"
 #include "ui/git/ActionsView.h"
+#include "ui/git/RunWorkflowDialog.h"
 #include "ui/git/DiffView.h"
 #include "ui/git/GitHubDialogs.h"
 #include "ui/git/GitSideBar.h"
@@ -554,6 +555,55 @@ private slots:
         window.runList()->chooseWorkflow(7);
         QTRY_COMPARE(gh.requestsTo("GET /repos/o/r/actions/workflows/7/runs").size(), 1);
         QVERIFY(gh.requestsTo("GET /repos/o/r/actions/workflows/7/runs").first().query.contains(QLatin1String("branch=main")));
+
+        // AW-05: CI run by hand on develop, with its inputs; then followed.
+        QPushButton* start = window.runList()->runWorkflowButton();
+        QVERIFY(start->isEnabled());
+        window.runList()->chooseWorkflow(8);  // disabled
+        QVERIFY(!start->isEnabled());
+        window.runList()->chooseWorkflow(7);
+        QVERIFY(start->isEnabled());
+        const QByteArray ciFile =
+            "on:\n  push:\n  workflow_dispatch:\n    inputs:\n      version:\n        required: true\n"
+            "      channel:\n        type: choice\n        options: [stable, beta]\n      dry_run:\n        type: boolean\n";
+        gh.on("GET /repos/o/r/contents/.github/workflows/ci.yml", [ciFile](const FakeGitHub::Request& r) {
+            // On main the file cannot be run by hand.
+            const QByteArray text = r.query.contains(QLatin1String("ref=main")) ? QByteArray("on: push\n") : ciFile;
+            return FakeGitHub::Answer{200, QJsonDocument(QJsonObject{{QStringLiteral("content"), QString::fromLatin1(text.toBase64())}}).toJson(), {}};
+        });
+        gh.on("GET /repos/o/r/branches", QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("main")}},
+                                                    QJsonObject{{QStringLiteral("name"), QStringLiteral("develop")}}});
+        gh.on("GET /repos/o/r/branches/develop", QJsonObject{{QStringLiteral("commit"), QJsonObject{{QStringLiteral("sha"), QStringLiteral("d3v")}}}});
+        gh.on("POST /repos/o/r/actions/workflows/7/dispatches", QJsonObject{}, 204);
+        bool asked = false;
+        whenShown<RunWorkflowDialog>(QStringLiteral("runWorkflow"), [&asked](RunWorkflowDialog* d) {
+            asked = true;
+            QCOMPARE(d->branch(), QStringLiteral("main"));  // the branch checked out
+            QTRY_VERIFY(!d->loading());
+            QVERIFY(!d->runButton()->isEnabled());
+            QVERIFY(d->messageLabel()->text().contains(QLatin1String("workflow_dispatch")));
+            QTRY_COMPARE(d->branchBox()->count(), 2);
+            d->branchBox()->setCurrentText(QStringLiteral("develop"));
+            QTRY_VERIFY(!d->loading() && d->inputs().size() == 3);
+            QVERIFY(!d->runButton()->isEnabled());  // version is required
+            qobject_cast<QLineEdit*>(d->inputWidget(QStringLiteral("version")))->setText(QStringLiteral("3.9.0"));
+            QVERIFY(d->runButton()->isEnabled());
+            qobject_cast<QComboBox*>(d->inputWidget(QStringLiteral("channel")))->setCurrentIndex(1);
+            qobject_cast<QCheckBox*>(d->inputWidget(QStringLiteral("dry_run")))->setChecked(true);
+            shot(d, QStringLiteral("github-run-workflow"));
+            d->runButton()->click();
+        });
+        start->click();
+        QVERIFY(asked);
+        QCOMPARE(gh.requestsTo("POST /repos/o/r/actions/workflows/7/dispatches").size(), 1);
+        const QJsonObject order = gh.requestsTo("POST /repos/o/r/actions/workflows/7/dispatches").first().json();
+        QCOMPARE(order.value(u"ref").toString(), QStringLiteral("develop"));
+        const QJsonObject values = order.value(u"inputs").toObject();
+        QCOMPARE(values.value(u"version").toString(), QStringLiteral("3.9.0"));
+        QCOMPARE(values.value(u"channel").toString(), QStringLiteral("beta"));
+        QCOMPARE(values.value(u"dry_run").toString(), QStringLiteral("true"));
+        QTRY_COMPARE(window.runFollower()->sha(), QStringLiteral("d3v"));
+        QCOMPARE(window.runFollower()->branch(), QStringLiteral("develop"));
     }
 
     // GH-06: a pull request of a branch not on GitHub yet: pushed, then opened.

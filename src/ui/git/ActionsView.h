@@ -53,6 +53,9 @@ public:
     QComboBox* workflowBox() const { return workflow_; }
     const QList<plumacode::github::Workflow>& workflows() const { return workflows_; }
     void chooseWorkflow(qint64 id);
+    // AW-05: "Run Workflow…" for the workflow chosen.
+    QPushButton* runWorkflowButton() const { return runWorkflow_; }
+    QString currentBranch() const { return branch_; }
     QPushButton* signInButton() const { return signIn_; }
     QLabel* messageLabel() const { return message_; }
     bool loading() const { return loading_; }
@@ -61,6 +64,7 @@ signals:
     void runChosen(qint64 id);
     void signInRequested();
     void activeCountChanged(int count);
+    void runWorkflowRequested(const plumacode::github::Workflow& workflow);
 
 private:
     void sessionChanged();
@@ -68,10 +72,12 @@ private:
     void tick();
     void loadWorkflows();
     void fillWorkflows();
+    void workflowChosen();
 
     QPointer<plumacode::github::Session> session_;
     QComboBox* scope_ = nullptr;
     QComboBox* workflow_ = nullptr;
+    QPushButton* runWorkflow_ = nullptr;
     QList<plumacode::github::Workflow> workflows_;
     QToolButton* refresh_ = nullptr;
     QStackedWidget* stack_ = nullptr;

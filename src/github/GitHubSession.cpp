@@ -488,6 +488,56 @@ void Session::cancelRun(qint64 runId, ErrorDone done) {
     post(QStringLiteral("/actions/runs/%1/cancel").arg(runId), false, std::move(done));
 }
 
+void Session::fileAt(const QString& path, const QString& ref, TextDone done) {
+    if (!client_) return done({}, Error{401, {}});
+    QPointer<Session> self(this);
+    QString encodedPath;
+    for (const QString& part : path.split(u'/')) encodedPath += u'/' + encoded(part);
+    client_->get(client_->repoPath(QStringLiteral("/contents%1?ref=%2").arg(encodedPath, encoded(ref))),
+                 [self, done](const QJsonValue& json, const Error& error) {
+                     if (!self) return;
+                     self->handle(error);
+                     if (!error.ok()) return done({}, error);
+                     const QByteArray content = json.toObject().value(u"content").toString().toLatin1();
+                     done(QString::fromUtf8(QByteArray::fromBase64(content.simplified().replace(' ', ""))), {});
+                 });
+}
+
+void Session::branches(BranchesDone done) {
+    if (!client_) return done({}, Error{401, {}});
+    QPointer<Session> self(this);
+    client_->getAll(client_->repoPath(QStringLiteral("/branches")), [self, done](const QJsonValue& json, const Error& error) {
+        if (!self) return;
+        self->handle(error);
+        QStringList names;
+        for (const QJsonValue& v : json.toArray()) names << v.toObject().value(u"name").toString();
+        done(names, error);
+    }, 10);
+}
+
+void Session::branchHead(const QString& branch, TextDone done) {
+    if (!client_) return done({}, Error{401, {}});
+    QPointer<Session> self(this);
+    client_->get(client_->repoPath(QStringLiteral("/branches/%1").arg(encoded(branch))), [self, done](const QJsonValue& json, const Error& error) {
+        if (!self) return;
+        self->handle(error);
+        done(json.toObject().value(u"commit").toObject().value(u"sha").toString(), error);
+    });
+}
+
+void Session::dispatch(qint64 workflowId, const QString& ref, const QJsonObject& inputs, ErrorDone done) {
+    if (!client_) return done(Error{401, {}});
+    QJsonObject body{{QStringLiteral("ref"), ref}};
+    if (!inputs.isEmpty()) body.insert(QStringLiteral("inputs"), inputs);
+    QPointer<Session> self(this);
+    client_->send("POST", client_->repoPath(QStringLiteral("/actions/workflows/%1/dispatches").arg(workflowId)), body,
+                  [self, done](const QJsonValue&, const Error& error) {
+                      if (!self) return;
+                      self->handle(error);
+                      done(error);
+                  });
+}
+
 void Session::deleteBranch(const QString& branch, ErrorDone done) {
     QPointer<Session> self(this);
     client_->send("DELETE", client_->repoPath(QStringLiteral("/git/refs/heads/%1").arg(encoded(branch))), {},

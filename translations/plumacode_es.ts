@@ -7141,6 +7141,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>GitHub Actions</source>
         <translation>GitHub Actions</translation>
     </message>
+    <message>
+        <source>GitHub will run %1 on %2 in a few seconds.</source>
+        <translation>GitHub lanzará %1 en %2 en unos segundos.</translation>
+    </message>
 </context>
 <context>
     <name>RunFollower</name>
@@ -7291,6 +7295,22 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>%1 (disabled)</source>
         <translation>%1 (desactivado)</translation>
     </message>
+    <message>
+        <source>Run &amp;Workflow…</source>
+        <translation>Lanzar &amp;workflow…</translation>
+    </message>
+    <message>
+        <source>Choose a workflow to run it by hand</source>
+        <translation>Elige un workflow para lanzarlo a mano</translation>
+    </message>
+    <message>
+        <source>Run %1 by hand, on a branch</source>
+        <translation>Lanzar %1 a mano, en una rama</translation>
+    </message>
+    <message>
+        <source>%1 is disabled</source>
+        <translation>%1 está desactivado</translation>
+    </message>
 </context>
 <context>
     <name>RunView</name>
@@ -7437,6 +7457,57 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Attempt %1</source>
         <translation>Intento %1</translation>
+    </message>
+</context>
+<context>
+    <name>RunWorkflowDialog</name>
+    <message>
+        <source>Run Workflow %1</source>
+        <translation>Lanzar el workflow %1</translation>
+    </message>
+    <message>
+        <source>Runs %1 (%2) by hand, with what the file asks for on the branch chosen.</source>
+        <translation>Lanza %1 (%2) a mano, con lo que pide su archivo en la rama elegida.</translation>
+    </message>
+    <message>
+        <source>&amp;Branch:</source>
+        <translation>&amp;Rama:</translation>
+    </message>
+    <message>
+        <source>&amp;Run Workflow</source>
+        <translation>&amp;Lanzar workflow</translation>
+    </message>
+    <message>
+        <source>Reading %1 on %2…</source>
+        <translation>Leyendo %1 en %2…</translation>
+    </message>
+    <message>
+        <source>The branch %1 has no %2.</source>
+        <translation>La rama %1 no tiene %2.</translation>
+    </message>
+    <message>
+        <source>Could not read the workflow: %1</source>
+        <translation>No se pudo leer el workflow: %1</translation>
+    </message>
+    <message>
+        <source>This workflow cannot be run by hand on %1: its file has no workflow_dispatch trigger.</source>
+        <translation>Este workflow no se puede lanzar a mano en %1: su archivo no tiene el disparador workflow_dispatch.</translation>
+    </message>
+    <message>
+        <source>It asks for nothing.</source>
+        <translation>No pide nada.</translation>
+    </message>
+    <message>
+        <source>An environment of the repository</source>
+        <translation>Un entorno del repositorio</translation>
+    </message>
+    <message>
+        <source>Asking GitHub…</source>
+        <translation>Pidiéndoselo a GitHub…</translation>
+    </message>
+    <message>
+        <source>GitHub did not run it: %1</source>
+        <translation>GitHub no lo lanzó: %1</translation>
     </message>
 </context>
 <context>
