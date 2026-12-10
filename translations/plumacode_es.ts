@@ -7279,6 +7279,18 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>No workflow has run here yet.</source>
         <translation>Todavía no se ha ejecutado ningún workflow aquí.</translation>
     </message>
+    <message>
+        <source>All Workflows</source>
+        <translation>Todos los workflows</translation>
+    </message>
+    <message>
+        <source>Workflow</source>
+        <translation>Workflow</translation>
+    </message>
+    <message>
+        <source>%1 (disabled)</source>
+        <translation>%1 (desactivado)</translation>
+    </message>
 </context>
 <context>
     <name>RunView</name>
@@ -7381,6 +7393,50 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Could not cancel the run.</source>
         <translation>No se pudo cancelar la ejecución.</translation>
+    </message>
+    <message>
+        <source>Attempt</source>
+        <translation>Intento</translation>
+    </message>
+    <message>
+        <source>&amp;Re-run Jobs</source>
+        <translation>&amp;Relanzar jobs</translation>
+    </message>
+    <message>
+        <source>Re-run &amp;All Jobs</source>
+        <translation>Relanzar &amp;todos los jobs</translation>
+    </message>
+    <message>
+        <source>With &amp;Debug Logging</source>
+        <translation>Con log de &amp;depuración</translation>
+    </message>
+    <message>
+        <source>The runner and the steps write more to the log</source>
+        <translation>El runner y los pasos escriben más en el log</translation>
+    </message>
+    <message>
+        <source>Re-run This Job</source>
+        <translation>Relanzar este job</translation>
+    </message>
+    <message>
+        <source>Open on GitHub</source>
+        <translation>Abrir en GitHub</translation>
+    </message>
+    <message>
+        <source>Could not run the job again.</source>
+        <translation>No se pudo relanzar el job.</translation>
+    </message>
+    <message>
+        <source>Could not run the jobs again.</source>
+        <translation>No se pudieron relanzar los jobs.</translation>
+    </message>
+    <message>
+        <source>Attempt %1 (latest)</source>
+        <translation>Intento %1 (el último)</translation>
+    </message>
+    <message>
+        <source>Attempt %1</source>
+        <translation>Intento %1</translation>
     </message>
 </context>
 <context>

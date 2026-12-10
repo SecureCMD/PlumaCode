@@ -238,6 +238,7 @@ private slots:
     // GH-07, GH-08: comments on lines, a review, merging.
     void reviewAndMerge() {
         FakeGitHub gh;
+        gh.on("GET /repos/o/r/actions/workflows", workflowsJson());
         Client::setApiBaseForTesting(gh.url());
         gh.on("GET /user", user(QStringLiteral("me")));
         gh.on("GET /repos/o/r/pulls", QJsonArray{pullJson(7, QStringLiteral("Dark mode"))});
@@ -469,7 +470,8 @@ private slots:
         gh.on("POST /repos/o/r/actions/runs/5/rerun-failed-jobs", QJsonObject{}, 201);
         state = QStringLiteral("in_progress");
         gh.on("GET /repos/o/r/actions/runs/5", runJson(5, QStringLiteral("CI"), QStringLiteral("queued"), {}));
-        run->rerunButton()->click();
+        QVERIFY(run->rerunFailedAction()->isEnabled());
+        run->rerunFailedAction()->trigger();
         QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/rerun-failed-jobs").size(), 1);
         QTRY_VERIFY(window.runFollower()->following());
         QCOMPARE(window.runFollower()->sha(), QStringLiteral("m3rg3"));
@@ -479,6 +481,79 @@ private slots:
         gh.on("POST /repos/o/r/actions/runs/5/cancel", QJsonObject{}, 202);
         run->cancelButton()->click();
         QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/cancel").size(), 1);
+
+        // AW-02: the second attempt passed: all the jobs again, with debug logging; failed
+        // jobs cannot (none failed).
+        QJsonObject second = runJson(5, QStringLiteral("CI"), QStringLiteral("completed"), QStringLiteral("success"));
+        second.insert(QStringLiteral("run_attempt"), 2);
+        gh.on("GET /repos/o/r/actions/runs/5", second);
+        QJsonObject passedJobs = jobsJson(5);
+        QJsonArray passedArray = passedJobs.value(u"jobs").toArray();
+        QJsonObject passedSanitizers = passedArray[1].toObject();
+        passedSanitizers.insert(QStringLiteral("id"), 62);
+        passedSanitizers.insert(QStringLiteral("status"), QStringLiteral("completed"));
+        passedSanitizers.insert(QStringLiteral("conclusion"), QStringLiteral("success"));
+        passedSanitizers.insert(QStringLiteral("completed_at"), QStringLiteral("2026-12-09T10:20:00Z"));
+        passedArray[1] = passedSanitizers;
+        passedJobs.insert(QStringLiteral("jobs"), passedArray);
+        gh.on("GET /repos/o/r/actions/runs/5/jobs", passedJobs);
+        gh.on("GET /repos/o/r/actions/jobs/62/logs", QJsonObject{{QStringLiteral("message"), QStringLiteral("Not Found")}}, 404);
+        run->reload();
+        QTRY_VERIFY(run->rerunButton()->isVisible());
+        QVERIFY(!run->rerunFailedAction()->isEnabled());
+        QVERIFY(run->rerunAllAction()->isEnabled());
+        // AW-04: both attempts; the first one shows its own (failed) jobs, and runs nothing again.
+        QTRY_VERIFY(run->attemptBox()->isVisible());
+        QTRY_VERIFY(!run->loading());
+        shot(&window, QStringLiteral("github-actions-rerun"));
+        QCOMPARE(run->attemptBox()->count(), 2);
+        QCOMPARE(run->attemptBox()->itemText(0), QStringLiteral("Attempt 2 (latest)"));
+        gh.on("GET /repos/o/r/actions/runs/5/attempts/1", runJson(5, QStringLiteral("CI"), QStringLiteral("completed"), QStringLiteral("failure")));
+        gh.on("GET /repos/o/r/actions/runs/5/attempts/1/jobs", failedJobs);
+        run->showAttempt(1);
+        QTRY_VERIFY(!run->loading() && jobs->topLevelItemCount() == 2 && jobs->topLevelItem(1)->text(0) == QStringLiteral("✗"));
+        QCOMPARE(run->shownAttempt(), 1);
+        QVERIFY(!run->rerunButton()->isVisible());
+        QCOMPARE(run->attemptBox()->currentData().toInt(), 1);
+        QTRY_COMPARE(run->logJobId(), 52);  // its failed job's log
+        {
+            QMenu* menu = run->jobMenu(jobs->topLevelItem(1));
+            QVERIFY(!menu->findChild<QAction*>(QStringLiteral("rerunJobAction"))->isEnabled());
+            delete menu;
+        }
+        run->showAttempt(2);  // the latest
+        QTRY_VERIFY(!run->loading() && jobs->topLevelItemCount() == 2 && jobs->topLevelItem(1)->text(0) == QStringLiteral("✓"));
+        QCOMPARE(run->shownAttempt(), 0);
+        QVERIFY(run->rerunButton()->isVisible());
+        gh.on("POST /repos/o/r/actions/runs/5/rerun", QJsonObject{}, 201);
+        run->debugLoggingAction()->setChecked(true);
+        run->rerunAllAction()->trigger();
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/rerun").size(), 1);
+        QVERIFY(gh.requestsTo("POST /repos/o/r/actions/runs/5/rerun").first().json().value(u"enable_debug_logging").toBool());
+        // AW-03: one job again, from its menu.
+        gh.on("GET /repos/o/r/actions/runs/5", second);
+        run->reload();
+        QTRY_VERIFY(!run->loading() && run->rerunButton()->isVisible());
+        gh.on("POST /repos/o/r/actions/jobs/62/rerun", QJsonObject{}, 201);
+        run->debugLoggingAction()->setChecked(false);
+        {
+            QMenu* menu = run->jobMenu(jobs->topLevelItem(1)->child(0));
+            QAction* again = menu->findChild<QAction*>(QStringLiteral("rerunJobAction"));
+            QVERIFY(again->isEnabled());
+            again->trigger();
+            delete menu;
+        }
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/jobs/62/rerun").size(), 1);
+
+        // AW-01: the workflows, and the runs of one.
+        QComboBox* workflowBox = window.runList()->workflowBox();
+        QTRY_COMPARE(workflowBox->count(), 3);
+        QCOMPARE(workflowBox->itemText(1), QStringLiteral("CI"));
+        QCOMPARE(workflowBox->itemText(2), QStringLiteral("Nightly (disabled)"));
+        gh.on("GET /repos/o/r/actions/workflows/7/runs", runsJson({runJson(5, QStringLiteral("CI"), QStringLiteral("completed"), QStringLiteral("success"))}));
+        window.runList()->chooseWorkflow(7);
+        QTRY_COMPARE(gh.requestsTo("GET /repos/o/r/actions/workflows/7/runs").size(), 1);
+        QVERIFY(gh.requestsTo("GET /repos/o/r/actions/workflows/7/runs").first().query.contains(QLatin1String("branch=main")));
     }
 
     // GH-06: a pull request of a branch not on GitHub yet: pushed, then opened.
