@@ -55,6 +55,17 @@ struct WorkflowRun {
     bool active() const { return status != QLatin1String("completed"); }
 };
 
+// AW-01: a workflow of the repository (a file in .github/workflows).
+struct Workflow {
+    qint64 id = 0;
+    QString name;
+    QString path;   // ".github/workflows/ci.yml"
+    QString state;  // "active", "disabled_manually", "disabled_inactivity"…
+    QString url;
+    bool enabled() const { return state == QLatin1String("active"); }
+};
+QList<Workflow> parseWorkflows(const QJsonObject& json);
+
 // DP-02: a deployment of a commit to an environment, with its latest status.
 struct Deployment {
     qint64 id = 0;

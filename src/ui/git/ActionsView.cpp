@@ -14,6 +14,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -94,6 +95,12 @@ RunList::RunList(QWidget* parent) : QWidget(parent) {
     scope_->addItem(tr("This Branch"), QStringLiteral("branch"));
     scope_->setAccessibleName(tr("Which runs"));
     bar->addWidget(scope_);
+    workflow_ = new QComboBox(this);
+    workflow_->setObjectName(QStringLiteral("workflowBox"));
+    workflow_->addItem(tr("All Workflows"), 0);
+    workflow_->setAccessibleName(tr("Workflow"));
+    workflow_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    bar->addWidget(workflow_);
     bar->addStretch(1);
     refresh_ = new QToolButton(this);
     refresh_->setText(tr("Refresh"));
@@ -139,7 +146,11 @@ RunList::RunList(QWidget* parent) : QWidget(parent) {
     connect(timer_, &QTimer::timeout, this, &RunList::tick);
     timer_->start();
     connect(scope_, &QComboBox::currentIndexChanged, this, &RunList::reload);
-    connect(refresh_, &QToolButton::clicked, this, &RunList::reload);
+    connect(workflow_, &QComboBox::currentIndexChanged, this, &RunList::reload);
+    connect(refresh_, &QToolButton::clicked, this, [this] {
+        loadWorkflows();
+        reload();
+    });
     connect(signIn_, &QPushButton::clicked, this, &RunList::signInRequested);
     connect(list_, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         if (item) emit runChosen(item->data(0, kIdRole).toLongLong());
@@ -189,7 +200,38 @@ void RunList::sessionChanged() {
     }
     stack_->setCurrentWidget(list_);
     message_->hide();
+    loadWorkflows();
     reload();
+}
+
+void RunList::loadWorkflows() {
+    if (!session_ || session_->state() != Session::State::Ready) return;
+    QPointer<RunList> self(this);
+    session_->workflows([self](const QList<Workflow>& workflows, const Error& error) {
+        if (!self || !error.ok()) return;
+        self->workflows_ = workflows;
+        self->fillWorkflows();
+    });
+}
+
+void RunList::fillWorkflows() {
+    const qint64 chosen = workflow_->currentData().toLongLong();
+    const QSignalBlocker quiet(workflow_);
+    workflow_->clear();
+    workflow_->addItem(tr("All Workflows"), 0);
+    for (const Workflow& w : workflows_) {
+        workflow_->addItem(w.enabled() ? w.name : tr("%1 (disabled)").arg(w.name), w.id);
+        workflow_->setItemData(workflow_->count() - 1, w.path, Qt::ToolTipRole);
+    }
+    const int at = workflow_->findData(chosen);
+    workflow_->setCurrentIndex(at < 0 ? 0 : at);
+    // The one chosen is gone (its file was deleted): all of them again.
+    if (at < 0 && chosen != 0) reload();
+}
+
+void RunList::chooseWorkflow(qint64 id) {
+    const int at = workflow_->findData(id);
+    if (at >= 0) workflow_->setCurrentIndex(at);
 }
 
 void RunList::reload() {
@@ -199,6 +241,7 @@ void RunList::reload() {
     const int request = ++request_;
     loading_ = true;
     QPointer<RunList> self(this);
+    const qint64 workflow = workflow_->currentData().toLongLong();
     session_->runs({}, branch, [self, request](const QList<WorkflowRun>& runs, const Error& error) {
         if (!self || request != self->request_) return;
         self->loading_ = false;
@@ -216,7 +259,7 @@ void RunList::reload() {
             self->active_ = active;
             emit self->activeCountChanged(active);
         }
-    });
+    }, workflow);
 }
 
 void RunList::fill() {
@@ -292,8 +335,27 @@ RunView::RunView(QWidget* parent) : QWidget(parent) {
     refresh_->setText(tr("Refresh"));
     head->addWidget(refresh_);
     // DP-04: what can be done with it.
-    rerun_ = new QPushButton(tr("Re-run &Failed Jobs"), page);
+    // AW-04: an earlier attempt of a run that ran again.
+    attemptBox_ = new QComboBox(page);
+    attemptBox_->setObjectName(QStringLiteral("runAttemptBox"));
+    attemptBox_->setAccessibleName(tr("Attempt"));
+    attemptBox_->hide();
+    head->addWidget(attemptBox_);
+    // AW-02: as the web's "Re-run jobs".
+    rerun_ = new QPushButton(tr("&Re-run Jobs"), page);
     rerun_->setObjectName(QStringLiteral("runRerunButton"));
+    auto* rerunMenu = new QMenu(rerun_);
+    rerunFailed_ = rerunMenu->addAction(tr("Re-run &Failed Jobs"));
+    rerunFailed_->setObjectName(QStringLiteral("rerunFailedAction"));
+    rerunAll_ = rerunMenu->addAction(tr("Re-run &All Jobs"));
+    rerunAll_->setObjectName(QStringLiteral("rerunAllAction"));
+    rerunMenu->addSeparator();
+    debug_ = rerunMenu->addAction(tr("With &Debug Logging"));
+    debug_->setObjectName(QStringLiteral("rerunDebugAction"));
+    debug_->setCheckable(true);
+    debug_->setToolTip(tr("The runner and the steps write more to the log"));
+    rerunMenu->setToolTipsVisible(true);
+    rerun_->setMenu(rerunMenu);
     rerun_->hide();
     head->addWidget(rerun_);
     cancel_ = new QPushButton(tr("&Cancel Run"), page);
@@ -390,7 +452,17 @@ RunView::RunView(QWidget* parent) : QWidget(parent) {
         logChosen_ = true;
         showLog(chosenJob());
     });
-    connect(rerun_, &QPushButton::clicked, this, &RunView::rerunFailed);
+    connect(rerunFailed_, &QAction::triggered, this, &RunView::rerunFailed);
+    connect(rerunAll_, &QAction::triggered, this, &RunView::rerunAll);
+    connect(attemptBox_, &QComboBox::activated, this, [this](int index) { showAttempt(attemptBox_->itemData(index).toInt()); });
+    jobList_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(jobList_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        QTreeWidgetItem* item = jobList_->itemAt(at);
+        if (!item) return;
+        QMenu* menu = jobMenu(item);
+        menu->exec(jobList_->viewport()->mapToGlobal(at));
+        menu->deleteLater();
+    });
     connect(cancel_, &QPushButton::clicked, this, &RunView::cancelRun);
 }
 
@@ -467,27 +539,67 @@ void RunView::renderLog() {
     log_->centerCursor();
 }
 
-void RunView::rerunFailed() {
+QMenu* RunView::jobMenu(QTreeWidgetItem* item) {
+    auto* menu = new QMenu(this);
+    QTreeWidgetItem* top = item->parent() ? item->parent() : item;
+    const qint64 jobId = top->data(1, kIdRole).toLongLong();
+    const QString url = top->data(0, kIdRole).toString();
+    const auto job = std::find_if(jobs_.cbegin(), jobs_.cend(), [jobId](const WorkflowJob& j) { return j.id == jobId; });
+    QAction* again = menu->addAction(tr("Re-run This Job"));
+    again->setObjectName(QStringLiteral("rerunJobAction"));
+    // GitHub runs a job again only in the latest attempt, once the run is done.
+    again->setEnabled(job != jobs_.cend() && job->status == QLatin1String("completed") && !run_.active() && attempt_ == 0);
+    connect(again, &QAction::triggered, this, [this, jobId] { rerunJob(jobId); });
+    QAction* web = menu->addAction(tr("Open on GitHub"));
+    web->setEnabled(!url.isEmpty());
+    connect(web, &QAction::triggered, this, [url] { QDesktopServices::openUrl(QUrl(url)); });
+    return menu;
+}
+
+void RunView::rerunFailed() { rerun(QStringLiteral("failed"), 0); }
+void RunView::rerunAll() { rerun(QStringLiteral("all"), 0); }
+void RunView::rerunJob(qint64 jobId) { rerun(QStringLiteral("job"), jobId); }
+
+void RunView::rerun(const QString& kind, qint64 jobId) {
     if (!session_ || id_ == 0) return;
     rerun_->setEnabled(false);
     const qint64 run = id_;
+    const bool debug = debug_->isChecked();
     QPointer<RunView> self(this);
-    session_->rerunFailed(run, [self, run](const Error& error) {
+    auto done = [self, run, kind](const Error& error) {
         if (!self || self->id_ != run) return;
         self->rerun_->setEnabled(true);
         if (!error.ok()) {
-            emit self->failed(tr("Could not run the failed jobs again."), error.message);
+            emit self->failed(kind == QLatin1String("job") ? tr("Could not run the job again.")
+                              : kind == QLatin1String("all") ? tr("Could not run the jobs again.")
+                                                             : tr("Could not run the failed jobs again."),
+                              error.message);
             return;
         }
-        // The new attempt's jobs: their logs are new too.
-        self->logs_.clear();
-        self->logErrors_.clear();
+        // A new attempt: the latest is shown, and followed.
+        self->attempt_ = 0;
+        self->logJob_ = 0;
+        self->logChosen_ = false;
         self->run_.status = QStringLiteral("queued");
         self->run_.conclusion.clear();
         self->render();
         emit self->restarted(self->run_.sha, self->run_.branch);
         self->reload();
-    });
+    };
+    if (kind == QLatin1String("job")) session_->rerunJob(jobId, done, debug);
+    else if (kind == QLatin1String("all")) session_->rerunAll(run, done, debug);
+    else session_->rerunFailed(run, done, debug);
+}
+
+void RunView::showAttempt(int attempt) {
+    if (attempt == latestAttempt_) attempt = 0;
+    if (attempt == attempt_) return;
+    attempt_ = attempt;
+    logJob_ = 0;
+    logChosen_ = false;
+    jobs_.clear();
+    jobList_->clear();
+    reload();
 }
 
 void RunView::cancelRun() {
@@ -527,6 +639,8 @@ void RunView::showRun(qint64 id) {
         logReading_.clear();
         log_->clear();
         log_->parentWidget()->hide();
+        attempt_ = 0;
+        latestAttempt_ = 1;
     }
     id_ = id;
     if (id == 0) {
@@ -544,7 +658,8 @@ void RunView::reload() {
     const int request = ++request_;
     loading_ = 2;
     QPointer<RunView> self(this);
-    session_->run(id_, [self, request](const WorkflowRun& run, const Error& error) {
+    const int attempt = attempt_;
+    session_->run(id_, [self, request, attempt](const WorkflowRun& run, const Error& error) {
         if (!self || request != self->request_) return;
         --self->loading_;
         if (!error.ok()) {
@@ -552,6 +667,7 @@ void RunView::reload() {
             return;
         }
         self->run_ = run;
+        if (attempt == 0) self->latestAttempt_ = run.attempt;
         self->render();
         if (run.sha.isEmpty() || !self->session_) return;
         ++self->loading_;
@@ -569,7 +685,7 @@ void RunView::reload() {
         if (!error.ok()) return;
         self->jobs_ = jobs;
         self->render();
-    });
+    }, attempt);
 }
 
 void RunView::render() {
@@ -583,8 +699,25 @@ void RunView::render() {
     info_->setText(info);
 
     const QString runState = stateOf(run_.status, run_.conclusion);
-    rerun_->setVisible(!run_.active() && (runState == QLatin1String("failure") || runState == QLatin1String("cancelled")));
-    cancel_->setVisible(run_.active() && !run_.status.isEmpty());
+    // AW-02: only the latest attempt runs again, once it is done; failed jobs when some did not pass.
+    const bool latest = attempt_ == 0;
+    rerun_->setVisible(latest && !run_.active() && !run_.status.isEmpty());
+    const bool someFailed = runState == QLatin1String("failure") || runState == QLatin1String("cancelled") ||
+                            std::any_of(jobs_.cbegin(), jobs_.cend(), [](const WorkflowJob& j) {
+                                const QString js = stateOf(j.status, j.conclusion);
+                                return js == QLatin1String("failure") || js == QLatin1String("cancelled");
+                            });
+    rerunFailed_->setEnabled(someFailed);
+    cancel_->setVisible(latest && run_.active() && !run_.status.isEmpty());
+    // AW-04: the attempts, newest first.
+    {
+        const QSignalBlocker quiet(attemptBox_);
+        attemptBox_->clear();
+        for (int a = latestAttempt_; a >= 1; --a)
+            attemptBox_->addItem(a == latestAttempt_ ? tr("Attempt %1 (latest)").arg(a) : tr("Attempt %1").arg(a), a);
+        attemptBox_->setCurrentIndex(attemptBox_->findData(latest ? latestAttempt_ : attempt_));
+        attemptBox_->setVisible(latestAttempt_ > 1);
+    }
 
     // The jobs again, keeping which ones were opened or closed, and the chosen row.
     QTreeWidgetItem* was = jobList_->currentItem();
