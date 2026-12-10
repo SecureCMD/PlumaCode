@@ -581,6 +581,63 @@ private slots:
         QVERIFY(end.cut);
         QCOMPARE(end.text, QStringLiteral("line three"));
 
+        // AW-01: the workflows, by name; the runs of one of them.
+        gh.on("GET /repos/o/r/actions/workflows", workflowsJson());
+        QList<Workflow> workflows;
+        done = false;
+        s.workflows([&](const QList<Workflow>& w, const Error& e) {
+            QVERIFY(e.ok());
+            workflows = w;
+            done = true;
+        });
+        QTRY_VERIFY(done);
+        QCOMPARE(workflows.size(), 2);
+        QCOMPARE(workflows[0].name, QStringLiteral("CI"));
+        QVERIFY(workflows[0].enabled());
+        QCOMPARE(workflows[1].path, QStringLiteral(".github/workflows/nightly.yml"));
+        QVERIFY(!workflows[1].enabled());
+        gh.on("GET /repos/o/r/actions/workflows/7/runs", runsJson({runJson(5, QStringLiteral("CI"), QStringLiteral("completed"), QStringLiteral("failure"))}));
+        done = false;
+        s.runs({}, QStringLiteral("main"), [&](const QList<WorkflowRun>& r, const Error& e) {
+            QVERIFY(e.ok());
+            QCOMPARE(r.size(), 1);
+            done = true;
+        }, 7);
+        QTRY_VERIFY(done);
+        QCOMPARE(gh.requestsTo("GET /repos/o/r/actions/workflows/7/runs").last().query, QStringLiteral("per_page=30&branch=main"));
+        // AW-04: an earlier attempt and its jobs.
+        QJsonObject first = runJson(5, QStringLiteral("CI"), QStringLiteral("completed"), QStringLiteral("failure"));
+        gh.on("GET /repos/o/r/actions/runs/5/attempts/1", first);
+        gh.on("GET /repos/o/r/actions/runs/5/attempts/1/jobs", jobsJson(5));
+        int got = 0;
+        s.run(5, [&](const WorkflowRun& r, const Error& e) {
+            QVERIFY(e.ok());
+            QCOMPARE(r.id, 5);
+            ++got;
+        }, 1);
+        s.jobs(5, [&](const QList<WorkflowJob>& j, const Error& e) {
+            QVERIFY(e.ok());
+            QCOMPARE(j.size(), 2);
+            ++got;
+        }, 1);
+        QTRY_COMPARE(got, 2);
+
+        // AW-02, AW-03: all the jobs again, with debug logging; one job again.
+        gh.on("POST /repos/o/r/actions/runs/5/rerun", QJsonObject{}, 201);
+        gh.on("POST /repos/o/r/actions/jobs/52/rerun", QJsonObject{}, 201);
+        got = 0;
+        s.rerunAll(5, [&](const Error& e) {
+            QVERIFY(e.ok());
+            ++got;
+        }, true);
+        s.rerunJob(52, [&](const Error& e) {
+            QVERIFY(e.ok());
+            ++got;
+        });
+        QTRY_COMPARE(got, 2);
+        QCOMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/rerun").last().json().value(u"enable_debug_logging").toBool(), true);
+        QVERIFY(!gh.requestsTo("POST /repos/o/r/actions/jobs/52/rerun").last().json().contains(u"enable_debug_logging"));
+
         // DP-04: the failed jobs again; cancelling.
         gh.on("POST /repos/o/r/actions/runs/5/rerun-failed-jobs", QJsonObject{}, 201);
         gh.on("POST /repos/o/r/actions/runs/5/cancel", QJsonObject{}, 202);

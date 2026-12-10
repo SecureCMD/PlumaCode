@@ -153,6 +153,19 @@ inline QJsonObject jobsJson(qint64 id) {
     return {{QStringLiteral("total_count"), 2}, {QStringLiteral("jobs"), QJsonArray{linux, sanitizers}}};
 }
 
+// AW-01: the repository's workflows: CI and a disabled Nightly.
+inline QJsonObject workflowsJson() {
+    auto one = [](qint64 id, const QString& name, const QString& path, const QString& state) {
+        return QJsonObject{{QStringLiteral("id"), double(id)}, {QStringLiteral("name"), name}, {QStringLiteral("path"), path},
+                           {QStringLiteral("state"), state},
+                           {QStringLiteral("html_url"), QStringLiteral("https://github.com/o/r/blob/main/") + path}};
+    };
+    return {{QStringLiteral("total_count"), 2},
+            {QStringLiteral("workflows"), QJsonArray{one(8, QStringLiteral("Nightly"), QStringLiteral(".github/workflows/nightly.yml"),
+                                                         QStringLiteral("disabled_manually")),
+                                                     one(7, QStringLiteral("CI"), QStringLiteral(".github/workflows/ci.yml"), QStringLiteral("active"))}}};
+}
+
 // DP-02: deployment `id` of commit m3rg3 to `environment`, and a status of it.
 inline QJsonObject deploymentJson(qint64 id, const QString& environment) {
     return {{QStringLiteral("id"), double(id)}, {QStringLiteral("environment"), environment}, {QStringLiteral("sha"), QStringLiteral("m3rg3")},

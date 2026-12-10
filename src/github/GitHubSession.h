@@ -121,21 +121,29 @@ public:
 
     // DP-01: GitHub Actions. The runs, newest first (at most 30), of a commit (`sha`), else of a
     // branch, else all of them.
+    // AW-01: only those of workflow `workflowId` when it is not 0.
     using RunsDone = std::function<void(const QList<WorkflowRun>& runs, const Error& error)>;
-    void runs(const QString& sha, const QString& branch, RunsDone done);
+    void runs(const QString& sha, const QString& branch, RunsDone done, qint64 workflowId = 0);
+    // AW-04: `attempt` 0 is the latest.
     using RunDone = std::function<void(const WorkflowRun& run, const Error& error)>;
-    void run(qint64 id, RunDone done);
+    void run(qint64 id, RunDone done, int attempt = 0);
+    // AW-01: the repository's workflows, by name.
+    using WorkflowsDone = std::function<void(const QList<Workflow>& workflows, const Error& error)>;
+    void workflows(WorkflowsDone done);
     // DP-02: the deployments of a commit, each with its latest status.
     using DeploymentsDone = std::function<void(const QList<Deployment>& deployments, const Error& error)>;
     void deployments(const QString& sha, DeploymentsDone done);
     // A run's jobs (of its latest attempt), with their steps.
     using JobsDone = std::function<void(const QList<WorkflowJob>& jobs, const Error& error)>;
-    void jobs(qint64 runId, JobsDone done);
+    void jobs(qint64 runId, JobsDone done, int attempt = 0);
     // DP-04: a job's log (plain text, once it is done); running a run's failed jobs again;
     // cancelling a run.
     using LogDone = std::function<void(const QByteArray& log, const Error& error)>;
     void jobLog(qint64 jobId, LogDone done);
-    void rerunFailed(qint64 runId, ErrorDone done);
+    void rerunFailed(qint64 runId, ErrorDone done, bool debug = false);
+    // AW-02, AW-03: all its jobs again; one job again (with what it needs).
+    void rerunAll(qint64 runId, ErrorDone done, bool debug = false);
+    void rerunJob(qint64 jobId, ErrorDone done, bool debug = false);
     void cancelRun(qint64 runId, ErrorDone done);
 
 signals:
@@ -145,6 +153,8 @@ private:
     void ready(const QString& login);
     // GitHub turned the token down: forget it, say so.
     bool handle(const Error& error);
+    // A POST that only says whether it went (`debug`: with the runner's debug logging).
+    void post(const QString& path, bool debug, ErrorDone done);
 
     Repo repo_;
     State state_ = State::Looking;

@@ -16,7 +16,9 @@
 
 #include "github/GitHubSession.h"
 
+class QAction;
 class QComboBox;
+class QMenu;
 class QLabel;
 class QPlainTextEdit;
 class QSplitter;
@@ -47,6 +49,10 @@ public:
 
     QTreeWidget* list() const { return list_; }
     QComboBox* scopeBox() const { return scope_; }
+    // AW-01: "All Workflows" or one of them.
+    QComboBox* workflowBox() const { return workflow_; }
+    const QList<plumacode::github::Workflow>& workflows() const { return workflows_; }
+    void chooseWorkflow(qint64 id);
     QPushButton* signInButton() const { return signIn_; }
     QLabel* messageLabel() const { return message_; }
     bool loading() const { return loading_; }
@@ -60,9 +66,13 @@ private:
     void sessionChanged();
     void fill();
     void tick();
+    void loadWorkflows();
+    void fillWorkflows();
 
     QPointer<plumacode::github::Session> session_;
     QComboBox* scope_ = nullptr;
+    QComboBox* workflow_ = nullptr;
+    QList<plumacode::github::Workflow> workflows_;
     QToolButton* refresh_ = nullptr;
     QStackedWidget* stack_ = nullptr;
     QTreeWidget* list_ = nullptr;
@@ -103,13 +113,25 @@ public:
     QTreeWidget* deploymentList() const { return deployList_; }
     QPushButton* webButton() const { return web_; }
     // DP-04: run the failed jobs again; cancel it while it runs.
+    // AW-02: its menu: the failed jobs, all of them, and debug logging.
     QPushButton* rerunButton() const { return rerun_; }
+    QAction* rerunFailedAction() const { return rerunFailed_; }
+    QAction* rerunAllAction() const { return rerunAll_; }
+    QAction* debugLoggingAction() const { return debug_; }
     QPushButton* cancelButton() const { return cancel_; }
+    // AW-04: which attempt is shown (0: the latest), and the box that chooses it.
+    QComboBox* attemptBox() const { return attemptBox_; }
+    int shownAttempt() const { return attempt_; }
+    void showAttempt(int attempt);
+    // AW-03: the menu of a job of the list (tests).
+    QMenu* jobMenu(QTreeWidgetItem* item);
     // DP-04: the log of the chosen job (of the first failed one, if none was chosen).
     QPlainTextEdit* logView() const { return log_; }
     qint64 logJobId() const { return logJob_; }
     void showLog(qint64 jobId);
     void rerunFailed();
+    void rerunAll();
+    void rerunJob(qint64 jobId);
     void cancelRun();
 
 signals:
@@ -120,6 +142,8 @@ signals:
 private:
     void render();
     void renderLog();
+    // What a re-run asked for: kind "failed", "all", "job" (`jobId`).
+    void rerun(const QString& kind, qint64 jobId);
     qint64 chosenJob() const;
 
     QPointer<plumacode::github::Session> session_;
@@ -140,7 +164,13 @@ private:
     QToolButton* refresh_ = nullptr;
     QTreeWidget* jobList_ = nullptr;
     QPushButton* rerun_ = nullptr;
+    QAction* rerunFailed_ = nullptr;
+    QAction* rerunAll_ = nullptr;
+    QAction* debug_ = nullptr;
     QPushButton* cancel_ = nullptr;
+    QComboBox* attemptBox_ = nullptr;
+    int attempt_ = 0;
+    int latestAttempt_ = 1;
     QSplitter* split_ = nullptr;
     QLabel* logTitle_ = nullptr;
     QPlainTextEdit* log_ = nullptr;
