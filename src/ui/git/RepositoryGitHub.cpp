@@ -107,7 +107,8 @@ void RepositoryWindow::runWorkflow(const Workflow& workflow) {
     QString branch = runList_->currentBranch();
     if (branch.isEmpty() && repository_) branch = repository_->status().branch;
     RunWorkflowDialog dialog(github_, workflow, branch, this);
-    if (dialog.exec() != QDialog::Accepted) return;
+    // github_ may go while the dialog waits (the remote changed under it).
+    if (dialog.exec() != QDialog::Accepted || !github_) return;
     const QString ref = dialog.branch();
     statusBar()->showMessage(tr("GitHub will run %1 on %2 in a few seconds.").arg(workflow.name, ref), 8000);
     // The run is of the branch's latest commit: followed as after a push.
@@ -121,7 +122,7 @@ void RepositoryWindow::runWorkflow(const Workflow& workflow) {
 void RepositoryWindow::signInToGitHub() {
     if (!github_) return;
     GitHubSignInDialog dialog(github_, this);
-    if (dialog.exec() != QDialog::Accepted) return;
+    if (dialog.exec() != QDialog::Accepted || !github_) return;
     if (dialog.property("kept").toBool() || !dialog.keepBox()->isChecked())
         statusBar()->showMessage(tr("Signed in to GitHub as %1.").arg(github_->login()), 6000);
     else

@@ -93,29 +93,29 @@ void RunWorkflowDialog::load() {
     session_->fileAt(workflow_.path, ref, [self, request, ref](const QString& text, const Error& error) {
         if (!self || request != self->request_) return;
         self->loading_ = false;
+        // What was typed stays when the branch changes, for the inputs that are still there.
+        const QJsonObject before = self->values();
         self->inputs_.clear();
         if (!error.ok()) {
             self->message_->setText(error.status == 404 ? tr("The branch %1 has no %2.").arg(ref, self->workflow_.path)
                                                         : tr("Could not read the workflow: %1").arg(error.message));
-            self->build();
+            self->build(before);
             return;
         }
         const auto inputs = dispatchInputs(text);
         if (!inputs) {
             self->message_->setText(tr("This workflow cannot be run by hand on %1: its file has no workflow_dispatch trigger.").arg(ref));
-            self->build();
+            self->build(before);
             return;
         }
         self->inputs_ = *inputs;
         self->dispatchable_ = true;
         self->message_->setText(inputs->isEmpty() ? tr("It asks for nothing.") : QString());
-        self->build();
+        self->build(before);
     });
 }
 
-void RunWorkflowDialog::build() {
-    // What was typed stays when the branch changes, for the inputs that are still there.
-    const QJsonObject before = values();
+void RunWorkflowDialog::build(const QJsonObject& before) {
     while (formLayout_->rowCount() > 0) formLayout_->removeRow(0);
     widgets_.clear();
     for (const WorkflowInput& in : inputs_) {
@@ -168,7 +168,7 @@ QJsonObject RunWorkflowDialog::values() const {
 }
 
 void RunWorkflowDialog::check() {
-    bool ok = dispatchable_ && !loading_ && !branch().isEmpty();
+    bool ok = dispatchable_ && !loading_ && !sending_ && !branch().isEmpty();
     const QJsonObject v = values();
     for (const WorkflowInput& in : inputs_)
         if (in.required && in.type != QLatin1String("boolean") && v.value(in.name).toString().trimmed().isEmpty()) ok = false;
@@ -177,11 +177,13 @@ void RunWorkflowDialog::check() {
 
 void RunWorkflowDialog::start() {
     if (!session_ || !run_->isEnabled()) return;
+    sending_ = true;  // until GitHub answers: a second click would run it twice
     run_->setEnabled(false);
     message_->setText(tr("Asking GitHub…"));
     QPointer<RunWorkflowDialog> self(this);
     session_->dispatch(workflow_.id, branch(), values(), [self](const Error& error) {
         if (!self) return;
+        self->sending_ = false;
         if (!error.ok()) {
             self->message_->setText(tr("GitHub did not run it: %1").arg(error.message));
             self->check();
