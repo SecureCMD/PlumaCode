@@ -494,9 +494,12 @@ void RepositoryWindow::checkout(QWidget* parent, GitRepository* repository, cons
     if (!remote && branch == repository->branch()) return;
     const QPointer<QWidget> window(parent);
     const QPointer<GitRepository> repo(repository);
+    // `run` holds itself only weakly: what is pending (the git command, the question) keeps it
+    // alive, and nothing once that is done.
     auto run = std::make_shared<std::function<void(bool)>>();
-    *run = [window, repo, branch, remote, run, switched](bool stash) {
-        if (!repo) return;
+    *run = [window, repo, branch, remote, self = std::weak_ptr(run), switched](bool stash) {
+        const auto run = self.lock();
+        if (!repo || !run) return;
         auto done = [window, repo, branch, remote, run, switched](const GitRepository::Outcome& outcome) {
             if (outcome.ok && switched) switched();
             if (outcome.blockedByChanges) {
