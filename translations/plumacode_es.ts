@@ -711,6 +711,10 @@
         <source>This text is too large for the code editor.</source>
         <translation>Este texto es demasiado grande para el editor de código.</translation>
     </message>
+    <message>
+        <source>The JSON is still being formatted; save when it is done, or cancel it.</source>
+        <translation>El JSON todavía se está formateando; guarda cuando termine, o cancélalo.</translation>
+    </message>
 </context>
 <context>
     <name>DosFileDialog</name>
@@ -6004,6 +6008,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Not a path on this server: </source>
         <translation>No es una ruta de este servidor: </translation>
     </message>
+    <message>
+        <source>Too large to save on the server (over 1 GB): </source>
+        <translation>Demasiado grande para guardarlo en el servidor (más de 1 GB): </translation>
+    </message>
 </context>
 <context>
     <name>RemoteFolderDialog</name>
@@ -7171,6 +7179,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>✗ GitHub Actions on %1 failed: %2</source>
         <translation>✗ GitHub Actions de %1: falló %2</translation>
+    </message>
+    <message>
+        <source>GitHub Actions on %1 still not done; no longer followed (see Actions).</source>
+        <translation>GitHub Actions en %1 todavía sin terminar; ya no se sigue (ver Actions).</translation>
     </message>
 </context>
 <context>

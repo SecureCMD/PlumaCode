@@ -2,6 +2,20 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Fixes from a review for bugs, leaks and wasted work:**
+  - **Git:** in a folder of several repositories, git no longer runs every 400 ms for as long as the window is open. With the System git backend the side bar's status no longer takes the index lock, which made it run again and again, and could make a commit typed in the terminal fail. Changing a setting no longer stops the branches of a folder's projects from updating. Switching branch no longer leaks.
+  - **GitHub:**
+    - A run that waits for hours (an environment waiting for approval) is asked about less often after 15 minutes and no longer followed after 3 hours.
+    - **Re-run** and **Cancel Run** no longer stay disabled after choosing another run.
+    - **Run Workflow** can no longer be sent twice, and keeps what was typed when the file is read again.
+    - Running checks in the pull request list now update.
+    - The cache of GitHub's answers is limited to 32 MB.
+    - Two crashes are fixed: deleting a comment while the pull request reloaded, and a dialog left open while the remote changed.
+  - **Servers and Markdown images:** an image link can no longer read `/dev/zero` until memory runs out, or block the server's agent with a FIFO. A file reported as huge no longer aborts. Saving over 1 GB on a server is refused with a message instead of dropping the connection. A git command on a server cancelled before it was sent no longer crashes.
+  - **Large file view:** saving while JSON is formatted or minified now waits, because the file could get half of each and show as saved. Line numbers stay right after Save As to another file.
+
 ## 3.9.0
 
 GitHub Actions in the repository window (runs, jobs, logs, re-running, running a workflow by hand, deployments), huge files and very long lines in the large file view, and undo that survives a restart.
