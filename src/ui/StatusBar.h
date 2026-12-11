@@ -25,6 +25,7 @@ class StatusBar : public QStatusBar {
 
 public:
     explicit StatusBar(QWidget* parent = nullptr);
+    ~StatusBar() override;
 
     void setDocument(DocumentTab* tab);
     // R-05, R-23: the server of the window's folder, if it is on one: its name and the state of
@@ -36,6 +37,10 @@ public:
     // GT-45: who changed the caret's line ("" hides it); a click shows the commit.
     void setBlame(const QString& text, const QString& toolTip);
     QString blameText() const;
+    // RM-03: PlumaCode's CPU and memory ("CPU 3% · 182 MB"), sampled while shown; a click
+    // opens the Resource Monitor.
+    void setResourceUsageVisible(bool visible);
+    QString resourceUsageText() const;
 
     // The menus, shared with the main window's menu bar.
     QMenu* indentationMenu() const { return indentationMenu_; }
@@ -66,17 +71,21 @@ signals:
     void reopenRequested(plumacode::Encoding encoding);
     void branchClicked();
     void blameClicked();
+    void resourceUsageClicked();
 
 private:
     void updatePosition();
     void updateFormat();
     void updateConnection();
+    void updateResourceUsage();
     void buildMenus();
     QToolButton* addField(QMenu* menu, const QString& description);
 
     QPointer<DocumentTab> tab_;
     QList<QMetaObject::Connection> connections_;
     QLabel* position_ = nullptr;
+    QToolButton* resources_ = nullptr;
+    bool sampling_ = false;
     QToolButton* indentation_ = nullptr;
     QToolButton* encoding_ = nullptr;
     QToolButton* lineEnding_ = nullptr;

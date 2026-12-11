@@ -378,6 +378,7 @@ public:
     // K-10: the keys of the zone with the focus and of every command (F1).
     void showKeysHelp();
     void showAbout();
+    void showResourceMonitor();  // RM-02
     QuickPanel* keysHelpPanel() const { return keysPanel_; }
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();
