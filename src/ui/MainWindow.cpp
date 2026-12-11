@@ -2901,7 +2901,9 @@ void MainWindow::findRepository() {
         repositories_ = new RepositorySet(this);
         connect(repositories_, &RepositorySet::changed, this, &MainWindow::repositoriesChanged);
         connect(repositories_, &RepositorySet::repositoryChanged, this, [this](GitRepository* repository) {
-            if (repositories_->several()) repositoriesChanged();  // its branch in the tree
+            // Its branch in the tree. Not the whole of repositoriesChanged(): that reads the status
+            // of them all again, which refreshes repository_, which says it changed, and so on.
+            if (repositories_->several()) showRepositoryBranches();
             else if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
             if (repository == repository_) updateBranchStatus();
         });
@@ -2928,7 +2930,14 @@ void MainWindow::repositoriesChanged() {
     if (repositoriesButton_) repositoriesButton_->setVisible(repositories_->several());
     if (!repositories_->several() && repositoriesPanel_ && sideStack_->currentWidget() == repositoriesPanel_ && sideBar_)
         showSidePage(sideBar_);
-    if (sideBar_) {
+    showRepositoryBranches();
+    if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
+    else if (repositories_->several() && statusTimer_) statusTimer_->start();  // the colours of the new ones
+    else if (repositories_->several()) refreshTreeStatus();
+}
+
+void MainWindow::showRepositoryBranches() {
+    if (sideBar_ && repositories_) {
         // MR-04: each one's branch beside its folder (the folder's own is the window's title).
         QStringList roots;
         QHash<QString, QString> branches;
@@ -2941,9 +2950,6 @@ void MainWindow::repositoriesChanged() {
         }
         sideBar_->setRepositories(roots, branches);
     }
-    if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
-    else if (repositories_->several() && statusTimer_) statusTimer_->start();  // the colours of the new ones
-    else if (repositories_->several()) refreshTreeStatus();
 }
 
 void MainWindow::chooseRepository() {

@@ -341,6 +341,8 @@ public:
     // MR-02: the current repository again, from the current document.
     void chooseRepository();
     void repositoriesChanged();
+    // MR-04: each repository's branch beside its folder in the side bar.
+    void showRepositoryBranches();
     // MR-05: the side bar's view of the folder's repositories (made if needed).
     RepositoriesPanel* repositoriesPanel();
     void showRepositories();
