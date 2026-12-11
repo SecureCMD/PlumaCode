@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.9.1
+
+A Resource Monitor of PlumaCode's own CPU, memory, disk and open files; the lines each commit adds and removes; no more "Too many open files" with many repositories; and fixes for bugs, leaks and wasted work found in a review.
 
 - **Resource Monitor** (View menu): what PlumaCode itself uses, as charts of the last five minutes: CPU (its own and that of the git and ssh it runs), memory, disk reads and writes, open files and threads, with the processes it runs. A field in the status bar shows the CPU and memory and opens it (`"resourceUsageInStatusBar": true`, or the box in the window). Nothing is measured while neither is shown.
 - **"Too many open files":** PlumaCode started from the Dock could have only 256 files open, and a folder of many repositories ran several git commands for each at once, over 300 files open when they were read again; opening files and saving then failed. The limit is now what the system allows, and at most 8 git reads run at once in the whole program, which also keeps the computer less busy.
