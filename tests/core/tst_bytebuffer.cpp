@@ -124,6 +124,89 @@ private slots:
         QCOMPARE(b.bytes(), history[500]);
     }
 
+    // QA-03: undo and redo mixed with typing (merged steps that also remove) and replacing all,
+    // against a model: each step keeps only the bytes it changed.
+    void randomUndoRedo() {
+        QRandomGenerator random(7);
+        QByteArray start(3000, Qt::Uninitialized);
+        for (char& c : start) c = char('a' + random.bounded(26));
+        ByteBuffer b(start);
+        QList<QByteArray> undo{start};  // undo.last() is the current state
+        QList<QByteArray> redo;
+        auto randomBytes = [&random](int n) {
+            QByteArray out(n, Qt::Uninitialized);
+            for (char& c : out) c = char('a' + random.bounded(26));
+            return out;
+        };
+        qint64 typingAt = -1;
+        for (int i = 0; i < 3000; ++i) {
+            QByteArray model = undo.last();
+            const int what = random.bounded(10);
+            if (what < 2 && b.canUndo()) {
+                QVERIFY(b.undo());
+                redo.append(undo.takeLast());
+                typingAt = -1;
+            } else if (what < 4 && b.canRedo()) {
+                QVERIFY(b.redo());
+                undo.append(redo.takeLast());
+                typingAt = -1;
+            } else if (what < 7) {
+                // Typing over (insert mode off): a merged step that removes as it goes.
+                const bool merges = typingAt >= 0 && random.bounded(4) != 0;
+                if (!merges) {
+                    b.closeStep();
+                    typingAt = random.bounded(int(model.size() + 1));
+                }
+                const QByteArray typed = randomBytes(1 + random.bounded(3));
+                const qint64 remove = std::min<qint64>(typed.size(), model.size() - typingAt);
+                b.replace(typingAt, remove, typed, 1);
+                model.replace(typingAt, remove, typed);
+                typingAt += typed.size();
+                if (merges)
+                    undo.last() = model;  // the same step
+                else
+                    undo.append(model);
+                redo.clear();
+            } else if (what < 9) {
+                b.closeStep();
+                typingAt = -1;
+                const qint64 at = random.bounded(int(model.size() + 1));
+                const qint64 remove = random.bounded(std::min<int>(30, int(model.size() - at) + 1));
+                const QByteArray insert = randomBytes(random.bounded(8));
+                if (remove == 0 && insert.isEmpty()) continue;
+                b.replace(at, remove, insert);
+                model.replace(at, remove, insert);
+                undo.append(model);
+                redo.clear();
+            } else {
+                b.closeStep();
+                typingAt = -1;
+                std::vector<qint64> positions;
+                for (qint64 at = random.bounded(50); at + 3 <= model.size(); at += 3 + random.bounded(200))
+                    positions.push_back(at);
+                if (positions.empty()) continue;
+                const QByteArray with = randomBytes(random.bounded(6));
+                if (with.isEmpty() && random.bounded(2)) continue;
+                b.replaceAll(positions, 3, with);
+                for (auto it = positions.rbegin(); it != positions.rend(); ++it) model.replace(*it, 3, with);
+                undo.append(model);
+                redo.clear();
+            }
+            QCOMPARE(b.bytes(), undo.last());
+        }
+        while (b.canUndo()) {
+            QVERIFY(b.undo());
+            redo.append(undo.takeLast());
+            QCOMPARE(b.bytes(), undo.last());
+        }
+        QCOMPARE(b.bytes(), start);
+        while (b.canRedo()) {
+            QVERIFY(b.redo());
+            undo.append(redo.takeLast());
+        }
+        QCOMPARE(b.bytes(), undo.last());
+    }
+
     void search() {
         ByteBuffer b(QByteArray("Hello, hello. HELLO!\x00\xFF\x00", 23));
         QCOMPARE(b.find("hello", 0), 7);

@@ -132,14 +132,20 @@ private:
         qint64 length = 0;
     };
     struct Entry {
-        std::vector<Piece> pieces;  // before the step (undo) or after it (redo)
+        // QA-03: only the bytes the step took out (undo) or put in (redo), not every piece:
+        // a copy of them all per step made the history grow with edits times pieces.
+        std::vector<Piece> pieces;
         Step step;
     };
 
     void setPieces(std::vector<Piece> pieces);
     // The pieces with `remove` bytes at `position` replaced by `insert`, without history.
     std::vector<Piece> spliced(const std::vector<Piece>& pieces, qint64 position, qint64 remove, QByteArrayView insert);
-    void pushStep(const Step& step);
+    void pushStep(const Step& step, std::vector<Piece> removed);
+    // The pieces of the `length` bytes at `position`.
+    std::vector<Piece> slice(qint64 position, qint64 length) const;
+    // The pieces with the `remove` bytes at `position` replaced by `with`.
+    std::vector<Piece> splicedWith(qint64 position, qint64 remove, const std::vector<Piece>& with) const;
     // The piece with `position` and where it starts.
     std::pair<qsizetype, qint64> locate(qint64 position) const;
     void copyFrom(const Piece& piece, qint64 offset, qint64 length, char* out) const;
