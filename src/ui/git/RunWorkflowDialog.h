@@ -41,7 +41,8 @@ public:
 
 private:
     void load();
-    void build();
+    // The widgets of inputs_, with what was typed in `before` (name → text) where it applies.
+    void build(const QJsonObject& before = {});
     void check();
     void start();
 
@@ -57,5 +58,6 @@ private:
     QHash<QString, QWidget*> widgets_;
     bool dispatchable_ = false;
     bool loading_ = false;
+    bool sending_ = false;
     int request_ = 0;
 };

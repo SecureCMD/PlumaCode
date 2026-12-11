@@ -38,6 +38,10 @@ constexpr int kIdRole = Qt::UserRole;
 
 int pollMs = 10 * 1000;
 int waitMs = 3 * 60 * 1000;
+// A run or a deployment can wait for hours (an environment waiting for approval, a job queued on
+// a runner that is off): after a while the follower asks less often, and in the end it stops.
+int slowAfterMs = 15 * 60 * 1000;
+int giveUpAfterMs = 3 * 60 * 60 * 1000;
 
 QString mark(const QString& state) {
     if (state == QLatin1String("success")) return QStringLiteral("✓");
@@ -588,7 +592,8 @@ void RunView::rerun(const QString& kind, qint64 jobId) {
     const bool debug = debug_->isChecked();
     QPointer<RunView> self(this);
     auto done = [self, run, kind](const Error& error) {
-        if (!self || self->id_ != run) return;
+        if (!self) return;
+        // Enabled again even when another run is shown meanwhile: the button is the same one.
         self->rerun_->setEnabled(true);
         if (!error.ok()) {
             emit self->failed(kind == QLatin1String("job") ? tr("Could not run the job again.")
@@ -597,6 +602,7 @@ void RunView::rerun(const QString& kind, qint64 jobId) {
                               error.message);
             return;
         }
+        if (self->id_ != run) return;
         // A new attempt: the latest is shown, and followed.
         self->attempt_ = 0;
         self->logJob_ = 0;
@@ -629,13 +635,13 @@ void RunView::cancelRun() {
     const qint64 run = id_;
     QPointer<RunView> self(this);
     session_->cancelRun(run, [self, run](const Error& error) {
-        if (!self || self->id_ != run) return;
+        if (!self) return;
         self->cancel_->setEnabled(true);
         if (!error.ok()) {
             emit self->failed(tr("Could not cancel the run."), error.message);
             return;
         }
-        self->reload();
+        if (self->id_ == run) self->reload();
     });
 }
 
@@ -817,9 +823,11 @@ void RunView::render() {
 
 // RunFollower --------------------------------------------------------------------------------
 
-void RunFollower::setIntervalsForTesting(int poll, int wait) {
+void RunFollower::setIntervalsForTesting(int poll, int wait, int slowAfter, int giveUpAfter) {
     pollMs = poll;
     waitMs = wait;
+    if (slowAfter > 0) slowAfterMs = slowAfter;
+    if (giveUpAfter > 0) giveUpAfterMs = giveUpAfter;
 }
 
 RunFollower::RunFollower(QObject* parent) : QObject(parent) {
@@ -895,8 +903,13 @@ void RunFollower::ask() {
 }
 
 void RunFollower::settle(bool keepAsking) {
+    const qint64 elapsed = QDateTime::currentMSecsSinceEpoch() - since_;
+    if (keepAsking && elapsed > giveUpAfterMs) {
+        gaveUp_ = true;
+        keepAsking = false;
+    }
     if (keepAsking) {
-        timer_->start(pollMs);
+        timer_->start(elapsed > slowAfterMs ? pollMs * 6 : pollMs);
         emit changed();
         return;
     }
@@ -920,7 +933,9 @@ QString RunFollower::overall() const {
 QString RunFollower::summary() const {
     if (sha_.isEmpty()) return {};
     const QString where = branch_.isEmpty() ? sha_.left(7) : branch_;
-    if (gaveUp_) return tr("No GitHub Actions ran for %1.").arg(where);
+    if (gaveUp_ && runs_.isEmpty()) return tr("No GitHub Actions ran for %1.").arg(where);
+    if (gaveUp_ && overall() == QLatin1String("in_progress"))
+        return tr("GitHub Actions on %1 still not done; no longer followed (see Actions).").arg(where);
     const QString overall = this->overall();
     if (overall.isEmpty()) return tr("○ Waiting for GitHub Actions on %1…").arg(where);
     // DP-02: each environment, with how its deployment went.
