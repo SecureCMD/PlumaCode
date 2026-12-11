@@ -1,0 +1,7 @@
+# LeakSanitizer suppressions for the asan preset (QA-01).
+#
+# Each server's connection and its file system live as long as the program, on purpose: they
+# are kept in static registries (Connection::to, RemoteFileSystem::of) and never deleted, so their
+# memory is reported as lost when the registries go at exit.
+leak:plumacode::remote::Connection::
+leak:plumacode::remote::RemoteFileSystem::of
