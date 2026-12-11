@@ -130,18 +130,44 @@ std::optional<qint64> LineIndex::originalNewlines(qint64 from, qint64 to) const 
     return read(from, firstFull * kBlock) + (prefix_[size_t(lastFull)] - prefix_[size_t(firstFull)]) + read(lastFull * kBlock, to);
 }
 
+const std::vector<ByteBuffer::Span>& LineIndex::spans() const {
+    if (spansVersion_ != buffer_.version()) {
+        spans_ = buffer_.spans();
+        spanLines_.assign(spans_.size(), -1);
+        spansVersion_ = buffer_.version();
+    }
+    return spans_;
+}
+
+std::optional<qint64> LineIndex::spanNewlines(size_t i, qint64 position) const {
+    qint64& known = spanLines_[i];
+    if (known >= 0) return known;
+    const ByteBuffer::Span& span = spans_[i];
+    if (span.added) {
+        known = newlines(buffer_.read(position, span.length));
+        return known;
+    }
+    const std::optional<qint64> n = originalNewlines(span.start, span.start + span.length);
+    if (n) known = *n;
+    return n;
+}
+
 std::optional<qint64> LineIndex::lineOf(qint64 position) const {
     qint64 lines = 0, pos = 0;
-    for (const ByteBuffer::Span& span : buffer_.spans()) {
+    const std::vector<ByteBuffer::Span>& all = spans();
+    for (size_t i = 0; i < all.size(); ++i) {
+        const ByteBuffer::Span& span = all[i];
         const qint64 take = std::min(span.length, position - pos);
         if (take <= 0) break;
-        if (span.added) {
-            lines += newlines(buffer_.read(pos, take));
-        } else {
-            const std::optional<qint64> n = originalNewlines(span.start, span.start + take);
-            if (!n) return std::nullopt;
-            lines += *n;
-        }
+        std::optional<qint64> n;
+        if (take == span.length)
+            n = spanNewlines(i, pos);
+        else if (span.added)
+            n = newlines(buffer_.read(pos, take));
+        else
+            n = originalNewlines(span.start, span.start + take);
+        if (!n) return std::nullopt;
+        lines += *n;
         pos += take;
     }
     return lines;
@@ -150,21 +176,19 @@ std::optional<qint64> LineIndex::lineOf(qint64 position) const {
 std::optional<qint64> LineIndex::startOf(qint64 line) const {
     if (line <= 0) return 0;
     qint64 seen = 0, pos = 0;
-    for (const ByteBuffer::Span& span : buffer_.spans()) {
-        if (span.added) {
-            const QByteArray text = buffer_.read(pos, span.length);
-            const qint64 n = newlines(text);
-            if (seen + n >= line) return pos + kthNewline(text, line - seen) + 1;
-            seen += n;
-            pos += span.length;
-            continue;
-        }
-        const std::optional<qint64> n = originalNewlines(span.start, span.start + span.length);
+    const std::vector<ByteBuffer::Span>& all = spans();
+    for (size_t i = 0; i < all.size(); ++i) {
+        const ByteBuffer::Span& span = all[i];
+        const std::optional<qint64> n = spanNewlines(i, pos);
         if (!n) return std::nullopt;
         if (seen + *n < line) {
             seen += *n;
             pos += span.length;
             continue;
+        }
+        if (span.added) {
+            const QByteArray text = buffer_.read(pos, span.length);
+            return pos + kthNewline(text, line - seen) + 1;
         }
         // In this run of the original: the head of its first block, whole blocks, its tail.
         qint64 k = line - seen;

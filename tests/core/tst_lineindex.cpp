@@ -112,6 +112,22 @@ void TestLineIndex::afterEdits() {
             QCOMPARE(index.startOf(line), naiveStartOf(text, line));
         }
     }
+    // QA-04: the line ends kept per run follow undo and redo too.
+    const QByteArray edited = text;
+    while (buffer->canUndo()) buffer->undo();
+    QVERIFY(!buffer->isModified());
+    text = buffer->bytes();
+    for (int i = 0; i < 20; ++i) {
+        const qint64 position = random.bounded(text.size() + 1);
+        QCOMPARE(index.lineOf(position), naiveLineOf(text, position));
+        QCOMPARE(index.startOf(naiveLineOf(text, position)), naiveStartOf(text, naiveLineOf(text, position)));
+    }
+    while (buffer->canRedo()) buffer->redo();
+    QCOMPARE(buffer->bytes(), edited);
+    for (int i = 0; i < 20; ++i) {
+        const qint64 position = random.bounded(edited.size() + 1);
+        QCOMPARE(index.lineOf(position), naiveLineOf(edited, position));
+    }
 }
 
 // Each anchor, as a reading from the start sees it: in a string or not (an escaped quote does
