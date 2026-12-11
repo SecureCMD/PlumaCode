@@ -39,6 +39,7 @@ constexpr char kSocketVariable[] = "PLUMACODE_ASKPASS_SOCKET";
 constexpr char kTokenVariable[] = "PLUMACODE_ASKPASS_TOKEN";
 constexpr char kDestinationVariable[] = "PLUMACODE_ASKPASS_DESTINATION";
 constexpr int kMaxRetryDelayMs = 30000;
+constexpr qsizetype kMaxBootstrapLine = 64 * 1024;
 
 Connection::Options& currentOptions() {
     static Connection::Options options;
@@ -332,6 +333,7 @@ void Connection::start() {
     error_.clear();
     phase_ = Phase::Bootstrap;
     in_.clear();
+    frames_.clear();
     stderr_.clear();
     bootstrapFailure_.clear();
     helloSeen_ = false;
@@ -396,65 +398,83 @@ void Connection::readBootstrap() {
         }
         // Anything else comes from the user's shell start-up files.
     }
+    // QA-03: start-up files that print without end and no line end are not kept whole.
+    if (phase_ == Phase::Bootstrap && in_.size() > kMaxBootstrapLine) in_.remove(0, in_.size() - 256);
 }
 
 void Connection::readFrames() {
-    while (process_ && in_.size() >= 4) {
-        const uint32_t size = protocol::Reader({in_.constData(), 4}).u32();
+    // QA-04: the whole frames are taken from the buffer in one go, not one by one (each drop
+    // moved what was left: many small replies in one read went quadratic), and answered in
+    // order from a queue (a callback that runs an event loop reads on from where it is).
+    qsizetype at = 0;
+    while (in_.size() - at >= 4) {
+        const uint32_t size = protocol::Reader({in_.constData() + at, 4}).u32();
         if (size < 5 || size > protocol::kMaxFrame) {
+            in_.clear();
+            frames_.clear();
             fail(tr("The connection to %1 got garbled.").arg(destination_), true);
             return;
         }
-        if (uint32_t(in_.size()) < 4 + size) return;
-        protocol::Reader head({in_.constData() + 4, 5});
-        const uint32_t id = head.u32();
-        const auto type = protocol::Type(head.u8());
-        const std::string payload(in_.constData() + 9, size - 5);
-        in_.remove(0, qsizetype(4 + size));
-
-        if (id == 0) {
-            if (type == protocol::HelloReply && !helloSeen_) {
-                protocol::Reader r(payload);
-                const uint32_t version = r.u32();
-                auto text = [&r] {
-                    const std::string_view s = r.str();
-                    return QString::fromUtf8(s.data(), qsizetype(s.size()));
-                };
-                server_.version = text();
-                server_.os = text();
-                server_.arch = text();
-                server_.home = text();
-                if (version != protocol::kVersion) {
-                    fail(tr("The agent on %1 speaks another version of the protocol.").arg(destination_), false);
-                    return;
-                }
-                helloSeen_ = true;
-                timeout_->stop();
-                attempts_ = 0;
-                wasConnected_ = true;
-                setState(State::Connected);
-                sendQueued();
-                emit connected();
-            } else if (type == protocol::Event) {
-                protocol::Reader r(payload);
-                const auto kind = protocol::EventKind(r.u8());
-                const std::string_view path = r.str();
-                if (r.ok()) emit changed(kind, QString::fromUtf8(path.data(), qsizetype(path.size())));
-            }
-            continue;
-        }
-        const auto it = pending_.find(id);
-        if (it == pending_.end()) continue;  // forgotten
-        const bool last = type == protocol::Done || type == protocol::SearchDone || type == protocol::Exited || type == protocol::Error ||
-                          (it->type == protocol::Stat && type == protocol::StatReply) ||
-                          (it->type == protocol::Hello && type == protocol::HelloReply);
-        // A request made with a context is answered only while it lives. The callback may
-        // make or forget requests: it runs on a copy.
-        const bool alive = it->alive();
-        Reply reply = last ? std::move(it->reply) : it->reply;
-        if (last) pending_.erase(it);
-        if (alive) reply(type, payload);
+        if (uint32_t(in_.size() - at) < 4 + size) break;
+        protocol::Reader head({in_.constData() + at + 4, 5});
+        Frame frame;
+        frame.id = head.u32();
+        frame.type = protocol::Type(head.u8());
+        frame.payload.assign(in_.constData() + at + 9, size - 5);
+        frames_.push_back(std::move(frame));
+        at += qsizetype(4 + size);
     }
+    if (at > 0) in_.remove(0, at);
+    while (process_ && !frames_.empty()) {
+        Frame frame = std::move(frames_.front());
+        frames_.pop_front();
+        handleFrame(frame.id, frame.type, frame.payload);
+    }
+}
+
+void Connection::handleFrame(uint32_t id, protocol::Type type, const std::string& payload) {
+    if (id == 0) {
+        if (type == protocol::HelloReply && !helloSeen_) {
+            protocol::Reader r(payload);
+            const uint32_t version = r.u32();
+            auto text = [&r] {
+                const std::string_view s = r.str();
+                return QString::fromUtf8(s.data(), qsizetype(s.size()));
+            };
+            server_.version = text();
+            server_.os = text();
+            server_.arch = text();
+            server_.home = text();
+            if (version != protocol::kVersion) {
+                fail(tr("The agent on %1 speaks another version of the protocol.").arg(destination_), false);
+                return;
+            }
+            helloSeen_ = true;
+            timeout_->stop();
+            attempts_ = 0;
+            wasConnected_ = true;
+            setState(State::Connected);
+            sendQueued();
+            emit connected();
+        } else if (type == protocol::Event) {
+            protocol::Reader r(payload);
+            const auto kind = protocol::EventKind(r.u8());
+            const std::string_view path = r.str();
+            if (r.ok()) emit changed(kind, QString::fromUtf8(path.data(), qsizetype(path.size())));
+        }
+        return;
+    }
+    const auto it = pending_.find(id);
+    if (it == pending_.end()) return;  // forgotten
+    const bool last = type == protocol::Done || type == protocol::SearchDone || type == protocol::Exited || type == protocol::Error ||
+                      (it->type == protocol::Stat && type == protocol::StatReply) ||
+                      (it->type == protocol::Hello && type == protocol::HelloReply);
+    // A request made with a context is answered only while it lives. The callback may
+    // make or forget requests: it runs on a copy.
+    const bool alive = it->alive();
+    Reply reply = last ? std::move(it->reply) : it->reply;
+    if (last) pending_.erase(it);
+    if (alive) reply(type, payload);
 }
 
 uint32_t Connection::request(protocol::Type type, std::string payload, QObject* context, Reply reply) {

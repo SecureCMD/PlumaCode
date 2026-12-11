@@ -317,6 +317,16 @@ void ByteBuffer::replace(qint64 position, qint64 remove, QByteArrayView insert, 
         Step& last = undo_.back().step;
         const qint64 end = last.position + last.inserted;
         if (position == end) {
+            if (remove > 0) {
+                std::vector<Piece>& taken = undo_.back().pieces;
+                for (const Piece& piece : slice(position, remove)) {
+                    if (!taken.empty() && taken.back().added == piece.added &&
+                        taken.back().start + taken.back().length == piece.start)
+                        taken.back().length += piece.length;
+                    else
+                        taken.push_back(piece);
+                }
+            }
             last.removed += remove;
             last.inserted += insert.size();
             merged = true;
@@ -325,7 +335,7 @@ void ByteBuffer::replace(qint64 position, qint64 remove, QByteArrayView insert, 
             merged = true;
         }
     }
-    if (!merged) pushStep({position, remove, qint64(insert.size())});
+    if (!merged) pushStep({position, remove, qint64(insert.size())}, slice(position, remove));
     redo_.clear();
     redoDepths_.clear();
     mergeKey_ = merge;
@@ -333,9 +343,64 @@ void ByteBuffer::replace(qint64 position, qint64 remove, QByteArrayView insert, 
     setPieces(spliced(pieces_, position, remove, insert));
 }
 
-void ByteBuffer::pushStep(const Step& step) {
-    undo_.push_back({pieces_, step});
+void ByteBuffer::pushStep(const Step& step, std::vector<Piece> removed) {
+    undo_.push_back({std::move(removed), step});
     undoDepths_.push_back(depth_);
+}
+
+std::vector<ByteBuffer::Piece> ByteBuffer::slice(qint64 position, qint64 length) const {
+    std::vector<Piece> out;
+    if (length <= 0 || position >= size_) return out;
+    auto [index, start] = locate(position);
+    qint64 offset = position - start;
+    while (length > 0 && size_t(index) < pieces_.size()) {
+        const Piece& piece = pieces_[size_t(index)];
+        const qint64 n = std::min(length, piece.length - offset);
+        out.push_back({piece.added, piece.start + offset, n});
+        length -= n;
+        offset = 0;
+        ++index;
+    }
+    return out;
+}
+
+std::vector<ByteBuffer::Piece> ByteBuffer::splicedWith(qint64 position, qint64 remove,
+                                                       const std::vector<Piece>& with) const {
+    std::vector<Piece> pieces;
+    pieces.reserve(pieces_.size() + with.size() + 2);
+    auto add = [&pieces](const Piece& piece) {  // joins runs that go on where the last one ends
+        if (piece.length <= 0) return;
+        if (!pieces.empty() && pieces.back().added == piece.added &&
+            pieces.back().start + pieces.back().length == piece.start)
+            pieces.back().length += piece.length;
+        else
+            pieces.push_back(piece);
+    };
+    const qint64 resume = position + remove;
+    qint64 at = 0;
+    size_t i = 0;
+    for (; i < pieces_.size() && at < position; ++i) {
+        const Piece& piece = pieces_[i];
+        const qint64 end = at + piece.length;
+        if (end <= position) {
+            add(piece);
+            at = end;
+        } else {
+            add({piece.added, piece.start, position - at});
+            break;
+        }
+    }
+    for (const Piece& piece : with) add(piece);
+    at = 0;
+    for (const Piece& piece : pieces_) {
+        const qint64 end = at + piece.length;
+        if (end > resume) {
+            const qint64 skip = std::max<qint64>(0, resume - at);
+            add({piece.added, piece.start + skip, piece.length - skip});
+        }
+        at = end;
+    }
+    return pieces;
 }
 
 void ByteBuffer::replaceAll(const std::vector<qint64>& positions, qint64 length, QByteArrayView with) {
@@ -345,7 +410,7 @@ void ByteBuffer::replaceAll(const std::vector<qint64>& positions, qint64 length,
     if (first < 0 || last + length > size_) return;
     // One step over the whole range they cover.
     const qint64 removed = last + length - first;
-    pushStep({first, removed, removed + qint64(positions.size()) * (with.size() - length)});
+    pushStep({first, removed, removed + qint64(positions.size()) * (with.size() - length)}, slice(first, removed));
     redo_.clear();
     redoDepths_.clear();
     mergeKey_ = 0;
@@ -427,13 +492,13 @@ std::optional<ByteBuffer::Step> ByteBuffer::undo() {
     if (undo_.empty()) return std::nullopt;
     Entry entry = std::move(undo_.back());
     undo_.pop_back();
-    redo_.push_back({pieces_, entry.step});
+    const Step s = entry.step;
+    redo_.push_back({slice(s.position, s.inserted), s});
     redoDepths_.push_back(depth_);
     depth_ = undoDepths_.back();
     undoDepths_.pop_back();
     mergeKey_ = 0;
-    setPieces(std::move(entry.pieces));
-    const Step& s = redo_.back().step;
+    setPieces(splicedWith(s.position, s.inserted, entry.pieces));
     return Step{s.position, s.inserted, s.removed};
 }
 
@@ -441,13 +506,14 @@ std::optional<ByteBuffer::Step> ByteBuffer::redo() {
     if (redo_.empty()) return std::nullopt;
     Entry entry = std::move(redo_.back());
     redo_.pop_back();
-    undo_.push_back({pieces_, entry.step});
+    const Step s = entry.step;
+    undo_.push_back({slice(s.position, s.removed), s});
     undoDepths_.push_back(depth_);
     depth_ = redoDepths_.back();
     redoDepths_.pop_back();
     mergeKey_ = 0;
-    setPieces(std::move(entry.pieces));
-    return entry.step;
+    setPieces(splicedWith(s.position, s.removed, entry.pieces));
+    return s;
 }
 
 bool ByteBuffer::saveTo(const QString& path, QString* error, const std::function<bool(qint64)>& progress) {
