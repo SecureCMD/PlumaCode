@@ -14,10 +14,15 @@
 #include <QSettings>
 #include <QTimer>
 
+#include <algorithm>
 #include <cstdio>
 
 #include <memory>
 #include <thread>
+
+#if defined(Q_OS_UNIX)
+#include <sys/resource.h>
+#endif
 
 #ifdef Q_OS_MACOS
 #include <CoreFoundation/CoreFoundation.h>
@@ -48,6 +53,23 @@ bool hasArgument(int argc, char* argv[], const char* name) {
         if (qstrcmp(argv[i], name) == 0) return true;
     }
     return false;
+}
+
+// RM-05: a program started from the Dock or Finder may have only 256 files open at once (the
+// fonts alone take about 70), and a folder of repositories runs many git commands at the same
+// time, each with its pipes: "Too many open files". Up to what the system allows, as other
+// editors do (the commands it starts inherit it).
+void raiseOpenFileLimit() {
+#if defined(Q_OS_UNIX)
+    rlimit limit{};
+    if (getrlimit(RLIMIT_NOFILE, &limit) != 0) return;
+    constexpr rlim_t kWanted = 10240;  // macOS refuses more than OPEN_MAX
+    const rlim_t wanted = limit.rlim_max == RLIM_INFINITY ? kWanted : std::min<rlim_t>(kWanted, limit.rlim_max);
+    if (limit.rlim_cur != RLIM_INFINITY && limit.rlim_cur < wanted) {
+        limit.rlim_cur = wanted;
+        setrlimit(RLIMIT_NOFILE, &limit);
+    }
+#endif
 }
 
 }  // namespace
@@ -83,6 +105,7 @@ int main(int argc, char* argv[]) {
     // ssh runs this program to ask for a password or to confirm a host key (phase 7, R-03).
     if (const std::optional<int> askpass = plumacode::remote::askpassMain(argc, argv)) return *askpass;
 
+    raiseOpenFileLimit();
     std::unique_ptr<StartupBench> bench;
     if (hasArgument(argc, argv, "--bench-startup")) bench = std::make_unique<StartupBench>();
 
