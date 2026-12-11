@@ -116,6 +116,9 @@ struct FileDiff {
     QString path() const { return newPath.isEmpty() ? oldPath : newPath; }
     bool added() const { return oldPath.isEmpty(); }
     bool deleted() const { return newPath.isEmpty(); }
+    // The lines it adds and removes.
+    int addedLines() const;
+    int removedLines() const;
 };
 
 // Reads `git diff` (or `git show`, `diff --no-index`) output, without colours.
