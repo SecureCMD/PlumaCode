@@ -70,6 +70,8 @@ public:
     // HX-33: the bytes as they were opened, before any edit, and the current bytes as runs of
     // them (`added` false: from the original at `start`) or of bytes typed since (`added`).
     qint64 originalSize() const;
+    // The file the original is read from (absolute), or empty when it is in memory.
+    QString originalPath() const;
     QByteArray readOriginal(qint64 position, qint64 length) const;
     struct Span {
         bool added = false;
