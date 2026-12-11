@@ -15,6 +15,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QTimer>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
@@ -138,6 +139,17 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
     // E-06: the bracket next to the caret and its pair.
     connect(this, &ScintillaEditBase::updateUi, this, [this](Scintilla::Update updated) {
         if (int(updated) & (SC_UPDATE_SELECTION | SC_UPDATE_CONTENT)) highlightBraces();
+        // SS-01: scrolled by something else (keys, the scroll bar, a search): whole lines again.
+        if (smooth_ && (int(updated) & SC_UPDATE_V_SCROLL) && send(SCI_GETFIRSTVISIBLELINE) != smoothFirst_) endSmoothScroll(false);
+        // The caret on the line hidden at the bottom: shown.
+        if (smooth_ && (int(updated) & SC_UPDATE_SELECTION)) {
+            const sptr_t caretLine = send(SCI_VISIBLEFROMDOCLINE, send(SCI_LINEFROMPOSITION, send(SCI_GETCURRENTPOS)));
+            const double shown = height() - (horizontalScrollBar()->isVisible() ? horizontalScrollBar()->height() : 0);
+            if (caretLine < smoothFirst_ || (caretLine - smoothFirst_ + 1) * lineHeight() > shown + offset_) {
+                endSmoothScroll(true);
+                send(SCI_SCROLLCARET);
+            }
+        }
         if (int(updated) & (SC_UPDATE_CONTENT | SC_UPDATE_V_SCROLL)) showColourCodes();
         if (int(updated) & (SC_UPDATE_CONTENT | SC_UPDATE_V_SCROLL | SC_UPDATE_H_SCROLL)) colourBracketPairs();
     });
@@ -241,6 +253,10 @@ bool EditorView::foldStep(int operation) {
 }
 
 void EditorView::keyPressEvent(QKeyEvent* event) {
+    // SS-01: typing and moving the caret work on whole lines (a shortcut does not count).
+    const bool modifierOnly = event->key() == Qt::Key_Shift || event->key() == Qt::Key_Control || event->key() == Qt::Key_Meta ||
+                              event->key() == Qt::Key_Alt || event->key() == Qt::Key_AltGr;
+    if (smooth_ && !modifierOnly && !(event->modifiers() & (Qt::ControlModifier | Qt::MetaModifier))) endSmoothScroll(true);
     if (typeBracket(event)) {
         event->accept();
         return;
@@ -1203,4 +1219,109 @@ plumacode::TextRange EditorView::visibleRange() {
     const sptr_t first = send(SCI_DOCLINEFROMVISIBLE, send(SCI_GETFIRSTVISIBLELINE));
     const sptr_t last = send(SCI_DOCLINEFROMVISIBLE, send(SCI_GETFIRSTVISIBLELINE) + send(SCI_LINESONSCREEN) + 1);
     return {send(SCI_POSITIONFROMLINE, first), send(SCI_GETLINEENDPOSITION, last)};
+}
+
+// ---- SS-01, SS-02: smooth scrolling ----
+
+double EditorView::lineHeight() const {
+    double h = double(send(SCI_TEXTHEIGHT, 0));
+    // Scintilla's pixel-aligned scaling counts in device pixels.
+    const double scale = viewport()->property("ScintillaScale").toDouble();
+    if (scale > 0) h /= scale;
+    return std::max(1.0, h);
+}
+
+void EditorView::wheelEvent(QWheelEvent* event) {
+    const QPoint pixels = event->pixelDelta();
+    const QPoint angle = event->angleDelta();
+    const bool zoom = event->modifiers() & Qt::ControlModifier;
+    const bool horizontal = std::abs(angle.x()) > std::abs(angle.y()) || (event->modifiers() & Qt::ShiftModifier);
+    if (!display_.smoothScrolling || zoom || horizontal || angle.y() == 0) {
+        ScintillaEditBase::wheelEvent(event);
+        return;
+    }
+    event->accept();
+    if (!pixels.isNull()) {
+        // A trackpad (and macOS's mouse): the pixels as they come, momentum included.
+        wheelPending_ = 0;
+        if (pixels.x() != 0) horizontalScrollBar()->setValue(horizontalScrollBar()->value() - pixels.x());
+        scrollByPixels(-pixels.y());
+        return;
+    }
+    // A wheel's notches: QApplication::wheelScrollLines() lines each, in a few frames.
+    wheelPending_ += -angle.y() / 120.0 * QApplication::wheelScrollLines() * lineHeight();
+    if (!wheelTimer_) {
+        wheelTimer_ = new QTimer(this);
+        wheelTimer_->setInterval(16);
+        connect(wheelTimer_, &QTimer::timeout, this, [this] {
+            double step = wheelPending_ * 0.3;
+            if (std::abs(wheelPending_) < 1.5) step = wheelPending_;
+            else if (std::abs(step) < 1) step = step < 0 ? -1 : 1;
+            wheelPending_ -= step;
+            scrollByPixels(step);
+            if (wheelPending_ == 0) wheelTimer_->stop();
+        });
+    }
+    if (!wheelTimer_->isActive()) wheelTimer_->start();
+}
+
+void EditorView::scrollByPixels(double pixels) {
+    const double line = lineHeight();
+    if (!smooth_) {
+        smooth_ = true;
+        offset_ = 0;
+        smoothFirst_ = send(SCI_GETFIRSTVISIBLELINE);
+    }
+    // In thousandths of a pixel: no leftovers of a line that never quite add up to it.
+    const double at = std::max(0.0, std::round((double(smoothFirst_) * line + offset_ + pixels) * 1000) / 1000);
+    const sptr_t want = sptr_t(std::floor(at / line));
+    double offset = at - double(want) * line;
+    send(SCI_SETFIRSTVISIBLELINE, want);
+    const sptr_t first = send(SCI_GETFIRSTVISIBLELINE);
+    // Scintilla stops at the end: the viewport, a line taller, can show one more line.
+    if (first < want) offset = line;
+    smoothFirst_ = first;
+    offset_ = offset;
+    applyScrollOffset();
+    // On a whole line, with nothing more to come from a wheel: whole lines again.
+    if (offset_ == 0 && wheelPending_ == 0) endSmoothScroll(false);
+}
+
+double EditorView::scrollPosition() const {
+    const sptr_t first = smooth_ ? smoothFirst_ : send(SCI_GETFIRSTVISIBLELINE);
+    return double(first) * lineHeight() + (smooth_ ? offset_ : 0);
+}
+
+void EditorView::setScrollPosition(double pixels) {
+    const double line = lineHeight();
+    const double lines = pixels / line;
+    if (!smooth_ && std::abs(lines - std::round(lines)) < 0.001) {
+        send(SCI_SETFIRSTVISIBLELINE, sptr_t(std::lround(lines)));
+        return;
+    }
+    if (std::abs(pixels - scrollPosition()) >= 0.001) scrollByPixels(pixels - scrollPosition());
+}
+
+void EditorView::applyScrollOffset() {
+    const int line = int(std::lround(lineHeight()));
+    const int top = smooth_ ? int(std::lround(std::min(offset_, double(line)))) : 0;
+    setViewportMargins(0, -top, 0, smooth_ ? -(line - top) : 0);
+    emit smoothScrolled();
+    if (smooth_) {
+        // The scroll bars over the taller viewport.
+        for (QWidget* w : findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
+            if (w->objectName().startsWith(QLatin1String("qt_scrollarea_"))) w->raise();
+    }
+}
+
+void EditorView::endSmoothScroll(bool snap) {
+    if (!smooth_) return;
+    const double line = lineHeight();
+    const bool next = snap && offset_ >= line / 2;
+    smooth_ = false;
+    offset_ = 0;
+    wheelPending_ = 0;
+    if (wheelTimer_) wheelTimer_->stop();
+    applyScrollOffset();
+    if (next) send(SCI_SETFIRSTVISIBLELINE, smoothFirst_ + 1);
 }

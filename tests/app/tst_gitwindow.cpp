@@ -990,6 +990,39 @@ private slots:
         QVERIFY(window.diff()->editor()->isVisible());
     }
 
+    // SS-01: the two columns scroll together to the pixel.
+    void twoColumnsScrollTogether() {
+        GitTestRepo t;
+        QByteArray before, after;
+        for (int i = 0; i < 300; ++i) {
+            before += "line " + QByteArray::number(i) + '\n';
+            after += (i % 7 == 0 ? "LINE " : "line ") + QByteArray::number(i) + '\n';
+        }
+        t.commit(QStringLiteral("f.txt"), before, QStringLiteral("First"));
+        t.write(QStringLiteral("f.txt"), after);
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.setAppearance(Theme::builtin(false), {}, 13);
+        window.resize(900, 500);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_VERIFY_WITH_TIMEOUT(!window.diff()->kinds().isEmpty(), 10000);
+        window.diff()->setSideBySide(true);
+        EditorView* left = window.diff()->leftEditor();
+        EditorView* right = window.diff()->rightEditor();
+        QTRY_VERIFY(right->send(SCI_GETLINECOUNT) > 100);
+        const double line = double(right->send(SCI_TEXTHEIGHT, 0));
+        right->scrollByPixels(10 * line + 4);
+        QCOMPARE(right->scrollOffset(), 4.0);
+        QCOMPARE(left->scrollPosition(), right->scrollPosition());
+        QCOMPARE(left->scrollOffset(), 4.0);
+        left->scrollByPixels(-3);
+        QCOMPARE(right->scrollPosition(), left->scrollPosition());
+        QCOMPARE(right->scrollOffset(), 1.0);
+    }
+
     // A repository where merging "other" into main conflicts in c.txt.
     static void conflicting(GitTestRepo& t) {
         t.commit(QStringLiteral("c.txt"), "start\n", QStringLiteral("First"));
