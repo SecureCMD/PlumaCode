@@ -251,6 +251,20 @@ void range(QByteArrayView part, int& start, int& count) {
 
 }  // namespace
 
+int FileDiff::addedLines() const {
+    int n = 0;
+    for (const Hunk& h : hunks)
+        for (const DiffLine& l : h.lines) n += l.kind == DiffLine::Kind::Added;
+    return n;
+}
+
+int FileDiff::removedLines() const {
+    int n = 0;
+    for (const Hunk& h : hunks)
+        for (const DiffLine& l : h.lines) n += l.kind == DiffLine::Kind::Removed;
+    return n;
+}
+
 QList<FileDiff> parseDiff(QByteArrayView out) {
     QList<FileDiff> files;
     FileDiff* file = nullptr;

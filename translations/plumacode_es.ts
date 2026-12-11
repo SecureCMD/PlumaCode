@@ -347,6 +347,34 @@
         <source>The commit changes no files.</source>
         <translation>El commit no cambia ningún archivo.</translation>
     </message>
+    <message>
+        <source>Changes</source>
+        <translation>Cambios</translation>
+    </message>
+    <message>
+        <source>1 file</source>
+        <translation>1 archivo</translation>
+    </message>
+    <message>
+        <source>%1 files</source>
+        <translation>%1 archivos</translation>
+    </message>
+    <message>
+        <source>1 line added</source>
+        <translation>1 línea añadida</translation>
+    </message>
+    <message>
+        <source>%1 lines added</source>
+        <translation>%1 líneas añadidas</translation>
+    </message>
+    <message>
+        <source>1 line removed</source>
+        <translation>1 línea quitada</translation>
+    </message>
+    <message>
+        <source>%1 lines removed</source>
+        <translation>%1 líneas quitadas</translation>
+    </message>
 </context>
 <context>
     <name>ConflictMarkers</name>
