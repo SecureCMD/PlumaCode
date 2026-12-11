@@ -14,6 +14,8 @@
 #include <QByteArray>
 #include <QString>
 
+#include "core/ByteBuffer.h"
+
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -58,11 +60,18 @@ private:
     void start(qint64 size, bool json, std::function<qint64(qint64 block, char* data)> read);
     std::optional<qint64> originalNewlines(qint64 from, qint64 to) const;
     bool blocksCounted(qint64 upTo) const;
+    // QA-04: the buffer's runs and the line ends in each, kept while the buffer does not change
+    // (a repaint asks lineOf() and startOf() several times; each read up to 2 MB per run).
+    const std::vector<ByteBuffer::Span>& spans() const;
+    std::optional<qint64> spanNewlines(size_t span, qint64 position) const;
 
     const ByteBuffer& buffer_;
     std::shared_ptr<Shared> shared_;
     std::thread thread_;
     mutable std::vector<qint64> prefix_;  // the line ends before each counted block
+    mutable quint64 spansVersion_ = ~quint64(0);
+    mutable std::vector<ByteBuffer::Span> spans_;
+    mutable std::vector<qint64> spanLines_;  // -1: not known yet
 };
 
 }  // namespace plumacode

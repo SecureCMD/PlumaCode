@@ -1222,6 +1222,17 @@ private slots:
         emit blame->list()->itemActivated(blame->list()->currentItem(), 0);
         QTRY_VERIFY_WITH_TIMEOUT(!window.history()->loading() && model->rowCount() > 0 && model->commit(0).subject == u"Change two", 10000);
         blame->close();
+
+        // QA-02: two files' blame asked at once: each window gets its own (one used to drop the
+        // other, which stayed loading).
+        t.commit(QStringLiteral("other.txt"), "a\nb\n", QStringLiteral("Other"));
+        BlameView* first = window.blame(QStringLiteral("new.txt"), 1);
+        BlameView* second = window.blame(QStringLiteral("other.txt"), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(first->loaded() && second->loaded(), 10000);
+        QCOMPARE(first->lines().size(), 3);
+        QCOMPARE(second->lines().size(), 2);
+        first->close();
+        second->close();
     }
 
     // GT-43: a submodule and another worktree in the side bar, opened in their own window.

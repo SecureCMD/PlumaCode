@@ -1159,5 +1159,5 @@ void GitRepository::blame(const QString& path, std::function<void(const QList<gi
     runner_->read({QStringLiteral("blame"), QStringLiteral("--porcelain"), QStringLiteral("--"), path}, [done](const GitRunner::Result& r) {
         if (!r.ok()) done({}, r.message());
         else done(gitparse::parseBlame(r.out), {});
-    }, QStringLiteral("blame"));
+    }, QStringLiteral("blame:") + path);  // one per file: two windows at once both get theirs
 }

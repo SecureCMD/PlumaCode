@@ -14,7 +14,9 @@ The notes of each GitHub release come from its section here (`scripts/release-no
     - The cache of GitHub's answers is limited to 32 MB.
     - Two crashes are fixed: deleting a comment while the pull request reloaded, and a dialog left open while the remote changed.
   - **Servers and Markdown images:** an image link can no longer read `/dev/zero` until memory runs out, or block the server's agent with a FIFO. A file reported as huge no longer aborts. Saving over 1 GB on a server is refused with a message instead of dropping the connection. A git command on a server cancelled before it was sent no longer crashes.
-  - **Large file view:** saving while JSON is formatted or minified now waits, because the file could get half of each and show as saved. Line numbers stay right after Save As to another file.
+  - **Large file view:** saving while JSON is formatted or minified now waits, because the file could get half of each and show as saved. Line numbers stay right after Save As to another file. Undo takes far less memory after many edits (each step kept a copy of the whole list of edited pieces), and scrolling no longer reads up to 2 MB again for each edited piece to count lines.
+  - **Blame:** asking for two files' blame at once no longer leaves the first window loading.
+  - **Servers:** many small replies arriving together are read in linear time (each one moved the rest of what had been read), and endless output from the shell's start-up files is no longer kept while connecting.
 
 ## 3.9.0
 
