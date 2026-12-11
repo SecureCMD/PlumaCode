@@ -267,6 +267,7 @@ private:
     RunList* runList_ = nullptr;
     RunView* runView_ = nullptr;
     RunFollower* follower_ = nullptr;
+    QString followedKey_;  // follower_->stateKey() when the list was last reloaded for it
     QToolButton* actionsStatus_ = nullptr;
     QTimer* actionsStatusHide_ = nullptr;
 };
