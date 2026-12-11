@@ -130,7 +130,9 @@ private slots:
                                   QStringLiteral("hex_add_bookmark"), QStringLiteral("hex_next_bookmark"),
                                   QStringLiteral("hex_prev_bookmark"), QStringLiteral("hex_clear_bookmarks"),
                                   // HX-20.
-                                  QStringLiteral("hex_statistics"), QStringLiteral("hex_strings"), QStringLiteral("hex_structure")};
+                                  QStringLiteral("hex_statistics"), QStringLiteral("hex_strings"), QStringLiteral("hex_structure"),
+                                  // RM-02: looked at now and then (the status bar's field opens it too).
+                                  QStringLiteral("show_resource_monitor")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
