@@ -35,6 +35,9 @@ constexpr int kWordRemoved = INDICATOR_CONTAINER + 6;
 constexpr int kWordAdded = INDICATOR_CONTAINER + 7;
 constexpr int kHeaderText = INDICATOR_CONTAINER + 8;
 
+// The sign of a diff line in the margin: '+', '-' or nothing (context, hunk headers).
+char sign(char kind) { return kind == '+' || kind == '-' ? kind : ' '; }
+
 sptr_t bgr(Rgb rgb) { return sptr_t(((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF)); }
 
 // The code editor, with two margins of line numbers (the old and the new) instead of one.
@@ -67,7 +70,8 @@ protected:
     }
     void updateLineNumberMargin() override {
         const QByteArray number(std::max(digits, 2), '9');
-        const QByteArray sample = single ? "_" + number : "_" + number + "  " + number;
+        // The numbers and the line's sign, + or - (as GitHub and `git diff` show it).
+        const QByteArray sample = single ? "_" + number + " +" : "_" + number + "  " + number + " +";
         send(SCI_SETMARGINWIDTHN, 0, send(SCI_TEXTWIDTH, STYLE_LINENUMBER, reinterpret_cast<sptr_t>(sample.constData())) + 8);
         send(SCI_SETMARGINWIDTHN, 1, 0);
         send(SCI_SETMARGINWIDTHN, 2, 0);  // no folding
@@ -418,7 +422,7 @@ void DiffView::showChanges(const QString& path, const QList<gitparse::FileDiff>&
     e->send(SCI_EMPTYUNDOBUFFER);
     const int width = std::max(e->digits, 2);
     for (int line = 0; line < kinds_.size(); ++line) {
-        const QByteArray numbers = oldNumbers[line].rightJustified(width, ' ') + "  " + newNumbers[line].rightJustified(width, ' ');
+        const QByteArray numbers = oldNumbers[line].rightJustified(width, ' ') + "  " + newNumbers[line].rightJustified(width, ' ') + ' ' + sign(kinds_[line]);
         e->send(SCI_MARGINSETTEXT, line, reinterpret_cast<sptr_t>(numbers.constData()));
         e->send(SCI_MARGINSETSTYLE, line, STYLE_LINENUMBER);
         const char kind = kinds_[line];
@@ -548,7 +552,7 @@ void DiffView::renderSides() {
         e->send(SCI_SETREADONLY, 1);
         e->send(SCI_EMPTYUNDOBUFFER);
         for (int line = 0; line < side.kinds.size(); ++line) {
-            const QByteArray number = side.numbers[line].rightJustified(width, ' ');
+            const QByteArray number = side.numbers[line].rightJustified(width, ' ') + ' ' + sign(side.kinds[line]);
             e->send(SCI_MARGINSETTEXT, line, reinterpret_cast<sptr_t>(number.constData()));
             e->send(SCI_MARGINSETSTYLE, line, STYLE_LINENUMBER);
             const char kind = side.kinds[line];
