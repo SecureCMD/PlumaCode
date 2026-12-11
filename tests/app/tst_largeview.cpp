@@ -251,6 +251,18 @@ void TestLargeView::saving() {
     QTest::keyClicks(&view, "!");
     QVERIFY(view.buffer().bytes().endsWith("end!"));
     QVERIFY(waitForLines(view));
+
+    // QA-02: saved elsewhere (Save As), shorter: the lines are still counted from the file the
+    // original is read from (the new file's bytes do not match the original's spans: the count
+    // read past its end and never finished).
+    view.setSelection(0, view.buffer().size() / 2);
+    QTest::keyClick(&view, Qt::Key_Delete);
+    const QString other = dir_.filePath(QStringLiteral("save-as.txt"));
+    QVERIFY2(view.save(other, &error), qPrintable(error));
+    QCOMPARE(onDisk(other), view.buffer().bytes());
+    view.setLanguage(LanguageRegistry::forPath(QStringLiteral("x.json")));  // counts again
+    QTRY_VERIFY_WITH_TIMEOUT(view.lineCount().has_value(), 20000);
+    QCOMPARE(*view.lineCount(), qint64(view.buffer().bytes().count('\n') + 1));
 }
 
 // A file of hundreds of MB: open, jump and type at once.
