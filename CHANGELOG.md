@@ -5,6 +5,8 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 ## Unreleased
 
 - **Resource Monitor** (View menu): what PlumaCode itself uses, as charts of the last five minutes: CPU (its own and that of the git and ssh it runs), memory, disk reads and writes, open files and threads, with the processes it runs. A field in the status bar shows the CPU and memory and opens it (`"resourceUsageInStatusBar": true`, or the box in the window). Nothing is measured while neither is shown.
+- **"Too many open files":** PlumaCode started from the Dock could have only 256 files open, and a folder of many repositories ran several git commands for each at once, over 300 files open when they were read again; opening files and saving then failed. The limit is now what the system allows, and at most 8 git reads run at once in the whole program, which also keeps the computer less busy.
+- **GitHub Actions:** while a pushed commit's runs are followed, the Actions list and the run shown are no longer asked for again every 10 seconds, only when a run or deployment changes.
 - **Lines added and removed in a commit:** each file of a commit shows how many lines it adds and removes (+12 −3), the commit's header the total, and the diffs a + or − beside each changed line's number.
 - **Fixes from a review for bugs, leaks and wasted work:**
   - **Git:** in a folder of several repositories, git no longer runs every 400 ms for as long as the window is open. With the System git backend the side bar's status no longer takes the index lock, which made it run again and again, and could make a commit typed in the terminal fail. Changing a setting no longer stops the branches of a folder's projects from updating. Switching branch no longer leaks.

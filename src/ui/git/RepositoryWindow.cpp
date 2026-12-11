@@ -310,8 +310,11 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
         actionsStatus_->setText(text);
         actionsStatus_->setVisible(!text.isEmpty());
         runList_->setFollowed(follower_->sha());
-        // The list and the run shown follow too.
-        if (showingActions()) {
+        // The list and the run shown follow too, when a run or deployment changed (not on every
+        // question, which only moves the time on).
+        const QString key = follower_->stateKey();
+        if (showingActions() && key != followedKey_) {
+            followedKey_ = key;
             runList_->reload();
             if (runView_->runId() != 0) runView_->reload();
         }
