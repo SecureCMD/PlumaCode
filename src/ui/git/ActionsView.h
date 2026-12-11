@@ -211,6 +211,9 @@ public:
     bool following() const;
     // No run showed up in time, or they took too long to finish.
     bool gaveUp() const { return gaveUp_; }
+    // What it knows of the runs and deployments (the time passing aside): changes only when one
+    // of them starts, ends or changes state.
+    QString stateKey() const;
 
     // How long between questions, how long to wait for the first run, and (0: as they are) after
     // how long it asks less often and when it stops (tests).

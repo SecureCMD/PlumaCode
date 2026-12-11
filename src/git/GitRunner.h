@@ -73,6 +73,10 @@ public:
     static Result runNow(const QString& program, const QString& dir, const QStringList& arguments, int timeoutMs = 30000);
     // The options every call gets: no colours, paths as they are (not quoted), English messages.
     static QStringList baseArguments();
+    // RM-05: the reads of git on this computer running, and waiting for others to end (at most
+    // a few run at once in the whole program).
+    static int readsRunning();
+    static int readsWaiting();
 
 signals:
     // GT-15: every command, for the activity log; `write`: one that changes the repository.
