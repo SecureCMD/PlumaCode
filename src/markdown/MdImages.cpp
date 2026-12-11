@@ -164,7 +164,8 @@ const ImageStore::Entry& ImageStore::request(const QString& url) {
 void ImageStore::startLocal(const QString& url, const QString& path) {
     pool_.start([this, url, path] {
         QFile file(path);
-        if (!file.open(QIODevice::ReadOnly)) {
+        // Only a regular file: /dev/zero has no size and no end, and a FIFO blocks the thread.
+        if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly)) {
             const QString error = tr("Image not found: %1").arg(url);  // as written in the document
             QMetaObject::invokeMethod(this, [this, url, error] { finish(url, {}, error); }, Qt::QueuedConnection);
             return;
@@ -174,14 +175,20 @@ void ImageStore::startLocal(const QString& url, const QString& path) {
             QMetaObject::invokeMethod(this, [this, url, error] { finish(url, {}, error); }, Qt::QueuedConnection);
             return;
         }
-        const QByteArray data = file.readAll();
+        const QByteArray data = file.read(kMaxFileBytes + 1);
+        if (data.size() > kMaxFileBytes) {
+            QMetaObject::invokeMethod(this, [this, url] { finish(url, {}, tr("Image too large")); }, Qt::QueuedConnection);
+            return;
+        }
         decode(url, data, isSvg(path, data));
     });
 }
 
 void ImageStore::startServer(const QString& url, const QString& path) {
-    plumacode::FileSystem::forPath(path)->readFile(
-        path, this, {}, [this, url, path](QByteArray data, plumacode::FileInfo info, plumacode::FileResult result) {
+    // At most the largest image shown: a link may point at anything on the server (a log of GB,
+    // /dev/zero), and the agent reads only regular files.
+    plumacode::FileSystem::forPath(path)->readRange(
+        path, 0, kMaxFileBytes, this, [this, url, path](QByteArray data, plumacode::FileInfo info, plumacode::FileResult result) {
             if (!result.ok()) {
                 finish(url, {}, result.code == plumacode::FileResult::NotFound ? tr("Image not found: %1").arg(url) : result.message);
                 return;

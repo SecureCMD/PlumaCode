@@ -24,7 +24,8 @@ class RemoteJob : public QObject {
 public:
     RemoteJob(plumacode::remote::Connection* connection, QObject* parent) : QObject(parent), connection_(connection) {}
     ~RemoteJob() override {
-        if (running && connection_) connection_->cancel(id);
+        // Quietly: the reply would run now, on this job and its runner being destroyed.
+        if (running && connection_) connection_->cancel(id, true);
     }
     void stop() {
         if (running && connection_) connection_->cancel(id);

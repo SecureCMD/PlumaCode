@@ -24,6 +24,7 @@
 #include <QTextBrowser>
 #include <QTimer>
 #include <QToolButton>
+#include <QSet>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -206,6 +207,10 @@ void PullRequestList::fill(const QList<PullRequest>& input) {
     const QString me = session_ ? session_->login() : QString();
     // Those asking for my review, then mine, then the rest; each by when it changed.
     QList<PullRequest> pulls = input;
+    // Only the checks of the commits listed are kept.
+    QSet<QString> shown;
+    for (const PullRequest& p : pulls) shown.insert(p.headSha);
+    for (auto it = checks_.begin(); it != checks_.end();) it = shown.contains(it.key()) ? std::next(it) : checks_.erase(it);
     auto rank = [&me](const PullRequest& p) {
         if (!me.isEmpty() && p.requestedReviewers.contains(me)) return 0;
         if (!me.isEmpty() && p.author == me) return 1;
@@ -238,8 +243,10 @@ void PullRequestList::fill(const QList<PullRequest>& input) {
         for (int c = 0; c < 5; ++c) item->setToolTip(c, tip);
         if (p.isOpen() && checks_.contains(p.headSha)) setChecks(item, checks_.value(p.headSha));
         if (p.number == current) chosen = item;
-        // GH-02: the checks of the open ones (the first ones: each is two requests).
-        if (p.isOpen() && session_ && !checks_.contains(p.headSha) && asked++ < 20) {
+        // GH-02: the checks of the open ones (the first ones: each is two requests), and again
+        // while they are running (the answers come from GitHub's cache when nothing changed).
+        const bool known = checks_.contains(p.headSha) && checks_.value(p.headSha) != QLatin1String("pending");
+        if (p.isOpen() && session_ && !known && asked++ < 20) {
             QPointer<PullRequestList> self(this);
             const QString sha = p.headSha;
             session_->checksOf(sha, [self, sha](const QList<CheckRun>& runs) {
@@ -858,11 +865,13 @@ void PullRequestView::comment() {
             emit self->failed(tr("Could not send the comment."), error.message);
             return;
         }
+        emit self->changed(number);
+        // Another pull request may be shown by now, with its own draft in the composer.
+        if (self->number_ != number) return;
         self->composer_->clear();
         self->previewButton_->setChecked(false);
         self->cancelReply();
         self->reload();
-        emit self->changed(number);
     };
     if (editing_) {
         if (const Comment* c = findComment(editing_)) session_->editComment(*c, body, done);
@@ -914,8 +923,11 @@ void PullRequestView::cancelReply() {
 void PullRequestView::deleteComment(qint64 commentId) {
     const Comment* c = findComment(commentId);
     if (!c || !session_) return;
-    if (!confirm(this, QStringLiteral("deleteComment"), tr("Delete this comment of yours? It cannot be undone."), tr("Delete"))) return;
+    // A copy: the question waits in its own event loop, where a reload may replace detail_ (and
+    // the session may go, if the remote changes).
     const Comment copy = *c;
+    if (!confirm(this, QStringLiteral("deleteComment"), tr("Delete this comment of yours? It cannot be undone."), tr("Delete"))) return;
+    if (!session_) return;
     QPointer<PullRequestView> self(this);
     const int number = number_;
     session_->deleteComment(copy, [self, number](const Error& error) {
@@ -1048,7 +1060,8 @@ void PullRequestView::addLineComment(int firstViewLine, int lastViewLine) {
     draft.startLine = start < end ? start : 0;
     const QString where = draft.path + u':' + (draft.startLine ? QStringLiteral("%1–%2").arg(start).arg(end) : QString::number(end));
     LineCommentDialog dialog(where, quoted.join(u'\n'), this);
-    if (dialog.exec() != QDialog::Accepted) return;
+    // The dialog waits in its own event loop: the session may go meanwhile (the remote changed).
+    if (dialog.exec() != QDialog::Accepted || !session_) return;
     draft.body = dialog.body();
     if (!dialog.now()) {
         review_ << draft;
@@ -1072,7 +1085,7 @@ void PullRequestView::addLineComment(int firstViewLine, int lastViewLine) {
 void PullRequestView::finishReview() {
     if (!session_ || detail_.pull.number == 0) return;
     SubmitReviewDialog dialog(int(review_.size()), detail_.pull.author == session_->login(), this);
-    if (dialog.exec() != QDialog::Accepted) return;
+    if (dialog.exec() != QDialog::Accepted || !session_) return;
     busy(true);
     QPointer<PullRequestView> self(this);
     const int number = number_;
@@ -1129,7 +1142,7 @@ void PullRequestView::merge() {
         const PullRequest pull = self->detail_.pull;
         const bool here = pull.headRepo.isEmpty() || pull.headRepo.compare(self->session_->repo().fullName(), Qt::CaseInsensitive) == 0;
         MergePullRequestDialog dialog(pull, info, here, self);
-        if (dialog.exec() != QDialog::Accepted || !self) return;
+        if (dialog.exec() != QDialog::Accepted || !self || !self->session_) return;
         const bool deleteBranch = dialog.deleteBranch() && !info.deleteBranchOnMerge;
         self->busy(true);
         self->session_->merge(pull.number, dialog.method(), dialog.commitTitle(), dialog.commitMessage(), pull.headSha,
@@ -1147,7 +1160,7 @@ void PullRequestView::merge() {
                                       self->reload();
                                       emit self->changed(pull.number);
                                   };
-                                  if (!deleteBranch) return after();
+                                  if (!deleteBranch || !self->session_) return after();
                                   self->session_->deleteBranch(pull.headRef, [self, pull, after](const Error& error) {
                                       if (self && !error.ok())
                                           emit self->failed(tr("Merged, but the branch %1 could not be deleted.").arg(pull.headRef), error.message);

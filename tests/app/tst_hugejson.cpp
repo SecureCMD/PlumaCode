@@ -548,6 +548,11 @@ void TestHugeJson::formatOffered() {
 
     // Formatted and minified back (it stays in the code editor): the file's bytes, in two undo steps.
     tab->reformatJson(false);
+    // QA-02: not saved meanwhile (the result replaces the text, maybe while the blocks are written).
+    QVERIFY(tab->isReformatting());
+    QString busy;
+    QCOMPARE(tab->save(tab->path(), &busy), DocumentTab::SaveResult::Busy);
+    QVERIFY2(busy.contains(u"formatted"), qPrintable(busy));
     QTRY_VERIFY_WITH_TIMEOUT(!tab->isReformatting(), 20000);
     QVERIFY(editor->send(SCI_GETLINECOUNT) > 100000);
     tab->reformatJson(true);

@@ -234,6 +234,15 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(model->data(side->indexOf(root + u"/proj-b"_s), FileTreeModel::BranchRole).toString(), u"feature/x"_s,
                                   kTimeout);
 
+        // QA-02: once things settle, nothing reads the repositories again by itself (reading the
+        // status refreshed the current repository, which said it changed, which read the status
+        // again, every 400 ms without end).
+        QTest::qWait(1500);
+        int reads = 0;
+        connect(a, &GitRepository::changed, this, [&reads] { ++reads; });
+        QTest::qWait(2500);
+        QVERIFY2(reads <= 1, qPrintable(QString::number(reads)));
+
         shot(&w, u"multirepo-tree"_s);
 
         // MR-03: Git → Open Repository lists them, the current one first.

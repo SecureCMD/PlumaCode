@@ -19,6 +19,7 @@
 #include <QTest>
 
 #include <memory>
+#include <sys/stat.h>
 #include <optional>
 
 #include "BenchFactor.h"
@@ -345,6 +346,24 @@ private slots:
         fs->readFile(path(d, QStringLiteral("nothing")), this, {}, [&](QByteArray, FileInfo, FileResult r) { failure = r; });
         QVERIFY(wait(failure));
         QCOMPARE(failure->code, FileResult::NotFound);
+
+        // QA-02: only regular files are read: a device has no end, and a FIFO would block one of
+        // the agent's threads until something wrote to it.
+        const QString fifo = root_ + QStringLiteral("/pipe");
+        QCOMPARE(::mkfifo(fifo.toLocal8Bit().constData(), 0600), 0);
+        for (const QString& special : {QStringLiteral("/dev/zero"), fifo}) {
+            std::optional<FileResult> refused;
+            const QString where = plumacode::remote::join(d, special);
+            fs->readFile(where, this, {}, [&](QByteArray, FileInfo, FileResult r) { refused = r; });
+            QVERIFY2(wait(refused), qPrintable(where));
+            QVERIFY(!refused->ok());
+            QVERIFY2(refused->message.contains(QLatin1String("not a regular file")), qPrintable(refused->message));
+            refused.reset();
+            fs->readRange(where, 0, 1024, this, [&](QByteArray, FileInfo, FileResult r) { refused = r; });
+            QVERIFY(wait(refused));
+            QVERIFY(!refused->ok());
+        }
+        QFile::remove(fifo);
 
         // Write, checking that the file is still what was read; then a conflict.
         std::optional<FileResult> written;
