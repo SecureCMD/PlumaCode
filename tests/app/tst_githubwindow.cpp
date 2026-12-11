@@ -551,6 +551,19 @@ private slots:
         }
         QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/jobs/62/rerun").size(), 1);
 
+        // The follower asks every 50 ms here; while nothing changes the list is not asked again.
+        QVERIFY(window.runFollower()->following());
+        const auto listRequests = [&gh] {
+            int n = 0;
+            for (const auto& r : gh.requestsTo("GET /repos/o/r/actions/runs"))
+                if (!r.query.contains(QLatin1String("head_sha="))) ++n;
+            return n;
+        };
+        QTest::qWait(200);
+        const int listed = listRequests();
+        QTest::qWait(500);
+        QVERIFY2(listRequests() - listed <= 1, qPrintable(QString::number(listRequests() - listed)));
+
         // AW-01: the workflows, and the runs of one.
         QComboBox* workflowBox = window.runList()->workflowBox();
         QTRY_COMPARE(workflowBox->count(), 3);

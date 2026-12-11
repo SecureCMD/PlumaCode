@@ -930,6 +930,14 @@ QString RunFollower::overall() const {
     return runs;
 }
 
+QString RunFollower::stateKey() const {
+    QString key = sha_ + u'|' + QString::number(active_) + QString::number(gaveUp_);
+    for (const WorkflowRun& r : runs_)
+        key += QStringLiteral("|%1:%2:%3:%4").arg(r.id).arg(r.status, r.conclusion, r.updated.toString(Qt::ISODate));
+    for (const Deployment& d : deployments_) key += QStringLiteral("|%1:%2").arg(d.id).arg(d.state);
+    return key;
+}
+
 QString RunFollower::summary() const {
     if (sha_.isEmpty()) return {};
     const QString where = branch_.isEmpty() ? sha_.left(7) : branch_;
