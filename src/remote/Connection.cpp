@@ -480,7 +480,7 @@ uint32_t Connection::request(protocol::Type type, std::string payload, QObject* 
     return id;
 }
 
-void Connection::cancel(uint32_t id) {
+void Connection::cancel(uint32_t id, bool quietly) {
     const auto it = pending_.find(id);
     if (it == pending_.end()) return;
     if (!it->sent) {  // never sent: it ends here
@@ -488,7 +488,7 @@ void Connection::cancel(uint32_t id) {
         Pending p = std::move(*it);
         pending_.erase(it);
         const std::string cancelled = protocol::Writer().u32(uint32_t(protocol::ErrorCode::Other)).str("cancelled").payload();
-        if (p.alive()) p.reply(protocol::Error, cancelled);
+        if (p.alive() && !quietly) p.reply(protocol::Error, cancelled);
         return;
     }
     if (state_ == State::Connected) sendFrame(++nextId_, protocol::Cancel, protocol::Writer().u32(id).payload());

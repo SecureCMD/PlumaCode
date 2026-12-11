@@ -129,7 +129,8 @@ public:
     // trying, it fails at once (on the event loop) with kLost.
     uint32_t request(shared::protocol::Type type, std::string payload, QObject* context, Reply reply);
     // Asks the agent to stop a ListFiles, FindInFiles or RunGit; its last reply still comes.
-    void cancel(uint32_t id);
+    // `quietly`: no reply at all for one not sent yet (for an owner being destroyed).
+    void cancel(uint32_t id, bool quietly = false);
     // Forgets a request: its replies are dropped.
     void forget(uint32_t id);
 
