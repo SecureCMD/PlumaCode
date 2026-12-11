@@ -3,6 +3,8 @@
 
 #include "ui/StatusBar.h"
 
+#include "app/ResourceUsage.h"
+
 #include <QActionGroup>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -75,6 +77,17 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
     branch_->hide();
     addWidget(branch_);
     connect(branch_, &QToolButton::clicked, this, &StatusBar::branchClicked);
+    resources_ = new QToolButton(this);
+    resources_->setObjectName(QStringLiteral("resourceUsage"));
+    resources_->setAutoRaise(true);
+    resources_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    resources_->setFocusPolicy(Qt::NoFocus);
+    resources_->setAccessibleDescription(tr("CPU and memory PlumaCode uses"));
+    resources_->setToolTip(tr("CPU and memory PlumaCode uses. Click for the Resource Monitor."));
+    resources_->hide();
+    addPermanentWidget(resources_);
+    connect(resources_, &QToolButton::clicked, this, &StatusBar::resourceUsageClicked);
+    connect(plumacode::ResourceSampler::instance(), &plumacode::ResourceSampler::sampled, this, &StatusBar::updateResourceUsage);
     position_ = new QLabel(this);
     addWidget(position_);
     position_->setAccessibleDescription(tr("Caret position"));
@@ -389,3 +402,24 @@ void StatusBar::buildMenus() {
         }
     });
 }
+
+void StatusBar::setResourceUsageVisible(bool visible) {
+    if (visible == sampling_) return;
+    sampling_ = visible;
+    if (visible) plumacode::ResourceSampler::instance()->acquire();
+    else plumacode::ResourceSampler::instance()->release();
+    resources_->setVisible(visible);
+    updateResourceUsage();
+}
+
+QString StatusBar::resourceUsageText() const { return resources_->isVisibleTo(this) ? resources_->text() : QString(); }
+
+void StatusBar::updateResourceUsage() {
+    if (!sampling_) return;
+    const auto* sampler = plumacode::ResourceSampler::instance();
+    const double cpu = sampler->history().empty() ? 0 : sampler->history().back().cpu;
+    const qint64 memory = std::max<qint64>(0, sampler->last().memory);
+    resources_->setText(tr("CPU %1% \u00b7 %2 MB").arg(cpu, 0, 'f', 0).arg(memory / (1024 * 1024)));
+}
+
+StatusBar::~StatusBar() { setResourceUsageVisible(false); }
