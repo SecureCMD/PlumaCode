@@ -95,6 +95,10 @@
     // byte repeats, green for text and code, red for compressed or encrypted data.
     "hexMinimap": true,
 
+    // PlumaCode's own CPU and memory in the status bar (a click opens View → Resource Monitor,
+    // with its disk reads and writes, open files and the git and ssh it runs).
+    "resourceUsageInStatusBar": false,
+
     // Images (SVG, PNG, JPEG, GIF, WebP…) open in a preview; View → Toggle Image Preview
     // (Cmd/Ctrl+E) switches to the code (SVG) or the hex editor and back. false: they open as
     // they did before, the preview only when asked for.

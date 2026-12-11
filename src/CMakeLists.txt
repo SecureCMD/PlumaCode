@@ -206,6 +206,8 @@ qt_add_library(plumaapp STATIC
     app/SettingsStore.h
     app/SingleInstance.cpp
     app/SingleInstance.h
+    app/ResourceUsage.cpp
+    app/ResourceUsage.h
     app/StartupBench.cpp
     app/StartupBench.h
     app/UrlRequest.cpp
@@ -320,6 +322,8 @@ qt_add_library(plumaapp STATIC
     ui/LineBlame.h
     ui/Chrome.cpp
     ui/Chrome.h
+    ui/ResourceMonitor.cpp
+    ui/ResourceMonitor.h
     ui/StatusBar.cpp
     ui/ThemeEditor.cpp
     ui/ThemeEditor.h

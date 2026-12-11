@@ -5261,6 +5261,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Open in the Code Editor</source>
         <translation>Abrir en el editor de código</translation>
     </message>
+    <message>
+        <source>Resource Monitor</source>
+        <translation>Monitor de recursos</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -7859,6 +7863,18 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>The large file view: any size and any line length stay fast; no folding, git marks or multiple carets</source>
         <translation>La vista de archivos grandes: rápida con cualquier tamaño y longitud de línea; sin plegado, marcas de git ni varios cursores</translation>
     </message>
+    <message>
+        <source>CPU and memory PlumaCode uses</source>
+        <translation>CPU y memoria que usa PlumaCode</translation>
+    </message>
+    <message>
+        <source>CPU and memory PlumaCode uses. Click for the Resource Monitor.</source>
+        <translation>CPU y memoria que usa PlumaCode. Un clic abre el monitor de recursos.</translation>
+    </message>
+    <message>
+        <source>CPU %1% · %2 MB</source>
+        <translation>CPU %1% · %2 MB</translation>
+    </message>
 </context>
 <context>
     <name>SubmitReviewDialog</name>
@@ -8547,6 +8563,133 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>The server could not search.</source>
         <translation>El servidor no pudo buscar.</translation>
+    </message>
+</context>
+<context>
+    <name>plumacode::ResourceMonitor</name>
+    <message>
+        <source>%1 B</source>
+        <translation>%1 B</translation>
+    </message>
+    <message>
+        <source>%1 KB</source>
+        <translation>%1 KB</translation>
+    </message>
+    <message>
+        <source>%1 MB</source>
+        <translation>%1 MB</translation>
+    </message>
+    <message>
+        <source>%1 GB</source>
+        <translation>%1 GB</translation>
+    </message>
+    <message>
+        <source>Resource Monitor</source>
+        <translation>Monitor de recursos</translation>
+    </message>
+    <message>
+        <source>CPU</source>
+        <translation>CPU</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>Memoria</translation>
+    </message>
+    <message>
+        <source>Disk</source>
+        <translation>Disco</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Otros</translation>
+    </message>
+    <message>
+        <source>PlumaCode</source>
+        <translation>PlumaCode</translation>
+    </message>
+    <message>
+        <source>Its processes</source>
+        <translation>Sus procesos</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Lectura</translation>
+    </message>
+    <message>
+        <source>Written</source>
+        <translation>Escritura</translation>
+    </message>
+    <message>
+        <source>%1/s</source>
+        <translation>%1/s</translation>
+    </message>
+    <message>
+        <source>Processes it runs (git, ssh…)</source>
+        <translation>Procesos que ejecuta (git, ssh…)</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>PID</source>
+        <translation>PID</translation>
+    </message>
+    <message>
+        <source>Processes PlumaCode runs</source>
+        <translation>Procesos que ejecuta PlumaCode</translation>
+    </message>
+    <message>
+        <source>Show CPU and memory in the status bar</source>
+        <translation>Mostrar la CPU y la memoria en la barra de estado</translation>
+    </message>
+    <message>
+        <source>%1 now, %2 on average, %3 at most (100% = one of %4 cores). Since it started: %5 of CPU; its processes %6.</source>
+        <translation>%1 ahora, %2 de media, %3 como máximo (100% = uno de %4 núcleos). Desde que arrancó: %5 de CPU; sus procesos, %6.</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1 now, %2 at most in these minutes</source>
+        <translation>%1 ahora, %2 como máximo en estos minutos</translation>
+    </message>
+    <message>
+        <source>; %1 resident</source>
+        <translation>; %1 residente</translation>
+    </message>
+    <message>
+        <source>Reading %1/s, writing %2/s. Since it started: %3 read, %4 written.</source>
+        <translation>Leyendo %1/s, escribiendo %2/s. Desde que arrancó: %3 leídos, %4 escritos.</translation>
+    </message>
+    <message>
+        <source>Not known on this system.</source>
+        <translation>No se sabe en este sistema.</translation>
+    </message>
+    <message>
+        <source>1 thread</source>
+        <translation>1 hilo</translation>
+    </message>
+    <message>
+        <source>%1 threads</source>
+        <translation>%1 hilos</translation>
+    </message>
+    <message>
+        <source>, %1 files open (of %2)</source>
+        <translation>, %1 archivos abiertos (de %2)</translation>
+    </message>
+    <message>
+        <source>, %1 files open</source>
+        <translation>, %1 archivos abiertos</translation>
+    </message>
+    <message>
+        <source>, 1 process running.</source>
+        <translation>, 1 proceso en marcha.</translation>
+    </message>
+    <message>
+        <source>, %1 processes running.</source>
+        <translation>, %1 procesos en marcha.</translation>
     </message>
 </context>
 <context>

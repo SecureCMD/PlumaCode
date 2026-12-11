@@ -115,6 +115,7 @@
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
 #include "ui/LineBlame.h"
+#include "ui/ResourceMonitor.h"
 #include "ui/StatusBar.h"
 #include "ui/SystemIntegrationPanel.h"
 #include "ui/TabGroup.h"
@@ -260,6 +261,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // GT-45: who changed the caret's line, as VS Code; a click shows that commit.
     lineBlame_ = new LineBlame(this);
     connect(lineBlame_, &LineBlame::changed, this, [this] { statusBar_->setBlame(lineBlame_->text(), lineBlame_->toolTip()); });
+    connect(statusBar_, &StatusBar::resourceUsageClicked, this, &MainWindow::showResourceMonitor);
     connect(statusBar_, &StatusBar::blameClicked, this, [this] {
         const std::optional<plumacode::gitparse::BlameLine> line = lineBlame_->current();
         GitRepository* repository = lineBlame_->repository();
@@ -441,6 +443,9 @@ void MainWindow::applySettings() {
     for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(hexInspector());
     if (hexInspectorAction_) hexInspectorAction_->setChecked(hexInspector());
     applyHexDisplay();
+    // RM-03.
+    statusBar_->setResourceUsageVisible(settings_->settings().resourceUsageInStatusBar);
+    if (isActiveWindow()) plumacode::ResourceMonitor::instance()->setStatusBarShown(settings_->settings().resourceUsageInStatusBar);
     indexer_->setFilter(folderFilter());
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
@@ -1854,6 +1859,8 @@ void MainWindow::createMenus() {
     command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
     command(view, "prev_zone", tr("Pre&vious Zone"), [this] { focusZone(-1); });
     command(view, "show_open_documents", tr("Open &Documents…"), [this] { showOpenDocuments(); });
+    // RM-02: what PlumaCode uses, CPU, memory, disk, and the git and ssh it runs.
+    command(view, "show_resource_monitor", tr("Resource Monitor"), [this] { showResourceMonitor(); });
     // HX-09: the document in the hex editor, or back as text.
     hexAction_ = command(view, "toggle_hex", tr("Hexadecimal"), [this] {
         DocumentTab* tab = currentDocument();
@@ -2031,6 +2038,20 @@ void MainWindow::createMenus() {
 #ifdef Q_OS_MACOS
     help->addAction(tr("About PlumaCode"), this, [this] { showAbout(); })->setMenuRole(QAction::AboutRole);
 #endif
+}
+
+void MainWindow::showResourceMonitor() {
+    auto* monitor = plumacode::ResourceMonitor::instance();
+    monitor->setStatusBarShown(settings_->settings().resourceUsageInStatusBar);
+    // The box writes the setting, which every window reads again.
+    const QPointer<MainWindow> self(this);
+    monitor->setStatusBarToggler([self](bool on) {
+        if (!self) return;
+        QString error;
+        if (!self->settings_->setValue({QStringLiteral("resourceUsageInStatusBar")}, on, &error))
+            self->showError(tr("Resource Monitor"), error);
+    });
+    plumacode::ResourceMonitor::showMonitor();
 }
 
 QString MainWindow::aboutText() {
