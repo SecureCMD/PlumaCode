@@ -4,6 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Lines added and removed in a commit:** each file of a commit shows how many lines it adds and removes (+12 −3), the commit's header the total, and the diffs a + or − beside each changed line's number.
 - **Fixes from a review for bugs, leaks and wasted work:**
   - **Git:** in a folder of several repositories, git no longer runs every 400 ms for as long as the window is open. With the System git backend the side bar's status no longer takes the index lock, which made it run again and again, and could make a commit typed in the terminal fail. Changing a setting no longer stops the branches of a folder's projects from updating. Switching branch no longer leaks.
   - **GitHub:**

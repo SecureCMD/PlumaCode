@@ -43,11 +43,15 @@ CommitView::CommitView(QWidget* parent) : QWidget(parent) {
     header_->setFrameShape(QFrame::NoFrame);
     files_ = new QTreeWidget(split);
     files_->setObjectName(QStringLiteral("commitFiles"));
-    files_->setColumnCount(3);
+    files_->setColumnCount(4);
     files_->setHeaderHidden(true);
     files_->setRootIsDecorated(false);
     files_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    files_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    // The path takes the room; the lines added and removed, together at the right.
+    files_->header()->setStretchLastSection(false);
+    files_->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    files_->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    files_->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     files_->setAccessibleName(tr("Files changed in the commit"));
     diff_ = new DiffView(split);
     split->addWidget(header_);
@@ -130,6 +134,18 @@ void CommitView::showCommit(const QString& oid) {
         for (const QString& p : c.parents) parents << QStringLiteral("<a href='commit:%1'><tt>%2</tt></a>").arg(p, p.left(7));
         row(c.parents.size() > 1 ? tr("Parents") : tr("Parent"), parents.isEmpty() ? tr("none (the first commit)") : parents.join(QStringLiteral(", ")));
         if (!c.refs.isEmpty()) row(tr("Labels"), c.refs.join(QStringLiteral(", ")).toHtmlEscaped());
+        if (!d.diff.isEmpty()) {
+            int added = 0, removed = 0;
+            for (const gitparse::FileDiff& f : d.diff) {
+                added += f.addedLines();
+                removed += f.removedLines();
+            }
+            const Theme::Editor& e = self->theme_.editor;
+            row(tr("Changes"), (d.diff.size() == 1 ? tr("1 file") : tr("%1 files").arg(d.diff.size())) +
+                                   QStringLiteral(", <span style='color:%1'>+%2</span> <span style='color:%3'>\u2212%4</span>")
+                                       .arg(QColor::fromRgb(e.diffAdded).name()).arg(added)
+                                       .arg(QColor::fromRgb(e.diffDeleted).name()).arg(removed));
+        }
         html += QStringLiteral("</table>");
         if (c.parents.size() > 1) html += QStringLiteral("<p style='color:gray'>%1</p>").arg(tr("A merge: its changes against the first parent.").toHtmlEscaped());
         self->header_->setHtml(html);
@@ -146,6 +162,18 @@ void CommitView::showCommit(const QString& oid) {
             item->setForeground(0, QColor::fromRgb(letter == 'A' ? e.diffAdded : letter == 'D' ? e.diffDeleted : e.diffModified));
             item->setText(1, f.path());
             if (f.renamed) item->setToolTip(1, tr("Renamed from %1").arg(f.oldPath));
+            // The lines it adds and removes, as GitHub shows them.
+            if (!f.binary) {
+                const int added = f.addedLines(), removed = f.removedLines();
+                item->setText(2, QStringLiteral("+%1").arg(added));
+                item->setText(3, QStringLiteral("\u2212%1").arg(removed));
+                item->setForeground(2, QColor::fromRgb(e.diffAdded));
+                item->setForeground(3, QColor::fromRgb(e.diffDeleted));
+                item->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
+                item->setTextAlignment(3, Qt::AlignRight | Qt::AlignVCenter);
+                item->setToolTip(2, added == 1 ? tr("1 line added") : tr("%1 lines added").arg(added));
+                item->setToolTip(3, removed == 1 ? tr("1 line removed") : tr("%1 lines removed").arg(removed));
+            }
             item->setData(0, Qt::UserRole, i);
             // GT-46: where a double click opens it: its first change in this commit.
             item->setData(0, Qt::UserRole + 1, f.deleted() ? 0 : firstChange(f));
