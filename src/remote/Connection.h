@@ -12,6 +12,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <deque>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -166,6 +167,7 @@ private:
     void readOutput();
     void readBootstrap();
     void readFrames();
+    void handleFrame(uint32_t id, shared::protocol::Type type, const std::string& payload);
     void sendQueued();
     void sendFrame(uint32_t id, shared::protocol::Type type, std::string_view payload);
     static void sendFrameTo(QProcess* process, uint32_t id, shared::protocol::Type type, std::string_view payload);
@@ -189,6 +191,12 @@ private:
     QTimer* timeout_ = nullptr;
     Phase phase_ = Phase::Bootstrap;
     QByteArray in_;
+    struct Frame {
+        uint32_t id = 0;
+        shared::protocol::Type type{};
+        std::string payload;
+    };
+    std::deque<Frame> frames_;  // read, not answered yet
     QByteArray stderr_;  // ssh's own messages, to tell what went wrong
     QString bootstrapFailure_;
     bool helloSeen_ = false;
