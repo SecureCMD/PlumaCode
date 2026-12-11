@@ -79,6 +79,13 @@ bool runGit(const QString& program, const QString& dir, const QStringList& argum
             QString* reason) {
     QProcess process;
     process.setWorkingDirectory(dir);
+    // Only reads: `git status` would otherwise take the index's lock to refresh it, and taking
+    // it changes the git folder the side bar watches, which asks for the status again, and so on
+    // (and a commit in the terminal at that moment fails).
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
+    env.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
+    process.setProcessEnvironment(env);
     process.start(program.isEmpty() ? QStringLiteral("git") : program, arguments, QIODevice::ReadOnly);
     if (!process.waitForStarted(5000)) {
         *reason = QCoreApplication::translate("git", "%1 could not be started: %2")

@@ -67,7 +67,17 @@ void Client::finish(QNetworkReply* reply, const QString& url, bool cache, const 
         body = cache_.value(url).body;
     } else if (status >= 200 && status < 300 && cache) {
         const QByteArray etag = reply->rawHeader("ETag");
-        if (!etag.isEmpty()) cache_.insert(url, Cached{etag, body, reply->rawHeader("Link")});
+        if (!etag.isEmpty()) {
+            // The answers kept to ask again with If-None-Match: up to a limit, after which they
+            // start again (a window open for days browses many pull requests and runs).
+            if (const auto old = cache_.constFind(url); old != cache_.cend()) cacheBytes_ -= old->body.size();
+            if (cacheBytes_ + body.size() > kCacheLimit) {
+                cache_.clear();
+                cacheBytes_ = 0;
+            }
+            cache_.insert(url, Cached{etag, body, reply->rawHeader("Link")});
+            cacheBytes_ += body.size();
+        }
     }
     if (status == 304 || (status >= 200 && status < 300)) {
         QJsonParseError error;

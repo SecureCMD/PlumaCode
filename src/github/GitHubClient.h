@@ -77,6 +77,8 @@ private:
         QByteArray link;
     };
     QHash<QString, Cached> cache_;
+    qsizetype cacheBytes_ = 0;
+    static constexpr qsizetype kCacheLimit = 32 * 1024 * 1024;
     int requests_ = 0;
 };
 

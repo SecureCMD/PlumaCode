@@ -250,6 +250,10 @@ qint64 ByteBuffer::originalSize() const {
     return original_ ? original_->size : 0;
 }
 
+QString ByteBuffer::originalPath() const {
+    return original_ && original_->file ? QFileInfo(original_->file->fileName()).absoluteFilePath() : QString();
+}
+
 QByteArray ByteBuffer::readOriginal(qint64 position, qint64 length) const {
     const qint64 size = originalSize();
     position = std::clamp<qint64>(position, 0, size);

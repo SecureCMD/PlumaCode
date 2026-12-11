@@ -245,7 +245,9 @@ void RemoteFileSystem::readFile(const QString& path, QObject* context, ProgressC
                              case protocol::StatReply: {
                                  protocol::Reader r(payload);
                                  state->info = infoOf(r.stat());
-                                 state->bytes.reserve(qsizetype(std::max<qint64>(0, state->info.size)));
+                                 // A hint only, and bounded: the size is the server's word (a sparse
+                                 // file says 100 GB), and what arrives is what counts.
+                                 state->bytes.reserve(qsizetype(std::clamp<qint64>(state->info.size, 0, 256ll * 1024 * 1024)));
                                  if (progress) progress(0, state->info.size);
                                  break;
                              }
@@ -291,6 +293,15 @@ void RemoteFileSystem::writeFile(const QString& path, const QByteArray& bytes, c
                                  QObject* context, WriteCallback done) {
     const auto where = serverPath(destination(), path, context, [done](const FileResult& r) { done({}, r); });
     if (!where) return;
+    // The file goes in one frame, whose length the agent takes up to kMaxFrame (more would end
+    // the connection, and over 4 GB the length would wrap and the agent lose its place).
+    if (quint64(bytes.size()) + where->size() + 64 > protocol::kMaxFrame) {
+        QTimer::singleShot(0, context ? context : QCoreApplication::instance(), [done, path] {
+            done({}, FileResult::failed(FileResult::Other,
+                                        QCoreApplication::translate("RemoteFileSystem", "Too large to save on the server (over 1 GB): ") + path));
+        });
+        return;
+    }
     protocol::Writer w;
     w.str(*where).u8(expected.has_value()).stat(expected ? statOf(*expected) : protocol::FileStat{});
     w.raw({bytes.constData(), size_t(bytes.size())});
