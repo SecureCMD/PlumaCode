@@ -191,6 +191,7 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
     // E-06: true if the key was an auto-closed bracket or quote, already handled.
     bool typeBracket(QKeyEvent* event);
     void highlightBraces();
@@ -204,7 +205,35 @@ protected:
     // diff view puts its own line numbers there.
     virtual void updateLineNumberMargin();
 
+public:
+    // SS-01: scrolled by pixels, not only whole lines: the pixels of the first line above the
+    // top (0 when not scrolling smoothly). Tests.
+    double scrollOffset() const { return smooth_ ? offset_ : 0; }
+    // SS-01, SS-02: scrolls down by `pixels` (up when negative), smoothly.
+    void scrollByPixels(double pixels);
+    // Where it is scrolled to, in pixels from the top (G-13: the other side of a comparison
+    // follows it exactly).
+    double scrollPosition() const;
+    void setScrollPosition(double pixels);
+
+signals:
+    // Scrolled by pixels within a line (Scintilla's updateUi says when a line goes by).
+    void smoothScrolled();
+
 private:
+    // SS-01: Scintilla scrolls by whole lines. The rest of a line is done by moving the
+    // viewport up, one line taller than the editor (the scroll area clips it): what is under
+    // the mouse, the margins and the widgets on the text stay where they are.
+    double lineHeight() const;
+    void applyScrollOffset();
+    // Back to whole lines (the first line at the top); `snap`: to the nearer of the two.
+    void endSmoothScroll(bool snap);
+    bool smooth_ = false;
+    double offset_ = 0;        // pixels of the first line above the top, 0 to a line
+    sptr_t smoothFirst_ = 0;   // the first line, as this scrolling left it
+    double wheelPending_ = 0;  // SS-02: what a mouse wheel's notches have still to scroll
+    QTimer* wheelTimer_ = nullptr;
+
     bool changeMargin_ = false;
     QPointer<QWidget> scrollMarks_;  // DG-06 (a child of the scroll bar, which may go first)
     void applyDefaults();
