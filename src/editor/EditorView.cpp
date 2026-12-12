@@ -1277,7 +1277,9 @@ void EditorView::scrollByPixels(double pixels) {
         smoothCaret_ = send(SCI_GETCURRENTPOS);
     }
     // In thousandths of a pixel: no leftovers of a line that never quite add up to it.
-    const double at = std::max(0.0, std::round((double(smoothFirst_) * line + offset_ + pixels) * 1000) / 1000);
+    double at = std::max(0.0, std::round((double(smoothFirst_) * line + offset_ + pixels) * 1000) / 1000);
+    // What those thousandths leave over a few frames of a wheel's glide: on the line.
+    if (const double whole = std::round(at / line) * line; std::abs(at - whole) < 0.01) at = whole;
     const sptr_t want = sptr_t(std::floor(at / line));
     double offset = at - double(want) * line;
     send(SCI_SETFIRSTVISIBLELINE, want);
