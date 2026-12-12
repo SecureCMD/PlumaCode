@@ -101,7 +101,8 @@ private slots:
                                  QStringLiteral("&Bytes"), QStringLiteral("&Bits"), QStringLiteral("&Base64"), QStringLiteral("&zlib"), QStringLiteral("&gzip"),
                                  QStringLiteral("&xz"), QStringLiteral("&LZMA (.lzma)"),
                                  QStringLiteral("&ASCII"), QStringLiteral("&Latin-1"), QStringLiteral("&UTF-8"),
-                                 QStringLiteral("&EBCDIC (037)"), QStringLiteral("&Git"), QStringLiteral("Bl&ame")};
+                                 QStringLiteral("&EBCDIC (037)"), QStringLiteral("&Git"), QStringLiteral("Bl&ame"),
+                                 QStringLiteral("&Terminal")};
         QStringList untranslated;
         for (qsizetype i = 0; i < before.size(); ++i)
             if (before[i] == after[i] && !same.contains(before[i]) && !before[i].isEmpty()) untranslated << before[i];

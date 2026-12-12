@@ -88,6 +88,11 @@
 #include "editor/LargeTextView.h"
 #include "markdown/MarkdownView.h"
 #include "macos/MacWindows.h"
+#ifdef PLUMACODE_TERMINAL
+#include "terminal/TerminalSession.h"
+#include "terminal/TerminalView.h"
+#include "terminal/Terminals.h"
+#endif
 #include "markdown/MdOutline.h"
 #include "remote/Connection.h"
 #include "remote/RemotePath.h"
@@ -438,6 +443,7 @@ void MainWindow::applySettings() {
     applyFunctionKeyBar();
     applyMenuBarExtras();
     for (DocumentTab* tab : allTabs()) tab->applySettings(settings_->settings(), theme_, zoom_);
+    applyTerminalSettings();
     applyWordWrap();
     applyWhitespace();
     for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(hexInspector());
@@ -1400,6 +1406,7 @@ void MainWindow::createMenus() {
     command(file, "close_file", tr("&Close Tab"), [this] {
         // TT-06: with no tabs left, as in VS Code, it closes the window.
         if (DocumentTab* tab = currentDocument()) closeTab(tab);
+        else if (tabs_ && closeTerminalTab(tabs_->currentWidget())) return;
         else if (allTabs().isEmpty()) close();
     });
     command(file, "close_folder", tr("Close Fol&der"), [this] { closeFolder(); });
@@ -2004,6 +2011,24 @@ void MainWindow::createMenus() {
     recentRepos->setObjectName(QStringLiteral("recentRepositories"));
     connect(recentRepos, &QMenu::aboutToShow, this, [this, recentRepos] { fillRecentRepositories(recentRepos); });
 
+#ifdef PLUMACODE_TERMINAL
+    // TM-01, TM-02: the integrated terminal, in a panel at any side or among the documents.
+    QMenu* terminalMenu = menuBar()->addMenu(tr("&Terminal"));
+    command(terminalMenu, "new_terminal", tr("&New Terminal"), [this] { terminals()->newTerminal(); });
+    command(terminalMenu, "toggle_terminal", tr("&Toggle Terminal"), [this] { terminals()->toggle(); });
+    terminalMenu->addSeparator();
+    command(terminalMenu, "terminal_panel_bottom", tr("Move to &Bottom Panel"), [this] { terminals()->moveTo(Qt::BottomDockWidgetArea); });
+    command(terminalMenu, "terminal_panel_left", tr("Move to &Left Panel"), [this] { terminals()->moveTo(Qt::LeftDockWidgetArea); });
+    command(terminalMenu, "terminal_panel_right", tr("Move to &Right Panel"), [this] { terminals()->moveTo(Qt::RightDockWidgetArea); });
+    command(terminalMenu, "terminal_panel_top", tr("Move to T&op Panel"), [this] { terminals()->moveTo(Qt::TopDockWidgetArea); });
+    terminalMenu->addSeparator();
+    command(terminalMenu, "terminal_to_tab", tr("Move to &Editor Tabs"), [this] { terminals()->moveToTab(); });
+    command(terminalMenu, "terminal_to_panel", tr("Move Back to &Panel"), [this] {
+        plumacode::TerminalView* view = plumacode::Terminals::terminalOf(tabs_ ? tabs_->currentWidget() : nullptr);
+        if (!view) view = terminals()->current();
+        if (view) terminals()->moveToPanel(view);
+    });
+#endif
     QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
     windowMenu_ = windowMenu;
     command(windowMenu, "minimize", tr("&Minimize"), [this] { showMinimized(); });
@@ -3808,6 +3833,7 @@ void MainWindow::acceptGotoAnything(int id) {
 // C-02: the keys of every command, from the default bindings and the user's.
 void MainWindow::applyKeymap() {
     commands_.applyKeymap(settings_->keymap());
+    applyTerminalKeys();
     updateFunctionKeys();  // the keys may have changed
     showSettingsProblems();
 }
@@ -3826,6 +3852,7 @@ QTabWidget* MainWindow::createGroup() {
             if (group == tabs_) placeFindBar();
         }));
     connect(group, &QTabWidget::tabCloseRequested, this, [this, group](int index) {
+        if (closeTerminalTab(group->widget(index))) return;
         closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
     });
     connect(group, &QTabWidget::currentChanged, this, [this, group] {
@@ -4769,6 +4796,7 @@ void MainWindow::currentChanged() {
     if (goToLineBar_) goToLineBar_->setTarget(target);
     if (outline_ && !outline_->isHidden()) refreshOutline();
     if (tab && !(findBar_ && findBar_->isVisible())) tab->setFocus();
+    else if (!tab && tabs_ && tabs_->currentWidget()) tabs_->currentWidget()->setFocus();  // a terminal
     updateTitle();
 }
 
@@ -5303,7 +5331,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
             auto* mouse = static_cast<QMouseEvent*>(event);
             if (mouse->button() == Qt::MiddleButton) {
                 const int index = group->tabBar()->tabAt(mouse->position().toPoint());
-                if (index >= 0) closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
+                if (index >= 0 && !closeTerminalTab(group->widget(index))) closeTab(qobject_cast<DocumentTab*>(group->widget(index)));
                 return true;
             }
         }
@@ -5540,4 +5568,85 @@ void MainWindow::alwaysLoadRemoteImages() {
     QString error;
     if (!settings_->setValue({QStringLiteral("markdown"), QStringLiteral("remoteImages")}, QStringLiteral("always"), &error))
         QMessageBox::warning(this, tr("Remote Images"), tr("The setting could not be saved: %1").arg(error));
+}
+
+// ---- TM-01, TM-02: the integrated terminal ----
+
+plumacode::Terminals* MainWindow::terminals() {
+#ifdef PLUMACODE_TERMINAL
+    if (terminals_) return terminals_;
+    terminals_ = new plumacode::Terminals(this);
+    plumacode::Terminals::Host host;
+    host.directory = [this] {
+        // The folder open in the window, else the current file's, else the home folder.
+        if (!folder_.isEmpty() && !plumacode::paths::isRemote(folder_) && QFileInfo(folder_).isDir()) return folder_;
+        if (DocumentTab* tab = currentDocument(); tab && !tab->path().isEmpty() && !plumacode::paths::isRemote(tab->path()))
+            return QFileInfo(tab->path()).absolutePath();
+        return QDir::homePath();
+    };
+    host.addTab = [this](QWidget* view, const QString& title) {
+        leaveStartScreenIfOpen();
+        tabs_->addTab(view, title);
+        tabs_->setCurrentWidget(view);
+    };
+    host.removeTab = [this](QWidget* view) {
+        for (QTabWidget* group : grid_->groups()) {
+            const int index = group->indexOf(view);
+            if (index < 0) continue;
+            group->removeTab(index);
+            view->setParent(nullptr);
+            removeIfEmpty(group);
+            if (group == tabs_ && group->count() == 0) currentChanged();
+            return;
+        }
+    };
+    host.retitle = [this](QWidget* view, const QString& title) {
+        for (QTabWidget* group : grid_->groups())
+            if (const int index = group->indexOf(view); index >= 0) group->setTabText(index, title);
+    };
+    host.focusEditor = [this] {
+        if (DocumentTab* tab = currentDocument()) tab->setFocus();
+    };
+    terminals_->setHost(std::move(host));
+    applyTerminalSettings();
+    applyTerminalKeys();
+    return terminals_;
+#else
+    return nullptr;
+#endif
+}
+
+void MainWindow::applyTerminalSettings() {
+#ifdef PLUMACODE_TERMINAL
+    if (!terminals_) return;
+    const plumacode::Settings& settings = settings_->settings();
+    const QString family = theme_.editor.fontFamily.isEmpty() ? settings.fontFamily : theme_.editor.fontFamily;
+    const double size = (theme_.editor.fontSize > 0 ? theme_.editor.fontSize : settings.fontSize) + zoom_;
+    terminals_->setAppearance(theme_, family, std::max(6.0, size));
+#endif
+}
+
+void MainWindow::applyTerminalKeys() {
+#ifdef PLUMACODE_TERMINAL
+    if (!terminals_) return;
+    // The terminal's own commands work from inside it, though the shell would take their keys.
+    QList<QKeySequence> keys;
+    for (const char* id : {"new_terminal", "toggle_terminal", "terminal_to_tab", "terminal_to_panel", "next_window", "show_command_palette"})
+        if (QAction* action = commands_.action(QString::fromLatin1(id)))
+            for (const QKeySequence& k : action->shortcuts())
+                if (k.count() == 1) keys << k;
+    terminals_->setAppKeys(keys);
+#endif
+}
+
+bool MainWindow::closeTerminalTab(QWidget* page) {
+#ifdef PLUMACODE_TERMINAL
+    auto* view = qobject_cast<plumacode::TerminalView*>(page);
+    if (!view || !terminals_) return false;
+    terminals_->close(view);
+    return true;
+#else
+    Q_UNUSED(page);
+    return false;
+#endif
 }
