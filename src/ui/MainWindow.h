@@ -46,6 +46,9 @@ class LineBlame;
 class SettingsStore;
 class SessionStore;
 class WindowManager;
+namespace plumacode {
+class Terminals;
+}
 class InfoBar;
 class FunctionKeyBar;
 class MenuBarExtras;
@@ -221,6 +224,7 @@ public:
         std::optional<bool> hexInspector = std::nullopt;  // HX-11, likewise
         std::optional<plumacode::hextools::Display> hexDisplay = std::nullopt;  // HX-18, likewise
         QStringList expanded;  // WS-04: the folders open in the side bar, relative to `folder`
+        QString terminalSide;  // TM-02: "left", "right" or "top" (empty: the bottom)
     };
     Workspace workspace() const;
     void restoreWorkspace(const Workspace& workspace);
@@ -653,6 +657,18 @@ private:
     QPointer<InfoBar> settingsMessage_;  // where the settings problems are shown
     QHash<QString, bool> markdownSource_;  // file -> shown as source (MD-06)
     QDockWidget* outline_ = nullptr;
+    // TM-02: the terminals of the window (made on first use).
+    plumacode::Terminals* terminals_ = nullptr;
+    Qt::DockWidgetArea terminalArea_ = Qt::BottomDockWidgetArea;  // until the panel is made
+    void applyTerminalSettings();
+    void applyTerminalKeys();
+    // A terminal among the documents (its tab closed, renamed, taken out).
+    bool closeTerminalTab(QWidget* page);
+
+public:
+    plumacode::Terminals* terminals();
+
+private:
     QTreeWidget* outlineTree_ = nullptr;
     QTimer* outlineTimer_ = nullptr;
     int outlineGeneration_ = 0;

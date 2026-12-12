@@ -156,6 +156,7 @@ SessionStore::Session readWindow(const QJsonObject& o, const QDir& dir) {
     session.workspace.folder = workspace.value(QStringLiteral("folder")).toString();
     session.workspace.sideBar = workspace.value(QStringLiteral("sideBar")).toBool(true);
     session.workspace.sideBarWidth = workspace.value(QStringLiteral("sideBarWidth")).toInt();
+    session.workspace.terminalSide = workspace.value(QStringLiteral("terminalSide")).toString();
     // G-09: the grid of groups. Version 1.0 kept a "layout" instead: 1 two columns, 2 two rows.
     if (const QJsonObject grid = workspace.value(QStringLiteral("grid")).toObject(); GroupGrid::isValid(grid))
         session.workspace.grid = grid;
@@ -268,6 +269,7 @@ bool SessionStore::save(const QList<MainWindow*>& windows, bool withUnsaved) {
             {QStringLiteral("sideBarWidth"), w.sideBarWidth},
         };
         if (!w.grid.isEmpty()) workspace.insert(QStringLiteral("grid"), w.grid);
+        if (!w.terminalSide.isEmpty()) workspace.insert(QStringLiteral("terminalSide"), w.terminalSide);
         if (!w.expanded.isEmpty()) workspace.insert(QStringLiteral("expanded"), QJsonArray::fromStringList(w.expanded));
         if (w.wordWrap) workspace.insert(QStringLiteral("wordWrap"), *w.wordWrap);
         if (w.markdownDark) workspace.insert(QStringLiteral("markdownDark"), *w.markdownDark);

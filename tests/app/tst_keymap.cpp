@@ -66,6 +66,10 @@ private slots:
             QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
             QSet<QKeySequence> seen;
             for (const Keymap::Binding& b : *bindings) {
+#ifndef PLUMACODE_TERMINAL
+                // TM-01: no terminal on this system yet, its keys there for the others.
+                if (b.command.endsWith(QLatin1String("_terminal"))) continue;
+#endif
                 QVERIFY2(w.commands().contains(b.command), qPrintable(platform + u' ' + b.command));
                 QVERIFY2(!seen.contains(b.keys), qPrintable(platform + u' ' + b.keys.toString()));
                 seen.insert(b.keys);
@@ -132,7 +136,11 @@ private slots:
                                   // HX-20.
                                   QStringLiteral("hex_statistics"), QStringLiteral("hex_strings"), QStringLiteral("hex_structure"),
                                   // RM-02: looked at now and then (the status bar's field opens it too).
-                                  QStringLiteral("show_resource_monitor")};
+                                  QStringLiteral("show_resource_monitor"),
+                                  // TM-02: where the terminal goes, now and then.
+                                  QStringLiteral("terminal_panel_bottom"), QStringLiteral("terminal_panel_left"),
+                                  QStringLiteral("terminal_panel_right"), QStringLiteral("terminal_panel_top"),
+                                  QStringLiteral("terminal_to_tab"), QStringLiteral("terminal_to_panel")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
