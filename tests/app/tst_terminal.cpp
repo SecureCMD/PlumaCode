@@ -169,6 +169,39 @@ private slots:
         if (const QString dir = qEnvironmentVariable("PLUMACODE_SHOTS"); !dir.isEmpty()) v.grab().save(dir + QStringLiteral("/terminal.png"));
     }
 
+    // The bytes keys send: as other terminals, never CSI u sequences shells cannot read.
+    void keyBytes() {
+        TerminalSession s;
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("stty raw -echo; head -c 6 | od -An -c")}, {}));
+        TerminalView v(&s);
+        v.resize(500, 300);
+        v.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&v));
+        QTest::qWait(200);
+#if defined(Q_OS_MACOS)
+        const Qt::KeyboardModifier control = Qt::MetaModifier;
+#else
+        const Qt::KeyboardModifier control = Qt::ControlModifier;
+#endif
+        QTest::keyClick(&v, Qt::Key_BracketLeft, control);         // Escape, as vim users type it
+        QTest::keyClick(&v, Qt::Key_Return, Qt::ShiftModifier);    // \r
+        QTest::keyClick(&v, Qt::Key_Backspace, Qt::ShiftModifier); // 177
+        QTest::keyClick(&v, Qt::Key_A, control);                   // 001
+        QTest::keyClick(&v, Qt::Key_M, control);                   // \r
+        QTest::keyClick(&v, Qt::Key_Tab, Qt::ShiftModifier);       // ESC [ Z: one byte short, a 7th never comes
+        QTRY_VERIFY2(s.screenText().contains(QStringLiteral("033  \\r 177 001  \\r 033")), qPrintable(s.screenText()));
+    }
+
+    // The shell ends while a job it left in the background keeps the terminal open: its tab
+    // goes anyway.
+    void endsWithAJobBehind() {
+        TerminalSession s;
+        QSignalSpy finished(&s, &TerminalSession::finished);
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("sleep 30 & exit 3")}, {}));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 5000);
+        QCOMPARE(finished.first().first().toInt(), 3);
+    }
+
     // Looking back in the scrollback, new output does not move what is shown.
     void viewScrollback() {
         TerminalSession s;

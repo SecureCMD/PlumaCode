@@ -144,6 +144,7 @@ struct TerminalCallbacks {
         if (s->scrollback_.empty()) return 0;
         const TerminalSession::Line line = std::move(s->scrollback_.back());
         s->scrollback_.pop_back();
+        ++s->poppedLines_;
         TerminalSession::Cell blank;
         blank.flags = TerminalSession::DefaultFg | TerminalSession::DefaultBg;
         for (int i = 0; i < cols; ++i) cells[i] = back(i < int(line.size()) ? line[size_t(i)] : blank);
@@ -234,6 +235,10 @@ QString TerminalSession::foregroundProgram() const {
     return pty_ ? pty_->foregroundProgram() : QString();
 }
 
+bool TerminalSession::busy() const {
+    return pty_ && pty_->othersInFront();
+}
+
 QString TerminalSession::title() const {
     return title_.isEmpty() ? shellName_ : title_;
 }
@@ -253,9 +258,12 @@ void TerminalSession::resize(int rows, int columns) {
     rows_ = rows;
     columns_ = columns;
     pushedLines_ = 0;
+    poppedLines_ = 0;
     vterm_set_size(vt_, rows, columns);
     vterm_screen_flush_damage(screen_);
     if (pty_) pty_->resize(rows, columns);
+    // Reflowed: lines went into the scrollback or came back from it.
+    if (pushedLines_ != poppedLines_) emit scrolledBack(pushedLines_ - poppedLines_);
     emit changed();
 }
 

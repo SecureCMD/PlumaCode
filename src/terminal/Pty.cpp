@@ -11,6 +11,7 @@
 
 #include <cerrno>
 #include <csignal>
+#include <algorithm>
 #include <cstring>
 #include <fcntl.h>
 #include <pwd.h>
@@ -100,6 +101,8 @@ bool Pty::start(const QString& program, const QStringList& arguments, const QStr
     winsize size{};
     size.ws_row = (unsigned short)std::max(1, rows);
     size.ws_col = (unsigned short)std::max(1, columns);
+    // Before the fork: sysconf may not be safe after it.
+    const int maxDescriptor = int(std::min<long>(::sysconf(_SC_OPEN_MAX) > 0 ? ::sysconf(_SC_OPEN_MAX) : 1024, 65536));
     int master = -1;
     const pid_t pid = ::forkpty(&master, nullptr, nullptr, &size);
     if (pid < 0) {
@@ -112,6 +115,8 @@ bool Pty::start(const QString& program, const QStringList& arguments, const QStr
         sigset_t none;
         sigemptyset(&none);
         ::sigprocmask(SIG_SETMASK, &none, nullptr);
+        // Nothing of this program's but the terminal (0, 1, 2).
+        for (int fd = 3; fd < maxDescriptor; ++fd) ::close(fd);
         if (::chdir(dir.constData()) != 0) (void)::chdir("/");
         ::execve(path.constData(), args.data(), env.data());
         ::_exit(127);
@@ -125,6 +130,22 @@ bool Pty::start(const QString& program, const QStringList& arguments, const QStr
     writer_ = new QSocketNotifier(master_, QSocketNotifier::Write, this);
     writer_->setEnabled(false);
     connect(writer_, &QSocketNotifier::activated, this, &Pty::flush);
+    // The shell may end while something it left in the background keeps the terminal open (no
+    // EOF then): it is looked for now and then too.
+    watcher_ = new QTimer(this);
+    watcher_->setInterval(1000);
+    connect(watcher_, &QTimer::timeout, this, [this] {
+        if (finished_) return;
+        int status = 0;
+        const pid_t done = ::waitpid(pid_t(pid_), &status, WNOHANG);
+        if (done <= 0) return;
+        watcher_->stop();
+        reader_->setEnabled(false);
+        writer_->setEnabled(false);
+        finished_ = true;
+        emit finished(WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+    });
+    watcher_->start();
     return true;
 }
 
@@ -162,6 +183,8 @@ void Pty::reap() {
         return;
     }
     if (reaper_) reaper_->stop();
+    if (watcher_) watcher_->stop();
+    if (finished_) return;
     finished_ = true;
     int code = -1;
     if (done > 0 && WIFEXITED(status)) code = WEXITSTATUS(status);
@@ -194,6 +217,12 @@ void Pty::resize(int rows, int columns) {
     size.ws_row = (unsigned short)std::max(1, rows);
     size.ws_col = (unsigned short)std::max(1, columns);
     ::ioctl(master_, TIOCSWINSZ, &size);
+}
+
+bool Pty::othersInFront() const {
+    if (master_ < 0 || finished_) return false;
+    const pid_t group = ::tcgetpgrp(master_);
+    return group > 0 && group != pid_t(pid_);
 }
 
 QString Pty::foregroundProgram() const {

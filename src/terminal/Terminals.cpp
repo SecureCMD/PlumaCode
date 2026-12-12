@@ -161,22 +161,21 @@ void Terminals::close(TerminalView* view) {
     if (!view) return;
     // TM-04: a program still at work in it (a build, an editor): asked first. The shell
     // itself waiting at its prompt is not asked about.
-    static const QStringList shells{QStringLiteral("sh"),   QStringLiteral("bash"), QStringLiteral("zsh"), QStringLiteral("fish"),
-                                    QStringLiteral("dash"), QStringLiteral("ksh"),  QStringLiteral("tcsh"), QStringLiteral("csh"),
-                                    QStringLiteral("nu"),   QStringLiteral("login")};
     TerminalSession* session = view->session();
-    QString running = session && session->isRunning() ? session->foregroundProgram() : QString();
-    if (running.startsWith(u'-')) running.remove(0, 1);  // a login shell
-    if (!running.isEmpty() && running != session->shellName() && !shells.contains(running)) {
+    if (session && session->isRunning() && session->busy()) {
+        const QString running = session->foregroundProgram();
+        QPointer<TerminalView> guard(view);
         const auto answer = QMessageBox::question(window_, tr("Close Terminal"),
                                                   tr("%1 is still running in this terminal. Close it anyway?").arg(running),
                                                   QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Cancel);
-        if (answer != QMessageBox::Close) return;
+        // The shell may have ended meanwhile, and its terminal gone with it.
+        if (!guard || answer != QMessageBox::Close) return;
     }
     finished(view);
 }
 
 void Terminals::finished(TerminalView* view) {
+    if (!views_.contains(view)) return;  // already gone
     views_.removeAll(view);
     if (lastFocused_ == view) lastFocused_ = nullptr;
     if (const int index = tabs_ ? tabs_->indexOf(view) : -1; index >= 0) {
