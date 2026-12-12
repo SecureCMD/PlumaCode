@@ -369,6 +369,19 @@ if(APPLE)
 else()
     target_sources(plumaapp PRIVATE macos/MacWindows.h macos/MacWindows.cpp)
 endif()
+# TM-01: the integrated terminal (a shell on a pseudo-terminal, read by libvterm). macOS and
+# Linux; Windows (ConPTY) later.
+if(NOT WIN32)
+    include("${PROJECT_SOURCE_DIR}/cmake/Libvterm.cmake")
+    target_sources(plumaapp PRIVATE terminal/Pty.h terminal/Pty.cpp terminal/TerminalSession.h terminal/TerminalSession.cpp
+                                    terminal/TerminalView.h terminal/TerminalView.cpp
+                                    terminal/Terminals.h terminal/Terminals.cpp)
+    target_link_libraries(plumaapp PRIVATE plumacode_vterm)
+    target_compile_definitions(plumaapp PUBLIC PLUMACODE_TERMINAL=1)
+    if(NOT APPLE)
+        target_link_libraries(plumaapp PRIVATE util)  # forkpty (in the C library itself since glibc 2.34)
+    endif()
+endif()
 # SYS-01: the default application of file types, on Windows in the registry.
 if(WIN32)
     target_sources(plumaapp PRIVATE app/FileAssociationsWin.cpp)
