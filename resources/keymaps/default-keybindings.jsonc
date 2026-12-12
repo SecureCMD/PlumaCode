@@ -118,6 +118,10 @@
     { "keys": "Ctrl+-", "command": "zoom_out" },
     { "keys": "Ctrl+0", "command": "reset_zoom" },
     { "keys": "Ctrl+K, Ctrl+B", "command": "toggle_side_bar" },
+    // TM-01: the terminal, as JetBrains (Alt+F12) and, on macOS, as VS Code (Control+`).
+    { "keys": "Alt+F12", "command": "toggle_terminal" },
+    { "keys": "Meta+`", "command": "toggle_terminal", "platform": "macos" },
+    { "keys": "Alt+Shift+F12", "command": "new_terminal" },
     // WS-17: as VS Code.
     { "keys": "Ctrl+Shift+E", "command": "reveal_in_side_bar" },
     { "keys": "Ctrl+Alt+1", "command": "layout_single", "platform": "macos" },

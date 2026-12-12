@@ -46,6 +46,9 @@ class LineBlame;
 class SettingsStore;
 class SessionStore;
 class WindowManager;
+namespace plumacode {
+class Terminals;
+}
 class InfoBar;
 class FunctionKeyBar;
 class MenuBarExtras;
@@ -653,6 +656,17 @@ private:
     QPointer<InfoBar> settingsMessage_;  // where the settings problems are shown
     QHash<QString, bool> markdownSource_;  // file -> shown as source (MD-06)
     QDockWidget* outline_ = nullptr;
+    // TM-02: the terminals of the window (made on first use).
+    plumacode::Terminals* terminals_ = nullptr;
+    void applyTerminalSettings();
+    void applyTerminalKeys();
+    // A terminal among the documents (its tab closed, renamed, taken out).
+    bool closeTerminalTab(QWidget* page);
+
+public:
+    plumacode::Terminals* terminals();
+
+private:
     QTreeWidget* outlineTree_ = nullptr;
     QTimer* outlineTimer_ = nullptr;
     int outlineGeneration_ = 0;

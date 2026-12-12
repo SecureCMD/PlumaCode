@@ -5265,6 +5265,42 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Resource Monitor</source>
         <translation>Monitor de recursos</translation>
     </message>
+    <message>
+        <source>&amp;Terminal</source>
+        <translation>&amp;Terminal</translation>
+    </message>
+    <message>
+        <source>&amp;New Terminal</source>
+        <translation>&amp;Nueva terminal</translation>
+    </message>
+    <message>
+        <source>&amp;Toggle Terminal</source>
+        <translation>Mostrar u ocultar &amp;terminal</translation>
+    </message>
+    <message>
+        <source>Move to &amp;Bottom Panel</source>
+        <translation>Mover al panel &amp;inferior</translation>
+    </message>
+    <message>
+        <source>Move to &amp;Left Panel</source>
+        <translation>Mover al panel i&amp;zquierdo</translation>
+    </message>
+    <message>
+        <source>Move to &amp;Right Panel</source>
+        <translation>Mover al panel &amp;derecho</translation>
+    </message>
+    <message>
+        <source>Move to T&amp;op Panel</source>
+        <translation>Mover al panel &amp;superior</translation>
+    </message>
+    <message>
+        <source>Move to &amp;Editor Tabs</source>
+        <translation>Mover a las &amp;pestañas del editor</translation>
+    </message>
+    <message>
+        <source>Move Back to &amp;Panel</source>
+        <translation>Volver al pane&amp;l</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -8690,6 +8726,44 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>, %1 processes running.</source>
         <translation>, %1 procesos en marcha.</translation>
+    </message>
+</context>
+<context>
+    <name>plumacode::TerminalView</name>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Pegar</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>Seleccionar todo</translation>
+    </message>
+</context>
+<context>
+    <name>plumacode::Terminals</name>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>New Terminal</source>
+        <translation>Nueva terminal</translation>
+    </message>
+    <message>
+        <source>The shell could not start: %1</source>
+        <translation>El shell no se pudo iniciar: %1</translation>
+    </message>
+    <message>
+        <source>Close Terminal</source>
+        <translation>Cerrar terminal</translation>
+    </message>
+    <message>
+        <source>%1 is still running in this terminal. Close it anyway?</source>
+        <translation>%1 sigue en marcha en esta terminal. ¿Cerrarla de todos modos?</translation>
     </message>
 </context>
 <context>
