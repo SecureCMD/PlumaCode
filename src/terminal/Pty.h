@@ -34,6 +34,8 @@ public:
     void resize(int rows, int columns);
     // The program the terminal runs now (the shell, or what it started in front: vim, git…).
     QString foregroundProgram() const;
+    // Something other than the program itself is in front (a command the shell started).
+    bool othersInFront() const;
 
     // The user's shell: $SHELL, else the account's, else /bin/sh.
     static QString userShell();
@@ -54,6 +56,7 @@ private:
     QSocketNotifier* reader_ = nullptr;
     QSocketNotifier* writer_ = nullptr;
     QTimer* reaper_ = nullptr;
+    QTimer* watcher_ = nullptr;  // the program's end without EOF
     QByteArray pending_;  // typed, not yet taken by the terminal
 };
 

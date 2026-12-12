@@ -73,7 +73,7 @@ private:
         int column = 0;
         auto operator<=>(const Point&) const = default;
     };
-    Point pointAt(const QPoint& viewport) const;
+    Point pointAt(const QPoint& viewport, bool cell = false) const;
     int topRow() const;  // the row of the scrollback at the top of the view
     void relayout();
     void updateScrollBar();

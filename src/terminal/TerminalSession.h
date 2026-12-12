@@ -59,6 +59,7 @@ public:
     bool isRunning() const;
     // TM-04: what runs in front now ("zsh", "vim"), to ask before closing over it.
     QString foregroundProgram() const;
+    bool busy() const;  // the shell ran something that is still in front
     QString directory() const { return directory_; }
     QString shellName() const { return shellName_; }  // "zsh"
     QString title() const;  // what the shell or the program asked for, else the shell's name
@@ -131,6 +132,7 @@ private:
     QString directory_;
     bool notifyPending_ = false;
     int pushedLines_ = 0;
+    int poppedLines_ = 0;
 };
 
 }  // namespace plumacode

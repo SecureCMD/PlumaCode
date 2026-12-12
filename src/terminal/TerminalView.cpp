@@ -134,11 +134,13 @@ int TerminalView::topRow() const {
     return session_ ? session_->scrollbackLines() - back_ : 0;
 }
 
-TerminalView::Point TerminalView::pointAt(const QPoint& at) const {
+TerminalView::Point TerminalView::pointAt(const QPoint& at, bool cell) const {
     const int rows = session_ ? session_->rows() : 1;
     const int columns = session_ ? session_->columns() : 1;
     const int row = std::clamp(int(std::floor((at.y() - kPadding) / cellHeight_)), 0, rows - 1);
-    const int column = std::clamp(int(std::lround((at.x() - kPadding) / cellWidth_)), 0, columns);
+    // A selection's end goes between cells (the nearer edge); the mouse, to a program, is in one.
+    const double x = (at.x() - kPadding) / cellWidth_;
+    const int column = cell ? std::clamp(int(std::floor(x)), 0, columns - 1) : std::clamp(int(std::lround(x)), 0, columns);
     return {topRow() + row, column};
 }
 
@@ -419,22 +421,31 @@ void TerminalView::keyPressEvent(QKeyEvent* event) {
         }
         if (option) vmods |= VTERM_MOD_ALT;
 #endif
+        // Enter, Backspace and Escape as every terminal sends them: Shift and Control make libvterm
+        // send CSI u sequences that shells take for text. Tab keeps Shift (Shift+Tab).
+        if (special == VTERM_KEY_ENTER || special == VTERM_KEY_BACKSPACE || special == VTERM_KEY_ESCAPE)
+            vmods &= ~(VTERM_MOD_SHIFT | VTERM_MOD_CTRL);
+        else if (special == VTERM_KEY_TAB)
+            vmods &= ~VTERM_MOD_CTRL;
         session_->sendKey(special, vmods);
         return;
     }
-    // Control with a letter or one of @[\]^_ and space: its control code.
+    // Control with a letter or one of @[\]^_ and space: its control code, as a byte (libvterm
+    // would send some of them, Ctrl+[ among them, as CSI u sequences shells do not read).
     if (mods & kControl) {
-        char32_t c = 0;
-        if (key >= Qt::Key_A && key <= Qt::Key_Z) c = U'a' + char32_t(key - Qt::Key_A);
-        else if (key == Qt::Key_Space) c = U' ';
-        else if (key == Qt::Key_BracketLeft) c = U'[';
-        else if (key == Qt::Key_Backslash) c = U'\\';
-        else if (key == Qt::Key_BracketRight) c = U']';
-        else if (key == Qt::Key_At) c = U'@';
-        else if (key == Qt::Key_AsciiCircum) c = U'^';
-        else if (key == Qt::Key_Underscore) c = U'_';
-        if (c) {
-            session_->sendText(QString::fromUcs4(&c, 1), vmods & ~VTERM_MOD_SHIFT);
+        int byte = -1;
+        if (key >= Qt::Key_A && key <= Qt::Key_Z) byte = 1 + (key - Qt::Key_A);
+        else if (key == Qt::Key_Space || key == Qt::Key_At || key == Qt::Key_2) byte = 0;
+        else if (key == Qt::Key_BracketLeft) byte = 0x1b;
+        else if (key == Qt::Key_Backslash) byte = 0x1c;
+        else if (key == Qt::Key_BracketRight) byte = 0x1d;
+        else if (key == Qt::Key_AsciiCircum || key == Qt::Key_6) byte = 0x1e;
+        else if (key == Qt::Key_Underscore || key == Qt::Key_Minus) byte = 0x1f;
+        if (byte >= 0) {
+            QByteArray bytes;
+            if (vmods & VTERM_MOD_ALT) bytes += '\x1b';
+            bytes += char(byte);
+            session_->sendBytes(bytes);
             return;
         }
     }
@@ -511,7 +522,7 @@ void TerminalView::mousePressEvent(QMouseEvent* event) {
     setFocus(Qt::MouseFocusReason);
     if (!session_) return;
     if (reportsMouse(event)) {
-        const Point at = pointAt(event->position().toPoint());
+        const Point at = pointAt(event->position().toPoint(), true);
         const int button = event->button() == Qt::LeftButton ? 1 : event->button() == Qt::MiddleButton ? 2 : event->button() == Qt::RightButton ? 3 : 0;
         if (button) {
             session_->mouseMove(at.row - topRow(), std::min(at.column, session_->columns() - 1), mouseModifiers(event->modifiers()));
@@ -521,13 +532,15 @@ void TerminalView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() == Qt::RightButton) {
-        QMenu menu(this);
-        QAction* copyAction = menu.addAction(tr("Copy"), this, &TerminalView::copy);
+        // Not exec(): its loop would run with the view, which goes if the shell ends meanwhile.
+        auto* menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        QAction* copyAction = menu->addAction(tr("Copy"), this, &TerminalView::copy);
         copyAction->setEnabled(hasSelection());
-        menu.addAction(tr("Paste"), this, &TerminalView::paste);
-        menu.addSeparator();
-        menu.addAction(tr("Select All"), this, &TerminalView::selectAll);
-        menu.exec(event->globalPosition().toPoint());
+        menu->addAction(tr("Paste"), this, &TerminalView::paste);
+        menu->addSeparator();
+        menu->addAction(tr("Select All"), this, &TerminalView::selectAll);
+        menu->popup(event->globalPosition().toPoint());
         return;
     }
     if (event->button() == Qt::MiddleButton) {
@@ -550,7 +563,7 @@ void TerminalView::mousePressEvent(QMouseEvent* event) {
 void TerminalView::mouseMoveEvent(QMouseEvent* event) {
     if (!session_) return;
     if (mouseSent_ || (reportsMouse(event) && session_->mouseMode() >= 3)) {
-        const Point at = pointAt(event->position().toPoint());
+        const Point at = pointAt(event->position().toPoint(), true);
         session_->mouseMove(at.row - topRow(), std::min(at.column, session_->columns() - 1), mouseModifiers(event->modifiers()));
         return;
     }
@@ -618,12 +631,10 @@ void TerminalView::wheelEvent(QWheelEvent* event) {
     if (whole == 0) return;
     if (session_->mouseReported() && !(event->modifiers() & Qt::ShiftModifier)) {
         // To the program, as buttons 4 and 5.
-        const Point at = pointAt(event->position().toPoint());
-        session_->mouseMove(at.row - topRow(), std::min(at.column, session_->columns() - 1), 0);
-        for (int i = 0; i < std::abs(whole); ++i) {
-            session_->mouseButton(whole < 0 ? 4 : 5, true, 0);
-            session_->mouseButton(whole < 0 ? 4 : 5, false, 0);
-        }
+        const Point at = pointAt(event->position().toPoint(), true);
+        session_->mouseMove(at.row - topRow(), at.column, 0);
+        // Presses only: xterm sends no release for the wheel.
+        for (int i = 0; i < std::abs(whole); ++i) session_->mouseButton(whole < 0 ? 4 : 5, true, 0);
         return;
     }
     if (session_->altScreen()) {
