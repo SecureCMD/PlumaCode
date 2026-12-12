@@ -7,6 +7,9 @@
 // replying, closing; commenting on lines and sending a review; merging; opening a pull request
 // of a branch (pushed first) and checking one out.
 
+#include <algorithm>
+
+
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -426,8 +429,14 @@ private slots:
         QVERIFY(notices[0].contains(QLatin1String("passed")));
         notice::setHandlerForTesting({});
         // "This Branch": the runs of the branch checked out.
+        // (Among them: the follower asks the same path for the commit's runs.)
+        const qsizetype before = gh.requestsTo("GET /repos/o/r/actions/runs").size();
         window.runList()->scopeBox()->setCurrentIndex(1);
-        QTRY_VERIFY(gh.requestsTo("GET /repos/o/r/actions/runs").last().query.contains(QLatin1String("branch=main")));
+        QTRY_VERIFY([&] {
+            const auto asked = gh.requestsTo("GET /repos/o/r/actions/runs");
+            return std::any_of(asked.cbegin() + before, asked.cend(),
+                               [](const auto& r) { return r.query.contains(QLatin1String("branch=main")); });
+        }());
 
         // DP-04: a run that failed: the failed job's log shows by itself, its error in sight;
         // its failed jobs run again, and the status bar follows them.
