@@ -142,7 +142,10 @@ EditorView::EditorView(QWidget* parent) : ScintillaEditBase(parent) {
         // SS-01: scrolled by something else (keys, the scroll bar, a search): whole lines again.
         if (smooth_ && (int(updated) & SC_UPDATE_V_SCROLL) && send(SCI_GETFIRSTVISIBLELINE) != smoothFirst_) endSmoothScroll(false);
         // The caret on the line hidden at the bottom: shown.
-        if (smooth_ && (int(updated) & SC_UPDATE_SELECTION)) {
+        // Only when it moves: the window getting the focus back says the selection changed too,
+        // and that is no reason to leave where the wheel has gone.
+        if (smooth_ && (int(updated) & SC_UPDATE_SELECTION) && send(SCI_GETCURRENTPOS) != smoothCaret_) {
+            smoothCaret_ = send(SCI_GETCURRENTPOS);
             const sptr_t caretLine = send(SCI_VISIBLEFROMDOCLINE, send(SCI_LINEFROMPOSITION, send(SCI_GETCURRENTPOS)));
             const double shown = height() - (horizontalScrollBar()->isVisible() ? horizontalScrollBar()->height() : 0);
             if (caretLine < smoothFirst_ || (caretLine - smoothFirst_ + 1) * lineHeight() > shown + offset_) {
@@ -1271,6 +1274,7 @@ void EditorView::scrollByPixels(double pixels) {
         smooth_ = true;
         offset_ = 0;
         smoothFirst_ = send(SCI_GETFIRSTVISIBLELINE);
+        smoothCaret_ = send(SCI_GETCURRENTPOS);
     }
     // In thousandths of a pixel: no leftovers of a line that never quite add up to it.
     const double at = std::max(0.0, std::round((double(smoothFirst_) * line + offset_ + pixels) * 1000) / 1000);
