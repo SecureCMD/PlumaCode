@@ -149,13 +149,15 @@ DiffView::DiffView(QWidget* parent) : QWidget(parent) {
     stack_->addWidget(sides_);
     // Scrolling together, down and across.
     auto follow = [this](EditorView* from, EditorView* to) {
-        connect(from, &ScintillaEditBase::updateUi, this, [this, from, to] {
+        auto sync = [this, from, to] {
             if (syncing_) return;
             syncing_ = true;
-            to->send(SCI_SETFIRSTVISIBLELINE, from->send(SCI_GETFIRSTVISIBLELINE));
+            to->setScrollPosition(from->scrollPosition());  // SS-01: to the pixel
             to->send(SCI_SETXOFFSET, from->send(SCI_GETXOFFSET));
             syncing_ = false;
-        });
+        };
+        connect(from, &ScintillaEditBase::updateUi, this, sync);
+        connect(from, &EditorView::smoothScrolled, this, sync);
     };
     follow(left_, right_);
     follow(right_, left_);

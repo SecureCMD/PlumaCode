@@ -16,6 +16,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <vector>
@@ -66,6 +67,7 @@ private slots:
     void rowsAreTheSameFromAnywhere();
     void editing();
     void keys();
+    void smoothScroll();
     void findAndGoToLine();
     void saving();
     void large();
@@ -172,6 +174,45 @@ void TestLargeView::editing() {
     view.setReadOnly(true);
     QTest::keyClicks(&view, "x");
     QVERIFY(view.buffer().bytes().endsWith("line\n"));
+}
+
+// SS-03: a trackpad's pixels, as in the editor.
+void TestLargeView::smoothScroll() {
+    const QString path = dir_.filePath(QStringLiteral("smooth.txt"));
+    QByteArray text;
+    for (int i = 0; i < 300; ++i) text += "row " + QByteArray::number(i) + '\n';
+    write(path, text);
+    LargeTextView view;
+    view.resize(600, 300);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.open(path));
+    const int viewportTop = view.viewport()->y();
+    auto trackpad = [&view](int dy) {
+        const QPointF at(100, 20);
+        QWheelEvent event(at, view.mapToGlobal(at.toPoint()), QPoint(0, dy), QPoint(0, dy * 3), Qt::NoButton, Qt::NoModifier,
+                          Qt::ScrollUpdate, false);
+        QApplication::sendEvent(view.viewport(), &event);
+    };
+    trackpad(-4);
+    QCOMPARE(view.top(), qint64(0));
+    QCOMPARE(view.scrollOffset(), 4.0);
+    QCOMPARE(view.viewport()->y(), viewportTop - 4);
+    // Past a row: the top row moves.
+    trackpad(-100);
+    QVERIFY(view.top() > 0);
+    QVERIFY(view.scrollOffset() >= 0);
+    // Up past the top: the top.
+    trackpad(10000);
+    QCOMPARE(view.top(), qint64(0));
+    QCOMPARE(view.scrollOffset(), 0.0);
+    QCOMPARE(view.viewport()->y(), viewportTop);
+    // A key: whole rows again.
+    trackpad(-7);
+    QVERIFY(view.scrollOffset() > 0);
+    QTest::keyClick(&view, Qt::Key_Down);
+    QCOMPARE(view.scrollOffset(), 0.0);
+    QCOMPARE(view.viewport()->y(), viewportTop);
 }
 
 void TestLargeView::keys() {

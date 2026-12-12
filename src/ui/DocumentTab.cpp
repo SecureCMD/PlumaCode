@@ -2010,6 +2010,7 @@ void DocumentTab::applyLargeAppearance() {
     if (!large_) return;
     large_->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? settings_.fontFamily : theme_.editor.fontFamily,
                           theme_.editor.fontSize > 0 ? theme_.editor.fontSize : settings_.fontSize, zoom_);
+    large_->setSmoothScrolling(settings_.display.smoothScrolling);
     large_->setTabWidth(int(editor_->send(SCI_GETTABWIDTH)));
     large_->setIndentUnit(editor_->indentUnit());
 }

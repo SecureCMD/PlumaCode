@@ -204,6 +204,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
         s.display.cursorStyle = Settings::Display::Cursor(cursor);
     r.integer("cursorWidth", s.display.cursorWidth, 1, 3);
     r.boolean("cursorBlinking", s.display.cursorBlinking);
+    r.boolean("smoothScrolling", s.display.smoothScrolling);
     r.integer("hexBytesPerRow", s.hexBytesPerRow, 0, 64);
     r.boolean("hexInspector", s.hexInspector);
     r.boolean("hexMinimap", s.hexMinimap);
