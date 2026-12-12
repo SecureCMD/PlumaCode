@@ -206,7 +206,7 @@ private slots:
         QCOMPARE(lines[4], QByteArray("    int count = 0;"));
         QCOMPARE(lines[5], QByteArray("    int total = 10;"));
         EditorView* e = diff->editor();
-        // The old and the new numbers in the margin.
+        // The old and the new numbers in the margin, and the line's sign.
         auto margin = [e](int line) {
             const sptr_t length = e->send(SCI_MARGINGETTEXT, line, 0);
             QByteArray text(length, 0);
@@ -214,8 +214,8 @@ private slots:
             return text.simplified();
         };
         QCOMPARE(margin(1), QByteArray("1 1"));
-        QCOMPARE(margin(4), QByteArray("4"));
-        QCOMPARE(margin(5), QByteArray("4"));
+        QCOMPARE(margin(4), QByteArray("4 -"));
+        QCOMPARE(margin(5), QByteArray("4 +"));
         QCOMPARE(margin(0), QByteArray());
         // The line colours, and the words that changed.
         QVERIFY(e->send(SCI_MARKERGET, 4) & (1 << EditorView::kCompareRemoved));
@@ -806,6 +806,10 @@ private slots:
         QVERIFY(window.commitView()->header()->toPlainText().contains(QStringLiteral("Parents")));
         QCOMPARE(window.commitView()->files()->topLevelItemCount(), 1);  // x.txt, against the first parent
         QCOMPARE(window.commitView()->files()->topLevelItem(0)->text(1), QStringLiteral("x.txt"));
+        // The lines each file adds and removes, and the commit's.
+        QCOMPARE(window.commitView()->files()->topLevelItem(0)->text(2), QStringLiteral("+1"));
+        QCOMPARE(window.commitView()->files()->topLevelItem(0)->text(3), QStringLiteral("\u22120"));
+        QVERIFY(window.commitView()->header()->toPlainText().contains(QStringLiteral("1 file, +1 \u22120")));
         QTRY_VERIFY_WITH_TIMEOUT(!window.commitView()->diff()->kinds().isEmpty(), 10000);
         shot(&window, QStringLiteral("git-history"));
 
@@ -1222,6 +1226,17 @@ private slots:
         emit blame->list()->itemActivated(blame->list()->currentItem(), 0);
         QTRY_VERIFY_WITH_TIMEOUT(!window.history()->loading() && model->rowCount() > 0 && model->commit(0).subject == u"Change two", 10000);
         blame->close();
+
+        // QA-02: two files' blame asked at once: each window gets its own (one used to drop the
+        // other, which stayed loading).
+        t.commit(QStringLiteral("other.txt"), "a\nb\n", QStringLiteral("Other"));
+        BlameView* first = window.blame(QStringLiteral("new.txt"), 1);
+        BlameView* second = window.blame(QStringLiteral("other.txt"), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(first->loaded() && second->loaded(), 10000);
+        QCOMPARE(first->lines().size(), 3);
+        QCOMPARE(second->lines().size(), 2);
+        first->close();
+        second->close();
     }
 
     // GT-43: a submodule and another worktree in the side bar, opened in their own window.

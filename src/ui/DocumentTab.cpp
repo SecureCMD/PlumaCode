@@ -551,7 +551,7 @@ void DocumentTab::reformatJson(bool minify) {
         primary_->reformatJson(minify);
         return;
     }
-    if (reformat_ || job_ || markdownActive_ || hexActive_ || imageActive_ || locked_) return;
+    if (reformat_ || job_ || saving_ || markdownActive_ || hexActive_ || imageActive_ || locked_) return;
     const bool fromLarge = largeActive_;
     QByteArray text;
     if (fromLarge) {
@@ -1489,8 +1489,13 @@ void DocumentTab::restoreHistory(const History& history, const DiskStamp& stamp)
 
 DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, bool overwrite) {
     if (primary_) return primary_->save(path, error, overwrite);
-    if (isLoading() || saving_ || waiting_) {
-        if (error) *error = saving_ ? tr("The file is being saved.") : tr("The file is still loading.");
+    // Not while JSON is formatted or minified: its result replaces the text, perhaps while the
+    // blocks are being written (the save lets events through), and the file would be half of each.
+    if (isLoading() || saving_ || waiting_ || reformat_) {
+        if (error)
+            *error = saving_      ? tr("The file is being saved.")
+                     : reformat_ ? tr("The JSON is still being formatted; save when it is done, or cancel it.")
+                                 : tr("The file is still loading.");
         return SaveResult::Busy;
     }
     QByteArray bytes;
@@ -1514,7 +1519,9 @@ DocumentTab::SaveResult DocumentTab::save(const QString& path, QString* error, b
                 return true;
             };
             QString message;
+            saving_ = true;  // the progress lets events through: nothing else may start meanwhile
             const bool ok = largeActive_ ? large_->save(absolute, &message, progress) : buffer.saveTo(absolute, &message, progress);
+            saving_ = false;
             progress_->hide();
             setReadOnly(false);
             if (!ok) {

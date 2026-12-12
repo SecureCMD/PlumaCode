@@ -17,6 +17,7 @@
 #include "GitTestRepo.h"
 #include "app/SettingsStore.h"
 #include "git/GitRepository.h"
+#include "git/GitRunner.h"
 #include "git/RepositorySet.h"
 #include "ui/CommandRegistry.h"
 #include "ui/DocumentTab.h"
@@ -29,6 +30,7 @@
 #include "ui/git/RepositoriesPanel.h"
 
 #include <QLabel>
+#include <QTimer>
 #include <QPushButton>
 #include <QTreeWidget>
 
@@ -234,6 +236,15 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(model->data(side->indexOf(root + u"/proj-b"_s), FileTreeModel::BranchRole).toString(), u"feature/x"_s,
                                   kTimeout);
 
+        // QA-02: once things settle, nothing reads the repositories again by itself (reading the
+        // status refreshed the current repository, which said it changed, which read the status
+        // again, every 400 ms without end).
+        QTest::qWait(1500);
+        int reads = 0;
+        connect(a, &GitRepository::changed, this, [&reads] { ++reads; });
+        QTest::qWait(2500);
+        QVERIFY2(reads <= 1, qPrintable(QString::number(reads)));
+
         shot(&w, u"multirepo-tree"_s);
 
         // MR-03: Git → Open Repository lists them, the current one first.
@@ -326,6 +337,38 @@ private slots:
     }
 
     // MR-03: none found says so.
+    // RM-05: a folder of 12 projects, opened and read again at once: git's reads wait their turn
+    // (it took over 300 files open; macOS gives a program from the Dock 256), and none is left.
+    void fewFilesOpenAtOnce() {
+#if defined(Q_OS_WIN)
+        QSKIP("counts the files in /dev/fd");
+#else
+        auto count = [] { return int(QDir(u"/dev/fd"_s).entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot).size()); };
+        QTemporaryDir tmp;
+        const QString root = QDir(tmp.path()).canonicalPath();
+        for (int i = 0; i < 12; ++i) QVERIFY(makeRepository(root + u"/proj-%1"_s.arg(i), u"main"_s));
+        const int before = count();
+        int peak = 0, reads = 0;
+        QTimer probe;
+        QObject::connect(&probe, &QTimer::timeout, [&] {
+            peak = std::max(peak, count());
+            reads = std::max(reads, GitRunner::readsRunning());
+        });
+        probe.start(2);
+        Window w;
+        w.show();
+        QVERIFY(w.openFolder(root));
+        RepositorySet* set = w.repositories();
+        QTRY_VERIFY_WITH_TIMEOUT(!set->searching() && set->entries().size() == 12, kTimeout);
+        for (GitRepository* r : set->repositories()) QTRY_VERIFY_WITH_TIMEOUT(r->loaded(), kTimeout);
+        for (GitRepository* r : set->repositories()) r->refreshNow();
+        QTRY_VERIFY_WITH_TIMEOUT(GitRunner::readsRunning() == 0 && GitRunner::readsWaiting() == 0, kTimeout);
+        probe.stop();
+        QVERIFY2(reads <= 8, qPrintable(u"%1 reads at once"_s.arg(reads)));
+        QVERIFY2(peak - before < 150, qPrintable(u"%1 files open at most, %2 before"_s.arg(peak).arg(before)));
+#endif
+    }
+
     void noneFound() {
         QTemporaryDir tmp;
         QVERIFY(writeFile(tmp.path() + u"/a/b.txt"_s, "x\n"));

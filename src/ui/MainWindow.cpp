@@ -115,6 +115,7 @@
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
 #include "ui/LineBlame.h"
+#include "ui/ResourceMonitor.h"
 #include "ui/StatusBar.h"
 #include "ui/SystemIntegrationPanel.h"
 #include "ui/TabGroup.h"
@@ -260,6 +261,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // GT-45: who changed the caret's line, as VS Code; a click shows that commit.
     lineBlame_ = new LineBlame(this);
     connect(lineBlame_, &LineBlame::changed, this, [this] { statusBar_->setBlame(lineBlame_->text(), lineBlame_->toolTip()); });
+    connect(statusBar_, &StatusBar::resourceUsageClicked, this, &MainWindow::showResourceMonitor);
     connect(statusBar_, &StatusBar::blameClicked, this, [this] {
         const std::optional<plumacode::gitparse::BlameLine> line = lineBlame_->current();
         GitRepository* repository = lineBlame_->repository();
@@ -441,6 +443,9 @@ void MainWindow::applySettings() {
     for (DocumentTab* tab : allTabs()) tab->setHexInspectorVisible(hexInspector());
     if (hexInspectorAction_) hexInspectorAction_->setChecked(hexInspector());
     applyHexDisplay();
+    // RM-03.
+    statusBar_->setResourceUsageVisible(settings_->settings().resourceUsageInStatusBar);
+    if (isActiveWindow()) plumacode::ResourceMonitor::instance()->setStatusBarShown(settings_->settings().resourceUsageInStatusBar);
     indexer_->setFilter(folderFilter());
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
     if (sideBar_) sideBar_->setFilter(folderFilter());
@@ -1854,6 +1859,8 @@ void MainWindow::createMenus() {
     command(view, "next_zone", tr("Next &Zone"), [this] { focusZone(1); });
     command(view, "prev_zone", tr("Pre&vious Zone"), [this] { focusZone(-1); });
     command(view, "show_open_documents", tr("Open &Documents…"), [this] { showOpenDocuments(); });
+    // RM-02: what PlumaCode uses, CPU, memory, disk, and the git and ssh it runs.
+    command(view, "show_resource_monitor", tr("Resource Monitor"), [this] { showResourceMonitor(); });
     // HX-09: the document in the hex editor, or back as text.
     hexAction_ = command(view, "toggle_hex", tr("Hexadecimal"), [this] {
         DocumentTab* tab = currentDocument();
@@ -2033,6 +2040,20 @@ void MainWindow::createMenus() {
 #endif
 }
 
+void MainWindow::showResourceMonitor() {
+    auto* monitor = plumacode::ResourceMonitor::instance();
+    monitor->setStatusBarShown(settings_->settings().resourceUsageInStatusBar);
+    // The box writes the setting, which every window reads again.
+    const QPointer<MainWindow> self(this);
+    monitor->setStatusBarToggler([self](bool on) {
+        if (!self) return;
+        QString error;
+        if (!self->settings_->setValue({QStringLiteral("resourceUsageInStatusBar")}, on, &error))
+            self->showError(tr("Resource Monitor"), error);
+    });
+    plumacode::ResourceMonitor::showMonitor();
+}
+
 QString MainWindow::aboutText() {
     const QString version = QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral(PLUMACODE_VERSION)
                                                                              : QCoreApplication::applicationVersion();
@@ -2163,6 +2184,9 @@ QMenu* MainWindow::mirrorMenu(QMenu* source, QWidget* parent) {
         mirror->clear();
         emit source->aboutToShow();
         for (QAction* action : source->actions()) {
+            // AB-02: Help has its own About for the window; the other one is the application
+            // menu's (macOS moves it there).
+            if (action->menuRole() == QAction::AboutRole) continue;
             if (QMenu* sub = action->menu()) mirror->addMenu(mirrorMenu(sub, mirror));
             else mirror->addAction(action);
         }
@@ -2901,7 +2925,9 @@ void MainWindow::findRepository() {
         repositories_ = new RepositorySet(this);
         connect(repositories_, &RepositorySet::changed, this, &MainWindow::repositoriesChanged);
         connect(repositories_, &RepositorySet::repositoryChanged, this, [this](GitRepository* repository) {
-            if (repositories_->several()) repositoriesChanged();  // its branch in the tree
+            // Its branch in the tree. Not the whole of repositoriesChanged(): that reads the status
+            // of them all again, which refreshes repository_, which says it changed, and so on.
+            if (repositories_->several()) showRepositoryBranches();
             else if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
             if (repository == repository_) updateBranchStatus();
         });
@@ -2928,7 +2954,14 @@ void MainWindow::repositoriesChanged() {
     if (repositoriesButton_) repositoriesButton_->setVisible(repositories_->several());
     if (!repositories_->several() && repositoriesPanel_ && sideStack_->currentWidget() == repositoriesPanel_ && sideBar_)
         showSidePage(sideBar_);
-    if (sideBar_) {
+    showRepositoryBranches();
+    if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
+    else if (repositories_->several() && statusTimer_) statusTimer_->start();  // the colours of the new ones
+    else if (repositories_->several()) refreshTreeStatus();
+}
+
+void MainWindow::showRepositoryBranches() {
+    if (sideBar_ && repositories_) {
         // MR-04: each one's branch beside its folder (the folder's own is the window's title).
         QStringList roots;
         QHash<QString, QString> branches;
@@ -2941,9 +2974,6 @@ void MainWindow::repositoriesChanged() {
         }
         sideBar_->setRepositories(roots, branches);
     }
-    if (plumacode::paths::isRemote(folder_)) remoteTreeStatus();
-    else if (repositories_->several() && statusTimer_) statusTimer_->start();  // the colours of the new ones
-    else if (repositories_->several()) refreshTreeStatus();
 }
 
 void MainWindow::chooseRepository() {

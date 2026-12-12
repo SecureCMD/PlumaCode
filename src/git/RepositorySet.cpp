@@ -4,6 +4,7 @@
 #include "git/RepositorySet.h"
 
 #include <QFileInfo>
+#include <QPointer>
 
 #include <algorithm>
 #include <memory>
@@ -95,9 +96,13 @@ void RepositorySet::setFolder(const QString& folder, const QString& program, con
     opening_ = 0;
     scanning_ = false;
     error_.clear();
-    for (const Entry& e : std::as_const(entries_))
-        if (e.repository) disconnect(e.repository, nullptr, this, nullptr);
-    if (!sameOne) entries_.clear();
+    // The same folder again (its settings changed) keeps its repositories, connected: add() does
+    // not connect one it has already.
+    if (!sameOne) {
+        for (const Entry& e : std::as_const(entries_))
+            if (e.repository) disconnect(e.repository, nullptr, this, nullptr);
+        entries_.clear();
+    }
     several_ = false;
     if (folder.isEmpty()) {
         entries_.clear();
@@ -150,7 +155,11 @@ void RepositorySet::rescan() {
 void RepositorySet::found(const QStringList& roots) {
     // Those that are gone go; the new ones are opened, a few at a time.
     const qsizetype before = entries_.size();
-    entries_.removeIf([this, &roots](const Entry& e) { return e.path != folder_ && !roots.contains(e.path); });
+    entries_.removeIf([this, &roots](const Entry& e) {
+        const bool gone = e.path != folder_ && !roots.contains(e.path);
+        if (gone && e.repository) disconnect(e.repository, nullptr, this, nullptr);
+        return gone;
+    });
     bool removed = entries_.size() != before;
     queue_.clear();
     for (const QString& root : roots)
@@ -167,10 +176,25 @@ void RepositorySet::openNext() {
         ++opening_;
         GitRepository::find(path, program_, this, [this, path, generation](GitRepository* repository, const QString&) {
             if (generation != generation_) return;
-            --opening_;
-            if (repository) add(path, repository);
-            openNext();
-            finishIfDone();
+            auto opened = [this, path, generation, repository = QPointer<GitRepository>(repository)] {
+                if (generation != generation_) return;
+                --opening_;
+                if (repository) add(path, repository);
+                openNext();
+                finishIfDone();
+            };
+            // One is open once it has been read the first time (6 or 7 git commands): the
+            // limit is of those running, not only of those being looked for.
+            if (!repository || repository->loaded()) return opened();
+            // Read, or gone before that: whichever comes first, once.
+            auto waits = std::make_shared<std::pair<QMetaObject::Connection, QMetaObject::Connection>>();
+            auto once = [waits, opened] {
+                disconnect(waits->first);
+                disconnect(waits->second);
+                opened();
+            };
+            waits->first = connect(repository, &GitRepository::changed, this, once);
+            waits->second = connect(repository, &QObject::destroyed, this, once);
         });
     }
 }

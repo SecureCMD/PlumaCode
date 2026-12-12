@@ -197,18 +197,20 @@ void LargeTextView::startCount() {
     if (path_.isEmpty() && memory_.isNull()) return;
     knownLines_.reset();
     if (!memory_.isNull()) lines_->count(memory_, json_);
-    else lines_->count(path_, buffer_->originalSize(), json_);
+    // The lines of the file the original is read from: after Save As that is still the old one
+    // (path_ is the new one), and the counts must match the original's bytes.
+    else lines_->count(buffer_->originalPath().isEmpty() ? path_ : buffer_->originalPath(), buffer_->originalSize(), json_);
     if (!countTimer_) countTimer_ = startTimer(200);
 }
 
 bool LargeTextView::save(const QString& path, QString* error, const std::function<bool(qint64)>& progress) {
-    const bool sameFile = QFileInfo(path).absoluteFilePath() == path_;
     if (!buffer_->saveTo(path, error, progress)) return false;
-    if (sameFile || buffer_->isFileBacked()) {
-        // Read from the new file: its lines again.
-        if (sameFile) startCount();
-    }
     path_ = QFileInfo(path).absoluteFilePath();
+    // When the file saved is the one the buffer reads from (saveTo decides by the canonical path:
+    // through a link or in another case too), it reads the new bytes: their lines again. After
+    // Save As elsewhere, the original and its lines are still the old file's.
+    const QString original = buffer_->originalPath();
+    if (!original.isEmpty() && QFileInfo(original).canonicalFilePath() == QFileInfo(path).canonicalFilePath()) startCount();
     emit modificationChanged();
     viewport()->update();
     return true;

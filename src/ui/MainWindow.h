@@ -341,6 +341,8 @@ public:
     // MR-02: the current repository again, from the current document.
     void chooseRepository();
     void repositoriesChanged();
+    // MR-04: each repository's branch beside its folder in the side bar.
+    void showRepositoryBranches();
     // MR-05: the side bar's view of the folder's repositories (made if needed).
     RepositoriesPanel* repositoriesPanel();
     void showRepositories();
@@ -376,6 +378,7 @@ public:
     // K-10: the keys of the zone with the focus and of every command (F1).
     void showKeysHelp();
     void showAbout();
+    void showResourceMonitor();  // RM-02
     QuickPanel* keysHelpPanel() const { return keysPanel_; }
     // B-04: every menu item, filtered as one types (Cmd/Ctrl+Shift+P).
     void showCommandPalette();

@@ -481,7 +481,12 @@ private slots:
         // Cancelled while it runs.
         gh.on("POST /repos/o/r/actions/runs/5/cancel", QJsonObject{}, 202);
         run->cancelButton()->click();
+        QVERIFY(!run->cancelButton()->isEnabled());
+        run->showRun(0);  // another one chosen before GitHub answers: the button is usable again
         QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/runs/5/cancel").size(), 1);
+        QTRY_VERIFY(run->cancelButton()->isEnabled());
+        run->showRun(5);
+        QTRY_VERIFY(!run->loading());
 
         // AW-02: the second attempt passed: all the jobs again, with debug logging; failed
         // jobs cannot (none failed).
@@ -546,6 +551,19 @@ private slots:
         }
         QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/actions/jobs/62/rerun").size(), 1);
 
+        // The follower asks every 50 ms here; while nothing changes the list is not asked again.
+        QVERIFY(window.runFollower()->following());
+        const auto listRequests = [&gh] {
+            int n = 0;
+            for (const auto& r : gh.requestsTo("GET /repos/o/r/actions/runs"))
+                if (!r.query.contains(QLatin1String("head_sha="))) ++n;
+            return n;
+        };
+        QTest::qWait(200);
+        const int listed = listRequests();
+        QTest::qWait(500);
+        QVERIFY2(listRequests() - listed <= 1, qPrintable(QString::number(listRequests() - listed)));
+
         // AW-01: the workflows, and the runs of one.
         QComboBox* workflowBox = window.runList()->workflowBox();
         QTRY_COMPARE(workflowBox->count(), 3);
@@ -590,8 +608,18 @@ private slots:
             QVERIFY(d->runButton()->isEnabled());
             qobject_cast<QComboBox*>(d->inputWidget(QStringLiteral("channel")))->setCurrentIndex(1);
             qobject_cast<QCheckBox*>(d->inputWidget(QStringLiteral("dry_run")))->setChecked(true);
+            // The file read again (the branch typed anew) keeps what was typed.
+            d->branchBox()->setCurrentText(QStringLiteral("develop "));
+            QVERIFY(!d->runButton()->isEnabled());
+            QTRY_VERIFY(!d->loading() && d->runButton()->isEnabled());
+            QCOMPARE(qobject_cast<QLineEdit*>(d->inputWidget(QStringLiteral("version")))->text(), QStringLiteral("3.9.0"));
+            QCOMPARE(qobject_cast<QComboBox*>(d->inputWidget(QStringLiteral("channel")))->currentText(), QStringLiteral("beta"));
+            QVERIFY(qobject_cast<QCheckBox*>(d->inputWidget(QStringLiteral("dry_run")))->isChecked());
             shot(d, QStringLiteral("github-run-workflow"));
             d->runButton()->click();
+            // Typing while GitHub answers does not let it be run twice.
+            qobject_cast<QLineEdit*>(d->inputWidget(QStringLiteral("version")))->setText(QStringLiteral("3.9.1"));
+            QVERIFY(!d->runButton()->isEnabled());
         });
         start->click();
         QVERIFY(asked);
@@ -599,11 +627,40 @@ private slots:
         const QJsonObject order = gh.requestsTo("POST /repos/o/r/actions/workflows/7/dispatches").first().json();
         QCOMPARE(order.value(u"ref").toString(), QStringLiteral("develop"));
         const QJsonObject values = order.value(u"inputs").toObject();
-        QCOMPARE(values.value(u"version").toString(), QStringLiteral("3.9.0"));
+        QCOMPARE(values.value(u"version").toString(), QStringLiteral("3.9.0"));  // as it was when sent
         QCOMPARE(values.value(u"channel").toString(), QStringLiteral("beta"));
         QCOMPARE(values.value(u"dry_run").toString(), QStringLiteral("true"));
         QTRY_COMPARE(window.runFollower()->sha(), QStringLiteral("d3v"));
         QCOMPARE(window.runFollower()->branch(), QStringLiteral("develop"));
+    }
+
+    // QA-02: a run that never finishes (a job queued on a runner that is off, an environment
+    // waiting for approval) is asked about less often, and in the end no longer followed.
+    void followerGivesUp() {
+        FakeGitHub gh;
+        Client::setApiBaseForTesting(gh.url());
+        gh.on("GET /user", user(QStringLiteral("me")));
+        gh.on("GET /repos/o/r/actions/runs", runsJson({runJson(5, QStringLiteral("CI"), QStringLiteral("queued"), {})}));
+        gh.on("GET /repos/o/r/deployments", QJsonArray{});
+        Session session(Repo{QStringLiteral("github.com"), QStringLiteral("o"), QStringLiteral("r")});
+        Error error{1, QStringLiteral("not yet")};
+        session.useToken(QStringLiteral("ghp_x"), false, [&](const Error& e, bool) { error = e; });
+        QTRY_VERIFY(error.ok());
+        RunFollower::setIntervalsForTesting(20, 10000, 150, 600);
+        RunFollower follower;
+        follower.setSession(&session);
+        bool finished = false;
+        connect(&follower, &RunFollower::finished, this, [&finished] { finished = true; });
+        follower.follow(QStringLiteral("m3rg3"), QStringLiteral("develop"));
+        QTRY_VERIFY(!follower.runs().isEmpty());
+        QVERIFY(follower.following());
+        QTRY_VERIFY_WITH_TIMEOUT(finished, 5000);
+        RunFollower::setIntervalsForTesting(50, 10000, 15 * 60 * 1000, 3 * 60 * 60 * 1000);
+        QVERIFY(follower.gaveUp());
+        QVERIFY(!follower.following());
+        QVERIFY2(follower.summary().contains(QLatin1String("no longer followed")), qPrintable(follower.summary()));
+        // Slower after a while: far fewer questions than one every 20 ms for 600 ms.
+        QVERIFY2(gh.requestsTo("GET /repos/o/r/actions/runs").size() < 20, qPrintable(QString::number(gh.requestsTo("GET /repos/o/r/actions/runs").size())));
     }
 
     // GH-06: a pull request of a branch not on GitHub yet: pushed, then opened.

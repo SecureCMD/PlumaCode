@@ -5,7 +5,9 @@
 
 #include <QHash>
 #include <QProcess>
+#include <QCoreApplication>
 #include <QProcessEnvironment>
+#include <QSet>
 #include <QVariant>
 
 #include <memory>
@@ -24,7 +26,8 @@ class RemoteJob : public QObject {
 public:
     RemoteJob(plumacode::remote::Connection* connection, QObject* parent) : QObject(parent), connection_(connection) {}
     ~RemoteJob() override {
-        if (running && connection_) connection_->cancel(id);
+        // Quietly: the reply would run now, on this job and its runner being destroyed.
+        if (running && connection_) connection_->cancel(id, true);
     }
     void stop() {
         if (running && connection_) connection_->cancel(id);
@@ -72,7 +75,45 @@ QProcessEnvironment environment(bool write) {
 
 QString gitProgram(const QString& program) { return program.isEmpty() ? QStringLiteral("git") : program; }
 
+// RM-05: the reads of git on this computer running at once, in the whole program. A folder of
+// repositories asked for 6 or 7 of each at the same time (over 300 files open with 12 of them:
+// macOS gives a program from the Dock 256), and they only competed for the cores.
+constexpr int kMaxReads = 8;
+QSet<QProcess*>& runningReads() {
+    static QSet<QProcess*> running;
+    return running;
+}
+QList<QPointer<QProcess>>& waitingReads() {
+    static QList<QPointer<QProcess>> waiting;
+    return waiting;
+}
+
+void launch(QProcess* process) {
+    const QByteArray input = process->property("input").toByteArray();
+    if (input.isEmpty()) {
+        process->start(QIODevice::ReadOnly);
+    } else {
+        process->start(QIODevice::ReadWrite);
+        process->write(input);
+        process->closeWriteChannel();
+    }
+}
+
+// The read has ended (or will never run): the next one waiting starts.
+void readEnded(QProcess* process) {
+    if (!runningReads().remove(process)) return;
+    while (runningReads().size() < kMaxReads && !waitingReads().isEmpty()) {
+        const QPointer<QProcess> next = waitingReads().takeFirst();
+        if (!next) continue;
+        runningReads().insert(next.data());
+        launch(next.data());
+    }
+}
+
 }  // namespace
+
+int GitRunner::readsRunning() { return int(runningReads().size()); }
+int GitRunner::readsWaiting() { return int(waitingReads().size()); }
 
 QString GitRunner::Result::message() const {
     if (!started) return QObject::tr("git could not run. Is it installed?");
@@ -93,6 +134,8 @@ GitRunner::~GitRunner() {
     // The processes are children: they are killed with it, and their callbacks never run. The
     // agent is asked to stop the commands on servers (RemoteJob's destructor).
     for (QProcess* p : findChildren<QProcess*>()) {
+        waitingReads().removeAll(p);
+        readEnded(p);
         p->disconnect(this);
         p->disconnect();
         p->kill();
@@ -207,12 +250,21 @@ QObject* GitRunner::start(const Pending& pending, bool write) {
     connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) finish(false);
     });
-    if (pending.input.isEmpty()) {
-        process->start(QIODevice::ReadOnly);
+    process->setProperty("input", pending.input);
+    if (write) {
+        launch(process);
+        return process;
+    }
+    // Also when its answer is no longer wanted (connected to the runner no more).
+    connect(process, &QProcess::finished, qApp, [process] { readEnded(process); });
+    connect(process, &QProcess::errorOccurred, qApp, [process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) readEnded(process);
+    });
+    if (runningReads().size() < kMaxReads) {
+        runningReads().insert(process);
+        launch(process);
     } else {
-        process->start(QIODevice::ReadWrite);
-        process->write(pending.input);
-        process->closeWriteChannel();
+        waitingReads().append(process);
     }
     return process;
 }
@@ -221,7 +273,9 @@ void GitRunner::read(const QStringList& arguments, Done done, const QString& key
     if (!key.isEmpty()) {
         if (QObject* old = keyed_.value(key)) {
             // Its answer is no longer wanted; it goes once it has ended.
-            if (auto* process = qobject_cast<QProcess*>(old)) {
+            if (auto* process = qobject_cast<QProcess*>(old); process && waitingReads().removeAll(process) > 0) {
+                process->deleteLater();  // it never started
+            } else if (process) {
                 process->disconnect(this);
                 connect(process, &QProcess::finished, process, &QObject::deleteLater);
                 process->kill();

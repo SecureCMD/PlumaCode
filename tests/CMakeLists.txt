@@ -168,6 +168,7 @@ plumacode_add_app_test(tst_gitrepository app/tst_gitrepository.cpp app/GitTestRe
 plumacode_add_app_test(tst_gitwindow app/tst_gitwindow.cpp app/GitTestRepo.h)
 plumacode_add_app_test(tst_gitflow app/tst_gitflow.cpp app/GitTestRepo.h)
 plumacode_add_app_test(tst_multirepo app/tst_multirepo.cpp app/GitTestRepo.h)
+plumacode_add_app_test(tst_resourceusage app/tst_resourceusage.cpp)
 plumacode_add_app_test(tst_githubwindow app/tst_githubwindow.cpp app/GitTestRepo.h github/FakeGitHub.h github/GitHubFixtures.h)
 target_link_libraries(tst_githubwindow PRIVATE Qt6::Network)
 target_include_directories(tst_githubwindow PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/github")

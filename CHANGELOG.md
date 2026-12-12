@@ -2,6 +2,29 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 3.9.1
+
+A Resource Monitor of PlumaCode's own CPU, memory, disk and open files; the lines each commit adds and removes; no more "Too many open files" with many repositories; and fixes for bugs, leaks and wasted work found in a review.
+
+- **Resource Monitor** (View menu): what PlumaCode itself uses, as charts of the last five minutes: CPU (its own and that of the git and ssh it runs), memory, disk reads and writes, open files and threads, with the processes it runs. A field in the status bar shows the CPU and memory and opens it (`"resourceUsageInStatusBar": true`, or the box in the window). Nothing is measured while neither is shown.
+- **"Too many open files":** PlumaCode started from the Dock could have only 256 files open, and a folder of many repositories ran several git commands for each at once, over 300 files open when they were read again; opening files and saving then failed. The limit is now what the system allows, and at most 8 git reads run at once in the whole program, which also keeps the computer less busy.
+- **GitHub Actions:** while a pushed commit's runs are followed, the Actions list and the run shown are no longer asked for again every 10 seconds, only when a run or deployment changes.
+- **Lines added and removed in a commit:** each file of a commit shows how many lines it adds and removes (+12 −3), the commit's header the total, and the diffs a + or − beside each changed line's number.
+- **macOS:** the Help menu inside the window had About PlumaCode twice.
+- **Fixes from a review for bugs, leaks and wasted work:**
+  - **Git:** in a folder of several repositories, git no longer runs every 400 ms for as long as the window is open. With the System git backend the side bar's status no longer takes the index lock, which made it run again and again, and could make a commit typed in the terminal fail. Changing a setting no longer stops the branches of a folder's projects from updating. Switching branch no longer leaks.
+  - **GitHub:**
+    - A run that waits for hours (an environment waiting for approval) is asked about less often after 15 minutes and no longer followed after 3 hours.
+    - **Re-run** and **Cancel Run** no longer stay disabled after choosing another run.
+    - **Run Workflow** can no longer be sent twice, and keeps what was typed when the file is read again.
+    - Running checks in the pull request list now update.
+    - The cache of GitHub's answers is limited to 32 MB.
+    - Two crashes are fixed: deleting a comment while the pull request reloaded, and a dialog left open while the remote changed.
+  - **Servers and Markdown images:** an image link can no longer read `/dev/zero` until memory runs out, or block the server's agent with a FIFO. A file reported as huge no longer aborts. Saving over 1 GB on a server is refused with a message instead of dropping the connection. A git command on a server cancelled before it was sent no longer crashes.
+  - **Large file view:** saving while JSON is formatted or minified now waits, because the file could get half of each and show as saved. Line numbers stay right after Save As to another file. Undo takes far less memory after many edits (each step kept a copy of the whole list of edited pieces), and scrolling no longer reads up to 2 MB again for each edited piece to count lines.
+  - **Blame:** asking for two files' blame at once no longer leaves the first window loading.
+  - **Servers:** many small replies arriving together are read in linear time (each one moved the rest of what had been read), and endless output from the shell's start-up files is no longer kept while connecting.
+
 ## 3.9.0
 
 GitHub Actions in the repository window (runs, jobs, logs, re-running, running a workflow by hand, deployments), huge files and very long lines in the large file view, and undo that survives a restart.

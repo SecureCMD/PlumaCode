@@ -161,17 +161,35 @@ void listFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& ca
     out.send(id, protocol::Done);
 }
 
+// A file to read, open, or -errno. Only a regular file: a FIFO would block the thread (and
+// with it a quarter of the agent) until something writes to it, and a device such as /dev/zero
+// never ends. Opened without blocking, so a FIFO is seen for what it is first.
+constexpr int kNotRegular = std::numeric_limits<int>::min();
+
+static int openRegular(const std::string& path, struct stat& st) {
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return -errno;
+    if (::fstat(fd, &st) != 0) {
+        const int e = errno;
+        ::close(fd);
+        return -e;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        ::close(fd);
+        return S_ISDIR(st.st_mode) ? -EISDIR : kNotRegular;
+    }
+    const int flags = ::fcntl(fd, F_GETFL);
+    if (flags >= 0) ::fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
+    return fd;
+}
+
 void readFile(Output& out, uint32_t id, Reader& in) {
     const std::string path(in.str());
     if (!in.ok()) return out.error(id, ErrorCode::Invalid, "malformed request");
-    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return out.systemError(id, errno, path);
     struct stat st {};
-    if (::fstat(fd, &st) != 0 || S_ISDIR(st.st_mode)) {
-        const int e = S_ISDIR(st.st_mode) ? EISDIR : errno;
-        ::close(fd);
-        return out.systemError(id, e, path);
-    }
+    const int fd = openRegular(path, st);
+    if (fd == kNotRegular) return out.error(id, ErrorCode::Other, "not a regular file: " + path);
+    if (fd < 0) return out.systemError(id, -fd, path);
     Writer w;
     w.stat(statOf(st));  // before reading: a later change is noticed
     out.send(id, protocol::StatReply, w.payload());
@@ -198,14 +216,10 @@ void readRange(Output& out, uint32_t id, Reader& in) {
     const uint64_t length = in.u64();
     if (!in.ok() || length > protocol::kMaxRange || offset > uint64_t(std::numeric_limits<off_t>::max()))
         return out.error(id, ErrorCode::Invalid, "malformed request");
-    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return out.systemError(id, errno, path);
     struct stat st {};
-    if (::fstat(fd, &st) != 0 || S_ISDIR(st.st_mode)) {
-        const int e = S_ISDIR(st.st_mode) ? EISDIR : errno;
-        ::close(fd);
-        return out.systemError(id, e, path);
-    }
+    const int fd = openRegular(path, st);
+    if (fd == kNotRegular) return out.error(id, ErrorCode::Other, "not a regular file: " + path);
+    if (fd < 0) return out.systemError(id, -fd, path);
     Writer w;
     w.stat(statOf(st));
     out.send(id, protocol::StatReply, w.payload());
