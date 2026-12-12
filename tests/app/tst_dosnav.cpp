@@ -99,6 +99,15 @@ private slots:
         QTest::keyClick(menu, Qt::Key_N);
         QCOMPARE(w.documents().size(), before + 1);
 #endif
+#ifdef Q_OS_MACOS
+        // AB-02: About once in the window's Help menu.
+        QMenu* help = bar->actions().last()->menu();
+        emit help->aboutToShow();
+        int abouts = 0;
+        for (const QAction* a : help->actions())
+            if (a->text().remove(u'&') == QLatin1String("About PlumaCode")) ++abouts;
+        QCOMPARE(abouts, 1);
+#endif
     }
 
     // K-03, K-05, K-14: F6 and Shift+F6 go zone by zone; the zone with the focus is framed; Esc
