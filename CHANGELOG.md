@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Integrated terminal** (Terminal menu, Alt+F12; on macOS also Control+`): your shell in a panel at the bottom, left, right or top of the window, or floating, with several terminals as its tabs; or among the documents as a tab of its own (Terminal → Move to Editor Tabs, and back). Moving it does not restart the shell. Colours (256 and true colour), full-screen programs (vim, htop, less), the mouse where the program asks for it, a scrollback of 5000 lines, selecting and copying with the mouse, and pasting (bracketed, as shells expect). It starts in the window's folder and uses the editor's font and theme. macOS and Linux; Windows to come.
+
 ## 3.9.1
 
 A Resource Monitor of PlumaCode's own CPU, memory, disk and open files; the lines each commit adds and removes; no more "Too many open files" with many repositories; and fixes for bugs, leaks and wasted work found in a review.
