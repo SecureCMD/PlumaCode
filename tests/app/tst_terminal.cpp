@@ -297,6 +297,37 @@ private slots:
         QVERIFY(::kill(pid_t(pid), 0) != 0);
     }
 
+    // TM-02: Move to Editor Tabs takes the panel's terminal, at any side, wherever the focus is,
+    // also with another terminal already among the documents.
+    void toTabFromAnySide() {
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        plumacode::Terminals* terminals = w.terminals();
+        QAction* toTab = w.commands().action(QStringLiteral("terminal_to_tab"));
+        // One among the documents already, the last focused.
+        TerminalView* first = terminals->newTerminal();
+        QVERIFY(first);
+        toTab->trigger();
+        QVERIFY(!terminals->inPanel(first));
+        first->setFocus();
+        QTRY_VERIFY(first->hasFocus());
+        for (const char* side : {"terminal_panel_top", "terminal_panel_left", "terminal_panel_right", "terminal_panel_bottom"}) {
+            w.commands().action(QString::fromLatin1(side))->trigger();  // a new one there
+            TerminalView* view = qobject_cast<TerminalView*>(terminals->dock()->findChild<QTabWidget*>()->currentWidget());
+            QVERIFY2(view && terminals->inPanel(view), side);
+            QVERIFY(view != first);
+            // The focus back among the documents, on the first terminal.
+            qobject_cast<QTabWidget*>(first->parentWidget()->parentWidget())->setCurrentWidget(first);
+            first->setFocus();
+            QTRY_VERIFY(first->hasFocus());
+            toTab->trigger();
+            QVERIFY2(!terminals->inPanel(view), side);
+            QVERIFY(!terminals->dock()->isVisible());
+        }
+    }
+
     // TM-02: the side of the panel is kept with the window's session.
     void sideRemembered() {
         MainWindow::Workspace saved;
