@@ -52,7 +52,7 @@ QDockWidget* Terminals::dock() {
         if (auto* view = qobject_cast<TerminalView*>(tabs_->widget(index))) close(view);
     });
     dock_->setWidget(tabs_);
-    window_->addDockWidget(Qt::BottomDockWidgetArea, dock_);
+    window_->addDockWidget(defaultArea_, dock_);
     dock_->hide();
     return dock_;
 }
@@ -113,11 +113,16 @@ void Terminals::toggle() {
     if (QWidget* w = tabs_->currentWidget()) w->setFocus();
 }
 
-void Terminals::moveTo(Qt::DockWidgetArea area) {
+void Terminals::moveTo(Qt::DockWidgetArea area, bool show) {
     dock();
+    const bool visible = dock_->isVisible();
     if (dock_->isFloating()) dock_->setFloating(false);
     window_->removeDockWidget(dock_);
     window_->addDockWidget(area, dock_);
+    if (!show) {
+        dock_->setVisible(visible);
+        return;
+    }
     if (tabs_->count() == 0) {
         newTerminal();
         return;

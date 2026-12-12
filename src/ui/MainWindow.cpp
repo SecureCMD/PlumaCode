@@ -882,6 +882,15 @@ MainWindow::Workspace MainWindow::workspace() const {
     w.markdownDark = markdownDark_;
     w.hexInspector = hexInspector_;
     w.hexDisplay = hexDisplay_;
+    // TM-02: the side of the Terminal panel.
+    Qt::DockWidgetArea area = terminalArea_;
+#ifdef PLUMACODE_TERMINAL
+    if (terminals_ && terminals_->hasDock()) area = dockWidgetArea(terminals_->dock());
+#endif
+    w.terminalSide = area == Qt::LeftDockWidgetArea    ? QStringLiteral("left")
+                     : area == Qt::RightDockWidgetArea ? QStringLiteral("right")
+                     : area == Qt::TopDockWidgetArea   ? QStringLiteral("top")
+                                                       : QString();
     if (sideBar_) {
         w.sideBar = isSideBarVisible();
         w.sideBarWidth = w.sideBar ? body_->sizes().value(0) : sideBarWidth_;
@@ -890,6 +899,13 @@ MainWindow::Workspace MainWindow::workspace() const {
 }
 
 void MainWindow::restoreWorkspace(const Workspace& w) {
+    terminalArea_ = w.terminalSide == QLatin1String("left")    ? Qt::LeftDockWidgetArea
+                    : w.terminalSide == QLatin1String("right") ? Qt::RightDockWidgetArea
+                    : w.terminalSide == QLatin1String("top")   ? Qt::TopDockWidgetArea
+                                                               : Qt::BottomDockWidgetArea;
+#ifdef PLUMACODE_TERMINAL
+    if (terminals_ && terminals_->hasDock()) terminals_->moveTo(terminalArea_, false);
+#endif
     if (!w.grid.isEmpty()) applyLayout(w.grid);
     if (w.wordWrap) setWordWrap(*w.wordWrap);
     if (w.markdownDark) setMarkdownDark(w.markdownDark);
@@ -5611,6 +5627,7 @@ plumacode::Terminals* MainWindow::terminals() {
         if (DocumentTab* tab = currentDocument()) tab->setFocus();
     };
     terminals_->setHost(std::move(host));
+    terminals_->setDefaultArea(terminalArea_);
     applyTerminalSettings();
     applyTerminalKeys();
     return terminals_;

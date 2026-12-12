@@ -259,6 +259,26 @@ private slots:
         QVERIFY(::kill(pid_t(pid), 0) != 0);
     }
 
+    // TM-02: the side of the panel is kept with the window's session.
+    void sideRemembered() {
+        MainWindow::Workspace saved;
+        {
+            MainWindow w;
+            w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w));
+            QCOMPARE(w.workspace().terminalSide, QString());
+            w.commands().action(QStringLiteral("terminal_panel_left"))->trigger();
+            saved = w.workspace();
+            QCOMPARE(saved.terminalSide, QStringLiteral("left"));
+        }
+        MainWindow w;
+        w.restoreWorkspace(saved);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.terminals()->newTerminal());
+        QCOMPARE(w.dockWidgetArea(w.terminals()->dock()), Qt::LeftDockWidgetArea);
+    }
+
     // A terminal tab closed from its group: its shell hung up.
     void closeTab() {
         MainWindow w;

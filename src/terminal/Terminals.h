@@ -45,8 +45,11 @@ public:
     // Alt+F12: the panel shown and its terminal focused (a new one if there is none); from the
     // terminal, the panel hidden and the document focused.
     void toggle();
-    // The panel at one side of the window, shown.
-    void moveTo(Qt::DockWidgetArea area);
+    // The panel at one side of the window, shown (with a terminal in it) if `show`.
+    void moveTo(Qt::DockWidgetArea area, bool show = true);
+    // Where the panel goes when it is made (the side it was on last time).
+    void setDefaultArea(Qt::DockWidgetArea area) { defaultArea_ = area; }
+    bool hasDock() const { return dock_ != nullptr; }
     // The current terminal (the focused one, else the panel's) among the documents.
     void moveToTab(TerminalView* view = nullptr);
     // A terminal among the documents back into the panel.
@@ -77,6 +80,7 @@ private:
     // The look of new terminals.
     std::function<void(TerminalView*)> style_;
     QList<QKeySequence> appKeys_;
+    Qt::DockWidgetArea defaultArea_ = Qt::BottomDockWidgetArea;
 };
 
 }  // namespace plumacode
