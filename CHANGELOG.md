@@ -4,7 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
-- **Smooth scrolling:** the editor and the diffs follow a trackpad pixel by pixel, momentum included, instead of jumping a line at a time, and a mouse wheel's notches glide over a few frames. The two columns of a side-by-side diff stay together to the pixel. `"smoothScrolling": false` scrolls by whole lines as before.
+- **Smooth scrolling:** the editor, the diffs and the large file view follow a trackpad pixel by pixel, momentum included, instead of jumping a line at a time, and a mouse wheel's notches glide over a few frames. The two columns of a side-by-side diff stay together to the pixel. `"smoothScrolling": false` scrolls by whole lines as before.
 
 ## 3.9.1
 
