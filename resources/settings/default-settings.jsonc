@@ -66,6 +66,9 @@
     "cursorStyle": "line",
     "cursorWidth": 1,
     "cursorBlinking": true,
+    // The text follows the trackpad pixel by pixel, and a mouse wheel's notches glide instead
+    // of jumping three lines at once.
+    "smoothScrolling": true,
 
     // Long lines wrap at the edge of the window instead of going on to the right; the file
     // does not change. View > Word Wrap (Alt+Z) turns it on or off for a window.

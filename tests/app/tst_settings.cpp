@@ -174,7 +174,7 @@ private slots:
     void displaySettings() {
         const Settings::Display d = Settings::defaults().display;
         QVERIFY(d.lineNumbers && d.renderLineHighlight && d.indentGuides && d.folding && d.matchBrackets && d.colorDecorators);
-        QVERIFY(d.scrollBeyondLastLine && d.rulers.isEmpty() && d.cursorBlinking);
+        QVERIFY(d.scrollBeyondLastLine && d.rulers.isEmpty() && d.cursorBlinking && d.smoothScrolling);
         QStringList problems;
         const auto s = parse(R"({"lineNumbers": false, "rulers": [80, 120], "cursorStyle": "block", "cursorWidth": 2,
                                  "scrollBeyondLastLine": false, "indentGuides": false})", &problems);
