@@ -243,8 +243,13 @@ private slots:
         QTRY_VERIFY(view->hasFocus());
         TerminalSession* session = view->session();
         const qint64 pid = session->findChild<Pty*>()->pid();
-        session->sendText(QStringLiteral("echo one\r"));
-        QTRY_VERIFY(session->screenText().contains(QStringLiteral("\none")));
+        // Typed before the prompt is out, the echo of a command may come before the prompt and
+        // its output after it, on the prompt's line: quoted, the output is not in the echo.
+        session->sendText(QStringLiteral("echo o''ne\r"));
+        // All of it, the scrollback too: the panel may have only a few rows.
+        auto all = [session] { return session->text(-session->scrollbackLines(), 0, session->rows() - 1, session->columns()); };
+        QTRY_VERIFY2_WITH_TIMEOUT(all().contains(QStringLiteral("one")),
+                                  qPrintable(QStringLiteral("%1x%2:\n%3").arg(session->rows()).arg(session->columns()).arg(all())), 10000);
 
         // The commands, by their ids.
         w.commands().action(QStringLiteral("terminal_panel_left"))->trigger();
@@ -265,15 +270,15 @@ private slots:
         QCOMPARE(group->currentWidget(), view);
         QCOMPARE(view->session(), session);
         QCOMPARE(session->findChild<Pty*>()->pid(), pid);
-        session->sendText(QStringLiteral("echo two\r"));
-        QTRY_VERIFY(session->screenText().contains(QStringLiteral("\ntwo")));
+        session->sendText(QStringLiteral("echo t''wo\r"));
+        QTRY_VERIFY(all().contains(QStringLiteral("two")));
 
         // Back to the panel.
         w.commands().action(QStringLiteral("terminal_to_panel"))->trigger();
         QVERIFY(terminals->inPanel(view));
         QVERIFY(dock->isVisible());
         QCOMPARE(group->indexOf(view), -1);
-        QVERIFY(session->screenText().contains(QStringLiteral("\ntwo")));
+        QVERIFY(all().contains(QStringLiteral("two")));
 
         // Toggle: hidden, shown.
         view->setFocus();
