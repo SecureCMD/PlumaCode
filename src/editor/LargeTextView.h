@@ -135,7 +135,18 @@ protected:
     void timerEvent(QTimerEvent* event) override;
     bool focusNextPrevChild(bool) override { return false; }  // Tab is typed
 
+public:
+    // SS-03: by pixels with a trackpad (as the editor, SS-01).
+    void setSmoothScrolling(bool on);
+    double scrollOffset() const { return offset_; }  // tests
+    void scrollByPixels(double pixels);
+
 private:
+    void applyScrollOffset();
+    void endSmoothScroll();
+    bool smoothScrolling_ = true;
+    double offset_ = 0;  // pixels of the top row above the top
+
     // Where a layout can start: a line start, or a multiple of kAnchor inside a long line.
     struct Origin {
         qint64 position = 0;

@@ -5,6 +5,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 ## Unreleased
 
 - **Integrated terminal** (Terminal menu, Alt+F12; on macOS also Control+`): your shell in a panel at the bottom, left, right or top of the window, or floating, with several terminals as its tabs; or among the documents as a tab of its own (Terminal → Move to Editor Tabs, and back). Moving it does not restart the shell. Colours (256 and true colour), full-screen programs (vim, htop, less), the mouse where the program asks for it, a scrollback of 5000 lines, selecting and copying with the mouse, and pasting (bracketed, as shells expect). It starts in the window's folder and uses the editor's font and theme. macOS and Linux; Windows to come.
+- **Smooth scrolling:** the editor, the diffs and the large file view follow a trackpad pixel by pixel, momentum included, instead of jumping a line at a time, and a mouse wheel's notches glide over a few frames. The two columns of a side-by-side diff stay together to the pixel. `"smoothScrolling": false` scrolls by whole lines as before.
 
 ## 3.9.1
 

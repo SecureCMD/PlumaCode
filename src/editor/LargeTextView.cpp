@@ -577,17 +577,76 @@ void LargeTextView::updateScrollBar() {
 
 void LargeTextView::scrolledByBar(int value) {
     if (settingBar_) return;
+    endSmoothScroll();
     top_ = rowContaining(qint64(value) * scrollScale_).start;
     viewport()->update();
 }
 
 void LargeTextView::scrollTo(qint64 position) {
+    endSmoothScroll();
     top_ = rowContaining(position).start;
     updateScrollBar();
     viewport()->update();
 }
 
+void LargeTextView::setSmoothScrolling(bool on) {
+    smoothScrolling_ = on;
+    if (!on) endSmoothScroll();
+}
+
+void LargeTextView::scrollByPixels(double pixels) {
+    double offset = offset_ + pixels;
+    Row row = rowContaining(top_);
+    while (offset >= lineHeight_) {
+        const std::optional<Row> next = rowBelow(row);
+        if (!next) {
+            offset = 0;
+            break;
+        }
+        row = *next;
+        offset -= lineHeight_;
+    }
+    while (offset < 0) {
+        const std::optional<Row> above = rowAbove(row);
+        if (!above) {
+            offset = 0;
+            break;
+        }
+        row = *above;
+        offset += lineHeight_;
+    }
+    offset_ = std::round(offset * 1000) / 1000;
+    if (row.start != top_) {
+        top_ = row.start;
+        updateScrollBar();
+    }
+    applyScrollOffset();
+    viewport()->update();
+}
+
+void LargeTextView::applyScrollOffset() {
+    // As the editor (EditorView::applyScrollOffset): the viewport a row taller, moved up.
+    const int top = int(std::lround(offset_));
+    setViewportMargins(0, -top, 0, offset_ > 0 ? -(lineHeight_ - top) : 0);
+    if (offset_ > 0)
+        for (QWidget* w : findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
+            if (w->objectName().startsWith(QLatin1String("qt_scrollarea_"))) w->raise();
+}
+
+void LargeTextView::endSmoothScroll() {
+    if (offset_ == 0) return;
+    offset_ = 0;
+    applyScrollOffset();
+}
+
 void LargeTextView::wheelEvent(QWheelEvent* event) {
+    if (smoothScrolling_ && !event->pixelDelta().isNull() && std::abs(event->angleDelta().y()) >= std::abs(event->angleDelta().x()) &&
+        !(event->modifiers() & Qt::ControlModifier)) {
+        scrollByPixels(-event->pixelDelta().y());
+        event->accept();
+        return;
+    }
+    endSmoothScroll();
     const int rows = -event->angleDelta().y() / 40;
     Row row = rowContaining(top_);
     for (int i = 0; i < std::abs(rows); ++i) {
@@ -604,6 +663,7 @@ void LargeTextView::wheelEvent(QWheelEvent* event) {
 }
 
 void LargeTextView::ensureCaretVisible() {
+    endSmoothScroll();
     const Row caretRow = rowContaining(caret_);
     if (caretRow.start < top_) {
         top_ = caretRow.start;
@@ -888,6 +948,8 @@ void LargeTextView::openBar(bool goTo) {
 // ---- Input ----
 
 void LargeTextView::keyPressEvent(QKeyEvent* event) {
+    if (event->key() != Qt::Key_Shift && event->key() != Qt::Key_Control && event->key() != Qt::Key_Meta && event->key() != Qt::Key_Alt)
+        endSmoothScroll();
     const Qt::KeyboardModifiers mods = event->modifiers();
     const bool shift = mods & Qt::ShiftModifier;
 #ifdef Q_OS_MACOS
