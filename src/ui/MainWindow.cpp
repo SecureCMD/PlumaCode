@@ -2209,6 +2209,9 @@ QMenu* MainWindow::mirrorMenu(QMenu* source, QWidget* parent) {
         mirror->clear();
         emit source->aboutToShow();
         for (QAction* action : source->actions()) {
+            // AB-02: Help has its own About for the window; the other one is the application
+            // menu's (macOS moves it there).
+            if (action->menuRole() == QAction::AboutRole) continue;
             if (QMenu* sub = action->menu()) mirror->addMenu(mirrorMenu(sub, mirror));
             else mirror->addAction(action);
         }
