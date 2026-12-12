@@ -133,7 +133,12 @@ void Terminals::moveTo(Qt::DockWidgetArea area, bool show) {
 
 void Terminals::moveToTab(TerminalView* view) {
     dock();
-    if (!view) view = current();
+    if (!view) {
+        // The panel's: the one with the focus if it is there, else the one it shows. One already
+        // among the documents (the last focused, say) has nowhere to go.
+        view = terminalOf(QApplication::focusWidget());
+        if (!inPanel(view)) view = qobject_cast<TerminalView*>(tabs_->currentWidget());
+    }
     if (!view) view = create();
     if (!view || !host_.addTab) return;
     const QString title = view->session() ? view->session()->title() : tr("Terminal");
