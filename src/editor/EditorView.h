@@ -231,6 +231,7 @@ private:
     bool smooth_ = false;
     double offset_ = 0;        // pixels of the first line above the top, 0 to a line
     sptr_t smoothFirst_ = 0;   // the first line, as this scrolling left it
+    sptr_t smoothCaret_ = -1;  // where the caret was then: only its moving brings it into view
     double wheelPending_ = 0;  // SS-02: what a mouse wheel's notches have still to scroll
     QTimer* wheelTimer_ = nullptr;
 

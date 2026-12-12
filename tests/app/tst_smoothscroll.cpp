@@ -96,6 +96,17 @@ private slots:
         QCOMPARE(e.send(SCI_GETFIRSTVISIBLELINE), sptr_t(11));
         QCOMPARE(e.viewport()->y(), viewportTop);
 
+        // The focus going and coming back (another window, another app) says the selection
+        // changed, the caret not moved: where the wheel left it stays, the caret out of view.
+        e.send(SCI_SETEMPTYSELECTION, 0);
+        trackpad(&e, -(20 * line + 4));
+        QCOMPARE(e.send(SCI_GETFIRSTVISIBLELINE), sptr_t(31));
+        e.send(SCI_SETFOCUS, 0);
+        e.send(SCI_SETFOCUS, 1);
+        QCoreApplication::processEvents();
+        QCOMPARE(e.send(SCI_GETFIRSTVISIBLELINE), sptr_t(31));
+        QCOMPARE(e.scrollOffset(), 4.0);
+
         // Something else scrolls (go to a line): whole lines again.
         trackpad(&e, -4);
         QVERIFY(e.scrollOffset() > 0);
