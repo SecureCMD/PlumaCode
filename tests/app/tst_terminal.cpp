@@ -518,7 +518,8 @@ private slots:
         auto serverText = [serverSession] {
             return serverSession->text(-serverSession->scrollbackLines(), 0, serverSession->rows() - 1, serverSession->columns());
         };
-        QTRY_VERIFY_WITH_TIMEOUT(serverText().split(u'\n').contains(QStringLiteral("serving")) && serverSession->busy(), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(serverText().split(u'\n').contains(QStringLiteral("serving")), qPrintable(serverText()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(serverSession->busy(), qPrintable(serverSession->foregroundProgram() + u'\n' + serverText()), 10000);
         QVERIFY(w.runTask(QStringLiteral("Server")));
         // What it printed, each a line of its own (the commands typed have "echo" too).
         auto served = [&serverText] { return serverText().split(u'\n').count(QStringLiteral("serving")); };
