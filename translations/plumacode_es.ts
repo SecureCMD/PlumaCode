@@ -5313,6 +5313,42 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Move Back to &amp;Panel</source>
         <translation>Volver al pane&amp;l</translation>
     </message>
+    <message>
+        <source>Run Tas&amp;k</source>
+        <translation>Ejecutar t&amp;area</translation>
+    </message>
+    <message>
+        <source>&amp;Configure Tasks…</source>
+        <translation>&amp;Configurar tareas…</translation>
+    </message>
+    <message>
+        <source>Problems in .plumacode/tasks.jsonc (the other tasks work): %1</source>
+        <translation>Problemas en .plumacode/tasks.jsonc (las demás tareas funcionan): %1</translation>
+    </message>
+    <message>
+        <source>Open Tasks</source>
+        <translation>Abrir tareas</translation>
+    </message>
+    <message>
+        <source>No folder open</source>
+        <translation>No hay ninguna carpeta abierta</translation>
+    </message>
+    <message>
+        <source>No tasks in this folder</source>
+        <translation>Esta carpeta no tiene tareas</translation>
+    </message>
+    <message>
+        <source>Configure Tasks</source>
+        <translation>Configurar tareas</translation>
+    </message>
+    <message>
+        <source>Tasks belong to a folder of this computer: open one first (File &gt; Open Folder).</source>
+        <translation>Las tareas son de una carpeta de este ordenador: abre una primero (Archivo &gt; Abrir carpeta).</translation>
+    </message>
+    <message>
+        <source>%1 could not be made: %2</source>
+        <translation>No se pudo crear %1: %2</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -8135,6 +8171,53 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>No open documents</source>
         <translation>Ningún documento abierto</translation>
+    </message>
+</context>
+<context>
+    <name>Tasks</name>
+    <message>
+        <source>the file must be a list of tasks: [ { &quot;name&quot;: …, &quot;command&quot;: … } ]</source>
+        <translation>el archivo debe ser una lista de tareas: [ { &quot;name&quot;: …, &quot;command&quot;: … } ]</translation>
+    </message>
+    <message>
+        <source>task %1</source>
+        <translation>tarea %1</translation>
+    </message>
+    <message>
+        <source>%1: must be an object</source>
+        <translation>%1: debe ser un objeto</translation>
+    </message>
+    <message>
+        <source>%1: &quot;%2&quot; is not a field (the fields are &quot;name&quot;, &quot;command&quot;, &quot;keys&quot;, &quot;cwd&quot; and &quot;platform&quot;)</source>
+        <translation>%1: «%2» no es un campo (los campos son &quot;name&quot;, &quot;command&quot;, &quot;keys&quot;, &quot;cwd&quot; y &quot;platform&quot;)</translation>
+    </message>
+    <message>
+        <source>%1: &quot;name&quot; must be a text, the name it is shown with</source>
+        <translation>%1: &quot;name&quot; debe ser un texto, el nombre con el que se muestra</translation>
+    </message>
+    <message>
+        <source>%1: there is already a task named &quot;%2&quot;</source>
+        <translation>%1: ya hay una tarea llamada «%2»</translation>
+    </message>
+    <message>
+        <source>%1: &quot;command&quot; must be a text, the command to run</source>
+        <translation>%1: &quot;command&quot; debe ser un texto, la orden que se ejecuta</translation>
+    </message>
+    <message>
+        <source>%1: &quot;cwd&quot; must be a folder, relative to the project&apos;s or absolute</source>
+        <translation>%1: &quot;cwd&quot; debe ser una carpeta, relativa a la del proyecto o absoluta</translation>
+    </message>
+    <message>
+        <source>%1: &quot;%2&quot; is not a key combination (as &quot;F5&quot; or &quot;Ctrl+Shift+B&quot;)</source>
+        <translation>%1: «%2» no es una combinación de teclas (como &quot;F5&quot; o &quot;Ctrl+Shift+B&quot;)</translation>
+    </message>
+    <message>
+        <source>%1: &quot;platform&quot; must be &quot;macos&quot;, &quot;windows&quot;, &quot;linux&quot; or a list of them</source>
+        <translation>%1: &quot;platform&quot; debe ser &quot;macos&quot;, &quot;windows&quot;, &quot;linux&quot; o una lista de ellos</translation>
+    </message>
+    <message>
+        <source>%1: another task has the keys %2 already</source>
+        <translation>%1: otra tarea ya tiene las teclas %2</translation>
     </message>
 </context>
 <context>

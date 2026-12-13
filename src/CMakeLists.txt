@@ -193,6 +193,8 @@ qt_add_library(plumaapp STATIC
     git/RepositorySet.cpp
     git/RepositorySet.h
     app/Keymap.cpp
+    app/Tasks.cpp
+    app/Tasks.h
     app/Language.cpp
     app/Language.h
     app/NewFile.cpp
