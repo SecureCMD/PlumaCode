@@ -346,6 +346,39 @@ private slots:
         QVERIFY(view->isVisible());
     }
 
+    // TM-02: as reported: a folder's session restored with a file open, the terminal opened,
+    // moved to the top, then among the documents, with no split.
+    void toTabWithAFolderOpen() {
+        QTemporaryDir dir;
+        QFile f(dir.filePath(QStringLiteral("a.txt")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("hello\n");
+        f.close();
+        MainWindow::Workspace saved;
+        {
+            MainWindow w0;
+            w0.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w0));
+            QVERIFY(w0.openFolder(dir.path()));
+            w0.openFiles({f.fileName()});
+            saved = w0.workspace();
+        }
+        MainWindow w;
+        w.resize(1000, 700);
+        w.restoreWorkspace(saved);
+        w.openFiles({f.fileName()});
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.commands().action(QStringLiteral("toggle_terminal"))->trigger();
+        TerminalView* view = w.terminals()->current();
+        QVERIFY(view);
+        w.commands().action(QStringLiteral("terminal_panel_top"))->trigger();
+        QCOMPARE(w.dockWidgetArea(w.terminals()->dock()), Qt::TopDockWidgetArea);
+        w.commands().action(QStringLiteral("terminal_to_tab"))->trigger();
+        QVERIFY(!w.terminals()->inPanel(view));
+        QVERIFY(view->isVisible());
+    }
+
     // TM-02: the side of the panel is kept with the window's session.
     void sideRemembered() {
         MainWindow::Workspace saved;
