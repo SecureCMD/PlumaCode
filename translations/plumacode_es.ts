@@ -8765,6 +8765,26 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>%1 is still running in this terminal. Close it anyway?</source>
         <translation>%1 sigue en marcha en esta terminal. ¿Cerrarla de todos modos?</translation>
     </message>
+    <message>
+        <source>Move to Bottom Panel</source>
+        <translation>Mover al panel inferior</translation>
+    </message>
+    <message>
+        <source>Move to Left Panel</source>
+        <translation>Mover al panel izquierdo</translation>
+    </message>
+    <message>
+        <source>Move to Right Panel</source>
+        <translation>Mover al panel derecho</translation>
+    </message>
+    <message>
+        <source>Move to Top Panel</source>
+        <translation>Mover al panel superior</translation>
+    </message>
+    <message>
+        <source>Move to Editor Tabs</source>
+        <translation>Mover a las pestañas del editor</translation>
+    </message>
 </context>
 <context>
     <name>plumacode::remote::Connection</name>

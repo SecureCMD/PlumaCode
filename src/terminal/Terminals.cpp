@@ -8,6 +8,7 @@
 #include <QDockWidget>
 #include <QFileInfo>
 #include <QMainWindow>
+#include <QMenu>
 #include <QMessageBox>
 #include <QTabBar>
 #include <QTabWidget>
@@ -48,6 +49,12 @@ QDockWidget* Terminals::dock() {
     add->setAutoRaise(true);
     tabs_->setCornerWidget(add, Qt::TopRightCorner);
     connect(add, &QToolButton::clicked, this, [this] { newTerminal(); });
+    // TM-02: a tab's own menu, where its terminal can go.
+    tabs_->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(tabs_->tabBar(), &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        const int index = tabs_->tabBar()->tabAt(pos);
+        if (auto* view = qobject_cast<TerminalView*>(tabs_->widget(index))) showMoveMenu(view, tabs_->tabBar()->mapToGlobal(pos));
+    });
     connect(tabs_, &QTabWidget::tabCloseRequested, this, [this](int index) {
         if (auto* view = qobject_cast<TerminalView*>(tabs_->widget(index))) close(view);
     });
@@ -63,6 +70,7 @@ TerminalView* Terminals::create() {
     session->setParent(view);  // goes where the view goes, and with it
     if (style_) style_(view);
     view->setAppKeys(appKeys_);
+    view->setMenuExtras([this, view](QMenu* menu) { addMoveActions(menu, view); });
     const QString directory = host_.directory ? host_.directory() : QDir::homePath();
     QString error;
     if (!session->start(directory, &error)) {
@@ -160,6 +168,41 @@ void Terminals::moveToPanel(TerminalView* view) {
     dock_->show();
     dock_->raise();
     view->setFocus();
+}
+
+void Terminals::addMoveActions(QMenu* menu, TerminalView* view) {
+    QPointer<TerminalView> guard(view);
+    const bool panel = inPanel(view);
+    const Qt::DockWidgetArea area = dock_ ? window_->dockWidgetArea(dock_) : defaultArea_;
+    const std::pair<Qt::DockWidgetArea, QString> sides[] = {
+        {Qt::BottomDockWidgetArea, tr("Move to Bottom Panel")},
+        {Qt::LeftDockWidgetArea, tr("Move to Left Panel")},
+        {Qt::RightDockWidgetArea, tr("Move to Right Panel")},
+        {Qt::TopDockWidgetArea, tr("Move to Top Panel")},
+    };
+    for (const auto& [side, text] : sides) {
+        QAction* action = menu->addAction(text, this, [this, guard, side] {
+            if (!guard) return;
+            if (!inPanel(guard)) moveToPanel(guard);
+            moveTo(side);
+            guard->setFocus();
+        });
+        // Where it is already (a floating panel is at no side).
+        action->setEnabled(!(panel && side == area && !dock_->isFloating()));
+    }
+    menu->addSeparator();
+    QAction* toTab = menu->addAction(tr("Move to Editor Tabs"), this, [this, guard] {
+        if (guard) moveToTab(guard);
+    });
+    toTab->setEnabled(panel);
+}
+
+void Terminals::showMoveMenu(TerminalView* view, const QPoint& global) {
+    // Not exec(): its loop would run with the view, which goes if the shell ends meanwhile.
+    auto* menu = new QMenu(window_);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    addMoveActions(menu, view);
+    menu->popup(global);
 }
 
 void Terminals::close(TerminalView* view) {

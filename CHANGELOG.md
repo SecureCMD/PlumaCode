@@ -2,6 +2,13 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 3.10.1
+
+Moving the terminal from a right-click, and a terminal moved among the documents no longer hidden under the start screen.
+
+- **Terminal:** right-click a terminal, or its tab in the panel or among the documents, to move it: to the panel at the bottom, left, right or top, or among the editor tabs.
+- **Terminal:** Move to Editor Tabs in a new window, with the start screen showing, left the terminal hidden under it.
+
 ## 3.10.0
 
 An integrated terminal, in a panel at any side of the window or among the documents, and smooth scrolling with a trackpad or a mouse wheel.
