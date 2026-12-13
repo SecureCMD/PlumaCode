@@ -9,10 +9,13 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QFileInfo>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QMenu>
 #include <QTabBar>
 #include <QContextMenuEvent>
+#include <QDir>
+#include <QFile>
 #include <QTest>
 
 #include <csignal>
@@ -23,6 +26,7 @@
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalView.h"
 #include "terminal/Terminals.h"
+#include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
 
 #include <QDockWidget>
@@ -456,6 +460,117 @@ private slots:
             QVERIFY(!popup() || !item(popup(), QStringLiteral("Move to Editor Tabs")));
             if (popup()) popup()->close();
         }
+    }
+
+    // TK-01: a folder's tasks, run in a terminal of their own: the same one each time, kept
+    // open when the command ends; by their keys, which win over the editor's own.
+    void tasks() {
+        QTemporaryDir dir;
+        QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral(".plumacode"))));
+        auto writeTasks = [&](const QByteArray& jsonc) {
+            QFile f(dir.filePath(QStringLiteral(".plumacode/tasks.jsonc")));
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(jsonc);
+        };
+        // The plainest shell, with no line editing: a command typed before its prompt shows
+        // would print its output on the prompt's line.
+        const QByteArray shell = qgetenv("SHELL");
+        qputenv("SHELL", "/bin/sh");
+        const auto restore = qScopeGuard([shell] { qputenv("SHELL", shell); });
+        // F3 is an editor command's (Find Next) on every system.
+        MainWindow w;
+        QVERIFY(!w.commands().action(QStringLiteral("find_next"))->shortcuts().isEmpty());
+        const QKeySequence taken = w.commands().action(QStringLiteral("find_next"))->shortcuts().first();
+        writeTasks(QStringLiteral(R"json([
+            { "name": "Hello", "command": "echo hel''lo; echo run-$((1+1))", "keys": "%1" },
+            { "name": "Server", "command": "echo serving; sleep 30" },
+            { "name": "Where", "command": "pwd", "cwd": "sub" },
+        ])json").arg(taken.toString(QKeySequence::PortableText)).toUtf8());
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("sub")));
+        w.resize(1000, 700);
+        QVERIFY(w.openFolder(dir.path()));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QCOMPARE(w.tasks().size(), 3);
+        // The keys are the task's now.
+        QVERIFY(!w.commands().action(QStringLiteral("find_next"))->shortcuts().contains(taken));
+        plumacode::Terminals* terminals = w.terminals();
+
+        // By its keys, from the editor: a terminal named after it, the focus left in the editor.
+        w.newDocument();
+        QWidget* editor = QApplication::focusWidget();
+        QVERIFY(editor);
+        QTest::keySequence(editor, taken);
+        TerminalView* view = terminals->taskTerminal(QStringLiteral("Hello"));
+        QVERIFY(view);
+        QVERIFY(terminals->inPanel(view));
+        QCOMPARE(terminals->panelTabs()->tabText(terminals->panelTabs()->indexOf(view)), QStringLiteral("Hello"));
+        QCOMPARE(QApplication::focusWidget(), editor);
+        TerminalSession* session = view->session();
+        auto all = [session] { return session->text(-session->scrollbackLines(), 0, session->rows() - 1, session->columns()); };
+        QTRY_VERIFY_WITH_TIMEOUT(all().contains(QStringLiteral("hello")) && all().contains(QStringLiteral("run-2")), 10000);
+        // Ended: the terminal stays, and the same one runs it again.
+        QTRY_VERIFY(!session->busy());
+        QVERIFY(w.runTask(QStringLiteral("Hello")));
+        QCOMPARE(terminals->taskTerminal(QStringLiteral("Hello")), view);
+        QTRY_VERIFY_WITH_TIMEOUT(all().count(QStringLiteral("run-2")) == 2, 10000);
+        QCOMPARE(terminals->views().size(), 1);
+
+        // Still at work when run again: stopped first, then run, in the same terminal.
+        QVERIFY(w.runTask(QStringLiteral("Server")));
+        TerminalView* server = terminals->taskTerminal(QStringLiteral("Server"));
+        QVERIFY(server && server != view);
+        TerminalSession* serverSession = server->session();
+        auto serverText = [serverSession] {
+            return serverSession->text(-serverSession->scrollbackLines(), 0, serverSession->rows() - 1, serverSession->columns());
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(serverText().split(u'\n').contains(QStringLiteral("serving")) && serverSession->busy(),
+                                  qPrintable(serverText()), 10000);
+        QVERIFY(w.runTask(QStringLiteral("Server")));
+        // What it printed, each a line of its own (the commands typed have "echo" too).
+        auto served = [&serverText] { return serverText().split(u'\n').count(QStringLiteral("serving")); };
+        QTRY_VERIFY2_WITH_TIMEOUT(served() == 2 && serverSession->busy(), qPrintable(serverText()), 10000);
+        QCOMPARE(terminals->taskTerminal(QStringLiteral("Server")), server);
+        QCOMPARE(terminals->views().size(), 2);
+
+        // Its "cwd".
+        QVERIFY(w.runTask(QStringLiteral("Where")));
+        TerminalSession* where = terminals->taskTerminal(QStringLiteral("Where"))->session();
+        QTRY_VERIFY_WITH_TIMEOUT(where->screenText().contains(QFileInfo(dir.filePath(QStringLiteral("sub"))).canonicalFilePath()) ||
+                                     where->screenText().contains(dir.filePath(QStringLiteral("sub"))),
+                                 10000);
+
+        // Its terminal closed (its shell ended): a new one next time.
+        QPointer<TerminalView> gone(view);
+        session->sendText(QStringLiteral("exit\r"));
+        QTRY_VERIFY(!gone);
+        QVERIFY(!terminals->taskTerminal(QStringLiteral("Hello")));
+        QVERIFY(w.runTask(QStringLiteral("Hello")));
+        QVERIFY(terminals->taskTerminal(QStringLiteral("Hello")));
+
+        // The file changes: read again; the editor's keys back.
+        writeTasks(R"([ { "name": "Only", "command": "true" } ])");
+        QTRY_COMPARE(w.tasks().size(), 1);
+        QVERIFY(w.commands().action(QStringLiteral("find_next"))->shortcuts().contains(taken));
+        QVERIFY(!w.runTask(QStringLiteral("Hello")));
+        // In the menu.
+        auto* menu = w.findChild<QMenu*>(QStringLiteral("tasksMenu"));
+        QVERIFY(menu);
+        emit menu->aboutToShow();
+        QCOMPARE(menu->actions().first()->text(), QStringLiteral("Only"));
+    }
+
+    // TK-01: Configure Tasks: the file made, with an example, and opened.
+    void configureTasks() {
+        QTemporaryDir dir;
+        MainWindow w;
+        QVERIFY(w.openFolder(dir.path()));
+        w.commands().action(QStringLiteral("configure_tasks"))->trigger();
+        const QString path = dir.filePath(QStringLiteral(".plumacode/tasks.jsonc"));
+        QVERIFY(QFileInfo::exists(path));
+        QVERIFY(w.currentDocument());
+        QCOMPARE(QFileInfo(w.currentDocument()->path()).canonicalFilePath(), QFileInfo(path).canonicalFilePath());
+        QTRY_COMPARE(w.tasks().size(), 1);  // the example, read once it is there
     }
 
     // TM-02: the side of the panel is kept with the window's session.
