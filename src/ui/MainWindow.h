@@ -14,6 +14,7 @@
 
 #include <optional>
 
+#include "app/Tasks.h"
 #include "core/HexTools.h"
 #include "core/TextFile.h"
 
@@ -665,8 +666,24 @@ private:
     // A terminal among the documents (its tab closed, renamed, taken out).
     bool closeTerminalTab(QWidget* page);
 
+    // TK-01: the folder's tasks (.plumacode/tasks.jsonc), read when it opens and when it changes.
+    QList<tasks::Task> tasks_;
+    QStringList taskProblems_;
+    QFileSystemWatcher* tasksWatcher_ = nullptr;
+    QList<QAction*> taskActions_;  // one a task, with its keys, in the window
+    QPointer<InfoBar> tasksMessage_;
+    bool tasksRead_ = false;
+    QString tasksPath_;                     // the file last read,
+    std::optional<QByteArray> tasksContent_;  // and what it had (none: no file)
+    void loadTasks();
+    void fillTasksMenu(QMenu* menu);
+    void configureTasks();
+
 public:
     plumacode::Terminals* terminals();
+    const QList<tasks::Task>& tasks() const { return tasks_; }
+    // Runs the task of that name; false if there is none (or no terminal on this system).
+    bool runTask(const QString& name);
 
 private:
     QTreeWidget* outlineTree_ = nullptr;

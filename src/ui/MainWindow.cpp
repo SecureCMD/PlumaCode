@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QAccessible>
 #include <QActionGroup>
+#include <QBoxLayout>
 #include <QCloseEvent>
 #include <QCursor>
 #include <QDir>
@@ -668,6 +669,7 @@ bool MainWindow::openFolder(const QString& path) {
     }
     addRecentFile(folder_);
     settings_->setWorkspaceFolder(folder_);  // WS-12: its own settings, if it has them
+    loadTasks();                             // TK-01: and its tasks
     updateTemplateFolders();
     refreshTreeStatus();  // DG-12
     findRepository();     // GT-05
@@ -788,6 +790,7 @@ void MainWindow::closeFolder() {
     statusBar_->setConnection(nullptr);
     folder_.clear();
     settings_->setWorkspaceFolder(QString());
+    loadTasks();
     updateTemplateFolders();
     indexer_->setRoot(QString());
     if (findInFiles_) findInFiles_->setSource(QString(), {});
@@ -2045,6 +2048,12 @@ void MainWindow::createMenus() {
         if (!view) view = terminals()->current();
         if (view) terminals()->moveToPanel(view);
     });
+    // TK-01: the folder's tasks.
+    terminalMenu->addSeparator();
+    QMenu* tasksMenu = terminalMenu->addMenu(tr("Run Tas&k"));
+    tasksMenu->setObjectName(QStringLiteral("tasksMenu"));
+    connect(tasksMenu, &QMenu::aboutToShow, this, [this, tasksMenu] { fillTasksMenu(tasksMenu); });
+    command(terminalMenu, "configure_tasks", tr("&Configure Tasks…"), [this] { configureTasks(); });
 #endif
     QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
     windowMenu_ = windowMenu;
@@ -3852,7 +3861,17 @@ void MainWindow::acceptGotoAnything(int id) {
 
 // C-02: the keys of every command, from the default bindings and the user's.
 void MainWindow::applyKeymap() {
-    commands_.applyKeymap(settings_->keymap());
+    // TK-01: a task's keys win over the editor's own while its folder is open.
+    Keymap keymap = settings_->keymap();
+    QList<Keymap::Binding> taskKeys;
+    for (const tasks::Task& task : std::as_const(tasks_))
+        if (!task.keys.isEmpty()) taskKeys.append({task.keys, QString(), 0});
+    keymap.add(taskKeys);
+    commands_.applyKeymap(keymap);
+    for (QAction* action : std::as_const(taskActions_)) {
+        const qsizetype at = taskActions_.indexOf(action);
+        action->setShortcut(at < tasks_.size() ? tasks_[at].keys : QKeySequence());
+    }
     applyTerminalKeys();
     updateFunctionKeys();  // the keys may have changed
     showSettingsProblems();
@@ -5599,6 +5618,115 @@ void MainWindow::alwaysLoadRemoteImages() {
         QMessageBox::warning(this, tr("Remote Images"), tr("The setting could not be saved: %1").arg(error));
 }
 
+// ---- TK-01: the folder's tasks ----
+
+void MainWindow::loadTasks() {
+    // A folder on a server has none (its terminals would be this computer's), nor a system
+    // without the terminal (their keys would do nothing).
+#ifdef PLUMACODE_TERMINAL
+    const QString path = folder_.isEmpty() || plumacode::paths::isRemote(folder_) ? QString() : tasks::pathFor(folder_);
+#else
+    const QString path;
+#endif
+    // What is read: the same as last time (something else changed in the folder), nothing to do.
+    std::optional<QByteArray> content;
+    QString readError;
+    if (!path.isEmpty()) {
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly)) content = file.readAll();
+        else if (file.exists()) readError = file.errorString();
+    }
+    const bool same = tasksRead_ && tasksPath_ == path && tasksContent_ == content && readError.isEmpty();
+    tasksRead_ = true;
+    tasksPath_ = path;
+    tasksContent_ = content;
+    if (!same) {
+        tasks_.clear();
+        taskProblems_.clear();
+        if (content) tasks_ = tasks::parse(*content, &taskProblems_, Keymap::currentPlatform());
+        if (!readError.isEmpty()) taskProblems_ << readError;
+    }
+    // Watched: the file, and the folders it is made in, for when it appears, goes or is saved by
+    // renaming over it (the watcher then lets go of it: watched again on reading).
+    if (!tasksWatcher_) {
+        tasksWatcher_ = new QFileSystemWatcher(this);
+        auto reload = [this] { QTimer::singleShot(100, this, [this] { loadTasks(); }); };
+        connect(tasksWatcher_, &QFileSystemWatcher::fileChanged, this, reload);
+        connect(tasksWatcher_, &QFileSystemWatcher::directoryChanged, this, reload);
+    }
+    if (const QStringList watched = tasksWatcher_->files() + tasksWatcher_->directories(); !watched.isEmpty())
+        tasksWatcher_->removePaths(watched);
+    if (!path.isEmpty()) {
+        for (const QString& p : {folder_, QFileInfo(path).absolutePath(), path})
+            if (QFileInfo::exists(p)) tasksWatcher_->addPath(p);
+    }
+    if (same) return;
+    // One action a task, in the window: its keys work wherever the focus is in it.
+    for (QAction* action : std::as_const(taskActions_)) {
+        removeAction(action);
+        action->deleteLater();
+    }
+    taskActions_.clear();
+    for (const tasks::Task& task : std::as_const(tasks_)) {
+        auto* action = new QAction(task.name, this);
+        action->setObjectName(QStringLiteral("task:") + task.name);
+        const QString name = task.name;
+        connect(action, &QAction::triggered, this, [this, name] { runTask(name); });
+        addAction(action);
+        taskActions_.append(action);
+    }
+    applyKeymap();
+    if (tasksMessage_) tasksMessage_->dismiss();
+    if (taskProblems_.isEmpty()) return;
+    if (!tasksMessage_) {
+        QWidget* frame = windowBar_->parentWidget();
+        tasksMessage_ = new InfoBar(frame);
+        if (auto* layout = qobject_cast<QBoxLayout*>(frame->layout())) layout->insertWidget(layout->indexOf(windowBar_) + 1, tasksMessage_);
+    }
+    tasksMessage_->showMessage(tr("Problems in .plumacode/tasks.jsonc (the other tasks work): %1").arg(taskProblems_.join(QStringLiteral("; "))),
+                               {{tr("Open Tasks"), [this] { configureTasks(); }}});
+}
+
+void MainWindow::fillTasksMenu(QMenu* menu) {
+    menu->clear();
+    for (QAction* action : std::as_const(taskActions_)) menu->addAction(action);
+    if (taskActions_.isEmpty()) {
+        QAction* none = menu->addAction(folder_.isEmpty() ? tr("No folder open") : tr("No tasks in this folder"));
+        none->setEnabled(false);
+    }
+    menu->addSeparator();
+    if (QAction* configure = commands_.action(QStringLiteral("configure_tasks"))) menu->addAction(configure);
+}
+
+void MainWindow::configureTasks() {
+    if (folder_.isEmpty() || plumacode::paths::isRemote(folder_)) {
+        QMessageBox::information(this, tr("Configure Tasks"),
+                                 tr("Tasks belong to a folder of this computer: open one first (File > Open Folder)."));
+        return;
+    }
+    const QString path = tasks::pathFor(folder_);
+    if (!QFileInfo::exists(path)) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly) || file.write(tasks::templateJsonc()) < 0) {
+            QMessageBox::warning(this, tr("Configure Tasks"),
+                                 tr("%1 could not be made: %2").arg(QDir::toNativeSeparators(path), file.errorString()));
+            return;
+        }
+    }
+    openFile(path);
+}
+
+bool MainWindow::runTask(const QString& name) {
+#ifdef PLUMACODE_TERMINAL
+    for (const tasks::Task& task : std::as_const(tasks_))
+        if (task.name == name) return terminals()->runTask(task.name, task.command, tasks::directoryOf(task, folder_)) != nullptr;
+#else
+    Q_UNUSED(name);
+#endif
+    return false;
+}
+
 // ---- TM-01, TM-02: the integrated terminal ----
 
 plumacode::Terminals* MainWindow::terminals() {
@@ -5635,6 +5763,10 @@ plumacode::Terminals* MainWindow::terminals() {
         for (QTabWidget* group : grid_->groups())
             if (const int index = group->indexOf(view); index >= 0) group->setTabText(index, title);
     };
+    host.showTab = [this](QWidget* view) {
+        for (QTabWidget* group : grid_->groups())
+            if (group->indexOf(view) >= 0) group->setCurrentWidget(view);
+    };
     host.focusEditor = [this] {
         if (DocumentTab* tab = currentDocument()) tab->setFocus();
     };
@@ -5667,6 +5799,9 @@ void MainWindow::applyTerminalKeys() {
         if (QAction* action = commands_.action(QString::fromLatin1(id)))
             for (const QKeySequence& k : action->shortcuts())
                 if (k.count() == 1) keys << k;
+    // TK-01: a task's keys run it from inside a terminal too (its own, run again, included).
+    for (const tasks::Task& task : std::as_const(tasks_))
+        if (task.keys.count() == 1) keys << task.keys;
     terminals_->setAppKeys(keys);
 #endif
 }
