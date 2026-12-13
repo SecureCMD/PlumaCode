@@ -11,6 +11,7 @@
 #include <QHash>
 #include <QPointer>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QTimeZone>
 
 #include <algorithm>
@@ -292,6 +293,11 @@ public:
                      [path] {
                          if (!QFileInfo(path).exists() && !QFileInfo(path).isSymLink())
                              return FileResult::failed(FileResult::NotFound, QCoreApplication::translate("FileSystem", "It is no longer there."));
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
+                         // The freedesktop Trash is in the data folder (~/.local/share), which Qt
+                         // does not make: an account without it had none.
+                         QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
+#endif
                          if (QFile::moveToTrash(path)) return FileResult{};
                          return FileResult::failed(FileResult::Other, QCoreApplication::translate("FileSystem", "It could not be moved to the Trash."));
                      },
