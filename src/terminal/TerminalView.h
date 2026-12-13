@@ -13,8 +13,11 @@
 #include <QPointer>
 
 #include <array>
+#include <functional>
 
 #include "terminal/TerminalSession.h"
+
+class QMenu;
 
 namespace plumacode {
 
@@ -43,6 +46,8 @@ public:
 
     // Keys that stay the window's though the shell would take them (the terminal's commands).
     void setAppKeys(const QList<QKeySequence>& keys);
+    // TM-02: what the context menu offers besides copying and pasting (where the terminal goes).
+    void setMenuExtras(std::function<void(QMenu*)> extras) { menuExtras_ = std::move(extras); }
 
     // The 16 ANSI colours of a light or dark theme (VS Code's).
     static std::array<quint32, 16> ansiColours(bool dark);
@@ -101,6 +106,7 @@ private:
     bool mouseSent_ = false;  // a press went to the program: so does its release
     double wheelRest_ = 0;
     QList<QKeySequence> appKeys_;
+    std::function<void(QMenu*)> menuExtras_;
 };
 
 }  // namespace plumacode

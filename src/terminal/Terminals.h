@@ -19,6 +19,8 @@ class QMainWindow;
 class QTabWidget;
 class QWidget;
 
+class QMenu;
+
 namespace plumacode {
 
 struct Theme;
@@ -54,6 +56,11 @@ public:
     void moveToTab(TerminalView* view = nullptr);
     // A terminal among the documents back into the panel.
     void moveToPanel(TerminalView* view);
+    // TM-02: where it can go, for a context menu: the panel at each side, or among the
+    // documents. Where it is now is not offered.
+    void addMoveActions(QMenu* menu, TerminalView* view);
+    // Those alone, at `global` (a tab's context menu).
+    void showMoveMenu(TerminalView* view, const QPoint& global);
     // Its shell hung up and its view gone, wherever it is.
     void close(TerminalView* view);
 
