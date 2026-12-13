@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QKeySequence>
 #include <QObject>
 #include <QPointer>
@@ -39,6 +40,7 @@ public:
         std::function<void(QWidget* view)> removeTab;                  // out of its group (not deleted)
         std::function<void(QWidget* view, const QString& title)> retitle;
         std::function<void()> focusEditor;                             // the current document
+        std::function<void(QWidget* view)> showTab;                    // made current in its group
     };
     void setHost(Host host) { host_ = std::move(host); }
 
@@ -61,6 +63,13 @@ public:
     void addMoveActions(QMenu* menu, TerminalView* view);
     // Those alone, at `global` (a tab's context menu).
     void showMoveMenu(TerminalView* view, const QPoint& global);
+    // TK-01: a task: its command typed into the terminal it ran in last time (what is still at
+    // work there stopped first, as with Control+C), or into a new one in the panel, named after
+    // it. The terminal is shown; the focus stays where it is. The terminal, or none if no shell
+    // could start.
+    TerminalView* runTask(const QString& name, const QString& command, const QString& directory);
+    // The terminal a task ran in, while it is open.
+    TerminalView* taskTerminal(const QString& name) const;
     // Its shell hung up and its view gone, wherever it is.
     void close(TerminalView* view);
 
@@ -75,7 +84,9 @@ public:
     static TerminalView* terminalOf(QWidget* widget);
 
 private:
-    TerminalView* create();
+    TerminalView* create(const QString& directory = {});
+    void reveal(TerminalView* view);
+    void typeCommand(TerminalView* view, const QString& command, int tries = 0);
     void finished(TerminalView* view);
 
     QMainWindow* window_;
@@ -84,6 +95,7 @@ private:
     QTabWidget* tabs_ = nullptr;
     QList<QPointer<TerminalView>> views_;
     QPointer<TerminalView> lastFocused_;
+    QHash<QString, QPointer<TerminalView>> tasks_;  // TK-01: each task's terminal, by name
     // The look of new terminals.
     std::function<void(TerminalView*)> style_;
     QList<QKeySequence> appKeys_;

@@ -273,6 +273,36 @@ asking: opening the folder again brings them back. Quitting keeps every window f
 After a crash each unsaved document comes back in the window of its folder. The Dock menu
 (macOS) and the taskbar button's Jump List (Windows) have New Window and the recent folders.
 
+## Terminal
+
+**Terminal → Toggle Terminal** (Alt+F12; on macOS also Control+`) opens your shell in a panel
+at the bottom of the window; **New Terminal** (Alt+Shift+F12) opens another, as a tab of the
+panel. The panel goes to any side (Terminal → Move to … Panel, or a right-click on a terminal or
+on its tab), and a terminal can go among the documents as a tab of its own and back; moving it
+does not restart the shell. It starts in the window's folder and uses the editor's font. macOS
+and Linux for now.
+
+### Tasks
+
+A folder's commands, run in a terminal from **Terminal → Run Task** or by their own keys, are in
+`.plumacode/tasks.jsonc` in it (**Terminal → Configure Tasks…** makes it, with an example):
+
+```jsonc
+[
+    { "name": "Server", "command": "python manage.py runserver 8080", "keys": "F5" },
+    { "name": "Tests", "command": "python test.py", "keys": "Ctrl+Shift+T", "cwd": "backend" },
+]
+```
+
+Each task runs in a terminal of its own, named after it, and the same one every time: run again,
+what is still running there (the server) is stopped first, as with Control+C. The terminal
+stays open when the command ends, with its output. The focus stays where it was. A task's
+`"keys"` win over the editor's own while the folder is open, also with the focus in a terminal
+(`Ctrl` is Command on macOS, as in `keybindings.jsonc`). `"cwd"` is where it runs, relative to
+the folder or absolute; `"platform"` (`"macos"`, `"windows"`, `"linux"` or a list) keeps a task
+to some systems. The file is read again when it changes, and its problems are shown in the
+window.
+
 ## Markdown
 
 `.md` files open in the live preview: the text is shown formatted and the Markdown marks of the
@@ -812,6 +842,7 @@ for macOS next to it; commit the results.
 | `tst_accessibility` | Screen readers get the editor's text in UTF-16 offsets (lines, words, characters), its caret and selections, can edit it, and hear changes; documents are named by their tab, and every button, field and list has a name in words |
 | `tst_language` | The language follows the system or the `language` setting; in Spanish no menu item is left in English, and Qt's own texts are translated too |
 | `tst_keymap` | Sublime's default keys on each system, the user's `keybindings.jsonc` (validated binding by binding and applied on save), and the command registry behind the menus |
+| `tst_tasks` | A folder's `.plumacode/tasks.jsonc`: the fields, each wrong task told and left out (the rest kept), two tasks with one name or the same keys, the tasks of other systems, where each runs, and the file Configure Tasks makes |
 | `tst_fuzzy` | Fuzzy matching for the command palette: characters in order, word starts and consecutive runs ranked first, speed |
 | `tst_palette` | The command palette lists every menu item with its key, filters as you type, runs the chosen one, remembers recent commands and gives the focus back |
 | `tst_session` | Closing keeps the tabs, their unsaved changes and their undo history without asking (hot exit) and brings them back with caret, scrolling and Markdown mode; recent files and commands are remembered |
@@ -863,6 +894,8 @@ for macOS next to it; commit the results.
 | `tst_largefile` | A 100 MB file opens without blocking the interface; typing in it stays under 16 ms |
 | `tst_lineindex` | The lines of a file too large to read whole, counted on another thread: the line of a position and the start of a line as the plain text says, before and after random edits; for JSON, whether each 64 KB point is inside a string |
 | `tst_largeview` | The large file view: rows the same wherever their layout starts (in a line of 300 KB, with wide and invalid characters), typing, deleting, undo and redo, the keys, find, go to line, saving a block at a time; 200 MB open, jump and type at once; typing in a minified line of 50 MB under 16 ms |
+| `tst_smoothscroll` | Scrolling by pixels with a trackpad and in a few frames with a wheel, back to whole lines on a key or another scroll, the focus coming back without moving the view, and what a frame costs |
+| `tst_terminal` | The terminal: a shell's output, keys and their bytes, size, scrollback, title, bracketed paste, a program ending with a job behind; in the window, the panel at every side, among the documents and back with the same shell, the right-click menus, closing; tasks run by their keys in a terminal of their own, again in the same one (what still runs stopped first), the file read again when it changes, and Configure Tasks |
 | `tst_jsonformat` | Format and Minify JSON: only whitespace moves (strings, escapes, comments, words kept apart), empty containers, JSON Lines, unbalanced brackets and unended strings refused with their line, a round trip, cancelling |
 | `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown; Format JSON offered for it, cancelled, undone in one step, refused when broken; a file too large for the memory asks first (large file view, hex editor, as text, or not), and the large file view from the window (Edit menu, find, go to line, save, back to the code editor) |
 | `plumamd_bench`, `startup_smoke` | Performance targets |
