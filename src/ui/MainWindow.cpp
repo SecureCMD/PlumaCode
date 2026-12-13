@@ -5604,7 +5604,9 @@ plumacode::Terminals* MainWindow::terminals() {
         return QDir::homePath();
     };
     host.addTab = [this](QWidget* view, const QString& title) {
-        leaveStartScreenIfOpen();
+        // Something open: the start screen, over the documents, goes (with only an empty
+        // Untitled behind it, leaveStartScreenIfOpen would keep it, the terminal hidden).
+        hideStartScreen();
         tabs_->addTab(view, title);
         tabs_->setCurrentWidget(view);
     };
