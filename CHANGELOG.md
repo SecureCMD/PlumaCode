@@ -4,6 +4,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 ## Unreleased
 
+- **Terminal:** right-click a terminal, or its tab in the panel or among the documents, to move it: to the panel at the bottom, left, right or top, or among the editor tabs.
 - **Terminal:** Move to Editor Tabs in a new window, with the start screen showing, left the terminal hidden under it.
 
 ## 3.10.0

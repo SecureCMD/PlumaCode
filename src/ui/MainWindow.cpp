@@ -42,6 +42,7 @@
 #include <QSet>
 #include <QShortcut>
 #include <QSplitter>
+#include <QContextMenuEvent>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QToolButton>
@@ -5345,6 +5346,15 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
                 dragTab(tab);
                 return true;
             }
+#ifdef PLUMACODE_TERMINAL
+        } else if (event->type() == QEvent::ContextMenu && terminals_) {
+            // TM-02: a terminal's tab: where it can go.
+            auto* menuEvent = static_cast<QContextMenuEvent*>(event);
+            if (auto* view = qobject_cast<plumacode::TerminalView*>(group->widget(bar->tabAt(menuEvent->pos())))) {
+                terminals_->showMoveMenu(view, menuEvent->globalPos());
+                return true;
+            }
+#endif
         } else if (event->type() == QEvent::MouseButtonRelease) {
             tabPressed_ = nullptr;
             auto* mouse = static_cast<QMouseEvent*>(event);
