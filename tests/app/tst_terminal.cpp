@@ -10,6 +10,9 @@
 #include <QTemporaryDir>
 #include <QFileInfo>
 #include <QScrollBar>
+#include <QMenu>
+#include <QTabBar>
+#include <QContextMenuEvent>
 #include <QTest>
 
 #include <csignal>
@@ -325,6 +328,133 @@ private slots:
             toTab->trigger();
             QVERIFY2(!terminals->inPanel(view), side);
             QVERIFY(!terminals->dock()->isVisible());
+        }
+    }
+
+    // TM-02: a new window shows the start screen over the documents; a terminal moved among
+    // them is seen, not left under it.
+    void toTabOverTheStartScreen() {
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        w.showStartScreen();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto* start = w.findChild<QWidget*>(QStringLiteral("startScreen"));
+        QVERIFY(start && start->isVisible());
+        TerminalView* view = w.terminals()->newTerminal();
+        QVERIFY(view);
+        w.commands().action(QStringLiteral("terminal_to_tab"))->trigger();
+        QVERIFY(!w.terminals()->inPanel(view));
+        QVERIFY(!start->isVisible());
+        QVERIFY(view->isVisible());
+    }
+
+    // TM-02: as reported: a folder's session restored with a file open, the terminal opened,
+    // moved to the top, then among the documents, with no split.
+    void toTabWithAFolderOpen() {
+        QTemporaryDir dir;
+        QFile f(dir.filePath(QStringLiteral("a.txt")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("hello\n");
+        f.close();
+        MainWindow::Workspace saved;
+        {
+            MainWindow w0;
+            w0.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w0));
+            QVERIFY(w0.openFolder(dir.path()));
+            w0.openFiles({f.fileName()});
+            saved = w0.workspace();
+        }
+        MainWindow w;
+        w.resize(1000, 700);
+        w.restoreWorkspace(saved);
+        w.openFiles({f.fileName()});
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.commands().action(QStringLiteral("toggle_terminal"))->trigger();
+        TerminalView* view = w.terminals()->current();
+        QVERIFY(view);
+        w.commands().action(QStringLiteral("terminal_panel_top"))->trigger();
+        QCOMPARE(w.dockWidgetArea(w.terminals()->dock()), Qt::TopDockWidgetArea);
+        w.commands().action(QStringLiteral("terminal_to_tab"))->trigger();
+        QVERIFY(!w.terminals()->inPanel(view));
+        QVERIFY(view->isVisible());
+    }
+
+    // TM-02: right-click, on the terminal or on its tab (in the panel or among the documents):
+    // where it can go.
+    void moveMenus() {
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        plumacode::Terminals* terminals = w.terminals();
+        TerminalView* view = terminals->newTerminal();
+        QVERIFY(view);
+        QDockWidget* dock = terminals->dock();
+        QCOMPARE(w.dockWidgetArea(dock), Qt::BottomDockWidgetArea);
+        // The menu that opens, and one of its items.
+        auto popup = [] { return qobject_cast<QMenu*>(QApplication::activePopupWidget()); };
+        auto item = [](QMenu* menu, const QString& text) -> QAction* {
+            for (QAction* a : menu->actions())
+                if (a->text() == text) return a;
+            return nullptr;
+        };
+        auto rightClickTab = [](QTabBar* bar, int index) {
+            const QPoint at = bar->tabRect(index).center();
+            QContextMenuEvent event(QContextMenuEvent::Mouse, at, bar->mapToGlobal(at));
+            QApplication::sendEvent(bar, &event);
+        };
+
+        // On the terminal: copying and pasting, and where it can go; not where it is.
+        QTest::mouseClick(view->viewport(), Qt::RightButton, {}, QPoint(20, 20));
+        QTRY_VERIFY(popup());
+        QMenu* menu = popup();
+        QVERIFY(item(menu, QStringLiteral("Paste")));
+        QVERIFY(!item(menu, QStringLiteral("Move to Bottom Panel"))->isEnabled());
+        QVERIFY(item(menu, QStringLiteral("Move to Editor Tabs"))->isEnabled());
+        item(menu, QStringLiteral("Move to Top Panel"))->trigger();
+        menu->close();
+        QCOMPARE(w.dockWidgetArea(dock), Qt::TopDockWidgetArea);
+        QVERIFY(terminals->inPanel(view));
+
+        // On its tab in the panel: among the documents.
+        rightClickTab(terminals->panelTabs()->tabBar(), terminals->panelTabs()->indexOf(view));
+        QTRY_VERIFY(popup());
+        menu = popup();
+        QVERIFY(!item(menu, QStringLiteral("Move to Top Panel"))->isEnabled());
+        item(menu, QStringLiteral("Move to Editor Tabs"))->trigger();
+        menu->close();
+        QVERIFY(!terminals->inPanel(view));
+        auto* group = qobject_cast<QTabWidget*>(view->parentWidget()->parentWidget());
+        QVERIFY(group);
+        QCOMPARE(group->currentWidget(), view);
+
+        // On its tab among the documents: back into the panel, at the left.
+        rightClickTab(group->tabBar(), group->indexOf(view));
+        QTRY_VERIFY(popup());
+        menu = popup();
+        QVERIFY(!item(menu, QStringLiteral("Move to Editor Tabs"))->isEnabled());
+        QVERIFY(item(menu, QStringLiteral("Move to Top Panel"))->isEnabled());  // not in the panel now
+        item(menu, QStringLiteral("Move to Left Panel"))->trigger();
+        menu->close();
+        QVERIFY(terminals->inPanel(view));
+        QCOMPARE(group->indexOf(view), -1);
+        QVERIFY(dock->isVisible());
+        QCOMPARE(w.dockWidgetArea(dock), Qt::LeftDockWidgetArea);
+        QCOMPARE(terminals->views().size(), 1);
+
+        // A document's tab: no menu of these.
+        QVERIFY(!popup());
+        QTabWidget* docs = nullptr;
+        for (QTabWidget* t : w.findChildren<QTabWidget*>())
+            if (t != terminals->panelTabs() && t->count() > 0 && !qobject_cast<TerminalView*>(t->widget(0))) docs = t;
+        if (docs) {
+            rightClickTab(docs->tabBar(), 0);
+            QTest::qWait(50);
+            QVERIFY(!popup() || !item(popup(), QStringLiteral("Move to Editor Tabs")));
+            if (popup()) popup()->close();
         }
     }
 
