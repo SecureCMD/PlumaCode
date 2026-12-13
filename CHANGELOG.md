@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Terminal:** Move to Editor Tabs in a new window, with the start screen showing, left the terminal hidden under it.
+
 ## 3.10.0
 
 An integrated terminal, in a panel at any side of the window or among the documents, and smooth scrolling with a trackpad or a mouse wheel.

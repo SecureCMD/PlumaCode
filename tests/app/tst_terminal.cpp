@@ -328,6 +328,24 @@ private slots:
         }
     }
 
+    // TM-02: a new window shows the start screen over the documents; a terminal moved among
+    // them is seen, not left under it.
+    void toTabOverTheStartScreen() {
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        w.showStartScreen();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto* start = w.findChild<QWidget*>(QStringLiteral("startScreen"));
+        QVERIFY(start && start->isVisible());
+        TerminalView* view = w.terminals()->newTerminal();
+        QVERIFY(view);
+        w.commands().action(QStringLiteral("terminal_to_tab"))->trigger();
+        QVERIFY(!w.terminals()->inPanel(view));
+        QVERIFY(!start->isVisible());
+        QVERIFY(view->isVisible());
+    }
+
     // TM-02: the side of the panel is kept with the window's session.
     void sideRemembered() {
         MainWindow::Workspace saved;
