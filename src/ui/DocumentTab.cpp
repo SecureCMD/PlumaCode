@@ -1621,6 +1621,18 @@ void DocumentTab::written(const QString& absolute, const DiskStamp& stamp) {
     emit modifiedChanged();
 }
 
+void DocumentTab::moved(const QString& to) {
+    if (primary_) return primary_->moved(to);
+    const QString from = path_;
+    path_ = to;
+    if (QFileInfo(from).suffix() != QFileInfo(to).suffix() &&
+        language().name == LanguageRegistry::forFile(from, firstLine()).name)
+        setLanguage(LanguageRegistry::forFile(to, firstLine()));
+    if (markdownActive_) markdown_->setBaseDirectory(markdownBase());
+    emit formatChanged();
+    emit modifiedChanged();
+}
+
 QString DocumentTab::markdownBase() const {
     if (primary_) return primary_->markdownBase();  // a preview's images are its document's
     // R-20: a file on a server has its images there; the image store reads them through it.

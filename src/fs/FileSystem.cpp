@@ -257,6 +257,58 @@ public:
                      },
                      [done = std::move(done)](FileResult result) { done(result); });
     }
+
+    void makeFolder(const QString& path, QObject* context, DoneCallback done) override {
+        inBackground(context,
+                     [path] {
+                         std::error_code error;
+                         const std::filesystem::path p = std::filesystem::path(path.toStdU16String());
+                         if (std::filesystem::exists(std::filesystem::symlink_status(p, error)))
+                             return FileResult::failed(FileResult::Exists, QCoreApplication::translate("FileSystem", "There is something called that already."));
+                         if (std::filesystem::create_directory(p, error)) return FileResult{};
+                         return failure(error);
+                     },
+                     [done = std::move(done)](FileResult result) { done(result); });
+    }
+
+    void rename(const QString& from, const QString& to, QObject* context, DoneCallback done) override {
+        inBackground(context,
+                     [from, to] {
+                         std::error_code error;
+                         const std::filesystem::path a(from.toStdU16String()), b(to.toStdU16String());
+                         // What is at `to` stops it, unless it is `from` itself: only the case
+                         // changed, on a file system that ignores it (macOS, Windows).
+                         if (std::filesystem::exists(std::filesystem::symlink_status(b, error)) &&
+                             !std::filesystem::equivalent(a, b, error))
+                             return FileResult::failed(FileResult::Exists, QCoreApplication::translate("FileSystem", "There is something called that already."));
+                         std::filesystem::rename(a, b, error);
+                         return error ? failure(error) : FileResult{};
+                     },
+                     [done = std::move(done)](FileResult result) { done(result); });
+    }
+
+    void remove(const QString& path, QObject* context, DoneCallback done) override {
+        inBackground(context,
+                     [path] {
+                         if (!QFileInfo(path).exists() && !QFileInfo(path).isSymLink())
+                             return FileResult::failed(FileResult::NotFound, QCoreApplication::translate("FileSystem", "It is no longer there."));
+                         if (QFile::moveToTrash(path)) return FileResult{};
+                         return FileResult::failed(FileResult::Other, QCoreApplication::translate("FileSystem", "It could not be moved to the Trash."));
+                     },
+                     [done = std::move(done)](FileResult result) { done(result); });
+    }
+
+    bool canTrash() const override { return true; }
+
+private:
+    static FileResult failure(const std::error_code& error) {
+        FileResult::Code code = FileResult::Other;
+        if (error == std::errc::file_exists || error == std::errc::directory_not_empty) code = FileResult::Exists;
+        else if (error == std::errc::no_such_file_or_directory) code = FileResult::NotFound;
+        else if (error == std::errc::permission_denied || error == std::errc::operation_not_permitted) code = FileResult::Denied;
+        else if (error == std::errc::no_space_on_device) code = FileResult::NoSpace;
+        return FileResult::failed(code, QString::fromStdString(error.message()));
+    }
 };
 
 }  // namespace

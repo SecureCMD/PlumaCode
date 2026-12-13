@@ -197,6 +197,13 @@ empty, as VS Code does) (Cmd/Ctrl+K, Cmd/Ctrl+B hides it). Folders and files mat
 `folderExcludePatterns` and `fileExcludePatterns` in the settings are left out. The folder is
 remembered with the session.
 
+**Files in the tree:** right-click a file or a folder (or the empty space below them, to work on
+the folder itself) for **New File…**, **New Folder…**, **Rename…** (F2), **Move to Trash**
+(Delete, or Cmd/Ctrl+Backspace), **Copy Path**, **Copy Relative Path** and **Reveal in Finder**
+(Show in Explorer, Open Containing Folder). A new file opens at once; a renamed file that is open
+keeps its tab, now under its new name (a renamed folder's files too). In a folder on a server
+there is no Trash: **Delete…** says so, and deletes for good.
+
 **Find → Goto Anything…** (Cmd/Ctrl+P) opens any file of the folder, or any open document, by
 typing part of its path: `sbar` for `src/ui/SideBar.cpp`. Add `:42` to open it at line 42,
 or type only `:42` to go to that line of the current document. Files that `.gitignore`
@@ -841,7 +848,7 @@ for macOS next to it; commit the results.
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
 | `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, the session (including 1.0's), and tabs that do not fit (the list at the end of the bar, reordering, dragging back to the bar) |
 | `tst_windows` | Several windows: new windows, open in a new window, Open Folder in a new window unless the window is empty, each path from the system to its window (loose files and folders to a new one), shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
-| `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
+| `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file; making, renaming and deleting files and folders from its menu (an empty folder's too), the open documents following |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |
 | `tst_imagepreview` | SVG and other image files open in the preview, over the code or the hex editor; Cmd/Ctrl+E goes back and forth; the preview shows unsaved edits and follows the text; zoom, fit and actual size; broken files say so; a reload keeps the mode; `"imagePreview": false` |
