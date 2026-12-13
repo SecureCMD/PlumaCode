@@ -540,6 +540,10 @@ void TerminalView::mousePressEvent(QMouseEvent* event) {
         menu->addAction(tr("Paste"), this, &TerminalView::paste);
         menu->addSeparator();
         menu->addAction(tr("Select All"), this, &TerminalView::selectAll);
+        if (menuExtras_) {
+            menu->addSeparator();
+            menuExtras_(menu);
+        }
         menu->popup(event->globalPosition().toPoint());
         return;
     }
