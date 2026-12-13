@@ -210,6 +210,17 @@ void Terminals::reveal(TerminalView* view) {
 void Terminals::typeCommand(TerminalView* view, const QString& command, int tries) {
     TerminalSession* session = view->session();
     if (!session || !session->isRunning()) return;
+    if (tries <= 0 && tries > -100 && session->screenText().trimmed().isEmpty()) {
+        // A new shell, its prompt not shown yet: typed now, the command would be echoed ahead
+        // of it, and a shell without line editing (sh) would print its output after the prompt,
+        // on the command's line. Waited for, up to 5 s.
+        QPointer<TerminalView> guard(view);
+        QTimer::singleShot(50, this, [this, guard, command, tries] {
+            if (guard) typeCommand(guard, command, tries - 1);
+        });
+        return;
+    }
+    if (tries < 0) tries = 0;
     if (session->busy()) {
         // Still at work (a server, the last run): stopped, as with Control+C, and the command
         // typed once the shell is back at its prompt. A program that does not stop is left as

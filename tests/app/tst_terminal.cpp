@@ -9,6 +9,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QFileInfo>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QMenu>
 #include <QTabBar>
@@ -471,6 +472,11 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
             f.write(jsonc);
         };
+        // The plainest shell, with no line editing: a command typed before its prompt shows
+        // would print its output on the prompt's line.
+        const QByteArray shell = qgetenv("SHELL");
+        qputenv("SHELL", "/bin/sh");
+        const auto restore = qScopeGuard([shell] { qputenv("SHELL", shell); });
         // F3 is an editor command's (Find Next) on every system.
         MainWindow w;
         QVERIFY(!w.commands().action(QStringLiteral("find_next"))->shortcuts().isEmpty());
@@ -518,8 +524,8 @@ private slots:
         auto serverText = [serverSession] {
             return serverSession->text(-serverSession->scrollbackLines(), 0, serverSession->rows() - 1, serverSession->columns());
         };
-        QTRY_VERIFY2_WITH_TIMEOUT(serverText().split(u'\n').contains(QStringLiteral("serving")), qPrintable(serverText()), 10000);
-        QTRY_VERIFY2_WITH_TIMEOUT(serverSession->busy(), qPrintable(serverSession->foregroundProgram() + u'\n' + serverText()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(serverText().split(u'\n').contains(QStringLiteral("serving")) && serverSession->busy(),
+                                  qPrintable(serverText()), 10000);
         QVERIFY(w.runTask(QStringLiteral("Server")));
         // What it printed, each a line of its own (the commands typed have "echo" too).
         auto served = [&serverText] { return serverText().split(u'\n').count(QStringLiteral("serving")); };
