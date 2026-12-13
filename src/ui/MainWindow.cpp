@@ -643,6 +643,22 @@ bool MainWindow::openFolder(const QString& path) {
             if (folder) openFolderInNewWindow(path);
             else if (MainWindow* window = openNewWindow()) window->openFiles({path});
         });
+        // FT-01: a file renamed or moved in the tree is the same document, now there (a
+        // folder's, under its new name); a deleted one's tab tells it is gone.
+        connect(sideBar_, &SideBar::renamed, this, [this](const QString& from, const QString& to) {
+            for (DocumentTab* tab : documents()) {
+                if (tab->isUntitled() || tab->document() != tab) continue;
+                if (tab->path() == from) tab->moved(to);
+                else if (tab->path().startsWith(from + u'/')) tab->moved(to + tab->path().mid(from.size()));
+            }
+            updateTabTitles();
+            updateTitle();
+            syncWatchedFiles();
+        });
+        connect(sideBar_, &SideBar::removed, this, [this](const QString& path) {
+            for (DocumentTab* tab : documents())
+                if (!tab->isUntitled() && (tab->path() == path || tab->path().startsWith(path + u'/'))) checkDisk(tab);
+        });
         // GT-01: the repository a file or folder of the tree is in.
         connect(sideBar_, &SideBar::openRepositoryRequested, this, [this](const QString& path) {
             // GT-44: on a server, finding the repository takes a file for its folder.

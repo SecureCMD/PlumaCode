@@ -124,6 +124,13 @@ void FileTreeModel::load(const QString& path) {
     continueLoad();
 }
 
+bool FileTreeModel::refresh(const QString& folder) {
+    Node* node = find(folder);
+    if (!node || !node->isDir || node->state != Node::Listed) return false;
+    list(node);
+    return true;
+}
+
 void FileTreeModel::continueLoad() {
     if (loading_.isEmpty()) return;
     const QString path = loading_;

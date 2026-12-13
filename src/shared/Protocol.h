@@ -52,6 +52,12 @@
 //                                                       `input` on its stdin; started 0: git could
 //                                                       not run; exit code -1: killed by a
 //                                                       signal (Cancel kills it)
+//   MakeFolder   str path                             Done        — FT-01: fails with Exists
+//   Rename       str from, str to                     Done        — FT-01: a file or a folder;
+//                                                       fails with Exists, never replaces
+//   RemoveTree   str path                             Done        — FT-01: a file, or a folder
+//                                                       with all it has (links are removed,
+//                                                       never followed)
 //   Cancel       u32 id (of a ListFiles, FindInFiles or RunGit; its last reply still comes)
 //   Quit         (the agent exits)
 //   —                                                 Event       u8 kind (0 file changed,
@@ -78,7 +84,7 @@
 
 namespace plumacode::shared::protocol {
 
-inline constexpr uint32_t kVersion = 3;
+inline constexpr uint32_t kVersion = 4;
 inline constexpr uint32_t kMaxFrame = 1u << 30;
 inline constexpr uint64_t kMaxRange = 64u << 20;
 
@@ -98,6 +104,9 @@ enum Type : uint8_t {
     ReadRange = 13,
     RemoveFile = 14,
     RunGit = 15,
+    MakeFolder = 16,
+    Rename = 17,
+    RemoveTree = 18,
 
     HelloReply = 0x81,
     StatReply = 0x82,

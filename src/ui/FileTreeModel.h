@@ -62,6 +62,9 @@ public:
     // Lists the folders down to `path`, the ones not listed yet, one after another.
     // pathLoaded() tells when they are all listed.
     void load(const QString& path);
+    // FT-01: lists `folder` again now (after the tree itself changed it), if it is listed;
+    // directoryLoaded() tells when. False if it is not listed (it will be when it is opened).
+    bool refresh(const QString& folder);
 
     QModelIndex index(int row, int column, const QModelIndex& parent = {}) const override;
     QModelIndex parent(const QModelIndex& index) const override;
