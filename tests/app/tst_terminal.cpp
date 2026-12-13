@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SECURE CODE METADYNAMICS SL
+//
+// TM-01..TM-04: the integrated terminal: a program on a pseudo-terminal, what it writes read
+// into a screen and a scrollback, keys and pastes sent to it, the view that shows it.
+
+#include <QApplication>
+#include <QClipboard>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QFileInfo>
+#include <QScrollBar>
+#include <QTest>
+
+#include <csignal>
+#include <vterm_keycodes.h>
+
+#include "core/Theme.h"
+#include "terminal/Pty.h"
+#include "terminal/TerminalSession.h"
+#include "terminal/TerminalView.h"
+#include "terminal/Terminals.h"
+#include "ui/MainWindow.h"
+
+#include <QDockWidget>
+#include <QTabWidget>
+
+using plumacode::Pty;
+using plumacode::TerminalSession;
+using plumacode::TerminalView;
+
+class TestTerminal : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase() {
+        qputenv("SHELL", "/bin/sh");  // not the user's own, with its start-up files
+    }
+
+    void output() {
+        TerminalSession s;
+        QSignalSpy finished(&s, &TerminalSession::finished);
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("printf 'hello \\033[31mred\\033[0m\\n'")}, {}));
+        QTRY_VERIFY(s.screenText().startsWith(QStringLiteral("hello red")));
+        // The ANSI red of the palette.
+        s.setColours(0x000000, 0xFFFFFF, TerminalView::ansiColours(false));
+        const TerminalSession::Line line = s.line(0);
+        QCOMPARE(QChar(char16_t(line[6].ch)), QChar(u'r'));
+        QVERIFY(!(line[6].flags & TerminalSession::DefaultFg));
+        QVERIFY(line[0].flags & TerminalSession::DefaultFg);
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().first().toInt(), 0);
+        QVERIFY(!s.isRunning());
+    }
+
+    // Typed, and echoed by the terminal (cat writes it back).
+    void typing() {
+        TerminalSession s;
+        QVERIFY(s.startProgram(QStringLiteral("/bin/cat"), {}, {}));
+        s.sendText(QStringLiteral("abc ñ"));
+        s.sendKey(VTERM_KEY_ENTER);
+        QTRY_COMPARE(s.text(0, 0, 1, s.columns()), QStringLiteral("abc ñ\nabc ñ"));
+        // Ctrl+C: SIGINT, and cat ends.
+        QSignalSpy finished(&s, &TerminalSession::finished);
+        s.sendText(QStringLiteral("c"), 4);
+        QTRY_COMPARE(finished.size(), 1);
+    }
+
+    // The program learns the size of the terminal.
+    void size() {
+        TerminalSession s;
+        s.resize(30, 100);
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("stty size; read x; stty size")}, {}));
+        QTRY_VERIFY(s.screenText().startsWith(QStringLiteral("30 100")));
+        s.resize(20, 60);
+        s.sendKey(VTERM_KEY_ENTER);
+        QTRY_VERIFY2(s.screenText().contains(QStringLiteral("20 60")), qPrintable(s.screenText()));
+    }
+
+    void scrollback() {
+        TerminalSession s;
+        s.resize(10, 40);
+        QSignalSpy back(&s, &TerminalSession::scrolledBack);
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("i=1; while [ $i -le 100 ]; do echo line $i; i=$((i+1)); done")}, {}));
+        QTRY_VERIFY(s.screenText().contains(QStringLiteral("line 100")));
+        QVERIFY(s.scrollbackLines() >= 90);
+        QVERIFY(!back.isEmpty());
+        QCOMPARE(s.text(-s.scrollbackLines(), 0, -s.scrollbackLines(), 40), QStringLiteral("line 1"));
+    }
+
+    void title() {
+        TerminalSession s;
+        QSignalSpy titled(&s, &TerminalSession::titleChanged);
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("printf '\\033]0;Building PlumaCode\\007'; sleep 1")}, {}));
+        QTRY_COMPARE(s.title(), QStringLiteral("Building PlumaCode"));
+        QCOMPARE(titled.size(), 1);
+    }
+
+    // In the folder asked for, with TERM and the shell's environment.
+    void environment() {
+        QTemporaryDir dir;
+        TerminalSession s;
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("pwd; echo $TERM $TERM_PROGRAM")}, dir.path()));
+        QTRY_VERIFY(s.screenText().contains(QStringLiteral("xterm-256color PlumaCode")));
+        QVERIFY2(s.screenText().contains(QFileInfo(dir.path()).canonicalFilePath()) || s.screenText().contains(dir.path()), qPrintable(s.screenText()));
+    }
+
+    // Closing it hangs the shell up.
+    void hangUp() {
+        auto* s = new TerminalSession;
+        QVERIFY(s->startProgram(QStringLiteral("/bin/sleep"), {QStringLiteral("100")}, {}));
+        QTRY_COMPARE(s->foregroundProgram(), QStringLiteral("sleep"));
+        Pty* pty = s->findChild<Pty*>();
+        QVERIFY(pty);
+        const pid_t pid = pid_t(pty->pid());
+        QVERIFY(::kill(pid, 0) == 0);
+        delete s;
+        QVERIFY(::kill(pid, 0) != 0);
+    }
+
+    // A paste the program asked to know (bracketed), lines ending in Enter.
+    void bracketedPaste() {
+        TerminalSession s;
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("printf '\\033[?2004h'; stty -echo; od -c | head -3")}, {}));
+        QTest::qWait(200);
+        s.paste(QStringLiteral("a\nb"));
+        s.sendText(QStringLiteral("d"), 4);  // Ctrl+D: the line so far
+        s.sendText(QStringLiteral("d"), 4);  // and the end
+        QTRY_VERIFY2(s.screenText().contains(QStringLiteral("[   2   0   0   ~   a  \\n   b 033   [   2   0   1   ~")),
+                     qPrintable(s.screenText()));
+    }
+
+    void view() {
+        TerminalSession s;
+        QVERIFY(s.startProgram(QStringLiteral("/bin/cat"), {}, {}));
+        TerminalView v(&s);
+        v.setAppearance(plumacode::Theme{}, {}, 13);
+        v.resize(500, 300);
+        v.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&v));
+        // Its size in cells, to the program.
+        QCOMPARE(s.columns(), int((v.viewport()->width() - 8) / v.cellSize().width()));
+        QCOMPARE(s.rows(), int((v.viewport()->height() - 8) / v.cellSize().height()));
+        QTest::keyClicks(&v, QStringLiteral("hi"));
+        QTest::keyClick(&v, Qt::Key_Return);
+        QTRY_COMPARE(s.text(0, 0, 1, s.columns()), QStringLiteral("hi\nhi"));
+        // Tab goes to the program, not to the next widget.
+        QTest::keyClick(&v, Qt::Key_Tab);
+        QTest::keyClick(&v, Qt::Key_Return);
+        QTRY_VERIFY(s.text(2, 0, 2, s.columns()).isEmpty() && s.cursorRow() == 4);
+        // Selected with the mouse and copied.
+        v.selectAll();
+        QVERIFY(v.selectedText().startsWith(QStringLiteral("hi\nhi")));
+        v.copy();
+        QVERIFY(QGuiApplication::clipboard()->text().startsWith(QStringLiteral("hi\nhi")));
+        // Pasted.
+        QGuiApplication::clipboard()->setText(QStringLiteral("pasted"));
+        v.paste();
+        QTest::keyClick(&v, Qt::Key_Return);
+        QTRY_VERIFY(s.screenText().contains(QStringLiteral("pasted\npasted")));
+        // Control and a letter: its control code (Ctrl+D ends cat at the start of a line).
+        QSignalSpy finished(&s, &TerminalSession::finished);
+#if defined(Q_OS_MACOS)
+        QTest::keyClick(&v, Qt::Key_D, Qt::MetaModifier);
+#else
+        QTest::keyClick(&v, Qt::Key_D, Qt::ControlModifier);
+#endif
+        QTRY_COMPARE(finished.size(), 1);
+        if (const QString dir = qEnvironmentVariable("PLUMACODE_SHOTS"); !dir.isEmpty()) v.grab().save(dir + QStringLiteral("/terminal.png"));
+    }
+
+    // The bytes keys send: as other terminals, never CSI u sequences shells cannot read.
+    void keyBytes() {
+        TerminalSession s;
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("stty raw -echo; head -c 6 | od -An -c")}, {}));
+        TerminalView v(&s);
+        v.resize(500, 300);
+        v.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&v));
+        QTest::qWait(200);
+#if defined(Q_OS_MACOS)
+        const Qt::KeyboardModifier control = Qt::MetaModifier;
+#else
+        const Qt::KeyboardModifier control = Qt::ControlModifier;
+#endif
+        QTest::keyClick(&v, Qt::Key_BracketLeft, control);         // Escape, as vim users type it
+        QTest::keyClick(&v, Qt::Key_Return, Qt::ShiftModifier);    // \r
+        QTest::keyClick(&v, Qt::Key_Backspace, Qt::ShiftModifier); // 177
+        QTest::keyClick(&v, Qt::Key_A, control);                   // 001
+        QTest::keyClick(&v, Qt::Key_M, control);                   // \r
+        QTest::keyClick(&v, Qt::Key_Tab, Qt::ShiftModifier);       // ESC [ Z: one byte short, a 7th never comes
+        QTRY_VERIFY2(s.screenText().contains(QStringLiteral("033  \\r 177 001  \\r 033")), qPrintable(s.screenText()));
+    }
+
+    // The shell ends while a job it left in the background keeps the terminal open: its tab
+    // goes anyway.
+    void endsWithAJobBehind() {
+        TerminalSession s;
+        QSignalSpy finished(&s, &TerminalSession::finished);
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("sleep 30 & exit 3")}, {}));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 5000);
+        QCOMPARE(finished.first().first().toInt(), 3);
+    }
+
+    // Looking back in the scrollback, new output does not move what is shown.
+    void viewScrollback() {
+        TerminalSession s;
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"),
+                               {QStringLiteral("-c"), QStringLiteral("i=1; while [ $i -le 60 ]; do echo line $i; i=$((i+1)); done; read x; "
+                                                                     "i=1; while [ $i -le 5 ]; do echo more $i; i=$((i+1)); done; sleep 5")},
+                               {}));
+        TerminalView v(&s);
+        v.setAppearance(plumacode::Theme{}, {}, 13);
+        v.resize(400, 200);
+        v.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&v));
+        QTRY_VERIFY(s.screenText().contains(QStringLiteral("line 60")));
+        QVERIFY(s.scrollbackLines() > 20);
+        v.verticalScrollBar()->setValue(0);  // the top
+        QCOMPARE(v.scrolledBack(), s.scrollbackLines());
+        const int back = v.scrolledBack();
+        s.sendKey(VTERM_KEY_ENTER);
+        QTRY_VERIFY(s.screenText().contains(QStringLiteral("more 5")));
+        QVERIFY(v.scrolledBack() > back);  // the same lines in view
+        QCOMPARE(v.verticalScrollBar()->value(), 0);
+        // A key: back to the bottom.
+        QTest::keyClick(&v, Qt::Key_X);
+        QCOMPARE(v.scrolledBack(), 0);
+    }
+
+    // TM-02: in the panel, at any side, among the documents and back, its shell the same.
+    void inTheWindow() {
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        plumacode::Terminals* terminals = w.terminals();
+        TerminalView* view = terminals->newTerminal();
+        QVERIFY(view);
+        QDockWidget* dock = terminals->dock();
+        QVERIFY(dock->isVisible());
+        QCOMPARE(w.dockWidgetArea(dock), Qt::BottomDockWidgetArea);
+        QTRY_VERIFY(view->hasFocus());
+        TerminalSession* session = view->session();
+        const qint64 pid = session->findChild<Pty*>()->pid();
+        // Typed before the prompt is out, the echo of a command may come before the prompt and
+        // its output after it, on the prompt's line: quoted, the output is not in the echo.
+        session->sendText(QStringLiteral("echo o''ne\r"));
+        // All of it, the scrollback too: the panel may have only a few rows.
+        auto all = [session] { return session->text(-session->scrollbackLines(), 0, session->rows() - 1, session->columns()); };
+        QTRY_VERIFY2_WITH_TIMEOUT(all().contains(QStringLiteral("one")),
+                                  qPrintable(QStringLiteral("%1x%2:\n%3").arg(session->rows()).arg(session->columns()).arg(all())), 10000);
+
+        // The commands, by their ids.
+        w.commands().action(QStringLiteral("terminal_panel_left"))->trigger();
+        QCOMPARE(w.dockWidgetArea(dock), Qt::LeftDockWidgetArea);
+        w.commands().action(QStringLiteral("terminal_panel_top"))->trigger();
+        QCOMPARE(w.dockWidgetArea(dock), Qt::TopDockWidgetArea);
+        w.commands().action(QStringLiteral("terminal_panel_right"))->trigger();
+        QCOMPARE(w.dockWidgetArea(dock), Qt::RightDockWidgetArea);
+        QCOMPARE(terminals->views().size(), 1);  // the same terminal
+
+        // Among the documents.
+        view->setFocus();
+        w.commands().action(QStringLiteral("terminal_to_tab"))->trigger();
+        QVERIFY(!terminals->inPanel(view));
+        QVERIFY(!dock->isVisible());
+        auto* group = qobject_cast<QTabWidget*>(view->parentWidget()->parentWidget());
+        QVERIFY(group);
+        QCOMPARE(group->currentWidget(), view);
+        QCOMPARE(view->session(), session);
+        QCOMPARE(session->findChild<Pty*>()->pid(), pid);
+        session->sendText(QStringLiteral("echo t''wo\r"));
+        QTRY_VERIFY(all().contains(QStringLiteral("two")));
+
+        // Back to the panel.
+        w.commands().action(QStringLiteral("terminal_to_panel"))->trigger();
+        QVERIFY(terminals->inPanel(view));
+        QVERIFY(dock->isVisible());
+        QCOMPARE(group->indexOf(view), -1);
+        QVERIFY(all().contains(QStringLiteral("two")));
+
+        // Toggle: hidden, shown.
+        view->setFocus();
+        QTRY_VERIFY(view->hasFocus());
+        w.commands().action(QStringLiteral("toggle_terminal"))->trigger();
+        QVERIFY(!dock->isVisible());
+        w.commands().action(QStringLiteral("toggle_terminal"))->trigger();
+        QVERIFY(dock->isVisible());
+
+        // The shell ends (exit): its terminal goes.
+        QPointer<TerminalView> gone(view);
+        session->sendText(QStringLiteral("exit\r"));
+        QTRY_VERIFY(!gone);
+        QVERIFY(terminals->views().isEmpty());
+        QVERIFY(!dock->isVisible());
+        QVERIFY(::kill(pid_t(pid), 0) != 0);
+    }
+
+    // TM-02: Move to Editor Tabs takes the panel's terminal, at any side, wherever the focus is,
+    // also with another terminal already among the documents.
+    void toTabFromAnySide() {
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        plumacode::Terminals* terminals = w.terminals();
+        QAction* toTab = w.commands().action(QStringLiteral("terminal_to_tab"));
+        // One among the documents already, the last focused.
+        TerminalView* first = terminals->newTerminal();
+        QVERIFY(first);
+        toTab->trigger();
+        QVERIFY(!terminals->inPanel(first));
+        first->setFocus();
+        QTRY_VERIFY(first->hasFocus());
+        for (const char* side : {"terminal_panel_top", "terminal_panel_left", "terminal_panel_right", "terminal_panel_bottom"}) {
+            w.commands().action(QString::fromLatin1(side))->trigger();  // a new one there
+            TerminalView* view = qobject_cast<TerminalView*>(terminals->dock()->findChild<QTabWidget*>()->currentWidget());
+            QVERIFY2(view && terminals->inPanel(view), side);
+            QVERIFY(view != first);
+            // The focus back among the documents, on the first terminal.
+            qobject_cast<QTabWidget*>(first->parentWidget()->parentWidget())->setCurrentWidget(first);
+            first->setFocus();
+            QTRY_VERIFY(first->hasFocus());
+            toTab->trigger();
+            QVERIFY2(!terminals->inPanel(view), side);
+            QVERIFY(!terminals->dock()->isVisible());
+        }
+    }
+
+    // TM-02: the side of the panel is kept with the window's session.
+    void sideRemembered() {
+        MainWindow::Workspace saved;
+        {
+            MainWindow w;
+            w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w));
+            QCOMPARE(w.workspace().terminalSide, QString());
+            w.commands().action(QStringLiteral("terminal_panel_left"))->trigger();
+            saved = w.workspace();
+            QCOMPARE(saved.terminalSide, QStringLiteral("left"));
+        }
+        MainWindow w;
+        w.restoreWorkspace(saved);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.terminals()->newTerminal());
+        QCOMPARE(w.dockWidgetArea(w.terminals()->dock()), Qt::LeftDockWidgetArea);
+    }
+
+    // A terminal tab closed from its group: its shell hung up.
+    void closeTab() {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        plumacode::Terminals* terminals = w.terminals();
+        TerminalView* view = terminals->newTerminal();
+        QVERIFY(view);
+        const qint64 pid = view->session()->findChild<Pty*>()->pid();
+        terminals->moveToTab(view);
+        auto* group = qobject_cast<QTabWidget*>(view->parentWidget()->parentWidget());
+        QVERIFY(group);
+        QPointer<TerminalView> gone(view);
+        emit group->tabCloseRequested(group->indexOf(view));
+        QTRY_VERIFY(!gone);
+        QTRY_VERIFY(::kill(pid_t(pid), 0) != 0);
+        QCOMPARE(group->indexOf(gone), -1);
+    }
+};
+
+QTEST_MAIN(TestTerminal)
+#include "tst_terminal.moc"
