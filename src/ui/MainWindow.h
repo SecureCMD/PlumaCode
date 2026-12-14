@@ -675,7 +675,9 @@ private:
     bool tasksRead_ = false;
     QString tasksPath_;                     // the file last read,
     std::optional<QByteArray> tasksContent_;  // and what it had (none: no file)
+    QString lastTask_;  // TK-02: the one run last, for Run Last Task
     void loadTasks();
+    void updateLastTaskAction();
     void fillTasksMenu(QMenu* menu);
     void configureTasks();
 
@@ -684,6 +686,8 @@ public:
     const QList<tasks::Task>& tasks() const { return tasks_; }
     // Runs the task of that name; false if there is none (or no terminal on this system).
     bool runTask(const QString& name);
+    // TK-02: the task run last, again (while the folder still has it).
+    bool runLastTask();
 
 private:
     QTreeWidget* outlineTree_ = nullptr;
