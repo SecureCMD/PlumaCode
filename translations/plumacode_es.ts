@@ -852,6 +852,10 @@
         <source>It could not be moved to the Trash.</source>
         <translation>No se ha podido mover a la papelera.</translation>
     </message>
+    <message>
+        <source>A folder cannot be copied into itself.</source>
+        <translation>Una carpeta no se puede copiar dentro de sí misma.</translation>
+    </message>
 </context>
 <context>
     <name>FileTreeModel</name>
@@ -7865,6 +7869,74 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>“%1” was not deleted: %2</source>
         <translation>«%1» no se ha borrado: %2</translation>
+    </message>
+    <message>
+        <source>Files from this computer cannot be copied to a server yet.</source>
+        <translation>Todavía no se pueden copiar archivos de este ordenador a un servidor.</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>D&amp;uplicate</source>
+        <translation>&amp;Duplicar</translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Items to &amp;Trash</source>
+        <translation>
+            <numerusform>Mover %n elemento a la &amp;papelera</numerusform>
+            <numerusform>Mover %n elementos a la &amp;papelera</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Dele&amp;te %n Items…</source>
+        <translation>
+            <numerusform>&amp;Borrar %n elemento…</numerusform>
+            <numerusform>&amp;Borrar %n elementos…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copy &amp;Paths</source>
+        <translation>Copiar las r&amp;utas</translation>
+    </message>
+    <message>
+        <source>Copy Relative Pat&amp;hs</source>
+        <translation>Copiar las rutas re&amp;lativas</translation>
+    </message>
+    <message>
+        <source>%1 copy</source>
+        <translation>%1 copia</translation>
+    </message>
+    <message>
+        <source>%1 copy %2</source>
+        <translation>%1 copia %2</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Mover</translation>
+    </message>
+    <message>
+        <source>“%1” cannot go into itself.</source>
+        <translation>«%1» no puede ir dentro de sí mismo.</translation>
+    </message>
+    <message>
+        <source>“%1”: %2</source>
+        <translation>«%1»: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Move the %n selected items to the Trash?</source>
+        <translation>
+            <numerusform>¿Mover el elemento seleccionado a la papelera?</numerusform>
+            <numerusform>¿Mover los %n elementos seleccionados a la papelera?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete the %n selected items?</source>
+        <translation>
+            <numerusform>¿Borrar el elemento seleccionado?</numerusform>
+            <numerusform>¿Borrar los %n elementos seleccionados?</numerusform>
+        </translation>
     </message>
 </context>
 <context>

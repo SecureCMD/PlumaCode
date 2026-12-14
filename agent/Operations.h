@@ -27,6 +27,7 @@ void removeFile(Output& out, uint32_t id, Reader& in);
 void makeFolder(Output& out, uint32_t id, Reader& in);
 void rename(Output& out, uint32_t id, Reader& in);
 void removeTree(Output& out, uint32_t id, Reader& in);
+void copyTree(Output& out, uint32_t id, Reader& in);
 void findInFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);
 // GT-44 (RunGit.cpp): the server's git, its output sent as it comes.
 void runGit(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);
