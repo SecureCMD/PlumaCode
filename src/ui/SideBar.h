@@ -6,13 +6,18 @@
 #include <QColor>
 #include <QHash>
 #include <QModelIndex>
+#include <QPointer>
 #include <QString>
 #include <QWidget>
+
+#include <functional>
 
 #include "search/FileIndexer.h"
 
 class FileTreeModel;
+class QDialog;
 class QLabel;
+class QMenu;
 class QTreeView;
 
 // F-08: the open folder as a tree, at the left of the window. Folders come first; the
@@ -45,6 +50,19 @@ public:
     // again (each once it is listed; those that are gone are skipped).
     QStringList expandedFolders() const;
     void expandFolders(const QStringList& relative);
+    // FT-01: the tree's file operations, as its context menu has them. New File and New Folder
+    // ask for a name in `folder` (the new file opens); Rename asks for the new one; Delete asks
+    // first (this machine's go to the Trash; a server's are gone). Each answers in its dialog,
+    // which stays open on a failure, then shows what it made.
+    void newFile(const QString& folder);
+    void newFolder(const QString& folder);
+    void rename(const QString& path);
+    void remove(const QString& path);
+    // The dialog asking for a name or confirming a deletion, while it is open (for the tests).
+    QDialog* dialog() const { return dialog_; }
+    // The context menu for `path` (the root's, for the empty space below the files).
+    void fillMenu(QMenu* menu, const QString& path, bool folder);
+
     // DG-12: the git status of the folder's files (FileTreeModel::setStatus()).
     void setStatus(const QHash<QString, QChar>& status, const QColor& modified, const QColor& added);
 
@@ -56,6 +74,9 @@ signals:
     void openRepositoryRequested(const QString& path);
     // The root folder's entries are loaded (after setRoot()).
     void rootLoaded();
+    // FT-01: the tree renamed or moved `from` (a file or a folder) to `to`; deleted `path`.
+    void renamed(const QString& from, const QString& to);
+    void removed(const QString& path);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -63,6 +84,14 @@ protected:
 private:
     void activate(const QModelIndex& index);
     void select(const QString& path);
+    // Shows `path` once `folder` (its folder, which the tree changed) is listed again.
+    void showAfter(const QString& folder, const QString& path);
+    void askName(const QString& title, const QString& label, const QString& name, int selectTo,
+                 std::function<void(const QString& name, std::function<void(QString error)> answer)> act);
+
+    QPointer<QDialog> dialog_;
+    QString showFolder_;   // showAfter()
+    QString showPath_;
 
     QString root_;
     QStringList repositoryRoots_;

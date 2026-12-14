@@ -402,6 +402,29 @@ private slots:
         QVERIFY(wait(created));
         QCOMPARE(created->code, FileResult::Exists);
 
+        // FT-01: a folder; renaming, never over something; deleting a folder with all it has.
+        auto run = [&](auto op) {
+            std::optional<FileResult> result;
+            op([&](FileResult r) { result = r; });
+            return wait(result) ? *result : FileResult::failed(FileResult::Other, QStringLiteral("no answer"));
+        };
+        QVERIFY(run([&](auto done) { fs->makeFolder(path(d, QStringLiteral("lib")), this, done); }).ok());
+        QVERIFY(QFileInfo(root_ + QStringLiteral("/lib")).isDir());
+        QCOMPARE(run([&](auto done) { fs->makeFolder(path(d, QStringLiteral("lib")), this, done); }).code, FileResult::Exists);
+        QVERIFY(run([&](auto done) { fs->rename(path(d, QStringLiteral("src/new.h")), path(d, QStringLiteral("lib/old.h")), this, done); }).ok());
+        QVERIFY(QFileInfo::exists(root_ + QStringLiteral("/lib/old.h")));
+        QVERIFY(!QFileInfo::exists(root_ + QStringLiteral("/src/new.h")));
+        QCOMPARE(run([&](auto done) { fs->rename(path(d, QStringLiteral("README.md")), path(d, QStringLiteral("fresh.txt")), this, done); }).code,
+                 FileResult::Exists);
+        QVERIFY(QFileInfo::exists(root_ + QStringLiteral("/README.md")));
+        QVERIFY(writeFile(root_ + QStringLiteral("/lib/deep/er/x.txt"), "x"));
+        QVERIFY(QFile::link(root_ + QStringLiteral("/src"), root_ + QStringLiteral("/lib/link")));
+        QVERIFY(run([&](auto done) { fs->remove(path(d, QStringLiteral("lib")), this, done); }).ok());
+        QVERIFY(!QFileInfo::exists(root_ + QStringLiteral("/lib")));
+        QVERIFY(QFileInfo::exists(root_ + QStringLiteral("/src/main.cpp")));  // the link's target stays
+        QCOMPARE(run([&](auto done) { fs->remove(path(d, QStringLiteral("lib")), this, done); }).code, FileResult::NotFound);
+        QVERIFY(!fs->canTrash());
+
         // A path of another server is refused.
         created.reset();
         fs->createFile(path(QStringLiteral("server-b"), QStringLiteral("x")), this, [&](FileResult r) { created = r; });
