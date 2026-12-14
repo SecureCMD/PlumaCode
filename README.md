@@ -197,6 +197,26 @@ empty, as VS Code does) (Cmd/Ctrl+K, Cmd/Ctrl+B hides it). Folders and files mat
 `folderExcludePatterns` and `fileExcludePatterns` in the settings are left out. The folder is
 remembered with the session.
 
+**Files in the tree:** right-click a file or a folder (or the empty space below them, to work on
+the folder itself) for **New File…**, **New Folder…**, **Rename…** (F2), **Move to Trash**
+(Delete, or Cmd/Ctrl+Backspace), **Copy Path**, **Copy Relative Path** and **Reveal in Finder**
+(Show in Explorer, Open Containing Folder). A new file opens at once; a renamed file that is open
+keeps its tab, now under its new name (a renamed folder's files too). In a folder on a server
+there is no Trash: **Delete…** says so, and deletes for good.
+
+Drag files and folders onto a folder to move them there; hold Option (Ctrl on Windows and Linux)
+to copy them instead. Nothing is ever replaced: what has a name that is taken stays, and you are
+told. Cmd/Ctrl-click or Shift-click selects several, to drag, delete or duplicate together.
+**Duplicate** makes `name copy.ext` beside each (`name copy 2.ext` when that is taken). Files
+dropped on the tree from Finder or Explorer are copied into the folder under the pointer (on a
+server's folder too: they are sent there, folders with all they have); dragged from the tree to an
+editor, they open.
+
+**Undo** (Cmd/Ctrl+Z with the focus in the tree, or first in its right-click menu) takes back the
+tree's last operation, then the one before: a move or rename goes back, what was made (new,
+duplicated, copied) goes to the Trash, and what went to the Trash comes back. On a server, undoing
+what was made deletes it for good, so it asks first; a server's deletions cannot be undone.
+
 **Find → Goto Anything…** (Cmd/Ctrl+P) opens any file of the folder, or any open document, by
 typing part of its path: `sbar` for `src/ui/SideBar.cpp`. Add `:42` to open it at line 42,
 or type only `:42` to go to that line of the current document. Files that `.gitignore`
@@ -295,6 +315,9 @@ stays open when the command ends, with its output. The focus stays where it was.
 the folder or absolute; `"platform"` (`"macos"`, `"windows"`, `"linux"` or a list) keeps a task
 to some systems. The file is read again when it changes, and its problems are shown in the
 window.
+
+The tasks are in the command palette too (`Run Task: Server`), and **Terminal → Run Last Task**
+(Ctrl+F5, Command+F5 on macOS) runs again the one run last.
 
 ## Markdown
 
@@ -844,6 +867,7 @@ for macOS next to it; commit the results.
 | `tst_resultfilter` | Filters on Find in Files' results: how they are written (`+`, `path:`, `/regex/i`), a path's text at a name's start, and one after another |
 | `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session; the entropy map, statistics and strings; what a screen reader hears; a PNG's structure in the tree and on the bytes; a base address, following pointers back and forth; bits typed one at a time, byte colours, the bytes changed since saving; converting into a new document, XOR keys and their window, inserting files, saving the selection, patches made and applied; Intel HEX opened at its address and exported as S-records; character tables in the text column, find and the session, relative search and its window; the bytes as an image in each mode, clicks and edits; two files aligned (runs one by one from either side, scrolling through the alignment, aligning again after an edit, offset by offset over the limit); the disassembly tab (an executable from its entry point, an architecture chosen, Go to Target with and without a base address); YARA rules over the file and the selection, their window and the bookmarks of their matches; templates of one's own from the window's folders (by their magic), by hand, and with errors |
 | `tst_remotewindow` (HX-21) | A large binary file on a server read as it is shown: blocks asked for and arriving, editing reading the rest, saving, reloading, finding after reading it all |
+| `tst_remotewindow` (FT-03) | Files and folders of this machine copied into a server's folder (a taken name gets "copy"), and undone after asking |
 | `tst_hextools` | The hex editor's tools: binary alignment (insertions, deletions and changes at random cover both files in order; periodic data; 32 MB in a moment; cancelling); the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
 | `tst_hexcodecs` | Decompressing data other programs made (zlib, deflate, gzip, xz, LZMA), cut short and damaged; every codec both ways; output limits against small files that expand hugely; IPS patches (run-length records, truncation, the "EOF" offset) and BPS ones (from a buffer with moved bytes, random changes, the wrong original, damage); XOR keys of one byte and from known text; disassembly in every architecture (all bytes covered, jump and call targets) and the test's own executable from its entry point; Intel HEX and S-record read (Wikipedia's examples, extended addresses, gaps, errors by line) and written; character tables and relative search across blocks |
 | `tst_svgcss` | SVG rewritten so that Qt draws it as a browser does: CSS custom properties with fallbacks and nesting, light and dark `prefers-color-scheme` styles, colours with alpha as an opacity, `feDropShadow` expanded, stray `<clipPath>`s into `<defs>`, simple class rules into each element's style; plain SVG untouched |
@@ -872,7 +896,7 @@ for macOS next to it; commit the results.
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
 | `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, the session (including 1.0's), and tabs that do not fit (the list at the end of the bar, reordering, dragging back to the bar) |
 | `tst_windows` | Several windows: new windows, open in a new window, Open Folder in a new window unless the window is empty, each path from the system to its window (loose files and folders to a new one), shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
-| `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file |
+| `tst_sidebar` | The side bar: opening a folder (menu, command line, session), folders first without the excluded ones, opening files with a click or Enter, hiding, revealing the current file; making, renaming and deleting files and folders from its menu (an empty folder's too), the open documents following; several selected, moved (never over another, never into itself), duplicated, copied, deleted with one question, and files dropped from another program; undo, the last first, with Cmd/Ctrl+Z in the tree |
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |
 | `tst_imagepreview` | SVG and other image files open in the preview, over the code or the hex editor; Cmd/Ctrl+E goes back and forth; the preview shows unsaved edits and follows the text; zoom, fit and actual size; broken files say so; a reload keeps the mode; `"imagePreview": false` |
@@ -888,7 +912,7 @@ for macOS next to it; commit the results.
 | `tst_lineindex` | The lines of a file too large to read whole, counted on another thread: the line of a position and the start of a line as the plain text says, before and after random edits; for JSON, whether each 64 KB point is inside a string |
 | `tst_largeview` | The large file view: rows the same wherever their layout starts (in a line of 300 KB, with wide and invalid characters), typing, deleting, undo and redo, the keys, find, go to line, saving a block at a time; 200 MB open, jump and type at once; typing in a minified line of 50 MB under 16 ms |
 | `tst_smoothscroll` | Scrolling by pixels with a trackpad and in a few frames with a wheel, back to whole lines on a key or another scroll, the focus coming back without moving the view, and what a frame costs |
-| `tst_terminal` | The terminal: a shell's output, keys and their bytes, size, scrollback, title, bracketed paste, a program ending with a job behind; in the window, the panel at every side, among the documents and back with the same shell, the right-click menus, closing; tasks run by their keys in a terminal of their own, again in the same one (what still runs stopped first), the file read again when it changes, and Configure Tasks |
+| `tst_terminal` | The terminal: a shell's output, keys and their bytes, size, scrollback, title, bracketed paste, a program ending with a job behind; in the window, the panel at every side, among the documents and back with the same shell, the right-click menus, closing; tasks run by their keys in a terminal of their own, again in the same one (what still runs stopped first), the file read again when it changes, Configure Tasks, the tasks in the command palette and the last one run again |
 | `tst_jsonformat` | Format and Minify JSON: only whitespace moves (strings, escapes, comments, words kept apart), empty containers, JSON Lines, unbalanced brackets and unended strings refused with their line, a round trip, cancelling |
 | `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown; Format JSON offered for it, cancelled, undone in one step, refused when broken; a file too large for the memory asks first (large file view, hex editor, as text, or not), and the large file view from the window (Edit menu, find, go to line, save, back to the code editor) |
 | `plumamd_bench`, `startup_smoke` | Performance targets |

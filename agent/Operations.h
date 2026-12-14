@@ -23,6 +23,11 @@ void readRange(Output& out, uint32_t id, Reader& in);
 void writeFile(Output& out, uint32_t id, Reader& in);
 void createFile(Output& out, uint32_t id, Reader& in);
 void removeFile(Output& out, uint32_t id, Reader& in);
+// FT-01: the file tree's New Folder, Rename and Delete.
+void makeFolder(Output& out, uint32_t id, Reader& in);
+void rename(Output& out, uint32_t id, Reader& in);
+void removeTree(Output& out, uint32_t id, Reader& in);
+void copyTree(Output& out, uint32_t id, Reader& in);
 void findInFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);
 // GT-44 (RunGit.cpp): the server's git, its output sent as it comes.
 void runGit(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);

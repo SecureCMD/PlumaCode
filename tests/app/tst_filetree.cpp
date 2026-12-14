@@ -68,6 +68,10 @@ public:
     void writeFile(const QString&, const QByteArray&, const std::optional<plumacode::FileInfo>&, QObject*,
                    WriteCallback) override {}
     void createFile(const QString&, QObject*, DoneCallback) override {}
+    void makeFolder(const QString&, QObject*, DoneCallback) override {}
+    void rename(const QString&, const QString&, QObject*, DoneCallback) override {}
+    void remove(const QString&, QObject*, DoneCallback) override {}
+    void copy(const QString&, const QString&, QObject*, DoneCallback) override {}
     FileWatcher* createWatcher(QObject* parent) override {
         auto* w = new Watcher(parent);
         watchers.append(w);

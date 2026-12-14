@@ -6,14 +6,30 @@
 // with the session.
 
 #include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMimeData>
+#include <QDropEvent>
+#include <QUrl>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTimer>
 #include <QSplitter>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeView>
 
+#include <Scintilla.h>
+
 #include "app/SessionStore.h"
+#include "editor/EditorView.h"
 #include "app/SettingsStore.h"
 #include "search/FileIndexer.h"
 #include "ui/DocumentTab.h"
@@ -227,6 +243,348 @@ private slots:
         w2.restoreWorkspace({other, true, 200});
         QVERIFY(w2.folder().isEmpty());
         QVERIFY(!w2.sideBar());
+    }
+
+    // FT-01: an empty folder's files made, renamed and deleted from the tree's menu; the open
+    // documents follow.
+    void fileOperations() {
+        const QString root = dir_.filePath(QStringLiteral("empty-%1").arg(++count_));
+        QVERIFY(QDir().mkpath(root));
+        Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFolder(root));
+        SideBar* bar = w.sideBar();
+        QTreeView* tree = bar->tree();
+        QTRY_VERIFY(rows(bar, tree->rootIndex()).isEmpty());
+
+        // A right-click below the files (all there is): the root's menu.
+        QStringList shown;
+        QTimer::singleShot(100, [&shown] {
+            if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+                for (QAction* a : menu->actions())
+                    if (!a->isSeparator()) shown << a->text();
+                menu->close();
+            }
+        });
+        emit tree->customContextMenuRequested(QPoint(10, tree->viewport()->height() - 10));
+        QVERIFY2(shown.contains(QStringLiteral("New &File…")) && shown.contains(QStringLiteral("New Fol&der…")), qPrintable(shown.join(u',')));
+        QVERIFY(!shown.contains(QStringLiteral("&Rename…")));  // not the root
+
+        auto menuOf = [bar](const QString& path, bool folder) {
+            auto* menu = new QMenu;
+            bar->fillMenu(menu, path, folder);
+            return menu;
+        };
+        auto trigger = [&menuOf](const QString& path, bool folder, const QString& text) {
+            std::unique_ptr<QMenu> menu(menuOf(path, folder));
+            for (QAction* a : menu->actions())
+                if (a->text() == text) {
+                    a->trigger();
+                    return true;
+                }
+            return false;
+        };
+        // Types `name` in the open name dialog and presses OK; its error after, if any.
+        auto answer = [bar](const QString& name) -> QString {
+            QDialog* dialog = bar->dialog();
+            if (!dialog) return QStringLiteral("no dialog");
+            dialog->findChild<QLineEdit*>()->setText(name);
+            dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            (void)QTest::qWaitFor([bar] {
+                return !bar->dialog() || bar->dialog()->findChild<QLabel*>(QStringLiteral("error"))->isVisible() ||
+                       bar->dialog()->findChild<QLineEdit*>()->isEnabled();
+            }, 5000);
+            QTest::qWait(50);
+            if (!bar->dialog()) return {};
+            auto* error = bar->dialog()->findChild<QLabel*>(QStringLiteral("error"));
+            return error->isVisible() ? error->text() : QStringLiteral("still open");
+        };
+
+        // New File: made, opened, shown in the tree.
+        QVERIFY(trigger(root, true, QStringLiteral("New &File…")));
+        QVERIFY(bar->dialog());
+        QVERIFY(!answer(QStringLiteral("a/b")).isEmpty());  // not a name: the dialog stays
+        QVERIFY(!answer(QStringLiteral("..")).isEmpty());
+        QCOMPARE(answer(QStringLiteral("notes.md")), QString());
+        QVERIFY(QFileInfo(root + QStringLiteral("/notes.md")).isFile());
+        QCOMPARE(w.currentDocument()->path(), root + QStringLiteral("/notes.md"));
+        QTRY_COMPARE(rows(bar, tree->rootIndex()), QStringList{QStringLiteral("notes.md")});
+        QTRY_COMPARE(tree->currentIndex(), bar->indexOf(root + QStringLiteral("/notes.md")));
+        // Taken: told, nothing made.
+        QVERIFY(trigger(root, true, QStringLiteral("New &File…")));
+        QVERIFY(answer(QStringLiteral("notes.md")).contains(QStringLiteral("notes.md")));
+        bar->dialog()->close();
+
+        // New Folder, and a file in it from its menu.
+        QVERIFY(trigger(root, true, QStringLiteral("New Fol&der…")));
+        QCOMPARE(answer(QStringLiteral("src")), QString());
+        QVERIFY(QFileInfo(root + QStringLiteral("/src")).isDir());
+        QTRY_COMPARE(rows(bar, tree->rootIndex()), (QStringList{QStringLiteral("src"), QStringLiteral("notes.md")}));
+        QVERIFY(trigger(root + QStringLiteral("/src"), true, QStringLiteral("New &File…")));
+        QCOMPARE(answer(QStringLiteral("main.py")), QString());
+        QVERIFY(QFileInfo(root + QStringLiteral("/src/main.py")).isFile());
+        QTRY_VERIFY(bar->indexOf(root + QStringLiteral("/src/main.py")).isValid());
+        QTRY_COMPARE(tree->currentIndex(), bar->indexOf(root + QStringLiteral("/src/main.py")));
+        DocumentTab* main = w.currentDocument();
+        QCOMPARE(main->path(), root + QStringLiteral("/src/main.py"));
+        // A file's menu makes new ones beside it.
+        QVERIFY(trigger(root + QStringLiteral("/src/main.py"), false, QStringLiteral("New &File…")));
+        QCOMPARE(answer(QStringLiteral("util.py")), QString());
+        QVERIFY(QFileInfo(root + QStringLiteral("/src/util.py")).isFile());
+
+        // Rename: the name without its extension selected; the open document follows.
+        DocumentTab* notes = nullptr;
+        for (DocumentTab* tab : w.documents())
+            if (tab->path().endsWith(QStringLiteral("notes.md"))) notes = tab;
+        QVERIFY(notes);
+        tree->setCurrentIndex(bar->indexOf(root + QStringLiteral("/notes.md")));
+        tree->setFocus();
+        QTest::keyClick(tree, Qt::Key_F2);
+        QVERIFY(bar->dialog());
+        QCOMPARE(bar->dialog()->findChild<QLineEdit*>()->selectedText(), QStringLiteral("notes"));
+        QVERIFY(answer(QStringLiteral("src")).contains(QStringLiteral("src")));  // taken
+        QCOMPARE(answer(QStringLiteral("todo.md")), QString());
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/todo.md")));
+        QVERIFY(!QFileInfo::exists(root + QStringLiteral("/notes.md")));
+        QCOMPARE(notes->path(), root + QStringLiteral("/todo.md"));
+        QTRY_COMPARE(rows(bar, tree->rootIndex()), (QStringList{QStringLiteral("src"), QStringLiteral("todo.md")}));
+        // A folder: the documents in it too.
+        QVERIFY(trigger(root + QStringLiteral("/src"), true, QStringLiteral("&Rename…")));
+        QCOMPARE(answer(QStringLiteral("lib")), QString());
+        QCOMPARE(main->path(), root + QStringLiteral("/lib/main.py"));
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/lib/main.py")));
+        QTRY_COMPARE(rows(bar, tree->rootIndex()), (QStringList{QStringLiteral("lib"), QStringLiteral("todo.md")}));
+        // Saved, it is written where it is now.
+        main->editor()->send(SCI_ADDTEXT, 9, reinterpret_cast<sptr_t>("print(1)\n"));
+        QVERIFY(w.save(main));
+        QFile saved(root + QStringLiteral("/lib/main.py"));
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll(), QByteArray("print(1)\n"));
+        QVERIFY(!QFileInfo::exists(root + QStringLiteral("/src")));
+
+        // Copy Relative Path.
+        QVERIFY(trigger(root + QStringLiteral("/lib/main.py"), false, QStringLiteral("Copy Relative Pat&h")));
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("lib/main.py"));
+
+        // Delete asks first; Cancel leaves it.
+        tree->setCurrentIndex(bar->indexOf(root + QStringLiteral("/todo.md")));
+        QTest::keyClick(tree, Qt::Key_Delete);
+        auto* box = qobject_cast<QMessageBox*>(bar->dialog());
+        QVERIFY(box);
+        QVERIFY(box->text().contains(QStringLiteral("todo.md")));
+        box->button(QMessageBox::Cancel)->click();
+        QTest::qWait(50);
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/todo.md")));
+#ifdef Q_OS_LINUX
+        // To the Trash (here, one of the test's own).
+        qputenv("XDG_DATA_HOME", dir_.filePath(QStringLiteral("data")).toUtf8());
+        QVERIFY(trigger(root + QStringLiteral("/lib"), true, QStringLiteral("Move to &Trash")));
+        box = qobject_cast<QMessageBox*>(bar->dialog());
+        QVERIFY(box);
+        for (QAbstractButton* b : box->buttons())
+            if (box->buttonRole(b) == QMessageBox::AcceptRole) b->click();
+        QTRY_VERIFY(!QFileInfo::exists(root + QStringLiteral("/lib")));
+        QTRY_COMPARE(rows(bar, tree->rootIndex()), QStringList{QStringLiteral("todo.md")});
+        QTRY_VERIFY(main->isMissingOnDisk());
+#endif
+    }
+
+    // FT-02: several selected; moved, copied and duplicated; a drop from another program.
+    void moveAndCopy() {
+        const QString root = dir_.filePath(QStringLiteral("move-%1").arg(++count_));
+        QVERIFY(QDir().mkpath(root + QStringLiteral("/a")));
+        QVERIFY(writeFile(root + QStringLiteral("/b.txt"), "b"));
+        QVERIFY(writeFile(root + QStringLiteral("/c.txt"), "c"));
+        Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFolder(root));
+        SideBar* bar = w.sideBar();
+        QTreeView* tree = bar->tree();
+        QTRY_COMPARE(rows(bar, tree->rootIndex()), (QStringList{QStringLiteral("a"), QStringLiteral("b.txt"), QStringLiteral("c.txt")}));
+        QVERIFY(w.openFile(root + QStringLiteral("/b.txt")));
+        DocumentTab* b = w.currentDocument();
+        auto failed = [bar]() -> QString {
+            auto* box = qobject_cast<QMessageBox*>(bar->dialog());
+            if (!box || box->objectName() != QLatin1String("fileTreeFailedDialog")) return {};
+            const QString text = box->text();
+            box->close();
+            return text;
+        };
+
+        // Several selected, with Command (Control) and a click: none opens.
+        const int before = int(w.documents().size());
+        tree->setCurrentIndex(bar->indexOf(root + QStringLiteral("/b.txt")));
+        const QRect c = tree->visualRect(bar->indexOf(root + QStringLiteral("/c.txt")));
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::ControlModifier, c.center());
+        QCOMPARE(bar->selectedPaths(), (QStringList{root + QStringLiteral("/b.txt"), root + QStringLiteral("/c.txt")}));
+        QCOMPARE(int(w.documents().size()), before);
+        // Their menu is for both.
+        {
+            QMenu menu;
+            bar->fillMenu(&menu, root + QStringLiteral("/c.txt"), false);
+            QStringList shown;
+            for (QAction* a : menu.actions()) shown << a->text();
+            QVERIFY2(shown.contains(QStringLiteral("Dupli&cate")) && !shown.contains(QStringLiteral("&Rename…")), qPrintable(shown.join(u',')));
+        }
+
+        // Moved into a folder: the open one follows.
+        bar->move(bar->selectedPaths(), root + QStringLiteral("/a"));
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/c.txt")));
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        QVERIFY(!QFileInfo::exists(root + QStringLiteral("/b.txt")));
+        QTRY_COMPARE(b->path(), root + QStringLiteral("/a/b.txt"));
+        QTRY_COMPARE(rows(bar, tree->rootIndex()), QStringList{QStringLiteral("a")});
+        // Never over another, nor into itself: told, and they stay.
+        QVERIFY(writeFile(root + QStringLiteral("/c.txt"), "other"));
+        QVERIFY(QDir().mkpath(root + QStringLiteral("/a/sub")));
+        bar->move({root + QStringLiteral("/c.txt")}, root + QStringLiteral("/a"));
+        QString told;
+        QTRY_VERIFY(!(told = failed()).isEmpty());
+        QVERIFY(told.contains(QStringLiteral("c.txt")));
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/c.txt")));
+        bar->move({root + QStringLiteral("/a")}, root + QStringLiteral("/a/sub"));
+        QTRY_VERIFY(!failed().isEmpty());
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+
+        // Duplicate: beside it, "copy", then "copy 2".
+        bar->duplicate({root + QStringLiteral("/a/b.txt")});
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b copy.txt")));
+        bar->duplicate({root + QStringLiteral("/a/b.txt")});
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b copy 2.txt")));
+        QFile copy(root + QStringLiteral("/a/b copy.txt"));
+        QVERIFY(copy.open(QIODevice::ReadOnly));
+        QCOMPARE(copy.readAll(), QByteArray("b"));
+        // A folder with all it has, from its menu.
+        {
+            QMenu menu;
+            tree->clearSelection();
+            bar->fillMenu(&menu, root + QStringLiteral("/a"), true);
+            for (QAction* a : menu.actions())
+                if (a->text() == QLatin1String("Dupli&cate")) a->trigger();
+        }
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a copy/b copy 2.txt")));
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/a copy/sub")));
+        // Copied elsewhere, it keeps its name.
+        bar->copy({root + QStringLiteral("/c.txt")}, root + QStringLiteral("/a/sub"));
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/sub/c.txt")));
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/c.txt")));
+
+        // A file dropped from another program, on a file of the folder: copied beside it.
+        const QString outside = dir_.filePath(QStringLiteral("outside-%1.txt").arg(count_));
+        QVERIFY(writeFile(outside, "out"));
+        QTRY_VERIFY(bar->indexOf(root + QStringLiteral("/a")).isValid());
+        tree->expand(bar->indexOf(root + QStringLiteral("/a")));
+        QTRY_VERIFY(bar->indexOf(root + QStringLiteral("/a/b.txt")).isValid());
+        const QPoint at = tree->visualRect(bar->indexOf(root + QStringLiteral("/a/b.txt"))).center();
+        QMimeData mime;
+        mime.setUrls({QUrl::fromLocalFile(outside)});
+        QDragEnterEvent enter(at, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(tree->viewport(), &enter);
+        QVERIFY(enter.isAccepted());
+        QDragMoveEvent moving(at, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(tree->viewport(), &moving);
+        QVERIFY(moving.isAccepted());
+        QCOMPARE(moving.dropAction(), Qt::CopyAction);
+        QDropEvent drop(at, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(tree->viewport(), &drop);
+        const QString dropped = root + QStringLiteral("/a/") + QFileInfo(outside).fileName();
+        QTRY_VERIFY(QFileInfo::exists(dropped));
+        QVERIFY(QFileInfo::exists(outside));  // copied, not moved
+
+        // Several deleted with one question.
+        tree->clearSelection();
+        tree->selectionModel()->select(bar->indexOf(root + QStringLiteral("/a copy")), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+        tree->selectionModel()->select(bar->indexOf(root + QStringLiteral("/c.txt")), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+        tree->setFocus();
+        QTest::keyClick(tree, Qt::Key_Delete);
+        auto* box = qobject_cast<QMessageBox*>(bar->dialog());
+        QVERIFY(box);
+        QVERIFY2(box->text().contains(QStringLiteral("2")), qPrintable(box->text()));
+#ifdef Q_OS_LINUX
+        qputenv("XDG_DATA_HOME", dir_.filePath(QStringLiteral("data")).toUtf8());
+        for (QAbstractButton* button : box->buttons())
+            if (box->buttonRole(button) == QMessageBox::AcceptRole) button->click();
+        QTRY_VERIFY(!QFileInfo::exists(root + QStringLiteral("/a copy")));
+        QTRY_VERIFY(!QFileInfo::exists(root + QStringLiteral("/c.txt")));
+#else
+        box->button(QMessageBox::Cancel)->click();
+#endif
+    }
+
+    // FT-03: the tree's operations undone, the last first, with Command+Z in the tree.
+    void undo() {
+        const QString root = dir_.filePath(QStringLiteral("undo-%1").arg(++count_));
+        QVERIFY(QDir().mkpath(root + QStringLiteral("/a")));
+        QVERIFY(writeFile(root + QStringLiteral("/b.txt"), "b"));
+        Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFolder(root));
+        SideBar* bar = w.sideBar();
+        QTreeView* tree = bar->tree();
+        QTRY_COMPARE(rows(bar, tree->rootIndex()), (QStringList{QStringLiteral("a"), QStringLiteral("b.txt")}));
+        QVERIFY(w.openFile(root + QStringLiteral("/b.txt")));
+        DocumentTab* b = w.currentDocument();
+        QVERIFY(!bar->canUndo());
+
+        // A move, then a move of the folder it went into: undone in the other order.
+        bar->move({root + QStringLiteral("/b.txt")}, root + QStringLiteral("/a"));
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        QTRY_VERIFY(bar->canUndo());
+        QVERIFY(QDir().mkpath(root + QStringLiteral("/c")));
+        bar->move({root + QStringLiteral("/a")}, root + QStringLiteral("/c"));
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/c/a/b.txt")));
+        QTRY_COMPARE(b->path(), root + QStringLiteral("/c/a/b.txt"));
+        QTRY_COMPARE(bar->undoText(), QStringLiteral("Move"));
+        {
+            QMenu menu;
+            bar->fillMenu(&menu, root, true);
+            QCOMPARE(menu.actions().first()->text(), QStringLiteral("&Undo Move"));
+        }
+        tree->setFocus();
+        QTest::keyClick(tree, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        QTRY_COMPARE(b->path(), root + QStringLiteral("/a/b.txt"));
+        QTest::keyClick(tree, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/b.txt")));
+        QTRY_COMPARE(b->path(), root + QStringLiteral("/b.txt"));
+        QVERIFY(!bar->canUndo());
+
+        // Something where it went back to: it stays, and that is told.
+        bar->move({root + QStringLiteral("/b.txt")}, root + QStringLiteral("/a"));
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        QVERIFY(writeFile(root + QStringLiteral("/b.txt"), "new"));
+        QTRY_VERIFY(bar->canUndo());
+        bar->undo();
+        QTRY_VERIFY(qobject_cast<QMessageBox*>(bar->dialog()));
+        QVERIFY(bar->dialog()->objectName() == QLatin1String("fileTreeFailedDialog"));
+        bar->dialog()->close();
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+#ifdef Q_OS_LINUX
+        // What was made goes to the Trash; what went to the Trash comes back (here, a Trash of the
+        // test's own).
+        qputenv("XDG_DATA_HOME", dir_.filePath(QStringLiteral("data")).toUtf8());
+        bar->duplicate({root + QStringLiteral("/a/b.txt")});
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b copy.txt")));
+        QTRY_COMPARE(bar->undoText(), QStringLiteral("Duplicate"));
+        bar->undo();
+        QTRY_VERIFY(!QFileInfo::exists(root + QStringLiteral("/a/b copy.txt")));
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        bar->remove(root + QStringLiteral("/a"));
+        auto* box = qobject_cast<QMessageBox*>(bar->dialog());
+        QVERIFY(box);
+        for (QAbstractButton* button : box->buttons())
+            if (box->buttonRole(button) == QMessageBox::AcceptRole) button->click();
+        QTRY_VERIFY(!QFileInfo::exists(root + QStringLiteral("/a")));
+        QTRY_COMPARE(bar->undoText(), QStringLiteral("Delete"));
+        bar->undo();
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        // Out of the Trash, what it kept of it gone too.
+        QTRY_VERIFY(!QFileInfo::exists(dir_.filePath(QStringLiteral("data/Trash/info/a.trashinfo"))));
+        QVERIFY(QFileInfo::exists(dir_.filePath(QStringLiteral("data/Trash/info/b copy.txt.trashinfo"))));
+#endif
     }
 
 private:

@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -301,6 +302,160 @@ void removeFile(Output& out, uint32_t id, Reader& in) {
     const std::string path(in.str());
     if (!in.ok()) return out.error(id, ErrorCode::Invalid, "malformed request");
     if (::unlink(path.c_str()) != 0) return out.systemError(id, errno, path);
+    out.send(id, protocol::Done);
+}
+
+void makeFolder(Output& out, uint32_t id, Reader& in) {
+    const std::string path(in.str());
+    if (!in.ok()) return out.error(id, ErrorCode::Invalid, "malformed request");
+    if (::mkdir(path.c_str(), 0777) != 0) return out.systemError(id, errno, path);
+    out.send(id, protocol::Done);
+}
+
+namespace {
+
+// rename() without replacing what is at `to`: atomically where the system and the file system
+// can, else after looking (another program could put something there in between).
+int renameNoReplace(const char* from, const char* to) {
+#if defined(__APPLE__)
+    if (::renamex_np(from, to, RENAME_EXCL) == 0) return 0;
+    if (errno != ENOTSUP && errno != EINVAL) return -1;
+#elif defined(__linux__) && defined(RENAME_NOREPLACE)
+    if (::renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE) == 0) return 0;
+    if (errno != EINVAL && errno != ENOSYS) return -1;
+#endif
+    struct stat st {};
+    if (::lstat(to, &st) == 0) {
+        errno = EEXIST;
+        return -1;
+    }
+    return ::rename(from, to);
+}
+
+// `path` and, for a folder, all it has; links removed, never followed. The first failure ends it.
+int removeAll(const std::string& path) {
+    struct stat st {};
+    if (::lstat(path.c_str(), &st) != 0) return -1;
+    if (!S_ISDIR(st.st_mode)) return ::unlink(path.c_str());
+    DIR* dir = ::opendir(path.c_str());
+    if (!dir) return -1;
+    std::vector<std::string> names;
+    while (const dirent* entry = ::readdir(dir)) {
+        const std::string name(entry->d_name);
+        if (name != "." && name != "..") names.push_back(name);
+    }
+    ::closedir(dir);
+    for (const std::string& name : names)
+        if (removeAll(path + '/' + name) != 0) return -1;
+    return ::rmdir(path.c_str());
+}
+
+// `from` to `to`, which must not be there: a file with its bytes and permissions, a link as a
+// link, a folder with all it has. The first failure ends it (errno tells why); `made` tells
+// whether `to` was made (and so is ours to remove).
+int copyAll(const std::string& from, const std::string& to, bool& made) {
+    struct stat st {};
+    if (::lstat(from.c_str(), &st) != 0) return -1;
+    if (S_ISLNK(st.st_mode)) {
+        std::vector<char> target(size_t(st.st_size > 0 ? st.st_size : PATH_MAX) + 1);
+        const ssize_t n = ::readlink(from.c_str(), target.data(), target.size() - 1);
+        if (n < 0) return -1;
+        target[size_t(n)] = 0;
+        if (::symlink(target.data(), to.c_str()) != 0) return -1;
+        made = true;
+        return 0;
+    }
+    if (S_ISDIR(st.st_mode)) {
+        if (::mkdir(to.c_str(), (st.st_mode & 07777) | S_IRWXU) != 0) return -1;
+        made = true;
+        DIR* dir = ::opendir(from.c_str());
+        if (!dir) return -1;
+        std::vector<std::string> names;
+        while (const dirent* entry = ::readdir(dir)) {
+            const std::string name(entry->d_name);
+            if (name != "." && name != "..") names.push_back(name);
+        }
+        ::closedir(dir);
+        for (const std::string& name : names) {
+            bool inner = false;
+            if (copyAll(from + '/' + name, to + '/' + name, inner) != 0) return -1;
+        }
+        return ::chmod(to.c_str(), st.st_mode & 07777);
+    }
+    if (!S_ISREG(st.st_mode)) {
+        errno = EINVAL;  // a device, a pipe, a socket: not copied
+        return -1;
+    }
+    const int in = ::open(from.c_str(), O_RDONLY | O_CLOEXEC);
+    if (in < 0) return -1;
+    const int out = ::open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, st.st_mode & 07777);
+    if (out < 0) {
+        const int saved = errno;
+        ::close(in);
+        errno = saved;
+        return -1;
+    }
+    made = true;
+    std::vector<char> buffer(1 << 16);
+    int result = 0;
+    for (;;) {
+        const ssize_t n = ::read(in, buffer.data(), buffer.size());
+        if (n == 0) break;
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            result = -1;
+            break;
+        }
+        for (ssize_t done = 0; done < n;) {
+            const ssize_t w = ::write(out, buffer.data() + done, size_t(n - done));
+            if (w < 0) {
+                if (errno == EINTR) continue;
+                result = -1;
+                break;
+            }
+            done += w;
+        }
+        if (result != 0) break;
+    }
+    const int saved = errno;
+    ::close(in);
+    if (::close(out) != 0 && result == 0) return -1;
+    errno = saved;
+    return result;
+}
+
+}  // namespace
+
+void rename(Output& out, uint32_t id, Reader& in) {
+    const std::string from(in.str());
+    const std::string to(in.str());
+    if (!in.ok()) return out.error(id, ErrorCode::Invalid, "malformed request");
+    if (renameNoReplace(from.c_str(), to.c_str()) != 0) return out.systemError(id, errno, errno == EEXIST ? to : from);
+    out.send(id, protocol::Done);
+}
+
+void removeTree(Output& out, uint32_t id, Reader& in) {
+    const std::string path(in.str());
+    if (!in.ok()) return out.error(id, ErrorCode::Invalid, "malformed request");
+    if (path.empty() || path == "/") return out.error(id, ErrorCode::Invalid, "not removing " + path);
+    if (removeAll(path) != 0) return out.systemError(id, errno, path);
+    out.send(id, protocol::Done);
+}
+
+void copyTree(Output& out, uint32_t id, Reader& in) {
+    const std::string from(in.str());
+    const std::string to(in.str());
+    if (!in.ok()) return out.error(id, ErrorCode::Invalid, "malformed request");
+    if (from.empty() || to.empty() || to == from || to.rfind(from + '/', 0) == 0)
+        return out.error(id, ErrorCode::Invalid, "cannot copy " + from + " into itself");
+    struct stat st {};
+    if (::lstat(to.c_str(), &st) == 0) return out.systemError(id, EEXIST, to);
+    bool made = false;
+    if (copyAll(from, to, made) != 0) {
+        const int saved = errno;
+        if (made) removeAll(to);  // what was copied, gone
+        return out.systemError(id, saved, from);
+    }
     out.send(id, protocol::Done);
 }
 

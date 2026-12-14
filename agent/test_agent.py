@@ -20,6 +20,7 @@ import time
 
 HELLO, STAT, LIST_DIRECTORY, LIST_FILES, READ_FILE, WRITE_FILE, CREATE_FILE = 1, 2, 3, 4, 5, 6, 7
 WATCH, UNWATCH, FIND_IN_FILES, CANCEL, QUIT, READ_RANGE, REMOVE_FILE, RUN_GIT = 8, 9, 10, 11, 12, 13, 14, 15
+MAKE_FOLDER, RENAME, REMOVE_TREE, COPY_TREE = 16, 17, 18, 19
 HELLO_REPLY, STAT_REPLY, ENTRIES, PATHS, DATA, DONE, HITS, SEARCH_DONE, ERROR, EVENT, OUTPUT, EXITED = range(0x81, 0x8D)
 NOT_FOUND, EXISTS, CONFLICT, INVALID = 1, 2, 7, 8
 FILE_CHANGED, FOLDER_CHANGED = 0, 1
@@ -156,6 +157,7 @@ def main():
         test_watch(agent, root)
         test_find(agent, root)
         test_remove(agent, root)
+        test_tree_operations(agent, root)
         if shutil.which("git"):
             test_git(agent, root)
         else:
@@ -171,7 +173,7 @@ def test_hello(agent):
     t, p = agent.queue(0).get(timeout=10)  # said at once, without being asked
     r = Payload(p)
     protocol, version, system, machine, home = r.take("<I"), r.str(), r.str(), r.str(), r.str()
-    check(t == HELLO_REPLY and protocol == 3 and home, f"hello: {version.decode()} on {system.decode()} {machine.decode()}")
+    check(t == HELLO_REPLY and protocol == 5 and home, f"hello: {version.decode()} on {system.decode()} {machine.decode()}")
     [(t, _)] = agent.request(HELLO)
     check(t == HELLO_REPLY, "hello on request too")
 
@@ -420,6 +422,42 @@ def test_remove(agent, root):
     os.makedirs(f"{root}/keep", exist_ok=True)
     check(error_code(agent.request(REMOVE_FILE, s(f"{root}/keep"))) is not None and os.path.isdir(f"{root}/keep"),
           "remove: never a folder")
+
+
+def test_tree_operations(agent, root):
+    # FT-01: the file tree's New Folder, Rename and Delete.
+    base = f"{root}/tree"
+    check(agent.request(MAKE_FOLDER, s(base))[-1][0] == DONE and os.path.isdir(base), "make folder")
+    check(error_code(agent.request(MAKE_FOLDER, s(base))) == EXISTS, "make folder: one that is there")
+    write(f"{base}/a.txt", "a")
+    write(f"{base}/b.txt", "b")
+    check(agent.request(RENAME, s(f"{base}/a.txt") + s(f"{base}/c.txt"))[-1][0] == DONE
+          and os.path.exists(f"{base}/c.txt") and not os.path.exists(f"{base}/a.txt"), "rename")
+    check(error_code(agent.request(RENAME, s(f"{base}/c.txt") + s(f"{base}/b.txt"))) == EXISTS
+          and open(f"{base}/b.txt").read() == "b", "rename: never over another")
+    os.makedirs(f"{root}/outside", exist_ok=True)
+    write(f"{root}/outside/kept.txt", "k")
+    write(f"{base}/deep/er/x.txt", "x")
+    os.symlink(f"{root}/outside", f"{base}/link")
+    check(agent.request(REMOVE_TREE, s(base))[-1][0] == DONE and not os.path.exists(base)
+          and os.path.exists(f"{root}/outside/kept.txt"), "remove tree: all of it, links not followed")
+    check(error_code(agent.request(REMOVE_TREE, s(base))) == NOT_FOUND, "remove tree: one that is not there")
+    check(error_code(agent.request(REMOVE_TREE, s("/"))) is not None, "remove tree: never /")
+    # FT-02: Duplicate, and Option-drag: a copy, never over another, links as links.
+    write(f"{base}/sub/one.txt", "one")
+    os.chmod(f"{base}/sub/one.txt", 0o750)
+    os.symlink("one.txt", f"{base}/sub/link")
+    check(agent.request(COPY_TREE, s(f"{base}/sub") + s(f"{base}/copy"))[-1][0] == DONE
+          and open(f"{base}/copy/one.txt").read() == "one"
+          and os.stat(f"{base}/copy/one.txt").st_mode & 0o777 == 0o750
+          and os.readlink(f"{base}/copy/link") == "one.txt", "copy tree")
+    check(error_code(agent.request(COPY_TREE, s(f"{base}/sub/one.txt") + s(f"{base}/copy/one.txt"))) == EXISTS
+          and open(f"{base}/copy/one.txt").read() == "one", "copy tree: never over another")
+    check(error_code(agent.request(COPY_TREE, s(f"{base}/sub") + s(f"{base}/sub/in"))) is not None
+          and not os.path.exists(f"{base}/sub/in"), "copy tree: not into itself")
+    check(error_code(agent.request(COPY_TREE, s(f"{base}/none") + s(f"{base}/other"))) == NOT_FOUND
+          and not os.path.exists(f"{base}/other"), "copy tree: one that is not there")
+    shutil.rmtree(base)
 
 
 def run_git(agent, folder, args, env=None, data=b"", timeout=30):

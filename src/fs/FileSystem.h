@@ -42,6 +42,7 @@ struct FileResult {
 
     Code code = Ok;
     QString message;
+    QString trashed;  // FT-03: where remove() put it, in this machine's Trash (to put it back)
 
     bool ok() const { return code == Ok; }
     static FileResult failed(Code code, const QString& message) { return {code, message}; }
@@ -115,6 +116,18 @@ public:
                            QObject* context, WriteCallback done) = 0;
     // Creates an empty file; fails with Exists if there is one.
     virtual void createFile(const QString& path, QObject* context, DoneCallback done) = 0;
+    // FT-01: creates a folder; fails with Exists if there is something there.
+    virtual void makeFolder(const QString& path, QObject* context, DoneCallback done) = 0;
+    // FT-01: renames or moves a file or a folder; fails with Exists if there is something at
+    // `to` (never replaces it).
+    virtual void rename(const QString& from, const QString& to, QObject* context, DoneCallback done) = 0;
+    // FT-01: deletes a file, or a folder with all it has. This machine's go to the Trash
+    // (canTrash()); a server has none: there they are gone.
+    virtual void remove(const QString& path, QObject* context, DoneCallback done) = 0;
+    // FT-02: copies a file, or a folder with all it has (links as links), to `to`; fails with
+    // Exists if there is something there (never replaces it), and leaves nothing on a failure.
+    virtual void copy(const QString& from, const QString& to, QObject* context, DoneCallback done) = 0;
+    virtual bool canTrash() const { return false; }
 
     // The entries of the folder `path`, without "." and "..", in no particular order.
     virtual void listDirectory(const QString& path, QObject* context, EntriesCallback done) = 0;

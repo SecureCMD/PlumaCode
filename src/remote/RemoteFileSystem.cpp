@@ -328,6 +328,46 @@ void RemoteFileSystem::createFile(const QString& path, QObject* context, DoneCal
                          });
 }
 
+void RemoteFileSystem::makeFolder(const QString& path, QObject* context, DoneCallback done) {
+    const auto where = serverPath(destination(), path, context, done);
+    if (!where) return;
+    connection_->request(protocol::MakeFolder, protocol::Writer().str(*where).payload(), context,
+                         [done](protocol::Type type, std::string_view payload) {
+                             done(type == protocol::Done ? FileResult{} : resultOf(payload));
+                         });
+}
+
+void RemoteFileSystem::rename(const QString& from, const QString& to, QObject* context, DoneCallback done) {
+    const auto source = serverPath(destination(), from, context, done);
+    if (!source) return;
+    const auto target = serverPath(destination(), to, context, done);
+    if (!target) return;
+    connection_->request(protocol::Rename, protocol::Writer().str(*source).str(*target).payload(), context,
+                         [done](protocol::Type type, std::string_view payload) {
+                             done(type == protocol::Done ? FileResult{} : resultOf(payload));
+                         });
+}
+
+void RemoteFileSystem::remove(const QString& path, QObject* context, DoneCallback done) {
+    const auto where = serverPath(destination(), path, context, done);
+    if (!where) return;
+    connection_->request(protocol::RemoveTree, protocol::Writer().str(*where).payload(), context,
+                         [done](protocol::Type type, std::string_view payload) {
+                             done(type == protocol::Done ? FileResult{} : resultOf(payload));
+                         });
+}
+
+void RemoteFileSystem::copy(const QString& from, const QString& to, QObject* context, DoneCallback done) {
+    const auto source = serverPath(destination(), from, context, done);
+    if (!source) return;
+    const auto target = serverPath(destination(), to, context, done);
+    if (!target) return;
+    connection_->request(protocol::CopyTree, protocol::Writer().str(*source).str(*target).payload(), context,
+                         [done](protocol::Type type, std::string_view payload) {
+                             done(type == protocol::Done ? FileResult{} : resultOf(payload));
+                         });
+}
+
 void RemoteFileSystem::removeFile(const QString& path, QObject* context, DoneCallback done) {
     const auto where = serverPath(destination(), path, context, done);
     if (!where) return;
