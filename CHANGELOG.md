@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.11.0
+
+Tasks: a project's commands, run by their keys in a terminal of their own.
 
 - **Tasks:** a folder's commands in `.plumacode/tasks.jsonc` (Terminal → Configure Tasks… makes it), each run in a terminal of its own from Terminal → Run Task or by its keys (`"keys": "F5"`). Run again, a task runs in the same terminal, what is still running there stopped first; the terminal stays open with the output when the command ends, and the focus stays where it was. A task's keys win over the editor's own while its folder is open.
 - **Files in the tree:** right-click a file, a folder or the empty space below them for New File, New Folder, Rename (F2), Move to Trash (Delete), Copy Path, Copy Relative Path and Reveal in Finder. A renamed file that is open keeps its tab under the new name. On a server it deletes for good, after saying so.
