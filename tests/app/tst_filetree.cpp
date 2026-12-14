@@ -71,6 +71,7 @@ public:
     void makeFolder(const QString&, QObject*, DoneCallback) override {}
     void rename(const QString&, const QString&, QObject*, DoneCallback) override {}
     void remove(const QString&, QObject*, DoneCallback) override {}
+    void copy(const QString&, const QString&, QObject*, DoneCallback) override {}
     FileWatcher* createWatcher(QObject* parent) override {
         auto* w = new Watcher(parent);
         watchers.append(w);

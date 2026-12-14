@@ -153,6 +153,7 @@ private:
         case protocol::MakeFolder: quick(&makeFolder); break;
         case protocol::Rename: quick(&agent::rename); break;
         case protocol::RemoveTree: quick(&removeTree); break;
+        case protocol::CopyTree: quick(&copyTree); break;
         case protocol::RunGit: longRunning(&runGit); break;
         case protocol::ListFiles: longRunning(&listFiles); break;
         case protocol::FindInFiles: longRunning(&findInFiles); break;

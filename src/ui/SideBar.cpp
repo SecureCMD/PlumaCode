@@ -9,10 +9,16 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDrag>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QTimer>
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMap>
 #include <QMenu>
 #include <QMessageBox>
 #include <QProcess>
@@ -23,7 +29,9 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <functional>
+#include <memory>
 
 #include "fs/FileSystem.h"
 #include "fs/Paths.h"
@@ -59,6 +67,143 @@ public:
     }
 };
 
+// FT-02: the tree's paths in a drag, for another tree (a server's have no file: URL).
+const QString kPathsMime = QStringLiteral("application/x-plumacode-paths");
+
+// FT-02: the tree with drag and drop of its files: dragged to a folder they move there (with
+// Option on macOS, Control elsewhere, they are copied), dragged out they are files (a local
+// one opens in the editor, or goes to Finder); files dropped on it from elsewhere are copied.
+// The model is not asked: the files move on disk and the tree lists them again.
+class FileTreeView : public QTreeView {
+public:
+    using QTreeView::QTreeView;
+
+    std::function<QStringList()> dragged;               // what a drag takes (the selection)
+    std::function<QString(const QModelIndex&)> folderAt;  // where a drop there goes (none: nowhere)
+    // `external`: the paths came from another program (or window).
+    std::function<void(const QStringList& paths, const QString& folder, bool copy, bool external)> dropped;
+
+protected:
+    void startDrag(Qt::DropActions) override {
+        const QStringList paths = dragged ? dragged() : QStringList();
+        if (paths.isEmpty()) return;
+        auto* mime = new QMimeData;
+        mime->setData(kPathsMime, paths.join(u'\n').toUtf8());
+        QList<QUrl> urls;
+        for (const QString& path : paths)
+            if (!plumacode::paths::isRemote(path)) urls.append(QUrl::fromLocalFile(path));
+        if (!urls.isEmpty()) mime->setUrls(urls);
+        auto* drag = new QDrag(this);
+        drag->setMimeData(mime);
+        dragging_ = paths;
+        drag->exec(Qt::MoveAction | Qt::CopyAction, Qt::MoveAction);
+        dragging_.clear();
+        // Never removeRows(): what moved is listed again from the disk.
+    }
+
+    void dragEnterEvent(QDragEnterEvent* event) override {
+        if (!pathsOf(event->mimeData()).isEmpty()) event->acceptProposedAction();
+        else event->ignore();
+    }
+
+    void dragMoveEvent(QDragMoveEvent* event) override {
+        const QModelIndex index = indexAt(event->position().toPoint());
+        const QStringList paths = pathsOf(event->mimeData());
+        const QString folder = folderAt ? folderAt(index) : QString();
+        const bool onFolder = index.isValid() && static_cast<FileTreeModel*>(model())->isDir(index);
+        setTarget(folder.isEmpty() || !index.isValid() ? QModelIndex() : onFolder ? index : index.parent(), folder);
+        // A collapsed folder held over opens.
+        if (index != hover_) {
+            hover_ = index;
+            if (!expandTimer_) {
+                expandTimer_ = new QTimer(this);
+                expandTimer_->setSingleShot(true);
+                connect(expandTimer_, &QTimer::timeout, this, [this] {
+                    if (hover_.isValid() && !isExpanded(hover_)) expand(hover_);
+                });
+            }
+            expandTimer_->start(700);
+        }
+        if (folder.isEmpty() || paths.isEmpty() || !allowed(paths, folder)) {
+            event->ignore();
+            return;
+        }
+        if (!isOurs(event)) event->setDropAction(Qt::CopyAction);
+        else event->setDropAction(event->proposedAction() == Qt::CopyAction ? Qt::CopyAction : Qt::MoveAction);
+        event->accept();
+    }
+
+    void dragLeaveEvent(QDragLeaveEvent* event) override {
+        setTarget({}, {});
+        hover_ = QPersistentModelIndex();
+        QTreeView::dragLeaveEvent(event);
+    }
+
+    void dropEvent(QDropEvent* event) override {
+        const QString folder = target_;
+        setTarget({}, {});
+        hover_ = QPersistentModelIndex();
+        const QStringList paths = pathsOf(event->mimeData());
+        if (folder.isEmpty() || paths.isEmpty() || !allowed(paths, folder) || !dropped) {
+            event->ignore();
+            return;
+        }
+        const bool external = !isOurs(event);
+        const bool copy = external || event->dropAction() == Qt::CopyAction;
+        event->setDropAction(copy ? Qt::CopyAction : Qt::MoveAction);
+        event->accept();
+        // After the drag's own loop is over: the operation may ask things.
+        QTimer::singleShot(0, this, [this, paths, folder, copy, external] { dropped(paths, folder, copy, external); });
+    }
+
+    void paintEvent(QPaintEvent* event) override {
+        QTreeView::paintEvent(event);
+        if (target_.isEmpty()) return;
+        // The folder a drop goes to, framed (the whole tree for the root).
+        QPainter painter(viewport());
+        QColor colour = palette().color(QPalette::Highlight);
+        painter.setPen(QPen(colour, 2));
+        QRect rect = targetIndex_.isValid() ? visualRect(targetIndex_) : viewport()->rect();
+        if (targetIndex_.isValid()) {
+            rect.setLeft(0);
+            rect.setRight(viewport()->width() - 1);
+        }
+        painter.drawRect(rect.adjusted(1, 1, -1, -1));
+    }
+
+private:
+    QStringList dragging_;  // this tree's own drag, while it lasts
+    QString target_;
+    QPersistentModelIndex targetIndex_;
+    QPersistentModelIndex hover_;
+    QTimer* expandTimer_ = nullptr;
+
+    bool isOurs(const QDropEvent* event) const { return event->source() == this; }
+
+    static QStringList pathsOf(const QMimeData* mime) {
+        if (mime->hasFormat(kPathsMime)) return QString::fromUtf8(mime->data(kPathsMime)).split(u'\n', Qt::SkipEmptyParts);
+        QStringList out;
+        for (const QUrl& url : mime->urls())
+            if (url.isLocalFile()) out.append(QDir::cleanPath(url.toLocalFile()));
+        return out;
+    }
+
+    // Not a folder into itself, nor (moving) where it already is.
+    static bool allowed(const QStringList& paths, const QString& folder) {
+        for (const QString& path : paths) {
+            if (folder == path || folder.startsWith(path + u'/')) return false;
+        }
+        return true;
+    }
+
+    void setTarget(const QModelIndex& index, const QString& folder) {
+        if (folder == target_ && index == targetIndex_) return;
+        target_ = folder;
+        targetIndex_ = index;
+        viewport()->update();
+    }
+};
+
 }  // namespace
 
 SideBar::SideBar(QWidget* parent) : QWidget(parent) {
@@ -75,7 +220,8 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
 
     model_ = new FileTreeModel(this);
 
-    tree_ = new QTreeView(this);
+    auto* view = new FileTreeView(this);
+    tree_ = view;
     tree_->setModel(model_);
     tree_->setItemDelegate(new BranchDelegate(tree_));
     tree_->setHeaderHidden(true);
@@ -86,6 +232,27 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
     tree_->setIndentation(14);
     tree_->setExpandsOnDoubleClick(false);
     tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    // FT-02: several selected (Command or Shift and a click), and dragged.
+    tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    tree_->setDragEnabled(true);
+    tree_->setAcceptDrops(true);
+    tree_->setDragDropMode(QAbstractItemView::DragDrop);
+    tree_->setDropIndicatorShown(false);
+    view->dragged = [this] { return selectedPaths(); };
+    view->folderAt = [this](const QModelIndex& index) -> QString {
+        if (root_.isEmpty()) return {};
+        if (!index.isValid()) return root_;
+        const QString path = model_->filePath(index);
+        return model_->isDir(index) ? path : plumacode::paths::parent(path);
+    };
+    view->dropped = [this](const QStringList& paths, const QString& folder, bool copying, bool external) {
+        if (external && plumacode::paths::isRemote(folder)) {
+            finished({}, {tr("Files from this computer cannot be copied to a server yet.")}, tr("Copy"));
+            return;
+        }
+        if (copying) copy(paths, folder);
+        else move(paths, folder);
+    };
     tree_->installEventFilter(this);
     layout->addWidget(tree_);
     connect(tree_, &QTreeView::clicked, this, &SideBar::activate);
@@ -201,6 +368,8 @@ void SideBar::select(const QString& path) {
 
 void SideBar::activate(const QModelIndex& index) {
     if (!index.isValid()) return;
+    // FT-02: a click that adds to the selection, or extends it, only selects.
+    if (QGuiApplication::keyboardModifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::MetaModifier)) return;
     if (model_->isDir(index)) tree_->setExpanded(index, !tree_->isExpanded(index));
     else emit fileActivated(model_->filePath(index));
 }
@@ -219,10 +388,11 @@ bool SideBar::eventFilter(QObject* watched, QEvent* event) {
             rename(current);
             return true;
         }
-        if (!current.isEmpty() && current != root_ &&
-            ((key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier) ||
-             (key->key() == Qt::Key_Backspace && key->modifiers() == Qt::ControlModifier))) {
-            remove(current);
+        if ((key->key() == Qt::Key_Delete && key->modifiers() == Qt::NoModifier) ||
+            (key->key() == Qt::Key_Backspace && key->modifiers() == Qt::ControlModifier)) {
+            // FT-02: all that is selected.
+            if (const QStringList selected = selectedPaths(); selected.size() > 1) remove(selected);
+            else if (!current.isEmpty() && current != root_) remove(current);
             return true;
         }
     }
@@ -249,6 +419,27 @@ QString nameProblem(const QString& name) {
 
 void SideBar::fillMenu(QMenu* menu, const QString& path, bool folder) {
     const bool isRoot = path == root_;
+    // FT-02: on one of several selected, the menu is for them all.
+    if (const QStringList selected = selectedPaths(); !isRoot && selected.size() > 1 && selected.contains(path)) {
+        const bool local = !plumacode::paths::isRemote(path);
+        menu->addAction(tr("D&uplicate"), this, [this, selected] { duplicate(selected); });
+        QAction* removeAction = menu->addAction(local ? tr("Move %n Items to &Trash", nullptr, int(selected.size()))
+                                                      : tr("Dele&te %n Items…", nullptr, int(selected.size())),
+                                                this, [this, selected] { remove(selected); });
+        removeAction->setShortcut(Qt::Key_Delete);
+        menu->addSeparator();
+        menu->addAction(tr("Copy &Paths"), this, [selected] {
+            QStringList shown;
+            for (const QString& p : selected) shown << plumacode::paths::display(p);
+            QGuiApplication::clipboard()->setText(shown.join(u'\n'));
+        });
+        menu->addAction(tr("Copy Relative Pat&hs"), this, [this, selected] {
+            QStringList shown;
+            for (const QString& p : selected) shown << p.mid(root_.size() + 1);
+            QGuiApplication::clipboard()->setText(shown.join(u'\n'));
+        });
+        return;
+    }
     const QString dir = folder ? path : plumacode::paths::parent(path);
     const bool local = !plumacode::paths::isRemote(path);
     menu->addAction(tr("New &File…"), this, [this, dir] { newFile(dir); });
@@ -257,6 +448,7 @@ void SideBar::fillMenu(QMenu* menu, const QString& path, bool folder) {
         menu->addSeparator();
         QAction* renameAction = menu->addAction(tr("&Rename…"), this, [this, path] { rename(path); });
         renameAction->setShortcut(Qt::Key_F2);
+        menu->addAction(tr("D&uplicate"), this, [this, path] { duplicate({path}); });
         QAction* removeAction = menu->addAction(local ? tr("Move to &Trash") : tr("Dele&te…"), this, [this, path] { remove(path); });
         removeAction->setShortcut(Qt::Key_Delete);
     }
@@ -432,6 +624,191 @@ void SideBar::remove(const QString& path) {
             emit removed(path);
             model_->refresh(plumacode::paths::parent(path));
         });
+    });
+    dialog_ = box;
+    box->open();
+}
+
+// FT-02 ---------------------------------------------------------------------------------------
+
+QStringList SideBar::selectedPaths() const {
+    QModelIndexList rows = tree_->selectionModel() ? tree_->selectionModel()->selectedRows() : QModelIndexList();
+    // In the tree's order: top to bottom as shown.
+    std::sort(rows.begin(), rows.end(), [this](const QModelIndex& a, const QModelIndex& b) {
+        return tree_->visualRect(a).top() < tree_->visualRect(b).top();
+    });
+    QStringList all;
+    for (const QModelIndex& index : std::as_const(rows))
+        if (const QString path = model_->filePath(index); !path.isEmpty() && path != root_) all.append(path);
+    QStringList out;
+    for (const QString& path : std::as_const(all)) {
+        const bool inside = std::any_of(all.cbegin(), all.cend(), [&path](const QString& other) { return path.startsWith(other + u'/'); });
+        if (!inside) out.append(path);
+    }
+    return out;
+}
+
+namespace {
+
+// "report.txt" → "report copy.txt", then "report copy 2.txt"…; a folder's whole name.
+QString copyName(const QString& name, bool folder, int n) {
+    qsizetype dot = folder ? -1 : name.lastIndexOf(u'.');
+    if (dot <= 0) dot = name.size();
+    const QString base = name.left(dot);
+    return (n == 1 ? SideBar::tr("%1 copy").arg(base) : SideBar::tr("%1 copy %2").arg(base).arg(n)) + name.mid(dot);
+}
+
+// One move or copy after another, then all told at once.
+struct Batch {
+    QStringList left;
+    QStringList made;
+    QStringList failures;
+    QStringList folders;  // listed again at the end (where they came from)
+};
+
+}  // namespace
+
+void SideBar::move(const QStringList& paths, const QString& folder) {
+    auto batch = std::make_shared<Batch>();
+    batch->left = paths;
+    auto step = std::make_shared<std::function<void()>>();
+    *step = [this, batch, folder, step] {
+        if (batch->left.isEmpty()) {
+            for (const QString& f : std::as_const(batch->folders)) model_->refresh(f);
+            finished(batch->made, batch->failures, tr("Move"));
+            QTimer::singleShot(0, [step] { *step = nullptr; });  // the cycle through `step` ends, once out of it
+            return;
+        }
+        const QString from = batch->left.takeFirst();
+        const QString name = plumacode::paths::fileName(from);
+        const QString parent = plumacode::paths::parent(from);
+        if (parent == folder) return (*step)();  // already there
+        if (folder == from || folder.startsWith(from + u'/')) {
+            batch->failures << tr("“%1” cannot go into itself.").arg(name);
+            return (*step)();
+        }
+        const QString to = folder + u'/' + name;
+        plumacode::FileSystem::forPath(from)->rename(from, to, this, [this, batch, step, from, to, name, parent](plumacode::FileResult result) {
+            if (!result.ok()) {
+                batch->failures << (result.code == plumacode::FileResult::Exists ? tr("There is already something called “%1” there.").arg(name)
+                                                                                  : tr("“%1”: %2").arg(name, result.message));
+            } else {
+                batch->made << to;
+                if (!batch->folders.contains(parent)) batch->folders << parent;
+                emit renamed(from, to);
+            }
+            if (*step) (*step)();
+        });
+    };
+    (*step)();
+}
+
+void SideBar::copy(const QStringList& paths, const QString& folder) {
+    auto batch = std::make_shared<Batch>();
+    batch->left = paths;
+    auto step = std::make_shared<std::function<void()>>();
+    // `n`: the copy's number in its name (0: its own name).
+    auto attempt = std::make_shared<std::function<void(const QString& from, int n)>>();
+    *step = [this, batch, folder, step, attempt] {
+        if (batch->left.isEmpty()) {
+            finished(batch->made, batch->failures, tr("Copy"));
+            QTimer::singleShot(0, [step, attempt] {
+                *step = nullptr;
+                *attempt = nullptr;
+            });
+            return;
+        }
+        const QString from = batch->left.takeFirst();
+        if (folder == from || folder.startsWith(from + u'/')) {
+            batch->failures << tr("“%1” cannot go into itself.").arg(plumacode::paths::fileName(from));
+            return (*step)();
+        }
+        (*attempt)(from, plumacode::paths::parent(from) == folder ? 1 : 0);
+    };
+    *attempt = [this, batch, folder, step, attempt](const QString& from, int n) {
+        const QString name = plumacode::paths::fileName(from);
+        const QModelIndex index = indexOf(from);
+        const bool isFolder = index.isValid() ? model_->isDir(index) : !plumacode::paths::isRemote(from) && QFileInfo(from).isDir();
+        const QString to = folder + u'/' + (n == 0 ? name : copyName(name, isFolder, n));
+        // A copy within one file system; one from another program is always this machine's.
+        plumacode::FileSystem::forPath(folder)->copy(from, to, this, [batch, step, attempt, from, to, n, name](plumacode::FileResult result) {
+            if (!*step) return;
+            if (result.code == plumacode::FileResult::Exists && n < 100) return (*attempt)(from, n + 1);
+            if (!result.ok()) batch->failures << tr("“%1”: %2").arg(name, result.message);
+            else batch->made << to;
+            (*step)();
+        });
+    };
+    (*step)();
+}
+
+void SideBar::duplicate(const QStringList& paths) {
+    // Each beside itself: grouped by folder, so each folder is listed again once.
+    QMap<QString, QStringList> byFolder;
+    for (const QString& path : paths) byFolder[plumacode::paths::parent(path)].append(path);
+    for (auto it = byFolder.cbegin(); it != byFolder.cend(); ++it) copy(it.value(), it.key());
+}
+
+void SideBar::finished(const QStringList& made, const QStringList& failures, const QString& title) {
+    if (!made.isEmpty()) showAfter(plumacode::paths::parent(made.last()), made.last());
+    if (failures.isEmpty()) return;
+    auto* box = new QMessageBox(QMessageBox::Warning, title, failures.join(u'\n'), QMessageBox::Ok, this);
+    box->setObjectName(QStringLiteral("fileTreeFailedDialog"));
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    dialog_ = box;
+    box->open();
+}
+
+void SideBar::remove(const QStringList& paths) {
+    if (paths.size() == 1) return remove(paths.first());
+    QStringList all;
+    for (const QString& path : paths)
+        if (!path.isEmpty() && path != root_) all << path;
+    if (all.isEmpty()) return;
+    if (dialog_) dialog_->close();
+    plumacode::FileSystem* fs = plumacode::FileSystem::forPath(all.first());
+    auto* box = new QMessageBox(this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setObjectName(QStringLiteral("fileTreeDeleteDialog"));
+    box->setIcon(QMessageBox::Warning);
+    QStringList names;
+    for (const QString& path : std::as_const(all)) names << plumacode::paths::fileName(path);
+    box->setDetailedText(names.join(u'\n'));
+    if (fs->canTrash()) {
+        box->setText(tr("Move the %n selected items to the Trash?", nullptr, int(all.size())));
+        box->addButton(tr("Move to Trash"), QMessageBox::AcceptRole);
+    } else {
+        box->setText(tr("Delete the %n selected items?", nullptr, int(all.size())));
+        box->setInformativeText(tr("The server has no Trash: it cannot be undone."));
+        box->addButton(tr("Delete"), QMessageBox::DestructiveRole);
+    }
+    box->setDefaultButton(box->addButton(QMessageBox::Cancel));
+    connect(box, &QMessageBox::buttonClicked, this, [this, box, fs, all](QAbstractButton* button) {
+        const QMessageBox::ButtonRole role = box->buttonRole(button);
+        if (role != QMessageBox::AcceptRole && role != QMessageBox::DestructiveRole) return;
+        auto batch = std::make_shared<Batch>();
+        batch->left = all;
+        auto step = std::make_shared<std::function<void()>>();
+        *step = [this, fs, batch, step] {
+            if (batch->left.isEmpty()) {
+                for (const QString& f : std::as_const(batch->folders)) model_->refresh(f);
+                finished({}, batch->failures, tr("Delete"));
+                QTimer::singleShot(0, [step] { *step = nullptr; });
+                return;
+            }
+            const QString path = batch->left.takeFirst();
+            fs->remove(path, this, [this, batch, step, path](plumacode::FileResult result) {
+                const QString parent = plumacode::paths::parent(path);
+                if (!result.ok()) {
+                    batch->failures << tr("“%1” was not deleted: %2").arg(plumacode::paths::fileName(path), result.message);
+                } else {
+                    emit removed(path);
+                    if (!batch->folders.contains(parent)) batch->folders << parent;
+                }
+                if (*step) (*step)();
+            });
+        };
+        (*step)();
     });
     dialog_ = box;
     box->open();

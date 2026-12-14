@@ -5401,7 +5401,9 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
         }
         return QMainWindow::eventFilter(watched, event);
     }
-    // F-02: files dropped on an editor are opened, not inserted as text.
+    // F-02: files dropped on an editor are opened, not inserted as text. FT-02: the tree's
+    // own drops (seen here too, through the application's filter) copy them into a folder.
+    if (sideBar_ && watched == sideBar_->tree()->viewport()) return QMainWindow::eventFilter(watched, event);
     switch (event->type()) {
     case QEvent::DragEnter:
     case QEvent::DragMove: {

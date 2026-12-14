@@ -306,6 +306,28 @@ public:
 
     bool canTrash() const override { return true; }
 
+    void copy(const QString& from, const QString& to, QObject* context, DoneCallback done) override {
+        inBackground(context,
+                     [from, to] {
+                         namespace fs = std::filesystem;
+                         std::error_code error;
+                         const fs::path a(from.toStdU16String()), b(to.toStdU16String());
+                         if (to == from || to.startsWith(from + u'/'))
+                             return FileResult::failed(FileResult::Other, QCoreApplication::translate("FileSystem", "A folder cannot be copied into itself."));
+                         if (!fs::exists(fs::symlink_status(a, error)))
+                             return FileResult::failed(FileResult::NotFound, QCoreApplication::translate("FileSystem", "It is no longer there."));
+                         if (fs::exists(fs::symlink_status(b, error)))
+                             return FileResult::failed(FileResult::Exists, QCoreApplication::translate("FileSystem", "There is something called that already."));
+                         if (fs::is_symlink(fs::symlink_status(a, error))) fs::copy_symlink(a, b, error);
+                         else fs::copy(a, b, fs::copy_options::recursive | fs::copy_options::copy_symlinks, error);
+                         if (!error) return FileResult{};
+                         std::error_code ignored;
+                         fs::remove_all(b, ignored);  // what was copied, gone
+                         return failure(error);
+                     },
+                     [done = std::move(done)](FileResult result) { done(result); });
+    }
+
 private:
     static FileResult failure(const std::error_code& error) {
         FileResult::Code code = FileResult::Other;

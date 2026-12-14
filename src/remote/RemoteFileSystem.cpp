@@ -357,6 +357,17 @@ void RemoteFileSystem::remove(const QString& path, QObject* context, DoneCallbac
                          });
 }
 
+void RemoteFileSystem::copy(const QString& from, const QString& to, QObject* context, DoneCallback done) {
+    const auto source = serverPath(destination(), from, context, done);
+    if (!source) return;
+    const auto target = serverPath(destination(), to, context, done);
+    if (!target) return;
+    connection_->request(protocol::CopyTree, protocol::Writer().str(*source).str(*target).payload(), context,
+                         [done](protocol::Type type, std::string_view payload) {
+                             done(type == protocol::Done ? FileResult{} : resultOf(payload));
+                         });
+}
+
 void RemoteFileSystem::removeFile(const QString& path, QObject* context, DoneCallback done) {
     const auto where = serverPath(destination(), path, context, done);
     if (!where) return;
