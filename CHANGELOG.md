@@ -2,6 +2,12 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 3.11.0
+
+Tasks: a project's commands, run by their keys in a terminal of their own.
+
+- **Tasks:** a folder's commands in `.plumacode/tasks.jsonc` (Terminal → Configure Tasks… makes it), each run in a terminal of its own from Terminal → Run Task or by its keys (`"keys": "F5"`). Run again, a task runs in the same terminal, what is still running there stopped first; the terminal stays open with the output when the command ends, and the focus stays where it was. A task's keys win over the editor's own while its folder is open.
+
 ## 3.10.1
 
 Moving the terminal from a right-click, and a terminal moved among the documents no longer hidden under the start screen.

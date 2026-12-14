@@ -140,7 +140,9 @@ private slots:
                                   // TM-02: where the terminal goes, now and then.
                                   QStringLiteral("terminal_panel_bottom"), QStringLiteral("terminal_panel_left"),
                                   QStringLiteral("terminal_panel_right"), QStringLiteral("terminal_panel_top"),
-                                  QStringLiteral("terminal_to_tab"), QStringLiteral("terminal_to_panel")};
+                                  QStringLiteral("terminal_to_tab"), QStringLiteral("terminal_to_panel"),
+                                  // TK-01: once, to make the file.
+                                  QStringLiteral("configure_tasks")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;

@@ -12,6 +12,7 @@
 #include <QMessageBox>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTimer>
 #include <QToolButton>
 
 #include "core/Theme.h"
@@ -64,14 +65,14 @@ QDockWidget* Terminals::dock() {
     return dock_;
 }
 
-TerminalView* Terminals::create() {
+TerminalView* Terminals::create(const QString& directoryWanted) {
     auto* session = new TerminalSession;
     auto* view = new TerminalView(session);
     session->setParent(view);  // goes where the view goes, and with it
     if (style_) style_(view);
     view->setAppKeys(appKeys_);
     view->setMenuExtras([this, view](QMenu* menu) { addMoveActions(menu, view); });
-    const QString directory = host_.directory ? host_.directory() : QDir::homePath();
+    const QString directory = !directoryWanted.isEmpty() ? directoryWanted : host_.directory ? host_.directory() : QDir::homePath();
     QString error;
     if (!session->start(directory, &error)) {
         QMessageBox::warning(window_, tr("Terminal"), tr("The shell could not start: %1").arg(error));
@@ -85,8 +86,11 @@ TerminalView* Terminals::create() {
     });
     connect(view, &TerminalView::titleChanged, this, [this, guard](const QString& title) {
         if (!guard) return;
-        if (inPanel(guard)) tabs_->setTabText(tabs_->indexOf(guard), title);
-        else if (host_.retitle) host_.retitle(guard, title);
+        // TK-01: a task's terminal keeps the task's name, whatever its shell calls it.
+        const QString task = guard->property("plumacodeTask").toString();
+        const QString text = task.isEmpty() ? title : task;
+        if (inPanel(guard)) tabs_->setTabText(tabs_->indexOf(guard), text);
+        else if (host_.retitle) host_.retitle(guard, text);
     });
     return view;
 }
@@ -168,6 +172,68 @@ void Terminals::moveToPanel(TerminalView* view) {
     dock_->show();
     dock_->raise();
     view->setFocus();
+}
+
+TerminalView* Terminals::runTask(const QString& name, const QString& command, const QString& directory) {
+    dock();
+    QPointer<TerminalView> view = tasks_.value(name);
+    if (view && !views_.contains(view)) view = nullptr;  // closed, or its shell ended
+    QPointer<QWidget> focus = QApplication::focusWidget();
+    if (!view) {
+        view = create(directory);
+        if (!view) return nullptr;
+        view->setProperty("plumacodeTask", name);
+        tasks_.insert(name, view);
+        tabs_->addTab(view, name);
+    }
+    reveal(view);
+    typeCommand(view, command);
+    if (focus) focus->setFocus();
+    return view;
+}
+
+TerminalView* Terminals::taskTerminal(const QString& name) const {
+    TerminalView* view = tasks_.value(name);
+    return view && views_.contains(view) ? view : nullptr;
+}
+
+void Terminals::reveal(TerminalView* view) {
+    if (inPanel(view)) {
+        tabs_->setCurrentWidget(view);
+        dock_->show();
+        dock_->raise();
+    } else if (host_.showTab) {
+        host_.showTab(view);
+    }
+}
+
+void Terminals::typeCommand(TerminalView* view, const QString& command, int tries) {
+    TerminalSession* session = view->session();
+    if (!session || !session->isRunning()) return;
+    if (tries <= 0 && tries > -100 && session->screenText().trimmed().isEmpty()) {
+        // A new shell, its prompt not shown yet: typed now, the command would be echoed ahead
+        // of it, and a shell without line editing (sh) would print its output after the prompt,
+        // on the command's line. Waited for, up to 5 s.
+        QPointer<TerminalView> guard(view);
+        QTimer::singleShot(50, this, [this, guard, command, tries] {
+            if (guard) typeCommand(guard, command, tries - 1);
+        });
+        return;
+    }
+    if (tries < 0) tries = 0;
+    if (session->busy()) {
+        // Still at work (a server, the last run): stopped, as with Control+C, and the command
+        // typed once the shell is back at its prompt. A program that does not stop is left as
+        // it is, after a second Control+C.
+        if (tries == 0 || tries == 40) session->sendBytes(QByteArrayLiteral("\x03"));
+        if (tries >= 80) return;
+        QPointer<TerminalView> guard(view);
+        QTimer::singleShot(50, this, [this, guard, command, tries] {
+            if (guard) typeCommand(guard, command, tries + 1);
+        });
+        return;
+    }
+    session->sendText(command + u'\r');
 }
 
 void Terminals::addMoveActions(QMenu* menu, TerminalView* view) {
