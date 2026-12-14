@@ -298,6 +298,13 @@ the 16 ANSI colours, `"red"` to `"brightWhite"`), taken from a VS Code theme's `
 colours when it is imported; the themes that come with PlumaCode have their own, and the DOS theme
 is the prompt's grey on black. macOS and Linux for now.
 
+**Find** (Cmd/Ctrl+F with the focus in a terminal, or **Find…** in its right-click menu) looks
+through the scrollback and the screen: every match is marked, the newest is selected, and Enter
+goes up to older ones (Shift+Enter down, round at either end; Cmd+G and Cmd+Shift+G on macOS, F3
+and Shift+F3 elsewhere, too). It can match case and take a regular expression; new output is
+searched as it comes. Escape goes back to the shell. On Windows and Linux Ctrl+F is then no longer
+the shell's.
+
 ### Tasks
 
 A folder's commands, run in a terminal from **Terminal → Run Task** or by their own keys, are in
@@ -915,7 +922,7 @@ for macOS next to it; commit the results.
 | `tst_lineindex` | The lines of a file too large to read whole, counted on another thread: the line of a position and the start of a line as the plain text says, before and after random edits; for JSON, whether each 64 KB point is inside a string |
 | `tst_largeview` | The large file view: rows the same wherever their layout starts (in a line of 300 KB, with wide and invalid characters), typing, deleting, undo and redo, the keys, find, go to line, saving a block at a time; 200 MB open, jump and type at once; typing in a minified line of 50 MB under 16 ms |
 | `tst_smoothscroll` | Scrolling by pixels with a trackpad and in a few frames with a wheel, back to whole lines on a key or another scroll, the focus coming back without moving the view, and what a frame costs |
-| `tst_terminal` | The terminal: a shell's output, keys and their bytes, size, scrollback, title, bracketed paste, a program ending with a job behind, the theme's terminal colours; in the window, the panel at every side, among the documents and back with the same shell, the right-click menus, closing; tasks run by their keys in a terminal of their own, again in the same one (what still runs stopped first), the file read again when it changes, Configure Tasks, the tasks in the command palette and the last one run again |
+| `tst_terminal` | The terminal: a shell's output, keys and their bytes, size, scrollback, title, bracketed paste, a program ending with a job behind, the theme's terminal colours, finding (the newest first, up and down, round, case, regular expressions, wide characters); in the window, Find in a terminal, the panel at every side, among the documents and back with the same shell, the right-click menus, closing; tasks run by their keys in a terminal of their own, again in the same one (what still runs stopped first), the file read again when it changes, Configure Tasks, the tasks in the command palette and the last one run again |
 | `tst_jsonformat` | Format and Minify JSON: only whitespace moves (strings, escapes, comments, words kept apart), empty containers, JSON Lines, unbalanced brackets and unended strings refused with their line, a round trip, cancelling |
 | `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown; Format JSON offered for it, cancelled, undone in one step, refused when broken; a file too large for the memory asks first (large file view, hex editor, as text, or not), and the large file view from the window (Edit menu, find, go to line, save, back to the code editor) |
 | `plumamd_bench`, `startup_smoke` | Performance targets |

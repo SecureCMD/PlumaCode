@@ -5,6 +5,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 ## Unreleased
 
 - **Terminal colours from the theme:** the terminal takes its background, text, cursor, selection and 16 ANSI colours from the theme (a `"terminal"` section; the Theme Editor lists them). The 21 themes that come with PlumaCode have their authors' terminal colours, imported VS Code themes bring theirs, and the DOS theme is the prompt's light grey on black with the VGA colours.
+- **Find in the terminal:** Cmd/Ctrl+F with the focus in a terminal finds in its scrollback and screen: every match marked, the newest first, Enter for older ones and Shift+Enter for newer, with Match Case and regular expressions.
 
 ## 3.12.0
 

@@ -14,10 +14,15 @@
 
 #include <array>
 #include <functional>
+#include <vector>
 
 #include "terminal/TerminalSession.h"
 
+class QLabel;
+class QLineEdit;
 class QMenu;
+class QTimer;
+class QToolButton;
 
 namespace plumacode {
 
@@ -44,6 +49,17 @@ public:
     void copy();
     void paste();
 
+    // TM-04: finding text in the scrollback and on the screen. The bar opens with the selection
+    // (of one line) to find; the newest match is found first, and "next" goes up, to older output.
+    void showFind();
+    void hideFind();
+    bool findVisible() const;
+    QString findText() const;
+    // The next match up (older) or down (newer), selected and scrolled into view; false: none.
+    bool findNext(bool up = true);
+    int matchCount() const { return int(matches_.size()); }
+    int currentMatch() const { return current_; }  // -1: none
+
     // Keys that stay the window's though the shell would take them (the terminal's commands).
     void setAppKeys(const QList<QKeySequence>& keys);
     // TM-02: what the context menu offers besides copying and pasting (where the terminal goes).
@@ -54,6 +70,7 @@ signals:
 
 protected:
     bool event(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -85,6 +102,18 @@ private:
     int mouseModifiers(Qt::KeyboardModifiers modifiers) const;
     // The keys the shell gets rather than the window's shortcuts.
     bool forTheShell(const QKeyEvent* event) const;
+    // TM-04: find.
+    struct Match {
+        int row = 0;  // from the top of the scrollback, as Point
+        int column = 0;
+        int end = 0;  // past the last column
+    };
+    void buildFindBar();
+    void placeFindBar();
+    // Finds every match again; `keepPlace`: the current one stays current (else the newest).
+    void updateMatches(bool keepPlace);
+    void showMatch();
+    void updateFindCount();
 
     QPointer<TerminalSession> session_;
     QFont font_;
@@ -104,6 +133,15 @@ private:
     double wheelRest_ = 0;
     QList<QKeySequence> appKeys_;
     std::function<void(QMenu*)> menuExtras_;
+    QWidget* findBar_ = nullptr;
+    QLineEdit* findField_ = nullptr;
+    QLabel* findCount_ = nullptr;
+    QToolButton* matchCase_ = nullptr;
+    QToolButton* regex_ = nullptr;
+    QTimer* findTimer_ = nullptr;  // the matches again, a moment after new output
+    std::vector<Match> matches_;  // in order
+    int current_ = -1;
+    bool badPattern_ = false;
 };
 
 }  // namespace plumacode

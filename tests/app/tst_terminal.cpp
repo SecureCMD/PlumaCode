@@ -13,6 +13,8 @@
 #include <QScrollBar>
 #include <QMenu>
 #include <QTabBar>
+#include <QLineEdit>
+#include <QToolButton>
 #include <QContextMenuEvent>
 #include <QDir>
 #include <QFile>
@@ -73,6 +75,57 @@ private slots:
         QCOMPARE(view.viewport()->palette().color(QPalette::Base), QColor(Qt::black));
         view.setAppearance(plumacode::Theme::builtin(true), {}, 0);
         QCOMPARE(s.line(0)[6].fg, quint32(plumacode::Theme::defaultAnsi(true)[1]));
+    }
+
+    // TM-04: finding in the scrollback and on the screen: the newest first, "next" going up,
+    // round; case, regular expressions, a wide character before a match; Escape closes.
+    void find() {
+        TerminalSession s;
+        TerminalView view(&s);
+        view.resize(500, 120);  // a few rows: most of it in the scrollback
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"),
+                               {QStringLiteral("-c"), QStringLiteral("for i in 1 2 3 4 5 6 7 8 9 10; do echo \"line $i Needle\"; done; "
+                                                                     "echo '漢字 needle'; echo end")},
+                               {}));
+        QTRY_VERIFY(s.screenText().contains(QStringLiteral("end")));
+        view.showFind();
+        QVERIFY(view.findVisible());
+        auto* field = view.findChild<QLineEdit*>(QStringLiteral("terminalFindField"));
+        QVERIFY(field);
+        QVERIFY(field->hasFocus());
+        field->setText(QStringLiteral("needle"));
+        QCOMPARE(view.matchCount(), 11);
+        QCOMPARE(view.currentMatch(), 10);  // the newest
+        QCOMPARE(view.selectedText(), QStringLiteral("needle"));
+        // After two wide characters (four cells), the right columns.
+        QTest::keyClick(field, Qt::Key_Return);  // up: older
+        QCOMPARE(view.currentMatch(), 9);
+        QCOMPARE(view.selectedText(), QStringLiteral("Needle"));
+        QTest::keyClick(field, Qt::Key_Return, Qt::ShiftModifier);  // down
+        QTest::keyClick(field, Qt::Key_Return, Qt::ShiftModifier);  // and round to the oldest
+        QCOMPARE(view.currentMatch(), 0);
+        QVERIFY(view.selectedText().startsWith(QStringLiteral("Needle")));
+        QVERIFY(view.scrolledBack() > 0);  // shown, back in the scrollback
+        // Case, and regular expressions.
+        auto buttons = view.findChildren<QToolButton*>();
+        auto button = [&](const QString& text) {
+            for (QToolButton* b : buttons)
+                if (b->text() == text) return b;
+            return static_cast<QToolButton*>(nullptr);
+        };
+        button(QStringLiteral("Aa"))->click();
+        QCOMPARE(view.matchCount(), 1);
+        button(QStringLiteral("Aa"))->click();
+        button(QStringLiteral(".*"))->click();
+        field->setText(QStringLiteral("line 1\\d? "));
+        QCOMPARE(view.matchCount(), 2);  // 1 and 10
+        field->setText(QStringLiteral("("));
+        QCOMPARE(view.matchCount(), 0);
+        QTest::keyClick(field, Qt::Key_Escape);
+        QVERIFY(!view.findVisible());
+        QVERIFY(view.hasFocus());
     }
 
     // Typed, and echoed by the terminal (cat writes it back).
@@ -248,6 +301,32 @@ private slots:
         // A key: back to the bottom.
         QTest::keyClick(&v, Qt::Key_X);
         QCOMPARE(v.scrolledBack(), 0);
+    }
+
+    // TM-04: Find with the focus in a terminal is the terminal's (its keys the window's there).
+    void findInTheWindow() {
+        MainWindow w;
+        w.resize(900, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        TerminalView* view = w.terminals()->newTerminal();
+        QTRY_VERIFY(view->hasFocus());
+        w.commands().action(QStringLiteral("show_find"))->trigger();
+        QVERIFY(view->findVisible());
+        auto* field = view->findChild<QLineEdit*>(QStringLiteral("terminalFindField"));
+        QTRY_VERIFY(field->hasFocus());
+        // Find again from the bar: the terminal's still.
+        field->setText(QStringLiteral("zzz-none"));
+        w.commands().action(QStringLiteral("find_next"))->trigger();
+        QCOMPARE(view->matchCount(), 0);
+        QVERIFY(view->findVisible());
+        // Its keys, also from inside the terminal.
+        const QKeySequence keys = w.commands().action(QStringLiteral("show_find"))->shortcut();
+        QTest::keyClick(field, Qt::Key_Escape);
+        QVERIFY(!view->findVisible());
+        QVERIFY(view->hasFocus());
+        QTest::keySequence(view, keys);
+        QVERIFY(view->findVisible());
     }
 
     // TM-02: in the panel, at any side, among the documents and back, its shell the same.
