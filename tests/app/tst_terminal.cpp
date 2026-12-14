@@ -51,7 +51,7 @@ private slots:
         QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("printf 'hello \\033[31mred\\033[0m\\n'")}, {}));
         QTRY_VERIFY(s.screenText().startsWith(QStringLiteral("hello red")));
         // The ANSI red of the palette.
-        s.setColours(0x000000, 0xFFFFFF, TerminalView::ansiColours(false));
+        s.setColours(0x000000, 0xFFFFFF, plumacode::Theme::defaultAnsi(false));
         const TerminalSession::Line line = s.line(0);
         QCOMPARE(QChar(char16_t(line[6].ch)), QChar(u'r'));
         QVERIFY(!(line[6].flags & TerminalSession::DefaultFg));
@@ -59,6 +59,20 @@ private slots:
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.first().first().toInt(), 0);
         QVERIFY(!s.isRunning());
+    }
+
+    // TM-04: the theme's terminal colours: the DOS theme's VGA red, and its black background.
+    void themeColours() {
+        TerminalSession s;
+        TerminalView view(&s);
+        view.resize(400, 200);
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("printf 'hello \\033[31mred\\033[0m\\n'")}, {}));
+        QTRY_VERIFY(s.screenText().startsWith(QStringLiteral("hello red")));
+        view.setAppearance(plumacode::Theme::dos(), {}, 0);
+        QCOMPARE(s.line(0)[6].fg, quint32(0xAA0000));
+        QCOMPARE(view.viewport()->palette().color(QPalette::Base), QColor(Qt::black));
+        view.setAppearance(plumacode::Theme::builtin(true), {}, 0);
+        QCOMPARE(s.line(0)[6].fg, quint32(plumacode::Theme::defaultAnsi(true)[1]));
     }
 
     // Typed, and echoed by the terminal (cat writes it back).

@@ -14,6 +14,7 @@
 #include <QXmlStreamReader>
 
 #include "core/Jsonc.h"
+#include "core/Theme.h"
 
 namespace plumacode::themeimport {
 
@@ -283,6 +284,19 @@ std::optional<QByteArray> fromVsCode(const QByteArray& json, const QString& name
     }
     if (!brackets.isEmpty()) b.set({QStringLiteral("editor"), QStringLiteral("brackets")}, brackets);
     b.set({QStringLiteral("editor"), QStringLiteral("unmatchedBracket")}, c("editorBracketHighlight.unexpectedBracket.foreground"));
+    // TM-04: the terminal's colours (its selection as it shows over the terminal).
+    const QString terminalBackground = c("terminal.background").isEmpty() ? background : c("terminal.background");
+    b.set({QStringLiteral("terminal"), QStringLiteral("background")}, c("terminal.background"));
+    b.set({QStringLiteral("terminal"), QStringLiteral("foreground")}, c("terminal.foreground"));
+    b.set({QStringLiteral("terminal"), QStringLiteral("cursor")}, c("terminalCursor.foreground"));
+    if (const QString selection = colors.value(QLatin1String("terminal.selectionBackground")).toString(); !selection.isEmpty())
+        b.set({QStringLiteral("terminal"), QStringLiteral("selection")},
+              terminalBackground.isEmpty() ? colour(selection) : blended(selection, terminalBackground));
+    for (const char* name : Theme::ansiNames()) {
+        QString key = QString::fromLatin1(name);
+        key[0] = key[0].toUpper();
+        b.set({QStringLiteral("terminal"), QString::fromLatin1(name)}, c(("terminal.ansi" + key).toLatin1().constData()));
+    }
     // The window, when the theme colours it.
     const QList<std::pair<const char*, const char*>> ui = {
         {"sideBar.background", "background"},     {"sideBar.foreground", "text"},
