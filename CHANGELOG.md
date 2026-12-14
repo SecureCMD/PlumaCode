@@ -5,6 +5,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 ## Unreleased
 
 - **Files in the tree:** right-click a file, a folder or the empty space below them for New File, New Folder, Rename (F2), Move to Trash (Delete), Copy Path, Copy Relative Path and Reveal in Finder. A renamed file that is open keeps its tab under the new name. On a server it deletes for good, after saying so.
+- **Tasks:** in the command palette, and Terminal → Run Last Task (Ctrl+F5, Command+F5 on macOS) runs the last one again.
 
 ## 3.11.0
 

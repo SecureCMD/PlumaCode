@@ -5349,6 +5349,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>%1 could not be made: %2</source>
         <translation>No se pudo crear %1: %2</translation>
     </message>
+    <message>
+        <source>Run Last T&amp;ask</source>
+        <translation>&amp;Repetir la última tarea</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
