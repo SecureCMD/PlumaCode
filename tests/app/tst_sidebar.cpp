@@ -581,8 +581,9 @@ private slots:
         QTRY_COMPARE(bar->undoText(), QStringLiteral("Delete"));
         bar->undo();
         QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
-        QDir info(dir_.filePath(QStringLiteral("data/Trash/info")));
-        QVERIFY2(info.entryList(QDir::Files).filter(QStringLiteral("a")).isEmpty(), qPrintable(info.entryList().join(u',')));
+        // Out of the Trash, what it kept of it gone too.
+        QTRY_VERIFY(!QFileInfo::exists(dir_.filePath(QStringLiteral("data/Trash/info/a.trashinfo"))));
+        QVERIFY(QFileInfo::exists(dir_.filePath(QStringLiteral("data/Trash/info/b copy.txt.trashinfo"))));
 #endif
     }
 
