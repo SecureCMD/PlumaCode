@@ -9,11 +9,16 @@
 #include <QFontMetricsF>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QHBoxLayout>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QScrollBar>
+#include <QTimer>
+#include <QToolButton>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -173,6 +178,8 @@ void TerminalView::scrollToBottom() {
 void TerminalView::sessionChanged() {
     updateScrollBar();
     viewport()->update();
+    // New output: the matches again, once it settles.
+    if (findVisible() && !findText().isEmpty() && findTimer_) findTimer_->start();
 }
 
 void TerminalView::linesScrolledBack(int lines) {
@@ -183,12 +190,25 @@ void TerminalView::linesScrolledBack(int lines) {
         selectionStart_.row -= lines;
         selectionEnd_.row -= lines;
     }
+    // And so do the matches found (those that went, with them).
+    if (session_ && session_->scrollbackLines() >= TerminalSession::kScrollback && !matches_.empty()) {
+        const Match was = current_ >= 0 ? matches_[size_t(current_)] : Match{};
+        std::erase_if(matches_, [lines](Match& m) { return (m.row -= lines) < 0; });
+        if (current_ >= 0) {
+            current_ = was.row - lines < 0 ? -1 : int(std::find_if(matches_.begin(), matches_.end(), [&](const Match& m) {
+                                                         return m.row == was.row - lines && m.column == was.column;
+                                                     }) - matches_.begin());
+            if (current_ >= int(matches_.size())) current_ = -1;
+        }
+        updateFindCount();
+    }
     updateScrollBar();
 }
 
 void TerminalView::resizeEvent(QResizeEvent* event) {
     QAbstractScrollArea::resizeEvent(event);
     relayout();
+    placeFindBar();
 }
 
 void TerminalView::paintEvent(QPaintEvent*) {
@@ -208,17 +228,33 @@ void TerminalView::paintEvent(QPaintEvent*) {
     QFont boldItalic = bold;
     boldItalic.setItalic(true);
 
+    // TM-04: the matches found, half the selection's colour (the current one is selected).
+    const bool finding = findVisible() && !matches_.empty();
+    const quint32 matchColour = [this] {
+        quint32 c = 0;
+        for (int shift : {16, 8, 0}) c |= ((((selection_ >> shift) & 0xFF) + ((background_ >> shift) & 0xFF)) / 2) << shift;
+        return c;
+    }();
+    auto firstMatch = std::lower_bound(matches_.begin(), matches_.end(), top, [](const Match& m, int row) { return m.row < row; });
+
     for (int vr = 0; vr < rows; ++vr) {
         const int row = top + vr;
         const TerminalSession::Line line = session_->line(row - scrollback);
         const double y = kPadding + vr * cellHeight_;
         const int count = int(line.size());
+        while (finding && firstMatch != matches_.end() && firstMatch->row < row) ++firstMatch;
+        auto inAMatch = [&](int c) {
+            for (auto m = firstMatch; finding && m != matches_.end() && m->row == row; ++m)
+                if (c >= m->column && c < m->end) return true;
+            return false;
+        };
         // Backgrounds, then the text over them.
         auto colours = [&](int c, quint32* fg, quint32* bg) {
             const TerminalSession::Cell& cell = line[size_t(c)];
             quint32 f = (cell.flags & TerminalSession::DefaultFg) ? foreground_ : cell.fg;
             quint32 b = (cell.flags & TerminalSession::DefaultBg) ? background_ : cell.bg;
             if (cell.flags & TerminalSession::Reverse) std::swap(f, b);
+            if (finding && inAMatch(c)) b = matchColour;
             if (selected) {
                 const Point at{row, c};
                 if (!(at < from) && at < to) b = selection_;
@@ -532,6 +568,7 @@ void TerminalView::mousePressEvent(QMouseEvent* event) {
         menu->addAction(tr("Paste"), this, &TerminalView::paste);
         menu->addSeparator();
         menu->addAction(tr("Select All"), this, &TerminalView::selectAll);
+        menu->addAction(tr("Find…"), this, &TerminalView::showFind);
         if (menuExtras_) {
             menu->addSeparator();
             menuExtras_(menu);
@@ -651,6 +688,232 @@ void TerminalView::focusOutEvent(QFocusEvent* event) {
     QAbstractScrollArea::focusOutEvent(event);
     if (session_) session_->focusChanged(false);
     viewport()->update();
+}
+
+// ---- Find (TM-04) ----
+
+namespace {
+
+// A line's text, and the column of each of its UTF-16 units (a wide character's two cells are one
+// character; an empty cell, a space). The last entry is the line's width, for a match's end.
+QString lineText(const TerminalSession::Line& line, std::vector<int>& columns) {
+    QString text;
+    columns.clear();
+    for (int c = 0; c < int(line.size()); ++c) {
+        const TerminalSession::Cell& cell = line[size_t(c)];
+        if (cell.isWideTail()) continue;
+        const char32_t ch = cell.ch == 0 ? U' ' : cell.ch;
+        const QString unit = QString::fromUcs4(&ch, 1);
+        text += unit;
+        for (qsizetype i = 0; i < unit.size(); ++i) columns.push_back(c);
+    }
+    columns.push_back(int(line.size()));
+    return text;
+}
+
+}  // namespace
+
+void TerminalView::buildFindBar() {
+    if (findBar_) return;
+    auto* bar = new QFrame(this);
+    bar->setObjectName(QStringLiteral("terminalFindBar"));
+    bar->setFrameShape(QFrame::StyledPanel);
+    bar->setAutoFillBackground(true);
+    bar->setCursor(Qt::ArrowCursor);
+    auto* layout = new QHBoxLayout(bar);
+    layout->setContentsMargins(4, 3, 4, 3);
+    layout->setSpacing(2);
+    findField_ = new QLineEdit(bar);
+    findField_->setObjectName(QStringLiteral("terminalFindField"));
+    findField_->setPlaceholderText(tr("Find"));
+    findField_->setMinimumWidth(160);
+    findField_->setClearButtonEnabled(true);
+    findCount_ = new QLabel(bar);
+    findCount_->setMinimumWidth(QFontMetrics(findCount_->font()).horizontalAdvance(tr("No results")) + 8);
+    auto button = [bar](const QString& text, const QString& tip, bool checkable) {
+        auto* b = new QToolButton(bar);
+        b->setText(text);
+        b->setToolTip(tip);
+        b->setCheckable(checkable);
+        b->setAutoRaise(true);
+        b->setFocusPolicy(Qt::NoFocus);
+        return b;
+    };
+    matchCase_ = button(QStringLiteral("Aa"), tr("Match Case"), true);
+    regex_ = button(QStringLiteral(".*"), tr("Regular Expression"), true);
+    QToolButton* up = button(QStringLiteral("↑"), tr("Previous Match, Older (Enter)"), false);
+    QToolButton* down = button(QStringLiteral("↓"), tr("Next Match, Newer (Shift+Enter)"), false);
+    QToolButton* close = button(QStringLiteral("✕"), tr("Close (Escape)"), false);
+    layout->addWidget(findField_, 1);
+    layout->addWidget(findCount_);
+    for (QToolButton* b : {matchCase_, regex_, up, down, close}) layout->addWidget(b);
+    findTimer_ = new QTimer(this);
+    findTimer_->setSingleShot(true);
+    findTimer_->setInterval(250);
+    connect(findTimer_, &QTimer::timeout, this, [this] { updateMatches(true); });
+    connect(findField_, &QLineEdit::textChanged, this, [this] {
+        updateMatches(false);
+        showMatch();
+    });
+    for (QToolButton* b : {matchCase_, regex_})
+        connect(b, &QToolButton::toggled, this, [this] {
+            updateMatches(false);
+            showMatch();
+        });
+    connect(up, &QToolButton::clicked, this, [this] { findNext(true); });
+    connect(down, &QToolButton::clicked, this, [this] { findNext(false); });
+    connect(close, &QToolButton::clicked, this, &TerminalView::hideFind);
+    findField_->installEventFilter(this);
+    findBar_ = bar;
+    bar->hide();
+}
+
+void TerminalView::placeFindBar() {
+    if (!findBar_ || !findBar_->isVisible()) return;
+    const QSize hint = findBar_->sizeHint();
+    const QRect area = viewport()->geometry();
+    const int width = std::min(hint.width() + 80, area.width() - 8);
+    findBar_->setGeometry(area.right() - width - 4, area.top() + 4, width, hint.height());
+    findBar_->raise();
+}
+
+void TerminalView::showFind() {
+    buildFindBar();
+    // One line selected: that is what to find.
+    if (hasSelection() && selectionStart_.row == selectionEnd_.row) {
+        const QString selected = selectedText();
+        if (!selected.trimmed().isEmpty()) {
+            const QSignalBlocker block(findField_);
+            findField_->setText(selected);
+        }
+    }
+    findBar_->show();
+    placeFindBar();
+    findField_->setFocus(Qt::ShortcutFocusReason);
+    findField_->selectAll();
+    updateMatches(true);
+    if (current_ < 0) showMatch();
+    viewport()->update();
+}
+
+void TerminalView::hideFind() {
+    if (!findBar_) return;
+    findBar_->hide();
+    if (findTimer_) findTimer_->stop();
+    matches_.clear();
+    current_ = -1;
+    setFocus(Qt::OtherFocusReason);
+    viewport()->update();
+}
+
+bool TerminalView::findVisible() const {
+    return findBar_ && findBar_->isVisible();
+}
+
+QString TerminalView::findText() const {
+    return findField_ ? findField_->text() : QString();
+}
+
+void TerminalView::updateMatches(bool keepPlace) {
+    const Match was = current_ >= 0 && current_ < int(matches_.size()) ? matches_[size_t(current_)] : Match{-1, 0, 0};
+    matches_.clear();
+    current_ = -1;
+    badPattern_ = false;
+    const QString text = findText();
+    if (!session_ || text.isEmpty()) {
+        updateFindCount();
+        viewport()->update();
+        return;
+    }
+    QRegularExpression pattern(regex_->isChecked() ? text : QRegularExpression::escape(text),
+                               matchCase_->isChecked() ? QRegularExpression::NoPatternOption : QRegularExpression::CaseInsensitiveOption);
+    if (!pattern.isValid()) {
+        badPattern_ = true;
+        updateFindCount();
+        viewport()->update();
+        return;
+    }
+    const int scrollback = session_->scrollbackLines();
+    const int total = scrollback + session_->rows();
+    std::vector<int> columns;
+    for (int row = 0; row < total; ++row) {
+        const QString line = lineText(session_->line(row - scrollback), columns);
+        for (auto it = pattern.globalMatch(line); it.hasNext();) {
+            const QRegularExpressionMatch m = it.next();
+            if (m.capturedLength() == 0) continue;
+            matches_.push_back({row, columns[size_t(m.capturedStart())], columns[size_t(m.capturedEnd())]});
+        }
+    }
+    if (keepPlace && was.row >= 0) {
+        // The same match, else the first one after where it was.
+        auto at = std::lower_bound(matches_.begin(), matches_.end(), was, [](const Match& a, const Match& b) {
+            return std::pair(a.row, a.column) < std::pair(b.row, b.column);
+        });
+        if (at != matches_.end()) current_ = int(at - matches_.begin());
+        else if (!matches_.empty()) current_ = int(matches_.size()) - 1;
+    }
+    updateFindCount();
+    viewport()->update();
+}
+
+void TerminalView::showMatch() {
+    // Without a current one, the newest.
+    if (current_ < 0 && !matches_.empty()) current_ = int(matches_.size()) - 1;
+    updateFindCount();
+    if (current_ < 0 || !session_) {
+        viewport()->update();
+        return;
+    }
+    const Match& m = matches_[size_t(current_)];
+    selectionStart_ = {m.row, m.column};
+    selectionEnd_ = {m.row, m.end};
+    selecting_ = false;
+    // In view: in the middle, if it was not.
+    const int rows = session_->rows();
+    const int scrollback = session_->scrollbackLines();
+    if (m.row < topRow() || m.row >= topRow() + rows) {
+        back_ = std::clamp(scrollback - (m.row - rows / 2), 0, scrollback);
+        updateScrollBar();
+    }
+    viewport()->update();
+}
+
+bool TerminalView::findNext(bool up) {
+    if (!findVisible()) showFind();
+    if (matches_.empty()) updateMatches(true);
+    if (matches_.empty()) {
+        updateFindCount();
+        return false;
+    }
+    const int n = int(matches_.size());
+    if (current_ < 0) current_ = up ? n - 1 : 0;
+    else current_ = (current_ + (up ? n - 1 : 1)) % n;
+    showMatch();
+    return true;
+}
+
+void TerminalView::updateFindCount() {
+    if (!findCount_) return;
+    if (badPattern_) findCount_->setText(tr("Not valid"));
+    else if (findText().isEmpty()) findCount_->clear();
+    else if (matches_.empty()) findCount_->setText(tr("No results"));
+    else if (current_ < 0) findCount_->setText(tr("%n match(es)", nullptr, int(matches_.size())));
+    else findCount_->setText(tr("%1 of %2").arg(current_ + 1).arg(matches_.size()));
+}
+
+bool TerminalView::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == findField_ && event->type() == QEvent::KeyPress) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_Escape) {
+            hideFind();
+            return true;
+        }
+        if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+            findNext(!(key->modifiers() & Qt::ShiftModifier));
+            return true;
+        }
+    }
+    return QAbstractScrollArea::eventFilter(watched, event);
 }
 
 }  // namespace plumacode
