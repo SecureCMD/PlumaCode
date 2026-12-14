@@ -11,6 +11,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <memory>
 
 #include "search/FileIndexer.h"
 
@@ -70,6 +71,16 @@ public:
     void move(const QStringList& paths, const QString& folder);
     void copy(const QStringList& paths, const QString& folder);
     void duplicate(const QStringList& paths);
+    // FT-03: files and folders of this machine (dropped from another program) copied into a
+    // folder on a server, folders with all they have (links to folders left out); a name that
+    // is taken gets "copy" as copy() does.
+    void upload(const QStringList& local, const QString& folder);
+    // FT-03: the tree's last operations undone, the last first: a move or rename moved back,
+    // what was made (new, duplicated, copied) moved to the Trash (on a server, deleted for
+    // good, after asking), what went to the Trash put back. A server's deletions cannot be.
+    bool canUndo() const { return !undo_.isEmpty(); }
+    QString undoText() const;  // "Move", "Rename"…: what Undo would undo
+    void undo();
     // The dialog asking for a name or confirming a deletion, while it is open (for the tests).
     QDialog* dialog() const { return dialog_; }
     // The context menu for `path` (the root's, for the empty space below the files).
@@ -102,6 +113,20 @@ private:
     void finished(const QStringList& made, const QStringList& failures, const QString& title);
     void askName(const QString& title, const QString& label, const QString& name, int selectTo,
                  std::function<void(const QString& name, std::function<void(QString error)> answer)> act);
+
+    // FT-03: what can be undone, the last at the end.
+    struct Done {
+        enum Kind { Moved, Made, Trashed } kind = Moved;
+        QString title;
+        QList<QPair<QString, QString>> pairs;  // Moved: (from, to); Trashed: (where it was, where it is in the Trash)
+        QStringList made;                      // Made
+    };
+    QList<Done> undo_;
+    void pushUndo(Done done);
+    void uploadOne(const QString& local, const QString& folder, int n, std::shared_ptr<QStringList> made,
+                   std::shared_ptr<QStringList> failures, std::function<void()> next);
+    void uploadInto(const QString& local, const QString& remote, std::shared_ptr<QStringList> failures, std::function<void()> next);
+    void uploadBytes(const QString& local, const QString& remote, std::shared_ptr<QStringList> failures, std::function<void()> next);
 
     QPointer<QDialog> dialog_;
     QString showFolder_;   // showAfter()

@@ -5,7 +5,8 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 ## Unreleased
 
 - **Files in the tree:** right-click a file, a folder or the empty space below them for New File, New Folder, Rename (F2), Move to Trash (Delete), Copy Path, Copy Relative Path and Reveal in Finder. A renamed file that is open keeps its tab under the new name. On a server it deletes for good, after saying so.
-- **Move and copy in the tree:** drag files and folders onto a folder to move them (with Option, or Ctrl on Windows and Linux, to copy), select several with Cmd/Ctrl or Shift, and Duplicate them. Files dropped from Finder or Explorer are copied in. Nothing is ever replaced.
+- **Move and copy in the tree:** drag files and folders onto a folder to move them (with Option, or Ctrl on Windows and Linux, to copy), select several with Cmd/Ctrl or Shift, and Duplicate them. Files dropped from Finder or Explorer are copied in, also into a folder on a server. Nothing is ever replaced.
+- **Undo in the tree:** Cmd/Ctrl+Z in the tree (or Undo in its right-click menu) takes back the last move, rename, duplicate, copy, new file or folder, and brings back what went to the Trash.
 - **Tasks:** in the command palette, and Terminal → Run Last Task (Ctrl+F5, Command+F5 on macOS) runs the last one again.
 
 ## 3.11.0

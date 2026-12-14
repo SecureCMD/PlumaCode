@@ -7871,16 +7871,8 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <translation>«%1» no se ha borrado: %2</translation>
     </message>
     <message>
-        <source>Files from this computer cannot be copied to a server yet.</source>
-        <translation>Todavía no se pueden copiar archivos de este ordenador a un servidor.</translation>
-    </message>
-    <message>
         <source>Copy</source>
         <translation>Copiar</translation>
-    </message>
-    <message>
-        <source>D&amp;uplicate</source>
-        <translation>&amp;Duplicar</translation>
     </message>
     <message numerus="yes">
         <source>Move %n Items to &amp;Trash</source>
@@ -7937,6 +7929,38 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
             <numerusform>¿Borrar el elemento seleccionado?</numerusform>
             <numerusform>¿Borrar los %n elementos seleccionados?</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>&amp;Undo %1</source>
+        <translation>Des&amp;hacer «%1»</translation>
+    </message>
+    <message>
+        <source>Dupli&amp;cate</source>
+        <translation>&amp;Duplicar</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplicar</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Deshacer</translation>
+    </message>
+    <message>
+        <source>“%1” cannot go back: there is something called that there now.</source>
+        <translation>«%1» no puede volver: ahora hay algo con ese nombre allí.</translation>
+    </message>
+    <message>
+        <source>“%1” is no longer in the Trash.</source>
+        <translation>«%1» ya no está en la papelera.</translation>
+    </message>
+    <message>
+        <source>Undo %1: delete %2?</source>
+        <translation>Deshacer «%1»: ¿borrar %2?</translation>
+    </message>
+    <message>
+        <source>“%1” is no longer there.</source>
+        <translation>«%1» ya no está.</translation>
     </message>
 </context>
 <context>

@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -560,6 +561,52 @@ private slots:
         QTest::keyClick(dialog, Qt::Key_Escape);
         QTRY_VERIFY(answered);
         QVERIFY(!answer);
+    }
+
+    // FT-03: this machine's files and folders copied into the server's folder; a name that is
+    // taken gets "copy"; undone, after asking (the server has no Trash).
+    void uploadAndUndo() {
+        Window w;
+        QVERIFY(w.openFolder(remote()));
+        SideBar* bar = w.sideBar();
+        QTRY_VERIFY_WITH_TIMEOUT(bar->indexOf(remote(QStringLiteral("src"))).isValid(), kTimeout);
+        const QString here = tmp_.filePath(QStringLiteral("to-upload"));
+        QVERIFY(writeFile(here + QStringLiteral("/pack/a.txt"), "a"));
+        QVERIFY(writeFile(here + QStringLiteral("/pack/deep/b.txt"), "b"));
+        QVERIFY(writeFile(here + QStringLiteral("/one.txt"), "one"));
+        bar->upload({here + QStringLiteral("/pack"), here + QStringLiteral("/one.txt")}, remote(QStringLiteral("src")));
+        QTRY_COMPARE_WITH_TIMEOUT(readFile(root_ + QStringLiteral("/src/one.txt")), QByteArray("one"), kTimeout);
+        QTRY_COMPARE_WITH_TIMEOUT(readFile(root_ + QStringLiteral("/src/pack/deep/b.txt")), QByteArray("b"), kTimeout);
+        QCOMPARE(readFile(root_ + QStringLiteral("/src/pack/a.txt")), QByteArray("a"));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->undoText(), QStringLiteral("Copy"), kTimeout);
+        // Again: beside them, never over them.
+        bar->upload({here + QStringLiteral("/one.txt")}, remote(QStringLiteral("src")));
+        QTRY_COMPARE_WITH_TIMEOUT(readFile(root_ + QStringLiteral("/src/one copy.txt")), QByteArray("one"), kTimeout);
+        QTRY_VERIFY_WITH_TIMEOUT(bar->indexOf(remote(QStringLiteral("src/one copy.txt"))).isValid(), kTimeout);
+        // Undone: asked first, then gone; the one before it next.
+        bar->undo();
+        auto* box = qobject_cast<QMessageBox*>(bar->dialog());
+        QVERIFY(box);
+        box->button(QMessageBox::Cancel)->click();
+        QTest::qWait(50);
+        QVERIFY(QFileInfo::exists(root_ + QStringLiteral("/src/one copy.txt")));
+        QVERIFY(bar->canUndo());  // still there to undo
+        bar->undo();
+        box = qobject_cast<QMessageBox*>(bar->dialog());
+        QVERIFY(box);
+        for (QAbstractButton* b : box->buttons())
+            if (box->buttonRole(b) == QMessageBox::DestructiveRole) b->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(root_ + QStringLiteral("/src/one copy.txt")), kTimeout);
+        QVERIFY(QFileInfo::exists(root_ + QStringLiteral("/src/one.txt")));
+        bar->undo();
+        box = qobject_cast<QMessageBox*>(bar->dialog());
+        QVERIFY(box);
+        for (QAbstractButton* b : box->buttons())
+            if (box->buttonRole(b) == QMessageBox::DestructiveRole) b->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(root_ + QStringLiteral("/src/pack")), kTimeout);
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(root_ + QStringLiteral("/src/one.txt")), kTimeout);
+        QVERIFY(QFileInfo::exists(root_ + QStringLiteral("/src/main.cpp")));
+        QVERIFY(!bar->canUndo());
     }
 
     void cleanupTestCase() {
