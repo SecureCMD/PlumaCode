@@ -672,11 +672,14 @@ void SideBar::move(const QStringList& paths, const QString& folder) {
     auto batch = std::make_shared<Batch>();
     batch->left = paths;
     auto step = std::make_shared<std::function<void()>>();
-    *step = [this, batch, folder, step] {
+    // Each step holds itself only weakly: what is under way (the file system's answer) holds it,
+    // so nothing is left behind when the window goes first.
+    *step = [this, batch, folder, weak = std::weak_ptr(step)] {
+        const auto step = weak.lock();
+        if (!step) return;
         if (batch->left.isEmpty()) {
             for (const QString& f : std::as_const(batch->folders)) model_->refresh(f);
             finished(batch->made, batch->failures, tr("Move"));
-            QTimer::singleShot(0, [step] { *step = nullptr; });  // the cycle through `step` ends, once out of it
             return;
         }
         const QString from = batch->left.takeFirst();
@@ -697,7 +700,7 @@ void SideBar::move(const QStringList& paths, const QString& folder) {
                 if (!batch->folders.contains(parent)) batch->folders << parent;
                 emit renamed(from, to);
             }
-            if (*step) (*step)();
+            (*step)();
         });
     };
     (*step)();
@@ -709,13 +712,11 @@ void SideBar::copy(const QStringList& paths, const QString& folder) {
     auto step = std::make_shared<std::function<void()>>();
     // `n`: the copy's number in its name (0: its own name).
     auto attempt = std::make_shared<std::function<void(const QString& from, int n)>>();
-    *step = [this, batch, folder, step, attempt] {
+    *step = [this, batch, folder, weak = std::weak_ptr(step), attempt] {
+        const auto step = weak.lock();
+        if (!step) return;
         if (batch->left.isEmpty()) {
             finished(batch->made, batch->failures, tr("Copy"));
-            QTimer::singleShot(0, [step, attempt] {
-                *step = nullptr;
-                *attempt = nullptr;
-            });
             return;
         }
         const QString from = batch->left.takeFirst();
@@ -725,14 +726,16 @@ void SideBar::copy(const QStringList& paths, const QString& folder) {
         }
         (*attempt)(from, plumacode::paths::parent(from) == folder ? 1 : 0);
     };
-    *attempt = [this, batch, folder, step, attempt](const QString& from, int n) {
+    *attempt = [this, batch, folder, weakStep = std::weak_ptr(step), weakAttempt = std::weak_ptr(attempt)](const QString& from, int n) {
+        const auto step = weakStep.lock();
+        const auto attempt = weakAttempt.lock();
+        if (!step || !attempt) return;
         const QString name = plumacode::paths::fileName(from);
         const QModelIndex index = indexOf(from);
         const bool isFolder = index.isValid() ? model_->isDir(index) : !plumacode::paths::isRemote(from) && QFileInfo(from).isDir();
         const QString to = folder + u'/' + (n == 0 ? name : copyName(name, isFolder, n));
         // A copy within one file system; one from another program is always this machine's.
         plumacode::FileSystem::forPath(folder)->copy(from, to, this, [batch, step, attempt, from, to, n, name](plumacode::FileResult result) {
-            if (!*step) return;
             if (result.code == plumacode::FileResult::Exists && n < 100) return (*attempt)(from, n + 1);
             if (!result.ok()) batch->failures << tr("“%1”: %2").arg(name, result.message);
             else batch->made << to;
@@ -789,11 +792,12 @@ void SideBar::remove(const QStringList& paths) {
         auto batch = std::make_shared<Batch>();
         batch->left = all;
         auto step = std::make_shared<std::function<void()>>();
-        *step = [this, fs, batch, step] {
+        *step = [this, fs, batch, weak = std::weak_ptr(step)] {
+            const auto step = weak.lock();
+            if (!step) return;
             if (batch->left.isEmpty()) {
                 for (const QString& f : std::as_const(batch->folders)) model_->refresh(f);
                 finished({}, batch->failures, tr("Delete"));
-                QTimer::singleShot(0, [step] { *step = nullptr; });
                 return;
             }
             const QString path = batch->left.takeFirst();
@@ -805,7 +809,7 @@ void SideBar::remove(const QStringList& paths) {
                     emit removed(path);
                     if (!batch->folders.contains(parent)) batch->folders << parent;
                 }
-                if (*step) (*step)();
+                (*step)();
             });
         };
         (*step)();
