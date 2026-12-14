@@ -134,6 +134,9 @@ public:
     bool isWaitingForServer() const { return document()->waiting_; }
 
     QString path() const { return document()->path_; }
+    // FT-01: its file was renamed or moved to `to` (in the file tree): the same file, under
+    // another name. Its language follows the new name unless one was chosen by hand.
+    void moved(const QString& to);
     // The file being loaded in the background, if any (it becomes path() when it finishes).
     QString loadingPath() const { return document()->loadingPath_; }
     bool isUntitled() const { return document()->path_.isEmpty(); }

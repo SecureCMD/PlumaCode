@@ -840,6 +840,18 @@
         <source>The file changed since it was read.</source>
         <translation>El archivo ha cambiado desde que se leyó.</translation>
     </message>
+    <message>
+        <source>There is something called that already.</source>
+        <translation>Ya hay algo con ese nombre.</translation>
+    </message>
+    <message>
+        <source>It is no longer there.</source>
+        <translation>Ya no está ahí.</translation>
+    </message>
+    <message>
+        <source>It could not be moved to the Trash.</source>
+        <translation>No se ha podido mover a la papelera.</translation>
+    </message>
 </context>
 <context>
     <name>FileTreeModel</name>
@@ -7733,6 +7745,122 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Open in &amp;Git</source>
         <translation>Abrir en &amp;git</translation>
+    </message>
+    <message>
+        <source>Type a name.</source>
+        <translation>Escribe un nombre.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be a name.</source>
+        <translation>«%1» no puede ser un nombre.</translation>
+    </message>
+    <message>
+        <source>A name cannot have “/” in it.</source>
+        <translation>Un nombre no puede llevar «/».</translation>
+    </message>
+    <message>
+        <source>A name cannot have “%1” in it.</source>
+        <translation>Un nombre no puede llevar «%1».</translation>
+    </message>
+    <message>
+        <source>New &amp;File…</source>
+        <translation>Nuevo &amp;archivo…</translation>
+    </message>
+    <message>
+        <source>New Fol&amp;der…</source>
+        <translation>Nueva &amp;carpeta…</translation>
+    </message>
+    <message>
+        <source>&amp;Rename…</source>
+        <translation>&amp;Renombrar…</translation>
+    </message>
+    <message>
+        <source>Move to &amp;Trash</source>
+        <translation>Mover a la &amp;papelera</translation>
+    </message>
+    <message>
+        <source>Dele&amp;te…</source>
+        <translation>&amp;Borrar…</translation>
+    </message>
+    <message>
+        <source>Copy &amp;Path</source>
+        <translation>Copiar la r&amp;uta</translation>
+    </message>
+    <message>
+        <source>Copy Relative Pat&amp;h</source>
+        <translation>Copiar la ruta re&amp;lativa</translation>
+    </message>
+    <message>
+        <source>Reveal in F&amp;inder</source>
+        <translation>Mostrar en el &amp;Finder</translation>
+    </message>
+    <message>
+        <source>Show in &amp;Explorer</source>
+        <translation>Mostrar en el &amp;explorador</translation>
+    </message>
+    <message>
+        <source>Open Containing F&amp;older</source>
+        <translation>Abrir la carpeta &amp;que lo contiene</translation>
+    </message>
+    <message>
+        <source>New File</source>
+        <translation>Nuevo archivo</translation>
+    </message>
+    <message>
+        <source>A new file in “%1”:</source>
+        <translation>Un archivo nuevo en «%1»:</translation>
+    </message>
+    <message>
+        <source>There is already something called “%1” there.</source>
+        <translation>Ya hay algo llamado «%1» ahí.</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Nueva carpeta</translation>
+    </message>
+    <message>
+        <source>A new folder in “%1”:</source>
+        <translation>Una carpeta nueva en «%1»:</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Renombrar</translation>
+    </message>
+    <message>
+        <source>The new name of “%1”:</source>
+        <translation>El nombre nuevo de «%1»:</translation>
+    </message>
+    <message>
+        <source>Move the folder “%1” and all it has to the Trash?</source>
+        <translation>¿Mover a la papelera la carpeta «%1» con todo lo que tiene?</translation>
+    </message>
+    <message>
+        <source>Move “%1” to the Trash?</source>
+        <translation>¿Mover «%1» a la papelera?</translation>
+    </message>
+    <message>
+        <source>Move to Trash</source>
+        <translation>Mover a la papelera</translation>
+    </message>
+    <message>
+        <source>Delete the folder “%1” and all it has?</source>
+        <translation>¿Borrar la carpeta «%1» con todo lo que tiene?</translation>
+    </message>
+    <message>
+        <source>Delete “%1”?</source>
+        <translation>¿Borrar «%1»?</translation>
+    </message>
+    <message>
+        <source>The server has no Trash: it cannot be undone.</source>
+        <translation>El servidor no tiene papelera: no se puede deshacer.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Borrar</translation>
+    </message>
+    <message>
+        <source>“%1” was not deleted: %2</source>
+        <translation>«%1» no se ha borrado: %2</translation>
     </message>
 </context>
 <context>

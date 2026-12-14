@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Files in the tree:** right-click a file, a folder or the empty space below them for New File, New Folder, Rename (F2), Move to Trash (Delete), Copy Path, Copy Relative Path and Reveal in Finder. A renamed file that is open keeps its tab under the new name. On a server it deletes for good, after saying so.
+
 ## 3.11.0
 
 Tasks: a project's commands, run by their keys in a terminal of their own.
