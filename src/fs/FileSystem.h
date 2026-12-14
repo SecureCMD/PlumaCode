@@ -42,6 +42,7 @@ struct FileResult {
 
     Code code = Ok;
     QString message;
+    QString trashed;  // FT-03: where remove() put it, in this machine's Trash (to put it back)
 
     bool ok() const { return code == Ok; }
     static FileResult failed(Code code, const QString& message) { return {code, message}; }

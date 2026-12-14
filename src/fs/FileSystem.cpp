@@ -298,7 +298,8 @@ public:
                          // does not make: an account without it had none.
                          QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
 #endif
-                         if (QFile::moveToTrash(path)) return FileResult{};
+                         FileResult done;
+                         if (QFile::moveToTrash(path, &done.trashed)) return done;
                          return FileResult::failed(FileResult::Other, QCoreApplication::translate("FileSystem", "It could not be moved to the Trash."));
                      },
                      [done = std::move(done)](FileResult result) { done(result); });
