@@ -424,6 +424,15 @@ private slots:
         QVERIFY(QFileInfo::exists(root_ + QStringLiteral("/src/main.cpp")));  // the link's target stays
         QCOMPARE(run([&](auto done) { fs->remove(path(d, QStringLiteral("lib")), this, done); }).code, FileResult::NotFound);
         QVERIFY(!fs->canTrash());
+        // FT-02: a copy, of a file and of a folder; never over something, never into itself.
+        QVERIFY(writeFile(root_ + QStringLiteral("/tree/a/b.txt"), "b"));
+        QVERIFY(run([&](auto done) { fs->copy(path(d, QStringLiteral("tree")), path(d, QStringLiteral("tree2")), this, done); }).ok());
+        QVERIFY(QFileInfo::exists(root_ + QStringLiteral("/tree2/a/b.txt")));
+        QVERIFY(QFileInfo::exists(root_ + QStringLiteral("/tree/a/b.txt")));
+        QCOMPARE(run([&](auto done) { fs->copy(path(d, QStringLiteral("README.md")), path(d, QStringLiteral("fresh.txt")), this, done); }).code,
+                 FileResult::Exists);
+        QVERIFY(!run([&](auto done) { fs->copy(path(d, QStringLiteral("tree")), path(d, QStringLiteral("tree/in")), this, done); }).ok());
+        QVERIFY(!QFileInfo::exists(root_ + QStringLiteral("/tree/in")));
 
         // A path of another server is refused.
         created.reset();

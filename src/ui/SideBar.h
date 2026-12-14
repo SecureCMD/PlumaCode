@@ -58,6 +58,18 @@ public:
     void newFolder(const QString& folder);
     void rename(const QString& path);
     void remove(const QString& path);
+    // FT-02: several at once (one question for all), as the selection has them.
+    void remove(const QStringList& paths);
+    // FT-02: the selected files and folders (one inside another selected is left out: it goes
+    // with it), in the tree's order; the root never.
+    QStringList selectedPaths() const;
+    // FT-02: what a drag does: moves `paths` into `folder` (never over something there: those
+    // are told and stay), or copies them there; a copy where the name is taken is called
+    // "name copy.ext" ("name copy 2.ext"…). Duplicate is a copy into the same folder. External
+    // paths (dropped from another program) are always copied.
+    void move(const QStringList& paths, const QString& folder);
+    void copy(const QStringList& paths, const QString& folder);
+    void duplicate(const QStringList& paths);
     // The dialog asking for a name or confirming a deletion, while it is open (for the tests).
     QDialog* dialog() const { return dialog_; }
     // The context menu for `path` (the root's, for the empty space below the files).
@@ -86,6 +98,8 @@ private:
     void select(const QString& path);
     // Shows `path` once `folder` (its folder, which the tree changed) is listed again.
     void showAfter(const QString& folder, const QString& path);
+    // The paths at the end of a move or copy, the failures told together.
+    void finished(const QStringList& made, const QStringList& failures, const QString& title);
     void askName(const QString& title, const QString& label, const QString& name, int selectTo,
                  std::function<void(const QString& name, std::function<void(QString error)> answer)> act);
 
