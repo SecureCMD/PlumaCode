@@ -28,6 +28,7 @@
 #include "terminal/Terminals.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
+#include "ui/QuickPanel.h"
 
 #include <QDockWidget>
 #include <QTabWidget>
@@ -558,6 +559,50 @@ private slots:
         QVERIFY(menu);
         emit menu->aboutToShow();
         QCOMPARE(menu->actions().first()->text(), QStringLiteral("Only"));
+    }
+
+    // TK-02: the tasks in the command palette, and the last one run again.
+    void lastTaskAndPalette() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral(".plumacode")));
+        QFile f(dir.filePath(QStringLiteral(".plumacode/tasks.jsonc")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(R"([ { "name": "One", "command": "echo one" }, { "name": "Two", "command": "echo two" } ])");
+        f.close();
+        MainWindow w;
+        QVERIFY(w.openFolder(dir.path()));
+        QCOMPARE(w.tasks().size(), 2);
+        QAction* last = w.commands().action(QStringLiteral("run_last_task"));
+        QVERIFY(last);
+        QVERIFY(!last->isEnabled());  // none run yet
+        QVERIFY(!w.runLastTask());
+        // In the palette, as "Run Task: One".
+        w.showCommandPalette();
+        QuickPanel* panel = w.commandPalette();
+        QVERIFY(panel);
+        QStringList texts;
+        for (const QuickPanel::Item& item : panel->shown()) texts << item.text;
+        QVERIFY2(texts.contains(QStringLiteral("Run Task: One")), qPrintable(texts.join(u'|')));
+        QVERIFY(texts.contains(QStringLiteral("Run Task: Two")));
+        QVERIFY(!texts.contains(QStringLiteral("Terminal: Run Last Task")));  // disabled: none run
+        panel->close();
+        // Run one: the last one is it.
+        plumacode::Terminals* terminals = w.terminals();
+        QVERIFY(w.runTask(QStringLiteral("Two")));
+        QVERIFY(last->isEnabled());
+        plumacode::TerminalView* two = terminals->taskTerminal(QStringLiteral("Two"));
+        QVERIFY(two);
+        QTRY_VERIFY(two->session()->screenText().contains(QStringLiteral("two")));
+        last->trigger();
+        QCOMPARE(terminals->taskTerminal(QStringLiteral("Two")), two);
+        QVERIFY(!terminals->taskTerminal(QStringLiteral("One")));
+        // Gone from the file: nothing to run again.
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(R"([ { "name": "One", "command": "echo one" } ])");
+        f.close();
+        QTRY_COMPARE(w.tasks().size(), 1);
+        QVERIFY(!last->isEnabled());
+        QVERIFY(!w.runLastTask());
     }
 
     // TK-01: Configure Tasks: the file made, with an example, and opened.

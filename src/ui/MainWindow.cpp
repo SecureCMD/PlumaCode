@@ -2069,7 +2069,10 @@ void MainWindow::createMenus() {
     QMenu* tasksMenu = terminalMenu->addMenu(tr("Run Tas&k"));
     tasksMenu->setObjectName(QStringLiteral("tasksMenu"));
     connect(tasksMenu, &QMenu::aboutToShow, this, [this, tasksMenu] { fillTasksMenu(tasksMenu); });
+    // TK-02: the task run last, again.
+    command(terminalMenu, "run_last_task", tr("Run Last T&ask"), [this] { runLastTask(); });
     command(terminalMenu, "configure_tasks", tr("&Configure Tasks…"), [this] { configureTasks(); });
+    updateLastTaskAction();
 #endif
     QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
     windowMenu_ = windowMenu;
@@ -5661,6 +5664,7 @@ void MainWindow::loadTasks() {
         taskProblems_.clear();
         if (content) tasks_ = tasks::parse(*content, &taskProblems_, Keymap::currentPlatform());
         if (!readError.isEmpty()) taskProblems_ << readError;
+        updateLastTaskAction();
     }
     // Watched: the file, and the folders it is made in, for when it appears, goes or is saved by
     // renaming over it (the watcher then lets go of it: watched again on reading).
@@ -5735,12 +5739,28 @@ void MainWindow::configureTasks() {
 
 bool MainWindow::runTask(const QString& name) {
 #ifdef PLUMACODE_TERMINAL
-    for (const tasks::Task& task : std::as_const(tasks_))
-        if (task.name == name) return terminals()->runTask(task.name, task.command, tasks::directoryOf(task, folder_)) != nullptr;
+    for (const tasks::Task& task : std::as_const(tasks_)) {
+        if (task.name != name) continue;
+        if (!terminals()->runTask(task.name, task.command, tasks::directoryOf(task, folder_))) return false;
+        lastTask_ = name;
+        updateLastTaskAction();
+        return true;
+    }
 #else
     Q_UNUSED(name);
 #endif
     return false;
+}
+
+bool MainWindow::runLastTask() {
+    return !lastTask_.isEmpty() && runTask(lastTask_);
+}
+
+void MainWindow::updateLastTaskAction() {
+    QAction* action = commands_.action(QStringLiteral("run_last_task"));
+    if (!action) return;
+    const bool there = std::any_of(tasks_.cbegin(), tasks_.cend(), [this](const tasks::Task& t) { return t.name == lastTask_; });
+    action->setEnabled(there);
 }
 
 // ---- TM-01, TM-02: the integrated terminal ----
