@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.12.0
+
+Files in the tree: make, rename, move, copy, duplicate and delete them, and undo it.
 
 - **Files in the tree:** right-click a file, a folder or the empty space below them for New File, New Folder, Rename (F2), Move to Trash (Delete), Copy Path, Copy Relative Path and Reveal in Finder. A renamed file that is open keeps its tab under the new name. On a server it deletes for good, after saying so.
 - **Move and copy in the tree:** drag files and folders onto a folder to move them (with Option, or Ctrl on Windows and Linux, to copy), select several with Cmd/Ctrl or Shift, and Duplicate them. Files dropped from Finder or Explorer are copied in, also into a folder on a server. Nothing is ever replaced.
