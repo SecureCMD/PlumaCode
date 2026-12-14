@@ -246,8 +246,10 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
         return model_->isDir(index) ? path : plumacode::paths::parent(path);
     };
     view->dropped = [this](const QStringList& paths, const QString& folder, bool copying, bool external) {
-        if (external && plumacode::paths::isRemote(folder)) {
-            finished({}, {tr("Files from this computer cannot be copied to a server yet.")}, tr("Copy"));
+        // FT-03: this machine's files onto a server's folder: sent there.
+        if (external && plumacode::paths::isRemote(folder) &&
+            std::none_of(paths.cbegin(), paths.cend(), [](const QString& p) { return plumacode::paths::isRemote(p); })) {
+            upload(paths, folder);
             return;
         }
         if (copying) copy(paths, folder);
@@ -286,6 +288,7 @@ SideBar::SideBar(QWidget* parent) : QWidget(parent) {
 }
 
 void SideBar::setRoot(const QString& folder) {
+    if (folder != root_) undo_.clear();  // FT-03: another folder's
     root_ = folder;
     revealing_.clear();
     expanding_.clear();
@@ -375,6 +378,16 @@ void SideBar::activate(const QModelIndex& index) {
 }
 
 bool SideBar::eventFilter(QObject* watched, QEvent* event) {
+    // FT-03: Command+Z (Control+Z) in the tree undoes the tree's last operation, not the editor's.
+    if (watched == tree_ && event->type() == QEvent::ShortcutOverride &&
+        static_cast<QKeyEvent*>(event)->matches(QKeySequence::Undo)) {
+        event->accept();
+        return true;
+    }
+    if (watched == tree_ && event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->matches(QKeySequence::Undo)) {
+        undo();
+        return true;
+    }
     if (watched == tree_ && event->type() == QEvent::KeyPress) {
         const auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
@@ -419,10 +432,16 @@ QString nameProblem(const QString& name) {
 
 void SideBar::fillMenu(QMenu* menu, const QString& path, bool folder) {
     const bool isRoot = path == root_;
+    // FT-03: the last operation, undone.
+    if (canUndo()) {
+        QAction* undoAction = menu->addAction(tr("&Undo %1").arg(undoText()), this, [this] { undo(); });
+        undoAction->setShortcut(QKeySequence::Undo);
+        menu->addSeparator();
+    }
     // FT-02: on one of several selected, the menu is for them all.
     if (const QStringList selected = selectedPaths(); !isRoot && selected.size() > 1 && selected.contains(path)) {
         const bool local = !plumacode::paths::isRemote(path);
-        menu->addAction(tr("D&uplicate"), this, [this, selected] { duplicate(selected); });
+        menu->addAction(tr("Dupli&cate"), this, [this, selected] { duplicate(selected); });
         QAction* removeAction = menu->addAction(local ? tr("Move %n Items to &Trash", nullptr, int(selected.size()))
                                                       : tr("Dele&te %n Items…", nullptr, int(selected.size())),
                                                 this, [this, selected] { remove(selected); });
@@ -448,7 +467,7 @@ void SideBar::fillMenu(QMenu* menu, const QString& path, bool folder) {
         menu->addSeparator();
         QAction* renameAction = menu->addAction(tr("&Rename…"), this, [this, path] { rename(path); });
         renameAction->setShortcut(Qt::Key_F2);
-        menu->addAction(tr("D&uplicate"), this, [this, path] { duplicate({path}); });
+        menu->addAction(tr("Dupli&cate"), this, [this, path] { duplicate({path}); });
         QAction* removeAction = menu->addAction(local ? tr("Move to &Trash") : tr("Dele&te…"), this, [this, path] { remove(path); });
         removeAction->setShortcut(Qt::Key_Delete);
     }
@@ -544,6 +563,7 @@ void SideBar::newFile(const QString& folder) {
                         return;
                     }
                     answer({});
+                    pushUndo({Done::Made, tr("New File"), {}, {path}});
                     showAfter(folder, path);
                     emit fileActivated(path);
                 });
@@ -560,6 +580,7 @@ void SideBar::newFolder(const QString& folder) {
                         return;
                     }
                     answer({});
+                    pushUndo({Done::Made, tr("New Folder"), {}, {path}});
                     showAfter(folder, path);
                 });
             });
@@ -583,6 +604,7 @@ void SideBar::rename(const QString& path) {
                         return;
                     }
                     answer({});
+                    pushUndo({Done::Moved, tr("Rename"), {{path, to}}, {}});
                     emit renamed(path, to);
                     showAfter(folder, to);
                 });
@@ -621,6 +643,7 @@ void SideBar::remove(const QString& path) {
                 failed->open();
                 return;
             }
+            if (!result.trashed.isEmpty()) pushUndo({Done::Trashed, tr("Delete"), {{path, result.trashed}}, {}});
             emit removed(path);
             model_->refresh(plumacode::paths::parent(path));
         });
@@ -664,6 +687,8 @@ struct Batch {
     QStringList made;
     QStringList failures;
     QStringList folders;  // listed again at the end (where they came from)
+    QList<QPair<QString, QString>> pairs;  // FT-03: what moved (from, to), or went to the Trash
+    bool duplicate = false;                // copies beside themselves
 };
 
 }  // namespace
@@ -679,6 +704,7 @@ void SideBar::move(const QStringList& paths, const QString& folder) {
         if (!step) return;
         if (batch->left.isEmpty()) {
             for (const QString& f : std::as_const(batch->folders)) model_->refresh(f);
+            if (!batch->pairs.isEmpty()) pushUndo({Done::Moved, tr("Move"), batch->pairs, {}});
             finished(batch->made, batch->failures, tr("Move"));
             return;
         }
@@ -697,6 +723,7 @@ void SideBar::move(const QStringList& paths, const QString& folder) {
                                                                                   : tr("“%1”: %2").arg(name, result.message));
             } else {
                 batch->made << to;
+                batch->pairs.append({from, to});
                 if (!batch->folders.contains(parent)) batch->folders << parent;
                 emit renamed(from, to);
             }
@@ -709,6 +736,7 @@ void SideBar::move(const QStringList& paths, const QString& folder) {
 void SideBar::copy(const QStringList& paths, const QString& folder) {
     auto batch = std::make_shared<Batch>();
     batch->left = paths;
+    batch->duplicate = std::all_of(paths.cbegin(), paths.cend(), [&folder](const QString& p) { return plumacode::paths::parent(p) == folder; });
     auto step = std::make_shared<std::function<void()>>();
     // `n`: the copy's number in its name (0: its own name).
     auto attempt = std::make_shared<std::function<void(const QString& from, int n)>>();
@@ -716,6 +744,9 @@ void SideBar::copy(const QStringList& paths, const QString& folder) {
         const auto step = weak.lock();
         if (!step) return;
         if (batch->left.isEmpty()) {
+            if (!batch->made.isEmpty()) {
+                pushUndo({Done::Made, batch->duplicate ? tr("Duplicate") : tr("Copy"), {}, batch->made});
+            }
             finished(batch->made, batch->failures, tr("Copy"));
             return;
         }
@@ -797,6 +828,7 @@ void SideBar::remove(const QStringList& paths) {
             if (!step) return;
             if (batch->left.isEmpty()) {
                 for (const QString& f : std::as_const(batch->folders)) model_->refresh(f);
+                if (!batch->pairs.isEmpty()) pushUndo({Done::Trashed, tr("Delete"), batch->pairs, {}});
                 finished({}, batch->failures, tr("Delete"));
                 return;
             }
@@ -806,6 +838,7 @@ void SideBar::remove(const QStringList& paths) {
                 if (!result.ok()) {
                     batch->failures << tr("“%1” was not deleted: %2").arg(plumacode::paths::fileName(path), result.message);
                 } else {
+                    if (!result.trashed.isEmpty()) batch->pairs.append({path, result.trashed});
                     emit removed(path);
                     if (!batch->folders.contains(parent)) batch->folders << parent;
                 }
@@ -816,4 +849,222 @@ void SideBar::remove(const QStringList& paths) {
     });
     dialog_ = box;
     box->open();
+}
+
+// FT-03 ---------------------------------------------------------------------------------------
+
+namespace {
+
+// One step of a sequence: does its part, then calls `next` (never, if its context is gone).
+using SequenceStep = std::function<void(std::function<void()> next)>;
+
+// The steps one after another, then `end`. What is under way holds the rest, nothing else.
+void runSequence(std::shared_ptr<QList<SequenceStep>> steps, std::shared_ptr<std::function<void()>> end) {
+    if (steps->isEmpty()) return (*end)();
+    const SequenceStep step = steps->takeFirst();
+    step([steps, end] { runSequence(steps, end); });
+}
+
+void sequence(QList<SequenceStep> steps, std::function<void()> end) {
+    runSequence(std::make_shared<QList<SequenceStep>>(std::move(steps)), std::make_shared<std::function<void()>>(std::move(end)));
+}
+
+}  // namespace
+
+void SideBar::pushUndo(Done done) {
+    undo_.append(std::move(done));
+    if (undo_.size() > 100) undo_.removeFirst();
+}
+
+QString SideBar::undoText() const {
+    return undo_.isEmpty() ? QString() : undo_.last().title;
+}
+
+void SideBar::undo() {
+    if (undo_.isEmpty()) return;
+    if (dialog_) dialog_->close();
+    const Done last = undo_.takeLast();
+    auto failures = std::make_shared<QStringList>();
+    auto back = std::make_shared<QStringList>();  // what is where it was again
+    auto folders = std::make_shared<QStringList>();
+    auto touched = [folders](const QString& path) {
+        if (const QString parent = plumacode::paths::parent(path); !folders->contains(parent)) folders->append(parent);
+    };
+    auto end = [this, failures, back, folders] {
+        for (const QString& f : std::as_const(*folders)) model_->refresh(f);
+        finished(*back, *failures, tr("Undo"));
+    };
+    QList<SequenceStep> steps;
+    switch (last.kind) {
+    case Done::Moved:
+        // The last moved first: a folder moved, then something into it, comes apart in order.
+        for (auto it = last.pairs.crbegin(); it != last.pairs.crend(); ++it) {
+            const QString from = it->second, to = it->first;
+            steps << [this, from, to, failures, back, touched](std::function<void()> next) {
+                plumacode::FileSystem::forPath(from)->rename(from, to, this, [this, from, to, failures, back, touched, next](plumacode::FileResult result) {
+                    if (!result.ok()) {
+                        *failures << (result.code == plumacode::FileResult::Exists
+                                          ? tr("“%1” cannot go back: there is something called that there now.").arg(plumacode::paths::fileName(to))
+                                          : tr("“%1”: %2").arg(plumacode::paths::fileName(from), result.message));
+                    } else {
+                        *back << to;
+                        touched(from);
+                        touched(to);
+                        emit renamed(from, to);
+                    }
+                    next();
+                });
+            };
+        }
+        break;
+    case Done::Trashed:
+        for (const auto& [where, inTrash] : last.pairs) {
+            steps << [this, where, inTrash, failures, back, touched](std::function<void()> next) {
+                plumacode::FileSystem::local()->rename(inTrash, where, this, [this, where, inTrash, failures, back, touched, next](plumacode::FileResult result) {
+                    if (!result.ok()) {
+                        *failures << (result.code == plumacode::FileResult::Exists
+                                          ? tr("“%1” cannot go back: there is something called that there now.").arg(plumacode::paths::fileName(where))
+                                          : tr("“%1” is no longer in the Trash.").arg(plumacode::paths::fileName(where)));
+                    } else {
+                        *back << where;
+                        touched(where);
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
+                        // The freedesktop Trash keeps where it was beside it: out of the Trash, gone.
+                        const QFileInfo trashed(inTrash);
+                        if (trashed.dir().dirName() == QLatin1String("files")) {
+                            QDir info(trashed.dir().absolutePath() + QStringLiteral("/../info"));
+                            QFile::remove(info.absoluteFilePath(trashed.fileName() + QStringLiteral(".trashinfo")));
+                        }
+#endif
+                    }
+                    next();
+                });
+            };
+        }
+        break;
+    case Done::Made:
+        for (auto it = last.made.crbegin(); it != last.made.crend(); ++it) {
+            const QString path = *it;
+            steps << [this, path, failures, touched](std::function<void()> next) {
+                plumacode::FileSystem::forPath(path)->remove(path, this, [this, path, failures, touched, next](plumacode::FileResult result) {
+                    if (!result.ok() && result.code != plumacode::FileResult::NotFound) {
+                        *failures << tr("“%1” was not deleted: %2").arg(plumacode::paths::fileName(path), result.message);
+                    } else {
+                        touched(path);
+                        emit removed(path);
+                    }
+                    next();
+                });
+            };
+        }
+        break;
+    }
+    // What was made on a server is gone for good when undone: asked first.
+    if (last.kind == Done::Made && !last.made.isEmpty() && !plumacode::FileSystem::forPath(last.made.first())->canTrash()) {
+        auto* box = new QMessageBox(this);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setObjectName(QStringLiteral("fileTreeDeleteDialog"));
+        box->setIcon(QMessageBox::Warning);
+        QStringList names;
+        for (const QString& p : last.made) names << plumacode::paths::fileName(p);
+        box->setText(tr("Undo %1: delete %2?").arg(last.title, names.join(QStringLiteral(", "))));
+        box->setInformativeText(tr("The server has no Trash: it cannot be undone."));
+        box->addButton(tr("Delete"), QMessageBox::DestructiveRole);
+        box->setDefaultButton(box->addButton(QMessageBox::Cancel));
+        connect(box, &QMessageBox::buttonClicked, this, [this, box, last, steps, end](QAbstractButton* button) {
+            if (box->buttonRole(button) != QMessageBox::DestructiveRole) {
+                undo_.append(last);  // still there to undo
+                return;
+            }
+            sequence(steps, end);
+        });
+        dialog_ = box;
+        box->open();
+        return;
+    }
+    sequence(steps, end);
+}
+
+void SideBar::upload(const QStringList& local, const QString& folder) {
+    auto made = std::make_shared<QStringList>();
+    auto failures = std::make_shared<QStringList>();
+    QList<SequenceStep> steps;
+    for (const QString& path : local)
+        steps << [this, path, folder, made, failures](std::function<void()> next) { uploadOne(path, folder, 0, made, failures, next); };
+    sequence(steps, [this, made, failures] {
+        if (!made->isEmpty()) pushUndo({Done::Made, tr("Copy"), {}, *made});
+        finished(*made, *failures, tr("Copy"));
+    });
+}
+
+void SideBar::uploadOne(const QString& local, const QString& folder, int n, std::shared_ptr<QStringList> made,
+                        std::shared_ptr<QStringList> failures, std::function<void()> next) {
+    const QFileInfo info(local);
+    const QString name = info.fileName();
+    if (!info.exists()) {
+        *failures << tr("“%1” is no longer there.").arg(name);
+        return next();
+    }
+    const bool isFolder = info.isDir();
+    const QString to = folder + u'/' + (n == 0 ? name : copyName(name, isFolder, n));
+    plumacode::FileSystem* fs = plumacode::FileSystem::forPath(folder);
+    auto made_ = [this, local, folder, n, made, failures, next, to, name, isFolder](plumacode::FileResult result) {
+        if (result.code == plumacode::FileResult::Exists && n < 100) return uploadOne(local, folder, n + 1, made, failures, next);
+        if (!result.ok()) {
+            *failures << tr("“%1”: %2").arg(name, result.message);
+            return next();
+        }
+        *made << to;
+        if (isFolder) uploadInto(local, to, failures, next);
+        else uploadBytes(local, to, failures, next);
+    };
+    if (isFolder) fs->makeFolder(to, this, made_);
+    else fs->createFile(to, this, made_);
+}
+
+void SideBar::uploadInto(const QString& local, const QString& remote, std::shared_ptr<QStringList> failures, std::function<void()> next) {
+    plumacode::FileSystem* fs = plumacode::FileSystem::forPath(remote);
+    QList<SequenceStep> steps;
+    const QFileInfoList entries = QDir(local).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+    for (const QFileInfo& entry : entries) {
+        const QString from = entry.absoluteFilePath();
+        const QString to = remote + u'/' + entry.fileName();
+        if (entry.isDir()) {
+            if (entry.isSymLink()) continue;  // a link to a folder: left out (it could go round)
+            steps << [this, fs, from, to, failures](std::function<void()> step) {
+                fs->makeFolder(to, this, [this, from, to, failures, step](plumacode::FileResult result) {
+                    if (!result.ok()) {
+                        *failures << tr("“%1”: %2").arg(plumacode::paths::fileName(to), result.message);
+                        return step();
+                    }
+                    uploadInto(from, to, failures, step);
+                });
+            };
+        } else if (entry.isFile()) {
+            steps << [this, fs, from, to, failures](std::function<void()> step) {
+                fs->createFile(to, this, [this, from, to, failures, step](plumacode::FileResult result) {
+                    if (!result.ok()) {
+                        *failures << tr("“%1”: %2").arg(plumacode::paths::fileName(to), result.message);
+                        return step();
+                    }
+                    uploadBytes(from, to, failures, step);
+                });
+            };
+        }
+    }
+    sequence(steps, next);
+}
+
+void SideBar::uploadBytes(const QString& local, const QString& remote, std::shared_ptr<QStringList> failures, std::function<void()> next) {
+    plumacode::FileSystem::local()->readFile(local, this, {}, [this, remote, failures, next](QByteArray bytes, plumacode::FileInfo, plumacode::FileResult read) {
+        if (!read.ok()) {
+            *failures << tr("“%1”: %2").arg(plumacode::paths::fileName(remote), read.message);
+            return next();
+        }
+        plumacode::FileSystem::forPath(remote)->writeFile(remote, bytes, std::nullopt, this,
+                                                          [remote, failures, next](plumacode::FileInfo, plumacode::FileResult written) {
+                                                              if (!written.ok()) *failures << tr("“%1”: %2").arg(plumacode::paths::fileName(remote), written.message);
+                                                              next();
+                                                          });
+    });
 }

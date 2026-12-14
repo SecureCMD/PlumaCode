@@ -426,7 +426,7 @@ private slots:
             bar->fillMenu(&menu, root + QStringLiteral("/c.txt"), false);
             QStringList shown;
             for (QAction* a : menu.actions()) shown << a->text();
-            QVERIFY2(shown.contains(QStringLiteral("D&uplicate")) && !shown.contains(QStringLiteral("&Rename…")), qPrintable(shown.join(u',')));
+            QVERIFY2(shown.contains(QStringLiteral("Dupli&cate")) && !shown.contains(QStringLiteral("&Rename…")), qPrintable(shown.join(u',')));
         }
 
         // Moved into a folder: the open one follows.
@@ -434,7 +434,7 @@ private slots:
         QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/c.txt")));
         QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
         QVERIFY(!QFileInfo::exists(root + QStringLiteral("/b.txt")));
-        QCOMPARE(b->path(), root + QStringLiteral("/a/b.txt"));
+        QTRY_COMPARE(b->path(), root + QStringLiteral("/a/b.txt"));
         QTRY_COMPARE(rows(bar, tree->rootIndex()), QStringList{QStringLiteral("a")});
         // Never over another, nor into itself: told, and they stay.
         QVERIFY(writeFile(root + QStringLiteral("/c.txt"), "other"));
@@ -462,7 +462,7 @@ private slots:
             tree->clearSelection();
             bar->fillMenu(&menu, root + QStringLiteral("/a"), true);
             for (QAction* a : menu.actions())
-                if (a->text() == QLatin1String("D&uplicate")) a->trigger();
+                if (a->text() == QLatin1String("Dupli&cate")) a->trigger();
         }
         QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a copy/b copy 2.txt")));
         QVERIFY(QFileInfo::exists(root + QStringLiteral("/a copy/sub")));
@@ -510,6 +510,79 @@ private slots:
         QTRY_VERIFY(!QFileInfo::exists(root + QStringLiteral("/c.txt")));
 #else
         box->button(QMessageBox::Cancel)->click();
+#endif
+    }
+
+    // FT-03: the tree's operations undone, the last first, with Command+Z in the tree.
+    void undo() {
+        const QString root = dir_.filePath(QStringLiteral("undo-%1").arg(++count_));
+        QVERIFY(QDir().mkpath(root + QStringLiteral("/a")));
+        QVERIFY(writeFile(root + QStringLiteral("/b.txt"), "b"));
+        Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFolder(root));
+        SideBar* bar = w.sideBar();
+        QTreeView* tree = bar->tree();
+        QTRY_COMPARE(rows(bar, tree->rootIndex()), (QStringList{QStringLiteral("a"), QStringLiteral("b.txt")}));
+        QVERIFY(w.openFile(root + QStringLiteral("/b.txt")));
+        DocumentTab* b = w.currentDocument();
+        QVERIFY(!bar->canUndo());
+
+        // A move, then a move of the folder it went into: undone in the other order.
+        bar->move({root + QStringLiteral("/b.txt")}, root + QStringLiteral("/a"));
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        QTRY_VERIFY(bar->canUndo());
+        QVERIFY(QDir().mkpath(root + QStringLiteral("/c")));
+        bar->move({root + QStringLiteral("/a")}, root + QStringLiteral("/c"));
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/c/a/b.txt")));
+        QTRY_COMPARE(b->path(), root + QStringLiteral("/c/a/b.txt"));
+        QTRY_COMPARE(bar->undoText(), QStringLiteral("Move"));
+        {
+            QMenu menu;
+            bar->fillMenu(&menu, root, true);
+            QCOMPARE(menu.actions().first()->text(), QStringLiteral("&Undo Move"));
+        }
+        tree->setFocus();
+        QTest::keyClick(tree, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        QTRY_COMPARE(b->path(), root + QStringLiteral("/a/b.txt"));
+        QTest::keyClick(tree, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/b.txt")));
+        QTRY_COMPARE(b->path(), root + QStringLiteral("/b.txt"));
+        QVERIFY(!bar->canUndo());
+
+        // Something where it went back to: it stays, and that is told.
+        bar->move({root + QStringLiteral("/b.txt")}, root + QStringLiteral("/a"));
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        QVERIFY(writeFile(root + QStringLiteral("/b.txt"), "new"));
+        QTRY_VERIFY(bar->canUndo());
+        bar->undo();
+        QTRY_VERIFY(qobject_cast<QMessageBox*>(bar->dialog()));
+        QVERIFY(bar->dialog()->objectName() == QLatin1String("fileTreeFailedDialog"));
+        bar->dialog()->close();
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+#ifdef Q_OS_LINUX
+        // What was made goes to the Trash; what went to the Trash comes back (here, a Trash of the
+        // test's own).
+        qputenv("XDG_DATA_HOME", dir_.filePath(QStringLiteral("data")).toUtf8());
+        bar->duplicate({root + QStringLiteral("/a/b.txt")});
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b copy.txt")));
+        QTRY_COMPARE(bar->undoText(), QStringLiteral("Duplicate"));
+        bar->undo();
+        QTRY_VERIFY(!QFileInfo::exists(root + QStringLiteral("/a/b copy.txt")));
+        QVERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        bar->remove(root + QStringLiteral("/a"));
+        auto* box = qobject_cast<QMessageBox*>(bar->dialog());
+        QVERIFY(box);
+        for (QAbstractButton* button : box->buttons())
+            if (box->buttonRole(button) == QMessageBox::AcceptRole) button->click();
+        QTRY_VERIFY(!QFileInfo::exists(root + QStringLiteral("/a")));
+        QTRY_COMPARE(bar->undoText(), QStringLiteral("Delete"));
+        bar->undo();
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/b.txt")));
+        QDir info(dir_.filePath(QStringLiteral("data/Trash/info")));
+        QVERIFY2(info.entryList(QDir::Files).filter(QStringLiteral("a")).isEmpty(), qPrintable(info.entryList().join(u',')));
 #endif
     }
 
