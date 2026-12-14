@@ -82,14 +82,6 @@ QColor rgb(quint32 c) {
 
 }  // namespace
 
-std::array<quint32, 16> TerminalView::ansiColours(bool dark) {
-    if (dark)
-        return {0x000000, 0xCD3131, 0x0DBC79, 0xE5E510, 0x2472C8, 0xBC3FBC, 0x11A8CD, 0xE5E5E5,
-                0x666666, 0xF14C4C, 0x23D18B, 0xF5F543, 0x3B8EEA, 0xD670D6, 0x29B8DB, 0xE5E5E5};
-    return {0x000000, 0xCD3131, 0x00BC00, 0x949800, 0x0451A5, 0xBC05BC, 0x0598BC, 0x555555,
-            0x666666, 0xCD3131, 0x14CE14, 0xB5BA00, 0x0451A5, 0xBC05BC, 0x0598BC, 0xA5A5A5};
-}
-
 TerminalView::TerminalView(TerminalSession* session, QWidget* parent) : QAbstractScrollArea(parent), session_(session) {
     setFrameShape(QFrame::NoFrame);
     setFocusPolicy(Qt::StrongFocus);
@@ -117,11 +109,11 @@ void TerminalView::setAppearance(const Theme& theme, const QString& fontFamily, 
     cellWidth_ = std::max(1.0, metrics.horizontalAdvance(QLatin1Char('M')));
     cellHeight_ = std::max(1.0, std::ceil(metrics.lineSpacing()));
     ascent_ = metrics.ascent();
-    foreground_ = theme.editor.foreground;
-    background_ = theme.editor.background;
-    cursor_ = theme.editor.caret;
-    selection_ = theme.editor.selection;
-    if (session_) session_->setColours(foreground_, background_, ansiColours(theme.dark));
+    foreground_ = theme.terminalForeground();
+    background_ = theme.terminalBackground();
+    cursor_ = theme.terminalCursor();
+    selection_ = theme.terminalSelection();
+    if (session_) session_->setColours(foreground_, background_, theme.terminalAnsi());
     QPalette p = palette();
     p.setColor(QPalette::Base, rgb(background_));
     p.setColor(QPalette::Window, rgb(background_));

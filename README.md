@@ -53,7 +53,7 @@ name or id: `"theme": "dracula"`. They are MIT-licensed; their licences are in
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 **View → Theme Editor…** (Cmd/Ctrl+K, Cmd/Ctrl+T) changes the colours and fonts while you see
-them: every part of the theme is in a list (the editor, the syntax colours, the window, the
+them: every part of the theme is in a list (the editor, the syntax colours, the window, the terminal, the
 fonts, the Markdown preview), each with a colour picker that has the 16 VGA colours, the
 theme's own and a screen colour picker. Changes show at once in every window; **What Is
 This?** and a click on anything finds what colours it. **View → Import Theme…** (or **Import…**
@@ -292,8 +292,11 @@ After a crash each unsaved document comes back in the window of its folder. The 
 at the bottom of the window; **New Terminal** (Alt+Shift+F12) opens another, as a tab of the
 panel. The panel goes to any side (Terminal → Move to … Panel, or a right-click on a terminal or
 on its tab), and a terminal can go among the documents as a tab of its own and back; moving it
-does not restart the shell. It starts in the window's folder and uses the editor's font. macOS
-and Linux for now.
+does not restart the shell. It starts in the window's folder and uses the editor's font, and its
+colours are the theme's: a theme's `"terminal"` section (background, text, cursor, selection and
+the 16 ANSI colours, `"red"` to `"brightWhite"`), taken from a VS Code theme's `terminal.*`
+colours when it is imported; the themes that come with PlumaCode have their own, and the DOS theme
+is the prompt's grey on black. macOS and Linux for now.
 
 ### Tasks
 
@@ -888,7 +891,7 @@ for macOS next to it; commit the results.
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, filters on the results (Replace All only what they leave), first results in under a second with 50 000 files, and a window with that folder never stalls |
 | `tst_bench2` | The 2.0's targets: a new window with 10 000 files painted in < 150 ms, memory per window and per view, a theme change in 4 windows of 8 groups in < 100 ms, typing with 100 MB in 4 groups within 16 ms |
-| `tst_themeimport` | VS Code and TextMate themes converted to PlumaCode themes: the editor's colours, the syntax categories by scope, the window's colours; themes that include others; a VS Code extension's themes; zip archives |
+| `tst_themeimport` | VS Code and TextMate themes converted to PlumaCode themes: the editor's colours, the syntax categories by scope, the window's and the terminal's colours; themes that include others; a VS Code extension's themes; zip archives |
 | `tst_linediff` | The changed lines between two versions of a text: added, modified, deleted, several changes, too different, 10 MB quickly |
 | `tst_changemarks` | The change marks: against the saved file and against git (libgit2 and the system's git), `git add` moves them, untracked files have none, every view shows them, Next/Previous Change, a git that cannot run, the size limit |
 | `tst_themeeditor` | The theme editor: changes in every window at once, undo, redo, discard, saving a built-in theme as a new file with only the changes (and choosing it), changing a theme of your own in place with its comments, What Is This?, closing without saving |
@@ -912,7 +915,7 @@ for macOS next to it; commit the results.
 | `tst_lineindex` | The lines of a file too large to read whole, counted on another thread: the line of a position and the start of a line as the plain text says, before and after random edits; for JSON, whether each 64 KB point is inside a string |
 | `tst_largeview` | The large file view: rows the same wherever their layout starts (in a line of 300 KB, with wide and invalid characters), typing, deleting, undo and redo, the keys, find, go to line, saving a block at a time; 200 MB open, jump and type at once; typing in a minified line of 50 MB under 16 ms |
 | `tst_smoothscroll` | Scrolling by pixels with a trackpad and in a few frames with a wheel, back to whole lines on a key or another scroll, the focus coming back without moving the view, and what a frame costs |
-| `tst_terminal` | The terminal: a shell's output, keys and their bytes, size, scrollback, title, bracketed paste, a program ending with a job behind; in the window, the panel at every side, among the documents and back with the same shell, the right-click menus, closing; tasks run by their keys in a terminal of their own, again in the same one (what still runs stopped first), the file read again when it changes, Configure Tasks, the tasks in the command palette and the last one run again |
+| `tst_terminal` | The terminal: a shell's output, keys and their bytes, size, scrollback, title, bracketed paste, a program ending with a job behind, the theme's terminal colours; in the window, the panel at every side, among the documents and back with the same shell, the right-click menus, closing; tasks run by their keys in a terminal of their own, again in the same one (what still runs stopped first), the file read again when it changes, Configure Tasks, the tasks in the command palette and the last one run again |
 | `tst_jsonformat` | Format and Minify JSON: only whitespace moves (strings, escapes, comments, words kept apart), empty containers, JSON Lines, unbalanced brackets and unended strings refused with their line, a round trip, cancelling |
 | `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown; Format JSON offered for it, cancelled, undone in one step, refused when broken; a file too large for the memory asks first (large file view, hex editor, as text, or not), and the large file view from the window (Edit menu, find, go to line, save, back to the code editor) |
 | `plumamd_bench`, `startup_smoke` | Performance targets |
