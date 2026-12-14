@@ -123,6 +123,9 @@ public:
     // FT-01: deletes a file, or a folder with all it has. This machine's go to the Trash
     // (canTrash()); a server has none: there they are gone.
     virtual void remove(const QString& path, QObject* context, DoneCallback done) = 0;
+    // FT-02: copies a file, or a folder with all it has (links as links), to `to`; fails with
+    // Exists if there is something there (never replaces it), and leaves nothing on a failure.
+    virtual void copy(const QString& from, const QString& to, QObject* context, DoneCallback done) = 0;
     virtual bool canTrash() const { return false; }
 
     // The entries of the folder `path`, without "." and "..", in no particular order.

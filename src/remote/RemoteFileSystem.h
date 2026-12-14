@@ -36,6 +36,7 @@ public:
     void makeFolder(const QString& path, QObject* context, DoneCallback done) override;
     void rename(const QString& from, const QString& to, QObject* context, DoneCallback done) override;
     void remove(const QString& path, QObject* context, DoneCallback done) override;
+    void copy(const QString& from, const QString& to, QObject* context, DoneCallback done) override;
     // GT-44: deletes a file (never a folder).
     void removeFile(const QString& path, QObject* context, DoneCallback done);
 
