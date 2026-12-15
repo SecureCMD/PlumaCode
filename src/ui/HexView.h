@@ -201,8 +201,22 @@ protected:
     bool focusNextPrevChild(bool next) override;
     bool viewportEvent(QEvent* event) override;
     void scrollContentsBy(int dx, int dy) override;
+    void wheelEvent(QWheelEvent* event) override;
+
+public:
+    // SS-03: a trackpad scrolls by pixels (as the editor and the large file view do); off, by rows.
+    void setSmoothScrolling(bool on);
+    // Pixels of the first row scrolled out of view, at the top.
+    double scrollOffset() const { return offset_; }
+    void scrollByPixels(double pixels);
 
 private:
+    void applyScrollOffset();
+    void endSmoothScroll();
+    bool smoothScrolling_ = true;
+    double offset_ = 0;
+    bool settingSmooth_ = false;
+
     struct Layout {
         int digits = 8;  // of the offsets
         int charWidth = 1;
