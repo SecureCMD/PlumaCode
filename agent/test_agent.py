@@ -569,9 +569,14 @@ def test_terminal(agent, root):
     check(b"30 100" in seen, "terminal: resized")
     # What runs and where: from /proc on Linux and libproc on macOS (not known elsewhere yet).
     if sys.platform.startswith("linux") or sys.platform == "darwin":
-        [(t, p)] = agent.request(TERMINAL_STATE, struct.pack("<I", rid))
-        r = Payload(p)
-        program, where, others = r.str(), r.str(), r.take("<B")
+        deadline = time.time() + 5  # the stty before may still be in front a moment
+        while True:
+            [(t, p)] = agent.request(TERMINAL_STATE, struct.pack("<I", rid))
+            r = Payload(p)
+            program, where, others = r.str(), r.str(), r.take("<B")
+            if program in (b"sh", b"bash", b"dash") or time.time() > deadline:
+                break
+            time.sleep(0.1)
         check(t == TERMINAL_STATE_REPLY and program in (b"sh", b"bash", b"dash") and os.path.realpath(where.decode()) == folder
               and others == 0, f"terminal: the shell in front, in its folder ({program.decode()} in {where.decode()})")
         type_("cd .. && sleep 30\n")
