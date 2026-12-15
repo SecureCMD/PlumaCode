@@ -105,6 +105,8 @@ struct Settings {
         bool remoteImagesAlways = false;
         // MD-10: where pasted and dropped images go, relative to the document (or absolute).
         QString attachmentsFolder = QStringLiteral("attachments");
+        // TB-09: tables wrap long text in their cells (each can still say otherwise).
+        bool wrapTables = false;
         bool operator==(const Markdown&) const = default;
     } markdown;
 

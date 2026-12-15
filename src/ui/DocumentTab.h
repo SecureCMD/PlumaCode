@@ -297,6 +297,8 @@ signals:
     void linkActivated(const QString& url);
     // MD-07: "Always Load Remote Images" on a remote image's placeholder.
     void remoteImagesAlwaysRequested();
+    // TB-09: the Markdown view asked for every table to wrap its cells (or not).
+    void tablesWrapByDefaultRequested(bool on);
     // MD-18: the preview's light/dark button was clicked.
     void markdownAppearanceToggleRequested();
     // The code editor was given another Scintilla document (a file was loaded): views follow.

@@ -421,6 +421,7 @@ void DocumentTab::ensureMarkdownView() {
     connect(markdown_, &QTextEdit::selectionChanged, this, &DocumentTab::caretMoved);
     connect(markdown_, &plumamd::MarkdownView::linkActivated, this, &DocumentTab::linkActivated);
     connect(markdown_, &plumamd::MarkdownView::remoteImagesAlwaysRequested, this, &DocumentTab::remoteImagesAlwaysRequested);
+    connect(markdown_, &plumamd::MarkdownView::tablesWrapByDefaultRequested, this, &DocumentTab::tablesWrapByDefaultRequested);
     connect(markdown_, &plumamd::MarkdownView::appearanceToggleRequested, this, &DocumentTab::markdownAppearanceToggleRequested);
 }
 
@@ -903,6 +904,7 @@ void DocumentTab::applyMarkdownAppearance() {
     }
     markdown_->setTheme(theme);
     markdown_->setAttachmentsFolder(settings_.markdown.attachmentsFolder);  // MD-10
+    markdown_->setTablesWrapByDefault(settings_.markdown.wrapTables);      // TB-09
     // MD-07: remote images load without asking only when the settings say so.
     if (settings_.markdown.remoteImagesAlways) markdown_->mdLayout()->setRemoteImagesAllowed(true);
 }

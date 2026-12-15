@@ -15,6 +15,9 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Insert Table:** Edit → Insert Table, also in the command palette, starts a Markdown table where the caret is, in the preview (at its first cell) or in the source.
 - **Large file view in the tab:** a document in the large file view has ▤ before its name in the tab (screen readers say "large file view").
 - **Ctrl+Tab:** the order of use of the documents comes back with the session, and the recent files already closed are listed after the open ones, to open again.
+- **Wrap every table:** the table menu's Wrap Text in All Tables (the setting `markdown.wrapTables`) wraps long text in the cells of all tables; a table can still say otherwise.
+- **Whole rows and columns of a table:** click at the left of a row or at the top of a column to select it (Shift+click or drag for more). Copy gives the cells as tab-separated text, Delete and Cut empty them without touching the pipes, and the menu deletes the rows or columns together. Cut of a selection over several cells now keeps the pipes too.
+- **Sort a table:** the table menu sorts the rows by a column, A to Z or Z to A, numbers by value and without case, empty cells last; one undo step.
 
 ## 3.12.0
 

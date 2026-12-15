@@ -277,6 +277,7 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
             m.problem("attachmentsFolder", QCoreApplication::translate("Settings", "must name a folder"));
         else
             s.markdown.attachmentsFolder = attachments;
+        m.boolean("wrapTables", s.markdown.wrapTables);
         m.reportUnknown();
     } else if (!markdown.isUndefined()) {
         r.problem("markdown", QCoreApplication::translate("Settings", "must be an object { … }"));

@@ -30,6 +30,9 @@
 #include <QTextLayout>
 #include <QThreadPool>
 #include <QActionGroup>
+#include <QClipboard>
+#include <QCollator>
+#include <QGuiApplication>
 #include <QHelpEvent>
 #include <QIcon>
 #include <QPainter>
@@ -89,6 +92,13 @@ MarkdownView::MarkdownView(QWidget* parent) : QTextEdit(parent) {
 
     connect(this, &QTextEdit::cursorPositionChanged, this, &MarkdownView::updateActiveRange);
     connect(this, &QTextEdit::selectionChanged, this, &MarkdownView::updateActiveRange);
+    // TB-10: whole rows or columns stay selected only until the caret or the text moves.
+    connect(this, &QTextEdit::cursorPositionChanged, this, [this] {
+        if (!settingCells_) endCellSelection();
+    });
+    connect(document(), &QTextDocument::contentsChanged, this, [this] {
+        if (!settingCells_) endCellSelection();
+    });
     // The options button of a table follows the mouse; scrolling or editing hides it.
     connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] { showTableButton(-1); });
     connect(this, &QTextEdit::textChanged, this, [this] { showTableButton(-1); });
@@ -279,6 +289,22 @@ QString MarkdownView::linkAt(int position) const {
 }
 
 void MarkdownView::mouseMoveEvent(QMouseEvent* event) {
+    if (cellDrag_) {
+        // TB-10: dragging over more rows or columns.
+        if (cells_.valid()) {
+            const QPointF docPos = documentPosition(event->position());
+            const QRectF grid = layout_->tableRect(cells_.first);
+            const MdLayout::TableHit hit =
+                layout_->tableAt(QPointF(std::clamp(docPos.x(), grid.left() + 1, grid.right() - 1),
+                                         std::clamp(docPos.y(), grid.top() + 1, grid.bottom() - 1)));
+            if (hit.first == cells_.first) {
+                if (cellRows_) selectTableRows(hit.first, cellAnchor_, hit.row);
+                else selectTableColumns(hit.first, cellAnchor_, hit.column);
+            }
+        }
+        event->accept();
+        return;
+    }
     if (dragTable_ >= 0) {
         // Resizing a column: dragging its right border makes it wider or narrower.
         const qreal dx = documentPosition(event->position()).x() - dragStartX_;
@@ -315,6 +341,11 @@ void MarkdownView::mouseMoveEvent(QMouseEvent* event) {
         }
         if (hit.border >= 0 && !isReadOnly()) {
             viewport()->setCursor(Qt::SplitHCursor);
+            QTextEdit::mouseMoveEvent(event);
+            return;
+        }
+        if (hit.rowEdge || hit.columnEdge) {  // TB-10: rows or columns to select
+            viewport()->setCursor(Qt::ArrowCursor);
             QTextEdit::mouseMoveEvent(event);
             return;
         }
@@ -391,6 +422,8 @@ void MarkdownView::changeEvent(QEvent* event) {
     QTextEdit::changeEvent(event);
 }
 
+void MarkdownView::setTablesWrapByDefault(bool on) { layout_->setTablesWrapByDefault(on); }
+
 void MarkdownView::loadRemoteImages() { layout_->setRemoteImagesAllowed(true); }
 
 void MarkdownView::mousePressEvent(QMouseEvent* event) {
@@ -407,6 +440,21 @@ void MarkdownView::mousePressEvent(QMouseEvent* event) {
         if (!isReadOnly()) {
             // Dragging a column border resizes the column.
             const MdLayout::TableHit hit = layout_->tableAt(docPos);
+            // TB-10: at the left of a row or the top of a column, whole rows or columns.
+            if (hit.border < 0 && (hit.rowEdge || hit.columnEdge)) {
+                const bool rows = hit.rowEdge;
+                const int at = rows ? hit.row : hit.column;
+                const bool extend = (event->modifiers() & Qt::ShiftModifier) && cells_.valid() && cells_.first == hit.first &&
+                                    cellRows_ == rows;
+                const int anchor = extend ? cellAnchor_ : at;
+                if (rows) selectTableRows(hit.first, anchor, at);
+                else selectTableColumns(hit.first, anchor, at);
+                cellAnchor_ = anchor;
+                cellDrag_ = true;
+                setFocus(Qt::MouseFocusReason);
+                event->accept();
+                return;
+            }
             if (hit.border >= 0) {
                 dragTable_ = hit.first;
                 dragBorder_ = hit.border;
@@ -608,6 +656,27 @@ QString linePrefix(const QString& text) {
 void MarkdownView::keyPressEvent(QKeyEvent* event) {
     // Never interfere with an input method composition (e.g. Enter confirming a candidate).
     const bool composing = !textCursor().block().layout()->preeditAreaText().isEmpty();
+    // TB-10: keys on whole rows or columns.
+    if (cells_.valid() && !composing) {
+        if (event->matches(QKeySequence::Copy)) {
+            copyText();
+            return;
+        }
+        if (event->matches(QKeySequence::Cut)) {
+            cutText();
+            return;
+        }
+        if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace) && !isReadOnly()) {
+            emptySelectedCells();
+            return;
+        }
+        if (event->key() == Qt::Key_Escape) {
+            endCellSelection();
+            return;
+        }
+        const Qt::Key key = Qt::Key(event->key());
+        if (key != Qt::Key_Shift && key != Qt::Key_Control && key != Qt::Key_Meta && key != Qt::Key_Alt) endCellSelection();
+    }
     if (!composing && !isReadOnly() && tableKey(event)) return;
     if (!composing && !isReadOnly()) {
         if (event->matches(QKeySequence::Bold)) {
@@ -1327,6 +1396,161 @@ void MarkdownView::removeTable(int first) {
     c.endEditBlock();
 }
 
+// ---- TB-10: whole rows and columns ----
+
+void MarkdownView::selectTableRows(int first, int from, int to) {
+    if (layout_->tableFirst(first) != first) return;
+    selectTableCells(first, std::min(from, to), std::max(from, to), 0, layout_->tableColumnCount(first) - 1);
+    cellRows_ = true;
+}
+
+void MarkdownView::selectTableColumns(int first, int from, int to) {
+    if (layout_->tableFirst(first) != first) return;
+    selectTableCells(first, 0, layout_->tableRowCount(first) - 1, std::min(from, to), std::max(from, to));
+    cellRows_ = false;
+}
+
+table::CellRange MarkdownView::tableCellSelection() const { return cells_; }
+
+void MarkdownView::selectTableCells(int first, int row0, int row1, int column0, int column1) {
+    const int rows = layout_->tableRowCount(first);
+    const int columns = layout_->tableColumnCount(first);
+    table::CellRange range{first, std::clamp(row0, 0, rows - 1), std::clamp(row1, 0, rows - 1),
+                              std::clamp(column0, 0, columns - 1), std::clamp(column1, 0, columns - 1)};
+    if (!range.valid()) return;
+    cells_ = range;
+    QColor background = palette().color(QPalette::Highlight);
+    background.setAlpha(110);  // over the cell's own background, the text readable on it
+    layout_->setCellSelection(range, background);
+    // The text selection goes over them too, so that Copy is there (what it copies is the cells).
+    const MdLayout::Cell a = layout_->tableCell(first, range.row0, range.column0);
+    const MdLayout::Cell b = layout_->tableCell(first, range.row1, range.column1);
+    QTextCursor c = textCursor();
+    c.setPosition(a.begin);
+    c.setPosition(std::max(a.begin, b.end), QTextCursor::KeepAnchor);
+    settingCells_ = true;
+    setTextCursor(c);
+    settingCells_ = false;
+    viewport()->update();
+}
+
+void MarkdownView::endCellSelection() {
+    if (!cells_.valid()) return;
+    cells_ = {};
+    layout_->setCellSelection({}, {});
+    viewport()->update();
+}
+
+QMimeData* MarkdownView::createMimeDataFromSelection() const {
+    if (!cells_.valid()) return QTextEdit::createMimeDataFromSelection();
+    // The cells as a spreadsheet takes them: tabs between cells, a line per row.
+    QStringList lines;
+    for (int r = cells_.row0; r <= cells_.row1; ++r) {
+        QStringList cells;
+        for (int k = cells_.column0; k <= cells_.column1; ++k) {
+            const MdLayout::Cell cell = layout_->tableCell(cells_.first, r, k);
+            QString text;
+            if (cell.valid() && !cell.missing && cell.end > cell.begin) {
+                QTextCursor c(document());
+                c.setPosition(cell.begin);
+                c.setPosition(cell.end, QTextCursor::KeepAnchor);
+                text = c.selectedText().trimmed().replace(QStringLiteral("\\|"), QStringLiteral("|"));
+            }
+            cells.append(text);
+        }
+        lines.append(cells.join(u'\t'));
+    }
+    auto* data = new QMimeData;
+    data->setText(lines.join(u'\n'));
+    return data;
+}
+
+bool MarkdownView::emptySelectedCells() {
+    if (!cells_.valid()) return false;
+    const table::CellRange range = cells_;
+    QList<std::pair<int, int>> ranges;
+    for (int r = range.row0; r <= range.row1; ++r)
+        for (int k = range.column0; k <= range.column1; ++k) {
+            const MdLayout::Cell cell = layout_->tableCell(range.first, r, k);
+            if (cell.valid() && !cell.missing && cell.end > cell.begin) ranges.append({cell.begin, cell.end});
+        }
+    std::sort(ranges.begin(), ranges.end());
+    QTextCursor edit(document());
+    edit.beginEditBlock();
+    for (auto it = ranges.crbegin(); it != ranges.crend(); ++it) {
+        edit.setPosition(it->first);
+        edit.setPosition(it->second, QTextCursor::KeepAnchor);
+        edit.removeSelectedText();
+    }
+    edit.endEditBlock();
+    // Still selected, for more (the cells are where they were).
+    selectTableCells(range.first, range.row0, range.row1, range.column0, range.column1);
+    return true;
+}
+
+void MarkdownView::copyText() {
+    if (cells_.valid() || textCursor().hasSelection()) {
+        QMimeData* data = createMimeDataFromSelection();
+        if (data) QGuiApplication::clipboard()->setMimeData(data);
+    }
+}
+
+void MarkdownView::cutText() {
+    if (isReadOnly()) return copyText();
+    if (cells_.valid()) {
+        copyText();
+        emptySelectedCells();
+        return;
+    }
+    // A selection over several cells: their text goes, the pipes stay.
+    if (textCursor().hasSelection()) {
+        QMimeData* data = createMimeDataFromSelection();
+        if (clearTableSelection()) {
+            QGuiApplication::clipboard()->setMimeData(data);
+            return;
+        }
+        delete data;
+    }
+    QTextEdit::cut();
+}
+
+void MarkdownView::sortTableRows(int first, int column, bool descending) {
+    const int rows = layout_->tableRowCount(first);
+    if (layout_->tableFirst(first) != first || rows < 3) return;
+    struct Line {
+        QString key;
+        QString text;
+    };
+    QList<Line> lines;
+    for (int r = 1; r < rows; ++r) {
+        const MdLayout::Cell cell = layout_->tableCell(first, r, column);
+        QString key;
+        if (cell.valid() && !cell.missing && cell.end > cell.begin) {
+            QTextCursor c(document());
+            c.setPosition(cell.begin);
+            c.setPosition(cell.end, QTextCursor::KeepAnchor);
+            key = c.selectedText().trimmed();
+        }
+        lines.append({key, document()->findBlockByNumber(first + 1 + r).text()});
+    }
+    QCollator collator;
+    collator.setNumericMode(true);
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::stable_sort(lines.begin(), lines.end(), [&](const Line& a, const Line& b) {
+        if (a.key.isEmpty() != b.key.isEmpty()) return b.key.isEmpty();  // empty last, either way
+        const int order = collator.compare(a.key, b.key);
+        return descending ? order > 0 : order < 0;
+    });
+    endCellSelection();
+    QTextCursor c(document());
+    c.beginEditBlock();
+    for (int r = 1; r < rows; ++r) {
+        const int block = first + 1 + r;
+        if (document()->findBlockByNumber(block).text() != lines[r - 1].text) replaceLine(c, block, lines[r - 1].text);
+    }
+    c.endEditBlock();
+}
+
 QMenu* MarkdownView::createTableMenu(int first, int row, int column, QWidget* parent) {
     auto* menu = new QMenu(tr("Table"), parent);
     menu->setObjectName(QStringLiteral("tableMenu"));
@@ -1342,13 +1566,19 @@ QMenu* MarkdownView::createTableMenu(int first, int row, int column, QWidget* pa
         return action;
     };
 
-    QAction* wrap = add(menu, "tableWrap", tr("Wrap Text in Cells"), [this, first, options] {
-        table::Options changed = options;
-        changed.wrap = !changed.wrap;
-        setTableOptions(first, changed);
+    const bool byDefault = layout_->tablesWrapByDefault();
+    const bool wraps = options.wraps(byDefault);
+    QAction* wrap = add(menu, "tableWrap", tr("Wrap Text in Cells"), [this, first, options, wraps, byDefault] {
+        setTableOptions(first, options.wrapping(!wraps, byDefault));
     });
     wrap->setCheckable(true);
-    wrap->setChecked(options.wrap);
+    wrap->setChecked(wraps);
+    // TB-09: every table, in the settings (a table's own choice still wins).
+    QAction* wrapAll = add(menu, "tableWrapAll", tr("Wrap Text in All Tables"), [this, byDefault] {
+        emit tablesWrapByDefaultRequested(!byDefault);
+    });
+    wrapAll->setCheckable(true);
+    wrapAll->setChecked(byDefault);
     QAction* source = add(menu, "tableAsSource", tr("Edit Tables as Markdown"), [this] { setTablesAsSource(!tablesAsSource()); });
     source->setCheckable(true);
     source->setChecked(tablesAsSource());
@@ -1359,10 +1589,44 @@ QMenu* MarkdownView::createTableMenu(int first, int row, int column, QWidget* pa
     add(menu, "tableColumnLeft", tr("Insert Column Left"), [this, first, column] { insertTableColumn(first, column, false); });
     add(menu, "tableColumnRight", tr("Insert Column Right"), [this, first, column] { insertTableColumn(first, column, true); });
     menu->addSeparator();
-    add(menu, "tableDeleteRow", tr("Delete Row"), [this, first, row] { removeTableRow(first, row); })->setEnabled(row > 0);
-    add(menu, "tableDeleteColumn", tr("Delete Column"), [this, first, column] { removeTableColumn(first, column); })
-        ->setEnabled(columns > 1);
+    // TB-10: with whole rows or columns selected, all of them.
+    const table::CellRange selected = cells_.first == first ? cells_ : table::CellRange{};
+    const bool manyRows = selected.valid() && cellRows_ && selected.row1 > selected.row0;
+    const bool manyColumns = selected.valid() && !cellRows_ && selected.column1 > selected.column0;
+    if (manyRows) {
+        const int from = std::max(1, selected.row0), to = selected.row1;
+        add(menu, "tableDeleteRow", tr("Delete Rows"), [this, first, from, to] {
+            QTextCursor c(document());
+            c.beginEditBlock();
+            for (int r = to; r >= from; --r) removeTableRow(first, r);
+            c.endEditBlock();
+        })->setEnabled(to >= from);
+    } else {
+        add(menu, "tableDeleteRow", tr("Delete Row"), [this, first, row] { removeTableRow(first, row); })->setEnabled(row > 0);
+    }
+    if (manyColumns) {
+        const int from = selected.column0, to = selected.column1;
+        add(menu, "tableDeleteColumn", tr("Delete Columns"), [this, first, from, to] {
+            QTextCursor c(document());
+            c.beginEditBlock();
+            for (int k = to; k >= from; --k) removeTableColumn(first, k);
+            c.endEditBlock();
+        })->setEnabled(to - from + 1 < columns);
+    } else {
+        add(menu, "tableDeleteColumn", tr("Delete Column"), [this, first, column] { removeTableColumn(first, column); })
+            ->setEnabled(columns > 1);
+    }
     add(menu, "tableDelete", tr("Delete Table"), [this, first] { removeTable(first); });
+    menu->addSeparator();
+    // TB-10.
+    add(menu, "tableSelectRow", tr("Select Row"), [this, first, row] { selectTableRows(first, row, row); });
+    add(menu, "tableSelectColumn", tr("Select Column"), [this, first, column] { selectTableColumns(first, column, column); });
+    add(menu, "tableSortAscending", tr("Sort Rows by This Column, A to Z"), [this, first, column] {
+        sortTableRows(first, column, false);
+    })->setEnabled(rows > 2);
+    add(menu, "tableSortDescending", tr("Sort Rows by This Column, Z to A"), [this, first, column] {
+        sortTableRows(first, column, true);
+    })->setEnabled(rows > 2);
     menu->addSeparator();
 
     QMenu* align = menu->addMenu(tr("Align Column"));
@@ -1454,6 +1718,11 @@ void MarkdownView::showTableButton(int first) {
 }
 
 void MarkdownView::mouseReleaseEvent(QMouseEvent* event) {
+    if (cellDrag_) {
+        cellDrag_ = false;
+        event->accept();
+        return;
+    }
     if (dragTable_ >= 0) {
         // The new widths go into the table's options line, as percentages of the text width.
         const int first = dragTable_;
