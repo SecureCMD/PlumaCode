@@ -131,8 +131,12 @@ void ChangeMarkers::refreshBase() {
                 return;
             }
             if (self->remoteRepository_ != repository) {
-                if (self->remoteRepository_) disconnect(self->remoteRepository_, nullptr, self, nullptr);
+                if (self->remoteRepository_) {
+                    disconnect(self->remoteRepository_, nullptr, self, nullptr);
+                    self->remoteRepository_->release(self);
+                }
                 self->remoteRepository_ = repository;
+                repository->hold(self);  // QA-02
                 // Its index or HEAD changed (a commit, git add, a checkout…).
                 connect(repository, &GitRepository::changed, self, [self] { self->repoTimer_->start(); });
             }

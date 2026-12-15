@@ -99,13 +99,11 @@ void RepositorySet::setFolder(const QString& folder, const QString& program, con
     // The same folder again (its settings changed) keeps its repositories, connected: add() does
     // not connect one it has already.
     if (!sameOne) {
-        for (const Entry& e : std::as_const(entries_))
-            if (e.repository) disconnect(e.repository, nullptr, this, nullptr);
-        entries_.clear();
+        clearEntries();
     }
     several_ = false;
     if (folder.isEmpty()) {
-        entries_.clear();
+        clearEntries();
         searching_ = false;
         emit changed();
         return;
@@ -115,7 +113,7 @@ void RepositorySet::setFolder(const QString& folder, const QString& program, con
         if (generation != generation_) return;
         if (repository && sameFolder(repository->root(), folder)) {
             // A repository's folder: that one, as always (its submodules are its window's).
-            entries_.clear();
+            clearEntries();
             add(folder, repository);
             searching_ = false;
             emit changed();
@@ -126,7 +124,11 @@ void RepositorySet::setFolder(const QString& folder, const QString& program, con
         // Those found before (setFolder() again for other options) stay until the new search ends.
         entries_.removeIf([](const Entry& e) { return !e.repository; });
         if (repository) {
-            entries_.removeIf([this](const Entry& e) { return e.path == folder_; });
+            entries_.removeIf([this](const Entry& e) {
+                if (e.path != folder_) return false;
+                letGo(e);
+                return true;
+            });
             add(folder, repository);
         }
         rescan();
@@ -157,7 +159,7 @@ void RepositorySet::found(const QStringList& roots) {
     const qsizetype before = entries_.size();
     entries_.removeIf([this, &roots](const Entry& e) {
         const bool gone = e.path != folder_ && !roots.contains(e.path);
-        if (gone && e.repository) disconnect(e.repository, nullptr, this, nullptr);
+        if (gone) letGo(e);
         return gone;
     });
     bool removed = entries_.size() != before;
@@ -205,6 +207,17 @@ void RepositorySet::finishIfDone() {
     emit changed();
 }
 
+void RepositorySet::letGo(const Entry& e) {
+    if (!e.repository) return;
+    disconnect(e.repository, nullptr, this, nullptr);
+    e.repository->release(this);
+}
+
+void RepositorySet::clearEntries() {
+    for (const Entry& e : std::as_const(entries_)) letGo(e);
+    entries_.clear();
+}
+
 void RepositorySet::add(const QString& path, GitRepository* repository) {
     for (const Entry& e : std::as_const(entries_))
         if (e.repository == repository) return;  // a worktree's .git file pointing at one found already
@@ -215,6 +228,7 @@ void RepositorySet::add(const QString& path, GitRepository* repository) {
         return a.path < b.path;
     });
     entries_.insert(at, entry);
+    repository->hold(this);
     connect(repository, &GitRepository::changed, this, [this, repository] { emit repositoryChanged(repository); });
     emit changed();
 }
