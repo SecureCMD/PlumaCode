@@ -5357,6 +5357,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Tasks belong to a folder: open one first (File &gt; Open Folder).</source>
         <translation>Las tareas son de una carpeta: abre una primero (Archivo &gt; Abrir carpeta).</translation>
     </message>
+    <message>
+        <source>%1, large file view</source>
+        <translation>%1, vista de archivos grandes</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
