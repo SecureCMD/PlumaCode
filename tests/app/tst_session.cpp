@@ -203,6 +203,33 @@ private slots:
         QVERIFY(!docs[4]->isModified());
     }
 
+    // RD-05: the order of use (Ctrl+Tab's list) comes back with the tabs.
+    void orderOfUseIsKept() {
+        SessionStore store(root_);
+        {
+            Window w;
+            w.setSession(&store);
+            for (const char* name : {"a.txt", "b.txt", "c.txt", "d.txt"}) {
+                QVERIFY(writeFile(files_ + u'/' + QLatin1String(name), "x"));
+                QVERIFY(w.openFile(files_ + u'/' + QLatin1String(name)));
+            }
+            // Used: b, then d, then a, then c (current).
+            w.tabs()->setCurrentIndex(1);
+            w.tabs()->setCurrentIndex(3);
+            w.tabs()->setCurrentIndex(0);
+            w.tabs()->setCurrentIndex(2);
+            QVERIFY(w.close());
+        }
+        const auto saved = store.load();
+        QVERIFY(saved);
+        Window w2;
+        w2.restoreSession(saved->tabs, saved->current);
+        QStringList names;
+        for (DocumentTab* tab : w2.recentTabs()) names << tab->fileName();
+        QCOMPARE(names, (QStringList{QStringLiteral("c.txt"), QStringLiteral("a.txt"), QStringLiteral("d.txt"),
+                                     QStringLiteral("b.txt")}));
+    }
+
     void wordWrapIsKeptForTheWindow() {
         // E-08: a window that turned word wrap on or off keeps it in the session; one that did
         // not choose follows the setting.

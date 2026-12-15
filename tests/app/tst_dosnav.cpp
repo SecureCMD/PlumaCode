@@ -364,10 +364,23 @@ private slots:
         QVERIFY(!panel->isOpen());
         QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("b.txt"));
 
-        // A closed document leaves the list.
+        // A closed document leaves the list of tabs...
         QVERIFY(w.closeTab(w.currentDocument()));
         QVERIFY(!names().contains(QStringLiteral("b.txt")));
         QCOMPARE(names().size(), 3);
+        // ...and is listed after them as a recent file (RD-06): chosen, it opens.
+        w.setRecentFiles({QFileInfo(folder_ + QStringLiteral("/b.txt")).absoluteFilePath(),
+                          QFileInfo(folder_ + QStringLiteral("/a.txt")).absoluteFilePath(),  // open: once
+                          folder_,                                                            // a folder: not here
+                          folder_ + QStringLiteral("/gone.txt")});                           // gone: not here
+        run(w, "show_recent_documents");
+        QCOMPARE(shown(panel).size(), 4);
+        QCOMPARE(shown(panel).last(), QStringLiteral("b.txt"));
+        QVERIFY(panel->shown().last().detail.startsWith(QStringLiteral("Closed")));
+        QTest::keyClicks(panel->field(), QStringLiteral("b.t"));
+        QTest::keyClick(panel->field(), Qt::Key_Return);
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("b.txt"));
+        QCOMPARE(w.tabs()->count(), 4);
     }
 
     // K-10: F1 shows the keys of the zone with the focus first, then every command's.
