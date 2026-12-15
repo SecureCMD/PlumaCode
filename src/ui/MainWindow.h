@@ -688,6 +688,9 @@ public:
     bool runTask(const QString& name);
     // TK-02: the task run last, again (while the folder still has it).
     bool runLastTask();
+    // TM-04: Find, Find Next and Find Previous in the terminal that has the focus (its find bar
+    // included): 0 show, 1 next (older), 2 previous. False: no terminal has it.
+    bool findInTerminal(int what);
 
 private:
     QTreeWidget* outlineTree_ = nullptr;

@@ -454,6 +454,36 @@ private slots:
         QVERIFY(!called);
     }
 
+    // QA-02: a file still coming when its context goes (a tab closed) is cancelled on the
+    // server: not all of it comes.
+    void readCancelledWithContext() {
+        const QString d = QStringLiteral("server-a");
+        RemoteFileSystem* fs = RemoteFileSystem::of(d);
+        Connection* c = Connection::to(d);
+        {
+            QFile big(root_ + QStringLiteral("/huge.bin"));
+            QVERIFY(big.open(QIODevice::WriteOnly));
+            QVERIFY(big.resize(qint64(512) << 20));  // 512 MiB, sparse
+        }
+        auto context = std::make_unique<QObject>();
+        bool started = false, called = false;
+        const qint64 before = c->receivedForTesting();
+        fs->readFile(path(d, QStringLiteral("huge.bin")), context.get(), [&](qint64 received, qint64) {
+            if (received > 0) started = true;
+        }, [&](QByteArray, FileInfo, const FileResult&) { called = true; });
+        QTRY_VERIFY(started);
+        context.reset();
+        QTRY_VERIFY_WITH_TIMEOUT(c->pendingForTesting() == 0, 20000);
+        QVERIFY(!called);
+        const qint64 got = c->receivedForTesting() - before;
+        QVERIFY2(got < (qint64(256) << 20), qPrintable(QStringLiteral("%1 MiB came").arg(got >> 20)));
+        QFile::remove(root_ + QStringLiteral("/huge.bin"));
+        // And the connection goes on.
+        std::optional<bool> after;
+        fs->stat(path(d), this, [&](FileInfo, FileResult r) { after = r.ok(); });
+        QVERIFY(wait(after));
+    }
+
     // R-15: changes on the server are told.
     void watching() {
         RemoteFileSystem* fs = RemoteFileSystem::of(QStringLiteral("server-a"));
