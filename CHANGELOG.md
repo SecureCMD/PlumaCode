@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Servers:** a file still being read from a server when its tab is closed is stopped there, not read to its end.
+
 ## 3.12.0
 
 Files in the tree: make, rename, move, copy, duplicate and delete them, and undo it.
