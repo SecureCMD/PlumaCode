@@ -17,6 +17,7 @@ using namespace plumacode;
 BlameView::BlameView(GitRepository* repository, const QString& path, int line, QWidget* parent)
     : QWidget(parent, Qt::Window), repository_(repository), path_(path) {
     setObjectName(QStringLiteral("gitBlame"));
+    if (repository) repository->hold(this);  // QA-02
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(tr("Blame — %1").arg(path));
     resize(1000, 700);

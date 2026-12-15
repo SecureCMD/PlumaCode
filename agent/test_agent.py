@@ -258,6 +258,20 @@ def test_read_write(agent, root):
     body = b"".join(p for t, p in frames if t == DATA)
     check(frames[-1][0] == DONE and body == data, f"read 1 MiB back in {len(frames) - 2} chunks")
 
+    # QA-02: a read can be cancelled (a tab closed while its file comes): it stops, with an
+    # Error, long before the end of a large file.
+    big = f"{root}/rw/big.bin"
+    with open(big, "wb") as f:
+        f.truncate(1 << 30)  # 1 GiB, sparse
+    rid = agent.send(READ_FILE, s(big))
+    agent.send(CANCEL, struct.pack("<I", rid))
+    frames = agent.collect(rid, READ_FILE, timeout=60)
+    got = sum(len(p) for t, p in frames if t == DATA)
+    check(frames[-1][0] == ERROR and b"cancelled" in frames[-1][1] and got < (1 << 30),
+          f"a cancelled read stops: {got >> 20} MiB of 1024")
+    os.remove(big)
+    check(agent.request(STAT, s(path))[-1][0] == STAT_REPLY, "and the agent goes on")
+
     # A new file gets the default permissions; a link is written through.
     new = f"{root}/rw/new.txt"
     frames = agent.request(WRITE_FILE, s(new) + b"\x00" + stat_bytes(0, 0, 0) + b"hello")

@@ -5,15 +5,24 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileInfo>
+#include <QUrl>
 #include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QHBoxLayout>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QScrollBar>
+#include <QTimer>
+#include <QToolButton>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -88,6 +97,7 @@ TerminalView::TerminalView(TerminalSession* session, QWidget* parent) : QAbstrac
     setAttribute(Qt::WA_InputMethodEnabled);
     viewport()->setAttribute(Qt::WA_OpaquePaintEvent);
     viewport()->setCursor(Qt::IBeamCursor);
+    viewport()->setMouseTracking(true);  // TM-04: links under the mouse
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     font_ = QFontDatabase::systemFont(QFontDatabase::FixedFont);
@@ -173,6 +183,8 @@ void TerminalView::scrollToBottom() {
 void TerminalView::sessionChanged() {
     updateScrollBar();
     viewport()->update();
+    // New output: the matches again, once it settles.
+    if (findVisible() && !findText().isEmpty() && findTimer_) findTimer_->start();
 }
 
 void TerminalView::linesScrolledBack(int lines) {
@@ -183,12 +195,25 @@ void TerminalView::linesScrolledBack(int lines) {
         selectionStart_.row -= lines;
         selectionEnd_.row -= lines;
     }
+    // And so do the matches found (those that went, with them).
+    if (session_ && session_->scrollbackLines() >= TerminalSession::kScrollback && !matches_.empty()) {
+        const Match was = current_ >= 0 ? matches_[size_t(current_)] : Match{};
+        std::erase_if(matches_, [lines](Match& m) { return (m.row -= lines) < 0; });
+        if (current_ >= 0) {
+            current_ = was.row - lines < 0 ? -1 : int(std::find_if(matches_.begin(), matches_.end(), [&](const Match& m) {
+                                                         return m.row == was.row - lines && m.column == was.column;
+                                                     }) - matches_.begin());
+            if (current_ >= int(matches_.size())) current_ = -1;
+        }
+        updateFindCount();
+    }
     updateScrollBar();
 }
 
 void TerminalView::resizeEvent(QResizeEvent* event) {
     QAbstractScrollArea::resizeEvent(event);
     relayout();
+    placeFindBar();
 }
 
 void TerminalView::paintEvent(QPaintEvent*) {
@@ -208,17 +233,33 @@ void TerminalView::paintEvent(QPaintEvent*) {
     QFont boldItalic = bold;
     boldItalic.setItalic(true);
 
+    // TM-04: the matches found, half the selection's colour (the current one is selected).
+    const bool finding = findVisible() && !matches_.empty();
+    const quint32 matchColour = [this] {
+        quint32 c = 0;
+        for (int shift : {16, 8, 0}) c |= ((((selection_ >> shift) & 0xFF) + ((background_ >> shift) & 0xFF)) / 2) << shift;
+        return c;
+    }();
+    auto firstMatch = std::lower_bound(matches_.begin(), matches_.end(), top, [](const Match& m, int row) { return m.row < row; });
+
     for (int vr = 0; vr < rows; ++vr) {
         const int row = top + vr;
         const TerminalSession::Line line = session_->line(row - scrollback);
         const double y = kPadding + vr * cellHeight_;
         const int count = int(line.size());
+        while (finding && firstMatch != matches_.end() && firstMatch->row < row) ++firstMatch;
+        auto inAMatch = [&](int c) {
+            for (auto m = firstMatch; finding && m != matches_.end() && m->row == row; ++m)
+                if (c >= m->column && c < m->end) return true;
+            return false;
+        };
         // Backgrounds, then the text over them.
         auto colours = [&](int c, quint32* fg, quint32* bg) {
             const TerminalSession::Cell& cell = line[size_t(c)];
             quint32 f = (cell.flags & TerminalSession::DefaultFg) ? foreground_ : cell.fg;
             quint32 b = (cell.flags & TerminalSession::DefaultBg) ? background_ : cell.bg;
             if (cell.flags & TerminalSession::Reverse) std::swap(f, b);
+            if (finding && inAMatch(c)) b = matchColour;
             if (selected) {
                 const Point at{row, c};
                 if (!(at < from) && at < to) b = selection_;
@@ -283,6 +324,13 @@ void TerminalView::paintEvent(QPaintEvent*) {
             p.drawText(QPointF(kPadding + c * cellWidth_, y + ascent_), text);
             c = end;
         }
+    }
+
+    // TM-04: the link under the mouse, underlined.
+    if (hovered_ && hovered_->row >= top && hovered_->row < top + rows) {
+        const double y = kPadding + (hovered_->row - top + 1) * cellHeight_ - 1;
+        p.setPen(QPen(rgb(foreground_), 1));
+        p.drawLine(QPointF(kPadding + hovered_->column * cellWidth_, y), QPointF(kPadding + hovered_->end * cellWidth_, y));
     }
 
     // The cursor, on the screen (not while looking back past it).
@@ -358,6 +406,11 @@ void TerminalView::keyPressEvent(QKeyEvent* event) {
     if (!session_) return;
     const Qt::KeyboardModifiers mods = event->modifiers() & ~Qt::KeypadModifier;
     const int key = event->key();
+    // TM-04: Command (Control) alone: a link under the mouse.
+    if (key == Qt::Key_Control || key == Qt::Key_Meta) {
+        hoverLink(mouseAt_, event->modifiers());
+        return;
+    }
     // Copy, paste.
 #if defined(Q_OS_MACOS)
     const bool copyKeys = (mods & kCommand) && key == Qt::Key_C;
@@ -513,6 +566,14 @@ bool TerminalView::reportsMouse(const QMouseEvent* event) const {
 void TerminalView::mousePressEvent(QMouseEvent* event) {
     setFocus(Qt::MouseFocusReason);
     if (!session_) return;
+    // TM-04: Command-click (Control-click) on a file name or an address opens it.
+    if (event->button() == Qt::LeftButton && linkModifier(event->modifiers())) {
+        const Point at = pointAt(event->position().toPoint(), true);
+        if (const std::optional<Link> link = linkAt(at.row, at.column)) {
+            openLink(*link);
+            return;
+        }
+    }
     if (reportsMouse(event)) {
         const Point at = pointAt(event->position().toPoint(), true);
         const int button = event->button() == Qt::LeftButton ? 1 : event->button() == Qt::MiddleButton ? 2 : event->button() == Qt::RightButton ? 3 : 0;
@@ -532,6 +593,7 @@ void TerminalView::mousePressEvent(QMouseEvent* event) {
         menu->addAction(tr("Paste"), this, &TerminalView::paste);
         menu->addSeparator();
         menu->addAction(tr("Select All"), this, &TerminalView::selectAll);
+        menu->addAction(tr("Find…"), this, &TerminalView::showFind);
         if (menuExtras_) {
             menu->addSeparator();
             menuExtras_(menu);
@@ -558,6 +620,12 @@ void TerminalView::mousePressEvent(QMouseEvent* event) {
 
 void TerminalView::mouseMoveEvent(QMouseEvent* event) {
     if (!session_) return;
+    mouseAt_ = event->position().toPoint();
+    // Only moving (the viewport tracks the mouse for the links): what it always did, nothing.
+    if (event->buttons() == Qt::NoButton && !mouseSent_) {
+        hoverLink(mouseAt_, event->modifiers());
+        return;
+    }
     if (mouseSent_ || (reportsMouse(event) && session_->mouseMode() >= 3)) {
         const Point at = pointAt(event->position().toPoint(), true);
         session_->mouseMove(at.row - topRow(), std::min(at.column, session_->columns() - 1), mouseModifiers(event->modifiers()));
@@ -651,6 +719,348 @@ void TerminalView::focusOutEvent(QFocusEvent* event) {
     QAbstractScrollArea::focusOutEvent(event);
     if (session_) session_->focusChanged(false);
     viewport()->update();
+}
+
+// ---- Find (TM-04) ----
+
+namespace {
+
+// A line's text, and the column of each of its UTF-16 units (a wide character's two cells are one
+// character; an empty cell, a space). The last entry is the line's width, for a match's end.
+QString lineText(const TerminalSession::Line& line, std::vector<int>& columns) {
+    QString text;
+    columns.clear();
+    for (int c = 0; c < int(line.size()); ++c) {
+        const TerminalSession::Cell& cell = line[size_t(c)];
+        if (cell.isWideTail()) continue;
+        const char32_t ch = cell.ch == 0 ? U' ' : cell.ch;
+        const QString unit = QString::fromUcs4(&ch, 1);
+        text += unit;
+        for (qsizetype i = 0; i < unit.size(); ++i) columns.push_back(c);
+    }
+    columns.push_back(int(line.size()));
+    return text;
+}
+
+}  // namespace
+
+void TerminalView::buildFindBar() {
+    if (findBar_) return;
+    auto* bar = new QFrame(this);
+    bar->setObjectName(QStringLiteral("terminalFindBar"));
+    bar->setFrameShape(QFrame::StyledPanel);
+    bar->setAutoFillBackground(true);
+    bar->setCursor(Qt::ArrowCursor);
+    auto* layout = new QHBoxLayout(bar);
+    layout->setContentsMargins(4, 3, 4, 3);
+    layout->setSpacing(2);
+    findField_ = new QLineEdit(bar);
+    findField_->setObjectName(QStringLiteral("terminalFindField"));
+    findField_->setPlaceholderText(tr("Find"));
+    findField_->setMinimumWidth(160);
+    findField_->setClearButtonEnabled(true);
+    findCount_ = new QLabel(bar);
+    findCount_->setMinimumWidth(QFontMetrics(findCount_->font()).horizontalAdvance(tr("No results")) + 8);
+    auto button = [bar](const QString& text, const QString& tip, bool checkable) {
+        auto* b = new QToolButton(bar);
+        b->setText(text);
+        b->setToolTip(tip);
+        b->setCheckable(checkable);
+        b->setAutoRaise(true);
+        b->setFocusPolicy(Qt::NoFocus);
+        return b;
+    };
+    matchCase_ = button(QStringLiteral("Aa"), tr("Match Case"), true);
+    regex_ = button(QStringLiteral(".*"), tr("Regular Expression"), true);
+    QToolButton* up = button(QStringLiteral("↑"), tr("Previous Match, Older (Enter)"), false);
+    QToolButton* down = button(QStringLiteral("↓"), tr("Next Match, Newer (Shift+Enter)"), false);
+    QToolButton* close = button(QStringLiteral("✕"), tr("Close (Escape)"), false);
+    layout->addWidget(findField_, 1);
+    layout->addWidget(findCount_);
+    for (QToolButton* b : {matchCase_, regex_, up, down, close}) layout->addWidget(b);
+    findTimer_ = new QTimer(this);
+    findTimer_->setSingleShot(true);
+    findTimer_->setInterval(250);
+    connect(findTimer_, &QTimer::timeout, this, [this] { updateMatches(true); });
+    connect(findField_, &QLineEdit::textChanged, this, [this] {
+        updateMatches(false);
+        showMatch();
+    });
+    for (QToolButton* b : {matchCase_, regex_})
+        connect(b, &QToolButton::toggled, this, [this] {
+            updateMatches(false);
+            showMatch();
+        });
+    connect(up, &QToolButton::clicked, this, [this] { findNext(true); });
+    connect(down, &QToolButton::clicked, this, [this] { findNext(false); });
+    connect(close, &QToolButton::clicked, this, &TerminalView::hideFind);
+    findField_->installEventFilter(this);
+    findBar_ = bar;
+    bar->hide();
+}
+
+void TerminalView::placeFindBar() {
+    if (!findBar_ || !findBar_->isVisible()) return;
+    const QSize hint = findBar_->sizeHint();
+    const QRect area = viewport()->geometry();
+    const int width = std::min(hint.width() + 80, area.width() - 8);
+    findBar_->setGeometry(area.right() - width - 4, area.top() + 4, width, hint.height());
+    findBar_->raise();
+}
+
+void TerminalView::showFind() {
+    buildFindBar();
+    // One line selected: that is what to find.
+    if (hasSelection() && selectionStart_.row == selectionEnd_.row) {
+        const QString selected = selectedText();
+        if (!selected.trimmed().isEmpty()) {
+            const QSignalBlocker block(findField_);
+            findField_->setText(selected);
+        }
+    }
+    findBar_->show();
+    placeFindBar();
+    findField_->setFocus(Qt::ShortcutFocusReason);
+    findField_->selectAll();
+    updateMatches(true);
+    if (current_ < 0) showMatch();
+    viewport()->update();
+}
+
+void TerminalView::hideFind() {
+    if (!findBar_) return;
+    findBar_->hide();
+    if (findTimer_) findTimer_->stop();
+    matches_.clear();
+    current_ = -1;
+    setFocus(Qt::OtherFocusReason);
+    viewport()->update();
+}
+
+bool TerminalView::findVisible() const {
+    return findBar_ && findBar_->isVisible();
+}
+
+QString TerminalView::findText() const {
+    return findField_ ? findField_->text() : QString();
+}
+
+void TerminalView::updateMatches(bool keepPlace) {
+    const Match was = current_ >= 0 && current_ < int(matches_.size()) ? matches_[size_t(current_)] : Match{-1, 0, 0};
+    matches_.clear();
+    current_ = -1;
+    badPattern_ = false;
+    const QString text = findText();
+    if (!session_ || text.isEmpty()) {
+        updateFindCount();
+        viewport()->update();
+        return;
+    }
+    QRegularExpression pattern(regex_->isChecked() ? text : QRegularExpression::escape(text),
+                               matchCase_->isChecked() ? QRegularExpression::NoPatternOption : QRegularExpression::CaseInsensitiveOption);
+    if (!pattern.isValid()) {
+        badPattern_ = true;
+        updateFindCount();
+        viewport()->update();
+        return;
+    }
+    const int scrollback = session_->scrollbackLines();
+    const int total = scrollback + session_->rows();
+    std::vector<int> columns;
+    for (int row = 0; row < total; ++row) {
+        const QString line = lineText(session_->line(row - scrollback), columns);
+        for (auto it = pattern.globalMatch(line); it.hasNext();) {
+            const QRegularExpressionMatch m = it.next();
+            if (m.capturedLength() == 0) continue;
+            matches_.push_back({row, columns[size_t(m.capturedStart())], columns[size_t(m.capturedEnd())]});
+        }
+    }
+    if (keepPlace && was.row >= 0) {
+        // The same match, else the first one after where it was.
+        auto at = std::lower_bound(matches_.begin(), matches_.end(), was, [](const Match& a, const Match& b) {
+            return std::pair(a.row, a.column) < std::pair(b.row, b.column);
+        });
+        if (at != matches_.end()) current_ = int(at - matches_.begin());
+        else if (!matches_.empty()) current_ = int(matches_.size()) - 1;
+    }
+    updateFindCount();
+    viewport()->update();
+}
+
+void TerminalView::showMatch() {
+    // Without a current one, the newest.
+    if (current_ < 0 && !matches_.empty()) current_ = int(matches_.size()) - 1;
+    updateFindCount();
+    if (current_ < 0 || !session_) {
+        viewport()->update();
+        return;
+    }
+    const Match& m = matches_[size_t(current_)];
+    selectionStart_ = {m.row, m.column};
+    selectionEnd_ = {m.row, m.end};
+    selecting_ = false;
+    // In view: in the middle, if it was not.
+    const int rows = session_->rows();
+    const int scrollback = session_->scrollbackLines();
+    if (m.row < topRow() || m.row >= topRow() + rows) {
+        back_ = std::clamp(scrollback - (m.row - rows / 2), 0, scrollback);
+        updateScrollBar();
+    }
+    viewport()->update();
+}
+
+bool TerminalView::findNext(bool up) {
+    if (!findVisible()) showFind();
+    if (matches_.empty()) updateMatches(true);
+    if (matches_.empty()) {
+        updateFindCount();
+        return false;
+    }
+    const int n = int(matches_.size());
+    if (current_ < 0) current_ = up ? n - 1 : 0;
+    else current_ = (current_ + (up ? n - 1 : 1)) % n;
+    showMatch();
+    return true;
+}
+
+void TerminalView::updateFindCount() {
+    if (!findCount_) return;
+    if (badPattern_) findCount_->setText(tr("Not valid"));
+    else if (findText().isEmpty()) findCount_->clear();
+    else if (matches_.empty()) findCount_->setText(tr("No results"));
+    else if (current_ < 0) findCount_->setText(tr("%n match(es)", nullptr, int(matches_.size())));
+    else findCount_->setText(tr("%1 of %2").arg(current_ + 1).arg(matches_.size()));
+}
+
+bool TerminalView::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == findField_ && event->type() == QEvent::KeyPress) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_Escape) {
+            hideFind();
+            return true;
+        }
+        if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+            findNext(!(key->modifiers() & Qt::ShiftModifier));
+            return true;
+        }
+    }
+    return QAbstractScrollArea::eventFilter(watched, event);
+}
+
+// ---- Links (TM-04) ----
+
+bool TerminalView::linkModifier(Qt::KeyboardModifiers modifiers) {
+#if defined(Q_OS_MACOS)
+    return modifiers & kCommand;
+#else
+    return modifiers & Qt::ControlModifier;
+#endif
+}
+
+std::optional<TerminalView::Link> TerminalView::linkAt(int row, int column) const {
+    if (!session_) return std::nullopt;
+    const int scrollback = session_->scrollbackLines();
+    if (row < 0 || row >= scrollback + session_->rows()) return std::nullopt;
+    std::vector<int> columns;
+    const QString text = lineText(session_->line(row - scrollback), columns);
+    // The character at the column (the first of a wide one's two cells).
+    qsizetype at = -1;
+    for (qsizetype i = 0; i + 1 < qsizetype(columns.size()); ++i)
+        if (columns[size_t(i)] <= column) at = i;
+    if (at < 0 || at >= text.size() || text[at].isSpace()) return std::nullopt;
+    auto columnOf = [&columns](qsizetype index) { return columns[size_t(index)]; };
+
+    // A web address.
+    static const QRegularExpression url(QStringLiteral(R"((?:https?|file)://[^\s<>"'`]+)"));
+    for (auto it = url.globalMatch(text); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        qsizetype end = m.capturedEnd();
+        // Not the punctuation after it, nor a closing bracket it did not open.
+        while (end > m.capturedStart() && QStringLiteral(".,;:!?'\")]}>").contains(text[end - 1])) {
+            const QChar c = text[end - 1];
+            const QString inside = text.mid(m.capturedStart(), end - m.capturedStart());
+            if (c == u')' && inside.count(u'(') >= inside.count(u')')) break;
+            --end;
+        }
+        if (at >= m.capturedStart() && at < end)
+            return Link{row, columnOf(m.capturedStart()), columnOf(end), {}, 0, 0, text.mid(m.capturedStart(), end - m.capturedStart())};
+    }
+
+    // A file name: what is around the click up to a blank, a quote or a bracket.
+    static const QString stops = QStringLiteral("\"'`<>()[]{},;|");
+    qsizetype start = at;
+    while (start > 0 && !text[start - 1].isSpace() && !stops.contains(text[start - 1])) --start;
+    qsizetype end = at;
+    while (end < text.size() && !text[end].isSpace() && !stops.contains(text[end])) ++end;
+    if (start >= end) return std::nullopt;
+    QString word = text.mid(start, end - start);
+    // Its line and column: "name:12:5", "name:12", with a colon or a full stop after them.
+    static const QRegularExpression suffix(QStringLiteral(R"(^(.+?)(?::(\d+)(?::(\d+))?)?[:.]?$)"));
+    const QRegularExpressionMatch parts = suffix.match(word);
+    if (!parts.hasMatch()) return std::nullopt;
+    QString name = parts.captured(1);
+    int line = parts.captured(2).toInt();
+    int lineColumn = parts.captured(3).toInt();
+    // "name(12,5)" (MSVC, C#), and Python's 'File "name", line 12'.
+    if (line == 0) {
+        static const QRegularExpression msvc(QStringLiteral(R"(^\((\d+)(?:,(\d+))?\))"));
+        static const QRegularExpression python(QStringLiteral(R"(^", line (\d+))"));
+        const QString after = text.mid(end);
+        if (const QRegularExpressionMatch m = msvc.match(after); m.hasMatch()) {
+            line = m.captured(1).toInt();
+            lineColumn = m.captured(2).toInt();
+        } else if (const QRegularExpressionMatch p = python.match(after); p.hasMatch()) {
+            line = p.captured(1).toInt();
+        }
+    }
+    // Where it is: from the home folder, from where the shell is, or git's a/ and b/ of a diff.
+    QStringList candidates;
+    if (name.startsWith(QLatin1String("~/"))) {
+        candidates << QDir::homePath() + name.mid(1);
+    } else if (QDir::isAbsolutePath(name)) {
+        candidates << name;
+    } else {
+        const QDir here(session_->currentDirectory());
+        candidates << here.absoluteFilePath(name);
+        if (name.startsWith(QLatin1String("a/")) || name.startsWith(QLatin1String("b/"))) candidates << here.absoluteFilePath(name.mid(2));
+    }
+    for (const QString& candidate : std::as_const(candidates)) {
+        const QFileInfo info(candidate);
+        if (!info.isFile()) continue;
+        return Link{row, columnOf(start), columnOf(end), QDir::cleanPath(info.absoluteFilePath()), line, lineColumn, {}};
+    }
+    return std::nullopt;
+}
+
+void TerminalView::openLink(const Link& link) {
+    if (!link.url.isEmpty()) QDesktopServices::openUrl(QUrl(link.url));
+    else emit openFile(link.path, link.line, link.lineColumn);
+}
+
+void TerminalView::hoverLink(const QPoint& at, Qt::KeyboardModifiers modifiers) {
+    std::optional<Link> link;
+    if (linkModifier(modifiers) && viewport()->rect().contains(at)) {
+        const Point cell = pointAt(at, true);
+        link = linkAt(cell.row, cell.column);
+    }
+    const bool changed = link.has_value() != hovered_.has_value() ||
+                         (link && (link->row != hovered_->row || link->column != hovered_->column || link->end != hovered_->end));
+    hovered_ = link;
+    if (!changed) return;
+    viewport()->setCursor(hovered_ ? Qt::PointingHandCursor : Qt::IBeamCursor);
+    viewport()->update();
+}
+
+void TerminalView::keyReleaseEvent(QKeyEvent* event) {
+    // The modifier let go (or pressed, as keyPressEvent passes the modifier keys by): the link.
+    hoverLink(mouseAt_, event->modifiers());
+    QAbstractScrollArea::keyReleaseEvent(event);
+}
+
+void TerminalView::leaveEvent(QEvent* event) {
+    mouseAt_ = {-1, -1};
+    hoverLink(mouseAt_, Qt::NoModifier);
+    QAbstractScrollArea::leaveEvent(event);
 }
 
 }  // namespace plumacode

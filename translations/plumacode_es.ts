@@ -9125,6 +9125,53 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>Select All</source>
         <translation>Seleccionar todo</translation>
     </message>
+    <message>
+        <source>Find…</source>
+        <translation>Buscar…</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>No results</source>
+        <translation>Sin resultados</translation>
+    </message>
+    <message>
+        <source>Match Case</source>
+        <translation>Distinguir mayúsculas y minúsculas</translation>
+    </message>
+    <message>
+        <source>Regular Expression</source>
+        <translation>Expresión regular</translation>
+    </message>
+    <message>
+        <source>Previous Match, Older (Enter)</source>
+        <translation>Coincidencia anterior, más antigua (Intro)</translation>
+    </message>
+    <message>
+        <source>Next Match, Newer (Shift+Enter)</source>
+        <translation>Coincidencia siguiente, más reciente (Mayús+Intro)</translation>
+    </message>
+    <message>
+        <source>Close (Escape)</source>
+        <translation>Cerrar (Esc)</translation>
+    </message>
+    <message>
+        <source>Not valid</source>
+        <translation>No es válida</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation>
+            <numerusform>%n coincidencia</numerusform>
+            <numerusform>%n coincidencias</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
+    </message>
 </context>
 <context>
     <name>plumacode::Terminals</name>
