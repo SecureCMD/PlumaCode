@@ -425,6 +425,9 @@ public:
     bool switchView(bool large);
     // MD-08: a link of `tab` (Cmd/Ctrl+click): web addresses go to the browser, local files
     // open in a tab (or in their application, if they are not text), "#heading" scrolls there.
+    // MD-21: "other.md#heading" opens the other document at that heading; "/docs/x.md" is from
+    // the root of the document's repository (or the window's folder), as on GitHub; a link
+    // without extension finds the ".md" file, and one to a folder its README.
     void openLink(DocumentTab* tab, const QString& url);
     void alwaysLoadRemoteImages();
     // MD-11: the headings of the current Markdown document. Created when first shown.
@@ -469,6 +472,8 @@ protected:
     virtual void showError(const QString& title, const QString& text);
     // Opens a URL or file in its application (the browser, an image viewer…).
     virtual void openExternal(const QUrl& url);
+    // MD-08, MD-21: scrolls `tab` to the heading `anchor` names (GitHub's slug or its text).
+    bool goToHeading(DocumentTab* tab, const QString& anchor);
     // T-07: the name of a new theme ("" if cancelled).
     virtual QString askThemeName(const QString& suggested);
     // T-12: a theme file to export to (`save`) or import ("" if cancelled).
