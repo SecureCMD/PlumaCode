@@ -4971,8 +4971,13 @@ void MainWindow::updateTabTitles() {
         if (!tab->isUntitled() && names.value(title) > 1)
             title += QStringLiteral(" — ") + QFileInfo(tab->path()).dir().dirName();
         // NF-07: screen readers say "edited" rather than the dot.
-        const QString shown = tab->isModified() ? title + QStringLiteral(" ●") : title;
-        const QString spoken = tab->isModified() ? tr("%1, edited").arg(title) : title;
+        QString shown = tab->isModified() ? title + QStringLiteral(" ●") : title;
+        QString spoken = tab->isModified() ? tr("%1, edited").arg(title) : title;
+        // LV-03: the large file view, marked in the tab too.
+        if (tab->isLargeView()) {
+            shown = QStringLiteral("▤ ") + shown;
+            spoken = tr("%1, large file view").arg(spoken);
+        }
         tab->setAccessibleTitle(spoken);
         QTabWidget* group = groupOf(tab);
         const int index = group->indexOf(tab);

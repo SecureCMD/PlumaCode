@@ -16,6 +16,8 @@
 #include <QPushButton>
 #include <QToolButton>
 #include <QTemporaryDir>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTest>
 #include <QTimer>
 
@@ -852,6 +854,10 @@ void TestHugeJson::viewSwitch() {
     QVERIFY(!toEditor->isChecked());
     QVERIFY(window.commands().action(QStringLiteral("toggle_large_view"))->isChecked());
     QVERIFY(!tab->isModified());
+    // LV-03: the tab says so too.
+    QTabWidget* tabs = window.tabs();
+    QCOMPARE(tabs->tabText(tabs->indexOf(tab)), QStringLiteral("▤ switch.json"));
+    QCOMPARE(tabs->tabBar()->accessibleTabName(tabs->indexOf(tab)), QStringLiteral("switch.json, large file view"));
     QCOMPARE(tab->largeView()->anchor(), 4);
     QCOMPARE(tab->largeView()->caret(), 9);
     QVERIFY(tab->largeView()->hasFocus() || !window.isActiveWindow());
@@ -864,6 +870,7 @@ void TestHugeJson::viewSwitch() {
     QVERIFY(!tab->isLargeView());
     QVERIFY(toEditor->isChecked());
     QVERIFY(!tab->isModified());
+    QCOMPARE(tabs->tabText(tabs->indexOf(tab)), QStringLiteral("switch.json"));
     QCOMPARE(editor->send(SCI_GETCURRENTPOS), 12);
 
     // Unsaved: across with the text, typed in there, back; undo goes back over both.
@@ -875,6 +882,7 @@ void TestHugeJson::viewSwitch() {
     QVERIFY(tab->isModified());
     QCOMPARE(tab->largeView()->buffer().bytes(), "E" + json);
     QCOMPARE(tab->largeView()->caret(), 1);
+    QCOMPARE(tabs->tabText(tabs->indexOf(tab)), QStringLiteral("▤ switch.json ●"));
     QTest::keyClick(tab->largeView(), Qt::Key_L);
     QCOMPARE(tab->largeView()->buffer().bytes(), "El" + json);
     toEditor->click();
