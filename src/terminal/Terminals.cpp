@@ -72,6 +72,9 @@ TerminalView* Terminals::create(const QString& directoryWanted) {
     if (style_) style_(view);
     view->setAppKeys(appKeys_);
     view->setMenuExtras([this, view](QMenu* menu) { addMoveActions(menu, view); });
+    connect(view, &TerminalView::openFile, this, [this](const QString& path, int line, int column) {
+        if (host_.openFile) host_.openFile(path, line, column);
+    });
     const QString directory = !directoryWanted.isEmpty() ? directoryWanted : host_.directory ? host_.directory() : QDir::homePath();
     QString error;
     if (!session->start(directory, &error)) {

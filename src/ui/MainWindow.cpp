@@ -1814,11 +1814,13 @@ void MainWindow::createMenus() {
         return tab ? tab->largeView() : nullptr;
     };
     command(find, "show_find", tr("&Find…"), [this, hex, large] {
+        if (findInTerminal(0)) return;
         if (LargeTextView* l = large()) l->showFindBar();
         else if (HexEditor* h = hex()) h->openFind();
         else findBar()->showFind();
     });
     command(find, "find_next", tr("Find &Next"), [this, hex, large] {
+        if (findInTerminal(1)) return;
         if (LargeTextView* l = large()) {
             l->findAgain(true);
         } else if (HexEditor* h = hex()) {
@@ -1830,6 +1832,7 @@ void MainWindow::createMenus() {
         }
     });
     command(find, "find_prev", tr("Find &Previous"), [this, hex, large] {
+        if (findInTerminal(2)) return;
         if (LargeTextView* l = large()) {
             l->findAgain(false);
         } else if (HexEditor* h = hex()) {
@@ -3061,7 +3064,10 @@ void MainWindow::chooseRepository() {
         }
     }
     if (chosen == repository_) return;
+    // QA-02: the window's own, held while it is (it may stay when the side bar's set lets it go).
+    if (repository_) repository_->release(this);
     repository_ = chosen;
+    if (repository_) repository_->hold(this);
     updateBranchStatus();
 }
 
@@ -5808,6 +5814,10 @@ plumacode::Terminals* MainWindow::terminals() {
     host.focusEditor = [this] {
         if (DocumentTab* tab = currentDocument()) tab->setFocus();
     };
+    host.openFile = [this](const QString& path, int line, int column) {
+        if (line > 0) openAt(path, line, std::max(0, column - 1));
+        else openFile(path);
+    };
     terminals_->setHost(std::move(host));
     terminals_->setDefaultArea(terminalArea_);
     applyTerminalSettings();
@@ -5833,7 +5843,7 @@ void MainWindow::applyTerminalKeys() {
     if (!terminals_) return;
     // The terminal's own commands work from inside it, though the shell would take their keys.
     QList<QKeySequence> keys;
-    for (const char* id : {"new_terminal", "toggle_terminal", "terminal_to_tab", "terminal_to_panel", "next_window", "show_command_palette"})
+    for (const char* id : {"new_terminal", "toggle_terminal", "terminal_to_tab", "terminal_to_panel", "next_window", "show_command_palette", "show_find"})
         if (QAction* action = commands_.action(QString::fromLatin1(id)))
             for (const QKeySequence& k : action->shortcuts())
                 if (k.count() == 1) keys << k;
@@ -5841,6 +5851,20 @@ void MainWindow::applyTerminalKeys() {
     for (const tasks::Task& task : std::as_const(tasks_))
         if (task.keys.count() == 1) keys << task.keys;
     terminals_->setAppKeys(keys);
+#endif
+}
+
+bool MainWindow::findInTerminal(int what) {
+#ifdef PLUMACODE_TERMINAL
+    plumacode::TerminalView* view = nullptr;
+    for (QWidget* w = QApplication::focusWidget(); w && !view; w = w->parentWidget()) view = qobject_cast<plumacode::TerminalView*>(w);
+    if (!view || view->window() != this) return false;
+    if (what == 0 || view->findText().isEmpty()) view->showFind();
+    else view->findNext(what == 1);
+    return true;
+#else
+    Q_UNUSED(what);
+    return false;
 #endif
 }
 
