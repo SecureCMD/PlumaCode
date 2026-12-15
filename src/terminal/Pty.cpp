@@ -240,4 +240,21 @@ QString Pty::foregroundProgram() const {
 #endif
 }
 
+QString Pty::currentDirectory() const {
+    if (master_ < 0 || finished_) return {};
+    const pid_t group = ::tcgetpgrp(master_);
+    for (const pid_t pid : {group, pid_t(pid_)}) {
+        if (pid <= 0) continue;
+#if defined(Q_OS_MACOS)
+        struct proc_vnodepathinfo info = {};
+        if (::proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, sizeof info) == int(sizeof info) && info.pvi_cdir.vip_path[0])
+            return QString::fromLocal8Bit(info.pvi_cdir.vip_path);
+#else
+        const QString target = QFileInfo(QStringLiteral("/proc/%1/cwd").arg(pid)).symLinkTarget();
+        if (!target.isEmpty()) return target;
+#endif
+    }
+    return {};
+}
+
 }  // namespace plumacode

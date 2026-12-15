@@ -103,8 +103,12 @@ void LineBlame::refresh() {
             return;
         }
         if (self->repository_ != repository) {
-            if (self->repository_) disconnect(self->repository_, nullptr, self, nullptr);
+            if (self->repository_) {
+                disconnect(self->repository_, nullptr, self, nullptr);
+                self->repository_->release(self);
+            }
             self->repository_ = repository;
+            repository->hold(self);  // QA-02
             // A commit, a checkout, a reset: the lines' commits change.
             connect(repository, &GitRepository::changed, self, [self] { self->timer_->start(delayMs); });
         }

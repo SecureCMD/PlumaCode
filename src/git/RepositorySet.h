@@ -71,6 +71,9 @@ private:
     void found(const QStringList& roots);
     void openNext();
     void add(const QString& path, GitRepository* repository);
+    // QA-02: an entry let go (its repository released), and all of them.
+    void letGo(const Entry& e);
+    void clearEntries();
     void finishIfDone();
 
     QString folder_;

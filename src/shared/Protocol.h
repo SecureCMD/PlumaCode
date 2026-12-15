@@ -72,7 +72,9 @@
 //   TerminalState u32 terminal                        TerminalStateReply  str program in front,
 //                                                                 str its folder, u8 others in front
 //                                                     — what runs and where (empty if gone)
-//   Cancel       u32 id (of a ListFiles, FindInFiles or RunGit; its last reply still comes)
+//   Cancel       u32 id (of a ListFiles, FindInFiles, RunGit, ReadFile or
+//                OpenTerminal; its last reply
+//                still comes: a ReadFile's, Error "cancelled")
 //   Quit         (the agent exits)
 //   —                                                 Event       u8 kind (0 file changed,
 //                                                                 1 folder changed), str path

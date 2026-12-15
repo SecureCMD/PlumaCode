@@ -45,7 +45,7 @@ struct FileResult {
     QString trashed;  // FT-03: where remove() put it, in this machine's Trash (to put it back)
 
     bool ok() const { return code == Ok; }
-    static FileResult failed(Code code, const QString& message) { return {code, message}; }
+    static FileResult failed(Code code, const QString& message) { return {code, message, {}}; }
 };
 
 // Tells a FileSystem's owner when watched files or folders change. Each window has its own.

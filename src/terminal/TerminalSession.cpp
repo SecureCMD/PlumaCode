@@ -235,6 +235,11 @@ QString TerminalSession::foregroundProgram() const {
     return pty_ ? pty_->foregroundProgram() : QString();
 }
 
+QString TerminalSession::currentDirectory() const {
+    const QString now = pty_ ? pty_->currentDirectory() : QString();
+    return now.isEmpty() ? directory_ : now;
+}
+
 bool TerminalSession::busy() const {
     return pty_ && pty_->othersInFront();
 }

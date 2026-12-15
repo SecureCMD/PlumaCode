@@ -128,6 +128,20 @@ private:
                 op(out_, id, in);
             });
         };
+        // QA-02: a quick one that a Cancel can stop (in the pool, with its flag).
+        auto cancellable = [this, id, payload](void (*op)(Output&, uint32_t, protocol::Reader&, const std::atomic<bool>&)) {
+            auto cancel = std::make_shared<std::atomic<bool>>(false);
+            {
+                const std::lock_guard lock(cancelMutex_);
+                cancels_[id] = cancel;
+            }
+            pool_.run([this, id, payload, op, cancel] {
+                protocol::Reader in(*payload);
+                op(out_, id, in, *cancel);
+                const std::lock_guard lock(cancelMutex_);
+                cancels_.erase(id);
+            });
+        };
         auto longRunning = [this, id, payload](void (*op)(Output&, uint32_t, protocol::Reader&, const std::atomic<bool>&)) {
             auto cancel = std::make_shared<std::atomic<bool>>(false);
             {
@@ -145,7 +159,7 @@ private:
         case protocol::Hello: hello(id); break;
         case protocol::Stat: quick(&agent::stat); break;
         case protocol::ListDirectory: quick(&listDirectory); break;
-        case protocol::ReadFile: quick(&readFile); break;
+        case protocol::ReadFile: cancellable(&readFile); break;
         case protocol::ReadRange: quick(&readRange); break;
         case protocol::WriteFile: quick(&writeFile); break;
         case protocol::CreateFile: quick(&createFile); break;
