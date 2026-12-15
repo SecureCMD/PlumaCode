@@ -14,6 +14,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include "terminal/TerminalSession.h"
@@ -65,8 +66,25 @@ public:
     // TM-02: what the context menu offers besides copying and pasting (where the terminal goes).
     void setMenuExtras(std::function<void(QMenu*)> extras) { menuExtras_ = std::move(extras); }
 
+    // TM-04: a file name with its line (`src/main.cpp:12:5`, `main.cpp(12,5)`, Python's
+    // `File "x.py", line 12`) or a web address at a cell of the whole text (rows from the top
+    // of the scrollback). A file only if it is there (relative to where the shell is now).
+    struct Link {
+        int row = 0;
+        int column = 0;
+        int end = 0;  // past the last column
+        QString path;  // a file, absolute
+        int line = 0;  // 0: none
+        int lineColumn = 0;
+        QString url;  // or a web address
+    };
+    std::optional<Link> linkAt(int row, int column) const;
+    // Opens it: a file in the editor (openFile), an address in the browser.
+    void openLink(const Link& link);
+
 signals:
     void titleChanged(const QString& title);
+    void openFile(const QString& path, int line, int column);
 
 protected:
     bool event(QEvent* event) override;
@@ -80,6 +98,8 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void keyReleaseEvent(QKeyEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void focusInEvent(QFocusEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
@@ -108,6 +128,9 @@ private:
         int column = 0;
         int end = 0;  // past the last column
     };
+    // The modifier that makes text a link under the mouse (Command on macOS, Control elsewhere).
+    static bool linkModifier(Qt::KeyboardModifiers modifiers);
+    void hoverLink(const QPoint& at, Qt::KeyboardModifiers modifiers);
     void buildFindBar();
     void placeFindBar();
     // Finds every match again; `keepPlace`: the current one stays current (else the newest).
@@ -142,6 +165,8 @@ private:
     std::vector<Match> matches_;  // in order
     int current_ = -1;
     bool badPattern_ = false;
+    std::optional<Link> hovered_;  // underlined, with the modifier held
+    QPoint mouseAt_{-1, -1};
 };
 
 }  // namespace plumacode
