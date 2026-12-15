@@ -5357,6 +5357,18 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Tasks belong to a folder: open one first (File &gt; Open Folder).</source>
         <translation>Las tareas son de una carpeta: abre una primero (Archivo &gt; Abrir carpeta).</translation>
     </message>
+    <message>
+        <source>&amp;Insert Table</source>
+        <translation>In&amp;sertar tabla</translation>
+    </message>
+    <message>
+        <source>A table can only be inserted in a Markdown document.</source>
+        <translation>Solo se puede insertar una tabla en un documento Markdown.</translation>
+    </message>
+    <message>
+        <source>Column %1</source>
+        <translation>Columna %1</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>

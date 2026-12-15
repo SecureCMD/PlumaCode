@@ -354,9 +354,11 @@ file is saved exactly as written: PlumaCode never reformats it.
 - The round button at the top right of the preview (a sun or a moon), or **View → Light or Dark
   Preview**, shows the preview light or dark whatever the theme; the editor keeps its colours.
   It applies to every document of the window, and the session remembers it.
-- Links open with Cmd/Ctrl+click. Images show inline; pasting or dropping one saves it in an
-  `attachments` folder next to the document (`"markdown": {"attachmentsFolder": …}`) and adds
-  the link.
+- Links open with Cmd/Ctrl+click; one to another document opens it at the heading it names
+  (`notes.md#set-up`), and, as on GitHub, `/docs/x.md` starts at the repository root, `notes`
+  finds `notes.md` and a folder opens its README. Images show inline; pasting or dropping one
+  saves it in an `attachments` folder next to the document
+  (`"markdown": {"attachmentsFolder": …}`) and adds the link.
 - SVG images are drawn as browsers draw them, also where Qt alone would not: colours from CSS
   custom properties (`var(--ink)`), light and dark styles (`prefers-color-scheme`, following
   the preview's appearance), colours with alpha, drop shadows and class rules. An image
@@ -371,7 +373,8 @@ file is saved exactly as written: PlumaCode never reformats it.
   of cutting it, sets the column widths, tidies up the Markdown, or lets you edit tables as
   Markdown. Wrapping and widths are kept in an HTML comment above the table
   (`<!-- plumacode:table wrap widths=20,50,30 -->`), which other Markdown programs ignore;
-  nothing is written until you change them.
+  nothing is written until you change them. **Edit → Insert Table** (also in the command
+  palette) starts a new one where the caret is, in the preview or in the Markdown source.
 - Files over 5 MB open as source; the bar above them offers the preview anyway.
 - `"markdown"` in the settings also sets the default mode, the column width and the font.
 
@@ -924,7 +927,7 @@ for macOS next to it; commit the results.
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |
 | `tst_imagepreview` | SVG and other image files open in the preview, over the code or the hex editor; Cmd/Ctrl+E goes back and forth; the preview shows unsaved edits and follows the text; zoom, fit and actual size; broken files say so; a reload keeps the mode; `"imagePreview": false` |
-| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
+| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links (to headings of other documents too, from the repository root, to folders), Insert Table, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
 | `tst_urlscheme` | `plumacode://` URLs from the Finder extension are checked (paths, limits, actions); New File numbers taken names and never writes over a file; folders open with the side bar |
 | `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the view that turns it on |
