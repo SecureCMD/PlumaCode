@@ -12,7 +12,7 @@ endif()
 find_package(Threads REQUIRED)
 
 add_executable(plumacode-agent main.cpp Install.cpp Install.h Operations.cpp Operations.h Output.cpp Output.h RunGit.cpp
-                               Watcher.cpp Watcher.h)
+                               Terminal.cpp Watcher.cpp Watcher.h)
 target_compile_features(plumacode-agent PRIVATE cxx_std_20)
 target_link_libraries(plumacode-agent PRIVATE plumashared Threads::Threads)
 if(DEFINED PLUMACODE_AGENT_VERSION)
