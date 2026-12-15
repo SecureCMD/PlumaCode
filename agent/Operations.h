@@ -18,7 +18,8 @@ using Reader = protocol::Reader;
 void stat(Output& out, uint32_t id, Reader& in);
 void listDirectory(Output& out, uint32_t id, Reader& in);
 void listFiles(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);
-void readFile(Output& out, uint32_t id, Reader& in);
+// Stops at a Cancel (QA-02: a tab closed while its file comes), with an Error "cancelled".
+void readFile(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel);
 void readRange(Output& out, uint32_t id, Reader& in);
 void writeFile(Output& out, uint32_t id, Reader& in);
 void createFile(Output& out, uint32_t id, Reader& in);

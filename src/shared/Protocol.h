@@ -62,7 +62,8 @@
 //                                                       with all it has (links copied as
 //                                                       links); fails with Exists, never
 //                                                       replaces; nothing left on a failure
-//   Cancel       u32 id (of a ListFiles, FindInFiles or RunGit; its last reply still comes)
+//   Cancel       u32 id (of a ListFiles, FindInFiles, RunGit or ReadFile; its last reply
+//                still comes: a ReadFile's, Error "cancelled")
 //   Quit         (the agent exits)
 //   —                                                 Event       u8 kind (0 file changed,
 //                                                                 1 folder changed), str path
