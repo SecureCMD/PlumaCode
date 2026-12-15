@@ -28,6 +28,7 @@
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalView.h"
 #include "terminal/Terminals.h"
+#include "editor/EditorView.h"
 #include "ui/DocumentTab.h"
 #include "ui/MainWindow.h"
 #include "ui/QuickPanel.h"
@@ -126,6 +127,64 @@ private slots:
         QTest::keyClick(field, Qt::Key_Escape);
         QVERIFY(!view.findVisible());
         QVERIFY(view.hasFocus());
+    }
+
+    // TM-04: file names with their lines, and web addresses, where they are in the text; only
+    // files that are there, from where the shell is.
+    void links() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("src")));
+        for (const char* name : {"src/main.cpp", "tool.py", "main.cpp"}) {
+            QFile f(dir.filePath(QString::fromLatin1(name)));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("one\ntwo\nthree\n");
+        }
+        TerminalSession s;
+        TerminalView view(&s);
+        view.resize(800, 300);
+        const QStringList lines = {
+            QStringLiteral("src/main.cpp:12:5: error: oops"),
+            QStringLiteral("  File \"tool.py\", line 7, in <module>"),
+            QStringLiteral("main.cpp(30,2): warning C4100"),
+            QStringLiteral("see https://example.com/a_(b). now"),
+            QStringLiteral("missing.cpp:3 and +++ b/src/main.cpp"),
+            QStringLiteral("漢字 tool.py:2."),
+        };
+        QString script;
+        for (const QString& line : lines) script += QStringLiteral("echo '%1'; ").arg(QString(line).replace(u'\'', QStringLiteral("'\\''")));
+        QVERIFY(s.startProgram(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), script + QStringLiteral("sleep 30")}, dir.path()));
+        QTRY_VERIFY(s.screenText().contains(QStringLiteral("漢字")));
+        const int top = s.scrollbackLines();
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        auto at = [&](int row, int column) { return view.linkAt(top + row, column); };
+        auto file = [&](const std::optional<TerminalView::Link>& link) { return link ? QFileInfo(link->path).canonicalFilePath().mid(root.size() + 1) : QString(); };
+
+        auto l = at(0, 3);
+        QVERIFY(l);
+        QCOMPARE(file(l), QStringLiteral("src/main.cpp"));
+        QCOMPARE(l->line, 12);
+        QCOMPARE(l->lineColumn, 5);
+        QCOMPARE(l->column, 0);
+        QCOMPARE(l->end, 18);  // with its colon after
+        QVERIFY(!at(0, 21));    // "error:" is no file
+        l = at(1, 9);
+        QCOMPARE(file(l), QStringLiteral("tool.py"));
+        QCOMPARE(l->line, 7);
+        l = at(2, 0);
+        QCOMPARE(file(l), QStringLiteral("main.cpp"));
+        QCOMPARE(l->line, 30);
+        QCOMPARE(l->lineColumn, 2);
+        l = at(3, 10);
+        QVERIFY(l);
+        QCOMPARE(l->url, QStringLiteral("https://example.com/a_(b)"));
+        QVERIFY(!at(4, 2));  // not there
+        l = at(4, 25);
+        QCOMPARE(file(l), QStringLiteral("src/main.cpp"));  // git's b/
+        QCOMPARE(l->line, 0);
+        l = at(5, 7);  // after two wide characters
+        QCOMPARE(file(l), QStringLiteral("tool.py"));
+        QCOMPARE(l->line, 2);
+        QCOMPARE(l->column, 5);
     }
 
     // Typed, and echoed by the terminal (cat writes it back).
@@ -327,6 +386,41 @@ private slots:
         QVERIFY(view->hasFocus());
         QTest::keySequence(view, keys);
         QVERIFY(view->findVisible());
+    }
+
+    // TM-04: Command-click (Control-click) on a file name opens it at its line.
+    void linkInTheWindow() {
+        QTemporaryDir dir;
+        QFile f(dir.filePath(QStringLiteral("notes.txt")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("one\ntwo\nthree\nfour\n");
+        f.close();
+        MainWindow w;
+        w.resize(900, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        TerminalView* view = w.terminals()->newTerminal();
+        QTRY_VERIFY(view->hasFocus());
+        TerminalSession* session = view->session();
+        session->sendText(QStringLiteral("clear; cd '%1'; echo no''tes.txt:3\r").arg(dir.path()));
+        auto all = [session] { return session->text(-session->scrollbackLines(), 0, session->rows() - 1, session->columns()); };
+        QTRY_VERIFY_WITH_TIMEOUT(all().contains(QStringLiteral("notes.txt:3")), 10000);
+        // Where it is on the screen.
+        int row = -1;
+        for (int r = 0; r < session->rows() && row < 0; ++r)
+            if (session->text(r, 0, r, session->columns()).startsWith(QStringLiteral("notes.txt:3"))) row = r;
+        QVERIFY(row >= 0);
+        const QSizeF cell = view->cellSize();
+        const QPoint point(int(4 + 2.5 * cell.width()), int(4 + (row + 0.5) * cell.height()));
+#if defined(Q_OS_MACOS)
+        const Qt::KeyboardModifier modifier = Qt::ControlModifier;  // Command
+#else
+        const Qt::KeyboardModifier modifier = Qt::ControlModifier;
+#endif
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, modifier, point);
+        QTRY_VERIFY(w.currentDocument());
+        QTRY_COMPARE(QFileInfo(w.currentDocument()->path()).canonicalFilePath(), QFileInfo(f.fileName()).canonicalFilePath());
+        QTRY_COMPARE(w.currentDocument()->editor()->caretLine(), 3);  // counted from 1
     }
 
     // TM-02: in the panel, at any side, among the documents and back, its shell the same.

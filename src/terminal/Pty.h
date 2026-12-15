@@ -34,6 +34,8 @@ public:
     void resize(int rows, int columns);
     // The program the terminal runs now (the shell, or what it started in front: vim, git…).
     QString foregroundProgram() const;
+    // TM-04: the folder the program in front (else the shell) is in; empty if unknown.
+    QString currentDirectory() const;
     // Something other than the program itself is in front (a command the shell started).
     bool othersInFront() const;
 

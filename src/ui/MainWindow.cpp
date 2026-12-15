@@ -5811,6 +5811,10 @@ plumacode::Terminals* MainWindow::terminals() {
     host.focusEditor = [this] {
         if (DocumentTab* tab = currentDocument()) tab->setFocus();
     };
+    host.openFile = [this](const QString& path, int line, int column) {
+        if (line > 0) openAt(path, line, std::max(0, column - 1));
+        else openFile(path);
+    };
     terminals_->setHost(std::move(host));
     terminals_->setDefaultArea(terminalArea_);
     applyTerminalSettings();

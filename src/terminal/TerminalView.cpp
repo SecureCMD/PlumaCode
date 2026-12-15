@@ -5,6 +5,10 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileInfo>
+#include <QUrl>
 #include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QInputMethodEvent>
@@ -93,6 +97,7 @@ TerminalView::TerminalView(TerminalSession* session, QWidget* parent) : QAbstrac
     setAttribute(Qt::WA_InputMethodEnabled);
     viewport()->setAttribute(Qt::WA_OpaquePaintEvent);
     viewport()->setCursor(Qt::IBeamCursor);
+    viewport()->setMouseTracking(true);  // TM-04: links under the mouse
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     font_ = QFontDatabase::systemFont(QFontDatabase::FixedFont);
@@ -321,6 +326,13 @@ void TerminalView::paintEvent(QPaintEvent*) {
         }
     }
 
+    // TM-04: the link under the mouse, underlined.
+    if (hovered_ && hovered_->row >= top && hovered_->row < top + rows) {
+        const double y = kPadding + (hovered_->row - top + 1) * cellHeight_ - 1;
+        p.setPen(QPen(rgb(foreground_), 1));
+        p.drawLine(QPointF(kPadding + hovered_->column * cellWidth_, y), QPointF(kPadding + hovered_->end * cellWidth_, y));
+    }
+
     // The cursor, on the screen (not while looking back past it).
     const int cursorRow = session_->cursorRow() + back_;
     if (session_->cursorVisible() && session_->isRunning() && cursorRow >= 0 && cursorRow < rows) {
@@ -394,6 +406,11 @@ void TerminalView::keyPressEvent(QKeyEvent* event) {
     if (!session_) return;
     const Qt::KeyboardModifiers mods = event->modifiers() & ~Qt::KeypadModifier;
     const int key = event->key();
+    // TM-04: Command (Control) alone: a link under the mouse.
+    if (key == Qt::Key_Control || key == Qt::Key_Meta) {
+        hoverLink(mouseAt_, event->modifiers());
+        return;
+    }
     // Copy, paste.
 #if defined(Q_OS_MACOS)
     const bool copyKeys = (mods & kCommand) && key == Qt::Key_C;
@@ -549,6 +566,14 @@ bool TerminalView::reportsMouse(const QMouseEvent* event) const {
 void TerminalView::mousePressEvent(QMouseEvent* event) {
     setFocus(Qt::MouseFocusReason);
     if (!session_) return;
+    // TM-04: Command-click (Control-click) on a file name or an address opens it.
+    if (event->button() == Qt::LeftButton && linkModifier(event->modifiers())) {
+        const Point at = pointAt(event->position().toPoint(), true);
+        if (const std::optional<Link> link = linkAt(at.row, at.column)) {
+            openLink(*link);
+            return;
+        }
+    }
     if (reportsMouse(event)) {
         const Point at = pointAt(event->position().toPoint(), true);
         const int button = event->button() == Qt::LeftButton ? 1 : event->button() == Qt::MiddleButton ? 2 : event->button() == Qt::RightButton ? 3 : 0;
@@ -595,6 +620,12 @@ void TerminalView::mousePressEvent(QMouseEvent* event) {
 
 void TerminalView::mouseMoveEvent(QMouseEvent* event) {
     if (!session_) return;
+    mouseAt_ = event->position().toPoint();
+    // Only moving (the viewport tracks the mouse for the links): what it always did, nothing.
+    if (event->buttons() == Qt::NoButton && !mouseSent_) {
+        hoverLink(mouseAt_, event->modifiers());
+        return;
+    }
     if (mouseSent_ || (reportsMouse(event) && session_->mouseMode() >= 3)) {
         const Point at = pointAt(event->position().toPoint(), true);
         session_->mouseMove(at.row - topRow(), std::min(at.column, session_->columns() - 1), mouseModifiers(event->modifiers()));
@@ -914,6 +945,122 @@ bool TerminalView::eventFilter(QObject* watched, QEvent* event) {
         }
     }
     return QAbstractScrollArea::eventFilter(watched, event);
+}
+
+// ---- Links (TM-04) ----
+
+bool TerminalView::linkModifier(Qt::KeyboardModifiers modifiers) {
+#if defined(Q_OS_MACOS)
+    return modifiers & kCommand;
+#else
+    return modifiers & Qt::ControlModifier;
+#endif
+}
+
+std::optional<TerminalView::Link> TerminalView::linkAt(int row, int column) const {
+    if (!session_) return std::nullopt;
+    const int scrollback = session_->scrollbackLines();
+    if (row < 0 || row >= scrollback + session_->rows()) return std::nullopt;
+    std::vector<int> columns;
+    const QString text = lineText(session_->line(row - scrollback), columns);
+    // The character at the column (the first of a wide one's two cells).
+    qsizetype at = -1;
+    for (qsizetype i = 0; i + 1 < qsizetype(columns.size()); ++i)
+        if (columns[size_t(i)] <= column) at = i;
+    if (at < 0 || at >= text.size() || text[at].isSpace()) return std::nullopt;
+    auto columnOf = [&columns](qsizetype index) { return columns[size_t(index)]; };
+
+    // A web address.
+    static const QRegularExpression url(QStringLiteral(R"((?:https?|file)://[^\s<>"'`]+)"));
+    for (auto it = url.globalMatch(text); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        qsizetype end = m.capturedEnd();
+        // Not the punctuation after it, nor a closing bracket it did not open.
+        while (end > m.capturedStart() && QStringLiteral(".,;:!?'\")]}>").contains(text[end - 1])) {
+            const QChar c = text[end - 1];
+            const QString inside = text.mid(m.capturedStart(), end - m.capturedStart());
+            if (c == u')' && inside.count(u'(') >= inside.count(u')')) break;
+            --end;
+        }
+        if (at >= m.capturedStart() && at < end)
+            return Link{row, columnOf(m.capturedStart()), columnOf(end), {}, 0, 0, text.mid(m.capturedStart(), end - m.capturedStart())};
+    }
+
+    // A file name: what is around the click up to a blank, a quote or a bracket.
+    static const QString stops = QStringLiteral("\"'`<>()[]{},;|");
+    qsizetype start = at;
+    while (start > 0 && !text[start - 1].isSpace() && !stops.contains(text[start - 1])) --start;
+    qsizetype end = at;
+    while (end < text.size() && !text[end].isSpace() && !stops.contains(text[end])) ++end;
+    if (start >= end) return std::nullopt;
+    QString word = text.mid(start, end - start);
+    // Its line and column: "name:12:5", "name:12", with a colon or a full stop after them.
+    static const QRegularExpression suffix(QStringLiteral(R"(^(.+?)(?::(\d+)(?::(\d+))?)?[:.]?$)"));
+    const QRegularExpressionMatch parts = suffix.match(word);
+    if (!parts.hasMatch()) return std::nullopt;
+    QString name = parts.captured(1);
+    int line = parts.captured(2).toInt();
+    int lineColumn = parts.captured(3).toInt();
+    // "name(12,5)" (MSVC, C#), and Python's 'File "name", line 12'.
+    if (line == 0) {
+        static const QRegularExpression msvc(QStringLiteral(R"(^\((\d+)(?:,(\d+))?\))"));
+        static const QRegularExpression python(QStringLiteral(R"(^", line (\d+))"));
+        const QString after = text.mid(end);
+        if (const QRegularExpressionMatch m = msvc.match(after); m.hasMatch()) {
+            line = m.captured(1).toInt();
+            lineColumn = m.captured(2).toInt();
+        } else if (const QRegularExpressionMatch p = python.match(after); p.hasMatch()) {
+            line = p.captured(1).toInt();
+        }
+    }
+    // Where it is: from the home folder, from where the shell is, or git's a/ and b/ of a diff.
+    QStringList candidates;
+    if (name.startsWith(QLatin1String("~/"))) {
+        candidates << QDir::homePath() + name.mid(1);
+    } else if (QDir::isAbsolutePath(name)) {
+        candidates << name;
+    } else {
+        const QDir here(session_->currentDirectory());
+        candidates << here.absoluteFilePath(name);
+        if (name.startsWith(QLatin1String("a/")) || name.startsWith(QLatin1String("b/"))) candidates << here.absoluteFilePath(name.mid(2));
+    }
+    for (const QString& candidate : std::as_const(candidates)) {
+        const QFileInfo info(candidate);
+        if (!info.isFile()) continue;
+        return Link{row, columnOf(start), columnOf(end), QDir::cleanPath(info.absoluteFilePath()), line, lineColumn, {}};
+    }
+    return std::nullopt;
+}
+
+void TerminalView::openLink(const Link& link) {
+    if (!link.url.isEmpty()) QDesktopServices::openUrl(QUrl(link.url));
+    else emit openFile(link.path, link.line, link.lineColumn);
+}
+
+void TerminalView::hoverLink(const QPoint& at, Qt::KeyboardModifiers modifiers) {
+    std::optional<Link> link;
+    if (linkModifier(modifiers) && viewport()->rect().contains(at)) {
+        const Point cell = pointAt(at, true);
+        link = linkAt(cell.row, cell.column);
+    }
+    const bool changed = link.has_value() != hovered_.has_value() ||
+                         (link && (link->row != hovered_->row || link->column != hovered_->column || link->end != hovered_->end));
+    hovered_ = link;
+    if (!changed) return;
+    viewport()->setCursor(hovered_ ? Qt::PointingHandCursor : Qt::IBeamCursor);
+    viewport()->update();
+}
+
+void TerminalView::keyReleaseEvent(QKeyEvent* event) {
+    // The modifier let go (or pressed, as keyPressEvent passes the modifier keys by): the link.
+    hoverLink(mouseAt_, event->modifiers());
+    QAbstractScrollArea::keyReleaseEvent(event);
+}
+
+void TerminalView::leaveEvent(QEvent* event) {
+    mouseAt_ = {-1, -1};
+    hoverLink(mouseAt_, Qt::NoModifier);
+    QAbstractScrollArea::leaveEvent(event);
 }
 
 }  // namespace plumacode
