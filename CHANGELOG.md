@@ -8,6 +8,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Find in the terminal:** Cmd/Ctrl+F with the focus in a terminal finds in its scrollback and screen: every match marked, the newest first, Enter for older ones and Shift+Enter for newer, with Match Case and regular expressions.
 - **Links in the terminal:** Cmd-click (Ctrl-click on Windows and Linux) a file name in a terminal to open it in the editor, at its line and column when they come with it (`src/main.cpp:12:5`, `main.cpp(12,5)`, Python's tracebacks), or a web address to open it in the browser. Holding the key underlines them.
 - **Memory:** a git repository is let go, with what watches its files, once no window, side bar or blame uses it any more (before, every one opened stayed until PlumaCode quit).
+- **Servers:** a file still being read from a server when its tab is closed is stopped there, not read to its end.
 
 ## 3.12.0
 

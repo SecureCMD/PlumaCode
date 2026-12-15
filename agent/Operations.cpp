@@ -184,7 +184,7 @@ static int openRegular(const std::string& path, struct stat& st) {
     return fd;
 }
 
-void readFile(Output& out, uint32_t id, Reader& in) {
+void readFile(Output& out, uint32_t id, Reader& in, const std::atomic<bool>& cancel) {
     const std::string path(in.str());
     if (!in.ok()) return out.error(id, ErrorCode::Invalid, "malformed request");
     struct stat st {};
@@ -196,6 +196,10 @@ void readFile(Output& out, uint32_t id, Reader& in) {
     out.send(id, protocol::StatReply, w.payload());
     std::string buf(kChunk, '\0');
     for (;;) {
+        if (cancel) {
+            ::close(fd);
+            return out.error(id, ErrorCode::Other, "cancelled");
+        }
         const ssize_t n = ::read(fd, buf.data(), buf.size());
         if (n < 0 && errno == EINTR) continue;
         if (n < 0) {

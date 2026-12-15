@@ -423,6 +423,7 @@ void Connection::readFrames() {
         frame.payload.assign(in_.constData() + at + 9, size - 5);
         frames_.push_back(std::move(frame));
         at += qsizetype(4 + size);
+        received_ += qint64(4 + size);
     }
     if (at > 0) in_.remove(0, at);
     while (process_ && !frames_.empty()) {
@@ -472,6 +473,13 @@ void Connection::handleFrame(uint32_t id, protocol::Type type, const std::string
     // A request made with a context is answered only while it lives. The callback may
     // make or forget requests: it runs on a copy.
     const bool alive = it->alive();
+    // QA-02: a read still coming for a context that is gone (a tab closed while its file comes):
+    // the agent stops it. Never a write or git: those finish, whoever waits for them.
+    const bool aRead = it->type == protocol::ReadFile || it->type == protocol::ListFiles || it->type == protocol::FindInFiles;
+    if (!last && !alive && aRead && !it->cancelSent) {
+        it->cancelSent = true;
+        sendFrame(++nextId_, protocol::Cancel, protocol::Writer().u32(id).payload());
+    }
     Reply reply = last ? std::move(it->reply) : it->reply;
     if (last) pending_.erase(it);
     if (alive) reply(type, payload);
