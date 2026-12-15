@@ -340,6 +340,19 @@ private slots:
         QCOMPARE(QString::fromUtf8(tab->content()), QStringLiteral("> Quote\n"));
     }
 
+    // TB-09: "markdown.wrapTables" wraps every table; the table menu's "Wrap Text in All
+    // Tables" writes it, and the open views follow.
+    void wrapTablesSetting() {
+        QVERIFY(writeFile(settings_, R"({"markdown": {"wrapTables": true}})"));
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("wrap.md"), "| a | b |\n| --- | --- |\n| c | d |\n")));
+        plumamd::MarkdownView* view = w.currentDocument()->markdownView();
+        QVERIFY(view->mdLayout()->tablesWrapByDefault());
+        emit view->tablesWrapByDefaultRequested(false);
+        QVERIFY(QString::fromUtf8(readFile(settings_)).contains(QStringLiteral("\"wrapTables\": false")));
+        QTRY_VERIFY(!view->mdLayout()->tablesWrapByDefault());
+    }
+
     // MD-21: following links to other Markdown documents, as on GitHub.
     void linksToOtherDocuments() {
         Window w;

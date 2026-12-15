@@ -376,7 +376,12 @@ file is saved exactly as written: PlumaCode never reformats it.
   of cutting it, sets the column widths, tidies up the Markdown, or lets you edit tables as
   Markdown. Wrapping and widths are kept in an HTML comment above the table
   (`<!-- plumacode:table wrap widths=20,50,30 -->`), which other Markdown programs ignore;
-  nothing is written until you change them. **Edit → Insert Table** (also in the command
+  nothing is written until you change them. To wrap every table, choose **Wrap Text in All
+  Tables** in that menu (the setting `"markdown": {"wrapTables": true}`); a table can still say
+  otherwise. Click at the left of a row, or at the top of a column, to select it whole
+  (Shift+click or drag for more): Copy gives the cells as tab-separated text for a spreadsheet,
+  Delete empties them, and the menu deletes them together. The menu also sorts the rows by a
+  column, A to Z or Z to A (numbers by value, empty cells last). **Edit → Insert Table** (also in the command
   palette) starts a new one where the caret is, in the preview or in the Markdown source.
 - Files over 5 MB open as source; the bar above them offers the preview anyway.
 - `"markdown"` in the settings also sets the default mode, the column width and the font.
@@ -930,7 +935,7 @@ for macOS next to it; commit the results.
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |
 | `tst_imagepreview` | SVG and other image files open in the preview, over the code or the hex editor; Cmd/Ctrl+E goes back and forth; the preview shows unsaved edits and follows the text; zoom, fit and actual size; broken files say so; a reload keeps the mode; `"imagePreview": false` |
-| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links (to headings of other documents too, from the repository root, to folders), Insert Table, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
+| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; every table wrapped from the settings; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links (to headings of other documents too, from the repository root, to folders), Insert Table, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
 | `tst_urlscheme` | `plumacode://` URLs from the Finder extension are checked (paths, limits, actions); New File numbers taken names and never writes over a file; folders open with the side bar |
 | `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the view that turns it on |

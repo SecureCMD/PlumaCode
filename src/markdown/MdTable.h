@@ -21,13 +21,41 @@ namespace plumamd::table {
 // Options of one table, kept in an HTML comment on the line above it, which other Markdown
 // programs do not show:
 //   <!-- plumacode:table wrap widths=20,50,30 -->
-// `wrap` wraps long cell text onto more lines (the row grows); `widths` are the column widths as
-// percentages of the text width (the table is narrower when they add up to less than 100).
+// `wrap` wraps long cell text onto more lines (the row grows); `nowrap` does not, where the
+// settings wrap every table (TB-09); `widths` are the column widths as percentages of the text
+// width (the table is narrower when they add up to less than 100).
 struct Options {
     bool wrap = false;
+    bool noWrap = false;
     QList<double> widths;
-    bool isDefault() const { return !wrap && widths.isEmpty(); }
+    bool isDefault() const { return !wrap && !noWrap && widths.isEmpty(); }
+    // Whether its cells wrap, when tables wrap by default or not.
+    bool wraps(bool byDefault) const { return wrap || (byDefault && !noWrap); }
+    // These options with the cells wrapping or not: nothing said when that is the default.
+    Options wrapping(bool on, bool byDefault) const {
+        Options o = *this;
+        o.wrap = on && !byDefault;
+        o.noWrap = !on && byDefault;
+        return o;
+    }
     bool operator==(const Options&) const = default;
+};
+
+// TB-10: how sorting by a column orders two cells: runs of digits by their value (and as
+// numbers with a sign and decimals when the whole text is one), the rest without case. The same
+// on every system (QCollator's numeric mode needs ICU).
+int naturalCompare(const QString& a, const QString& b);
+
+// TB-10: a rectangle of cells of the table whose header is block `first` (row 0: the header).
+struct CellRange {
+    int first = -1;
+    int row0 = 0, row1 = -1;
+    int column0 = 0, column1 = -1;
+    bool valid() const { return first >= 0 && row1 >= row0 && column1 >= column0; }
+    bool contains(int row, int column) const {
+        return valid() && row >= row0 && row <= row1 && column >= column0 && column <= column1;
+    }
+    bool operator==(const CellRange&) const = default;
 };
 
 // The options in `line` when it is an options line (quote markers and indentation allowed).

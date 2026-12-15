@@ -1575,8 +1575,11 @@ void MainWindow::createMenus() {
     edit->addSeparator();
     // As in Sublime, with nothing selected they cut or copy the whole line (and pasting it
     // then inserts it as a line above the caret).
-    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, &EditorView::cut, &HexView::cut, &LargeTextView::cut);
-    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, &EditorView::copy, &HexView::copy, &LargeTextView::copy);
+    // TB-10: in Markdown, selected cells by themselves (the pipes stay).
+    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, [](QTextEdit* v) { static_cast<plumamd::MarkdownView*>(v)->cutText(); },
+                &EditorView::cut, &HexView::cut, &LargeTextView::cut);
+    editCommand("copy", tr("&Copy"), &QLineEdit::copy, [](QTextEdit* v) { static_cast<plumamd::MarkdownView*>(v)->copyText(); },
+                &EditorView::copy, &HexView::copy, &LargeTextView::copy);
     editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, &EditorView::paste, &HexView::paste, &LargeTextView::paste);
     edit->addSeparator();
     editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, message(SCI_SELECTALL), &HexView::selectAll, &LargeTextView::selectAll);
@@ -4392,6 +4395,12 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
             for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab->isHexView());
     });
     connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
+    connect(tab, &DocumentTab::tablesWrapByDefaultRequested, this, [this](bool on) {
+        // TB-09: a setting, so every window's tables follow.
+        QString error;
+        if (!settings_->setValue({QStringLiteral("markdown"), QStringLiteral("wrapTables")}, on, &error))
+            QMessageBox::warning(this, tr("Tables"), tr("The setting could not be saved: %1").arg(error));
+    });
     connect(tab, &DocumentTab::markdownAppearanceToggleRequested, this, &MainWindow::toggleMarkdownAppearance);
     connect(tab, &DocumentTab::saveFinished, this, [this](const QString& path, const plumacode::FileResult& result) {
         // TK-03: a server's tasks file is not watched: read again when saved here.
