@@ -3061,7 +3061,10 @@ void MainWindow::chooseRepository() {
         }
     }
     if (chosen == repository_) return;
+    // QA-02: the window's own, held while it is (it may stay when the side bar's set lets it go).
+    if (repository_) repository_->release(this);
     repository_ = chosen;
+    if (repository_) repository_->hold(this);
     updateBranchStatus();
 }
 
