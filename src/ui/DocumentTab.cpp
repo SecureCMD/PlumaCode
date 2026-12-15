@@ -2015,6 +2015,7 @@ void DocumentTab::applyHexAppearance() {
     hex_->view()->setAppearance(theme_, theme_.editor.fontFamily.isEmpty() ? settings_.fontFamily : theme_.editor.fontFamily,
                                 theme_.editor.fontSize > 0 ? theme_.editor.fontSize : settings_.fontSize, zoom_);
     hex_->view()->setBytesPerRow(settings_.hexBytesPerRow);
+    hex_->view()->setSmoothScrolling(settings_.display.smoothScrolling);
     hex_->setMinimapVisible(settings_.hexMinimap);
 }
 
