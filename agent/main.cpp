@@ -171,6 +171,26 @@ private:
         case protocol::RunGit: longRunning(&runGit); break;
         case protocol::ListFiles: longRunning(&listFiles); break;
         case protocol::FindInFiles: longRunning(&findInFiles); break;
+        case protocol::OpenTerminal:
+            reserveTerminal(id);
+            longRunning(&openTerminal);
+            break;
+        case protocol::TerminalState: quick(&terminalState); break;
+        case protocol::TerminalInput: {
+            protocol::Reader in(*payload);
+            const uint32_t terminal = in.u32();
+            const std::string_view bytes = in.str();
+            if (in.ok()) terminalInput(terminal, bytes);
+            break;
+        }
+        case protocol::TerminalResize: {
+            protocol::Reader in(*payload);
+            const uint32_t terminal = in.u32();
+            const uint32_t rows = in.u32();
+            const uint32_t columns = in.u32();
+            if (in.ok()) terminalResize(terminal, std::min<uint32_t>(rows, 1000), std::min<uint32_t>(columns, 1000));
+            break;
+        }
         case protocol::Watch:
         case protocol::Unwatch: {
             protocol::Reader in(*payload);

@@ -15,7 +15,30 @@ class QTimer;
 
 namespace plumacode {
 
-class Pty : public QObject {
+// TM-05: what a terminal runs on: a pseudo-terminal here (Pty) or on a server (RemotePty).
+class PtyBase : public QObject {
+    Q_OBJECT
+
+public:
+    using QObject::QObject;
+    virtual bool isRunning() const = 0;
+    // Typed (keys, pastes): sent in order, as fast as the program reads it.
+    virtual void write(const QByteArray& bytes) = 0;
+    virtual void resize(int rows, int columns) = 0;
+    // The program the terminal runs now (the shell, or what it started in front: vim, git…).
+    virtual QString foregroundProgram() const = 0;
+    // Something other than the program itself is in front (a command the shell started).
+    virtual bool othersInFront() const = 0;
+    // TM-04: the folder the program in front (else the shell) is in; empty if unknown.
+    virtual QString currentDirectory() const = 0;
+
+signals:
+    void output(const QByteArray& bytes);
+    // The program ended (and the terminal closed): its exit code, or -1 if a signal ended it.
+    void finished(int exitCode);
+};
+
+class Pty : public PtyBase {
     Q_OBJECT
 
 public:
@@ -27,25 +50,16 @@ public:
     // "NAME=value"), on a terminal of `rows` × `columns`. False and `error` if it cannot.
     bool start(const QString& program, const QStringList& arguments, const QString& directory,
                const QStringList& environment, int rows, int columns, QString* error = nullptr);
-    bool isRunning() const { return pid_ > 0 && !finished_; }
+    bool isRunning() const override { return pid_ > 0 && !finished_; }
     qint64 pid() const { return pid_; }
-    // Typed (keys, pastes): sent in order, as fast as the program reads it.
-    void write(const QByteArray& bytes);
-    void resize(int rows, int columns);
-    // The program the terminal runs now (the shell, or what it started in front: vim, git…).
-    QString foregroundProgram() const;
-    // TM-04: the folder the program in front (else the shell) is in; empty if unknown.
-    QString currentDirectory() const;
-    // Something other than the program itself is in front (a command the shell started).
-    bool othersInFront() const;
+    void write(const QByteArray& bytes) override;
+    void resize(int rows, int columns) override;
+    QString foregroundProgram() const override;
+    QString currentDirectory() const override;
+    bool othersInFront() const override;
 
     // The user's shell: $SHELL, else the account's, else /bin/sh.
     static QString userShell();
-
-signals:
-    void output(const QByteArray& bytes);
-    // The program ended (and the terminal closed): its exit code, or -1 if a signal ended it.
-    void finished(int exitCode);
 
 private:
     void readSome();

@@ -4280,6 +4280,10 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     });
     connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
     connect(tab, &DocumentTab::markdownAppearanceToggleRequested, this, &MainWindow::toggleMarkdownAppearance);
+    connect(tab, &DocumentTab::saveFinished, this, [this](const QString& path, const plumacode::FileResult& result) {
+        // TK-03: a server's tasks file is not watched: read again when saved here.
+        if (result.ok() && !folder_.isEmpty() && plumacode::paths::isRemote(path) && path == tasks::pathFor(folder_)) loadTasks();
+    });
     connect(tab, &DocumentTab::saveFinished, this, [this, tab](const QString& path, const plumacode::FileResult& result) {
         remoteSaveFinished(tab, path, result);
         if (tab == currentDocument()) chooseRepository();  // MR-02: saved under another name
@@ -5648,14 +5652,26 @@ void MainWindow::alwaysLoadRemoteImages() {
 // ---- TK-01: the folder's tasks ----
 
 void MainWindow::loadTasks() {
-    // A folder on a server has none (its terminals would be this computer's), nor a system
-    // without the terminal (their keys would do nothing).
+    // None on a system without the terminal (their keys would do nothing).
 #ifdef PLUMACODE_TERMINAL
-    const QString path = folder_.isEmpty() || plumacode::paths::isRemote(folder_) ? QString() : tasks::pathFor(folder_);
+    const QString path = folder_.isEmpty() ? QString() : tasks::pathFor(folder_);
 #else
     const QString path;
 #endif
-    // What is read: the same as last time (something else changed in the folder), nothing to do.
+    // TK-03: a folder on a server: read there (its tasks run in terminals there, TM-05).
+    if (!path.isEmpty() && plumacode::paths::isRemote(path)) {
+        const QString folder = folder_;
+        plumacode::FileSystem::forPath(path)->readFile(path, this, {}, [this, path, folder](QByteArray bytes, plumacode::FileInfo,
+                                                                                          plumacode::FileResult result) {
+            if (folder_ != folder) return;  // another folder since
+            std::optional<QByteArray> content;
+            QString error;
+            if (result.ok()) content = bytes;
+            else if (result.code != plumacode::FileResult::NotFound) error = result.message;
+            tasksRead(path, content, error);
+        });
+        return;
+    }
     std::optional<QByteArray> content;
     QString readError;
     if (!path.isEmpty()) {
@@ -5663,6 +5679,11 @@ void MainWindow::loadTasks() {
         if (file.open(QIODevice::ReadOnly)) content = file.readAll();
         else if (file.exists()) readError = file.errorString();
     }
+    tasksRead(path, content, readError);
+}
+
+void MainWindow::tasksRead(const QString& path, const std::optional<QByteArray>& content, const QString& readError) {
+    // What is read: the same as last time (something else changed in the folder), nothing to do.
     const bool same = tasksRead_ && tasksPath_ == path && tasksContent_ == content && readError.isEmpty();
     tasksRead_ = true;
     tasksPath_ = path;
@@ -5684,7 +5705,7 @@ void MainWindow::loadTasks() {
     }
     if (const QStringList watched = tasksWatcher_->files() + tasksWatcher_->directories(); !watched.isEmpty())
         tasksWatcher_->removePaths(watched);
-    if (!path.isEmpty()) {
+    if (!path.isEmpty() && !plumacode::paths::isRemote(path)) {
         for (const QString& p : {folder_, QFileInfo(path).absolutePath(), path})
             if (QFileInfo::exists(p)) tasksWatcher_->addPath(p);
     }
@@ -5727,12 +5748,38 @@ void MainWindow::fillTasksMenu(QMenu* menu) {
 }
 
 void MainWindow::configureTasks() {
-    if (folder_.isEmpty() || plumacode::paths::isRemote(folder_)) {
-        QMessageBox::information(this, tr("Configure Tasks"),
-                                 tr("Tasks belong to a folder of this computer: open one first (File > Open Folder)."));
+    if (folder_.isEmpty()) {
+        QMessageBox::information(this, tr("Configure Tasks"), tr("Tasks belong to a folder: open one first (File > Open Folder)."));
         return;
     }
     const QString path = tasks::pathFor(folder_);
+    // TK-03: on a server, made there (the folder, then the file with the example) and opened.
+    if (plumacode::paths::isRemote(path)) {
+        plumacode::FileSystem* fs = plumacode::FileSystem::forPath(path);
+        QPointer<MainWindow> self(this);
+        fs->stat(path, this, [self, fs, path](plumacode::FileInfo info, plumacode::FileResult) {
+            if (!self) return;
+            if (info.exists) {
+                self->openFile(path);
+                return;
+            }
+            fs->makeFolder(plumacode::paths::parent(path), self, [self, fs, path](plumacode::FileResult) {
+                if (!self) return;
+                // Made, or there already: the file next.
+                fs->writeFile(path, tasks::templateJsonc(), std::nullopt, self,
+                              [self, path](plumacode::FileInfo, plumacode::FileResult result) {
+                    if (!self) return;
+                    if (!result.ok()) {
+                        QMessageBox::warning(self, tr("Configure Tasks"), tr("%1 could not be made: %2").arg(path, result.message));
+                        return;
+                    }
+                    self->openFile(path);
+                    self->loadTasks();
+                });
+            });
+        });
+        return;
+    }
     if (!QFileInfo::exists(path)) {
         QDir().mkpath(QFileInfo(path).absolutePath());
         QFile file(path);
@@ -5779,10 +5826,14 @@ plumacode::Terminals* MainWindow::terminals() {
     terminals_ = new plumacode::Terminals(this);
     plumacode::Terminals::Host host;
     host.directory = [this] {
-        // The folder open in the window, else the current file's, else the home folder.
-        if (!folder_.isEmpty() && !plumacode::paths::isRemote(folder_) && QFileInfo(folder_).isDir()) return folder_;
-        if (DocumentTab* tab = currentDocument(); tab && !tab->path().isEmpty() && !plumacode::paths::isRemote(tab->path()))
+        // The folder open in the window, else the current file's, else the home folder. TM-05:
+        // a folder on a server is the shell's there.
+        if (!folder_.isEmpty() && plumacode::paths::isRemote(folder_)) return folder_;
+        if (!folder_.isEmpty() && QFileInfo(folder_).isDir()) return folder_;
+        if (DocumentTab* tab = currentDocument(); tab && !tab->path().isEmpty()) {
+            if (plumacode::paths::isRemote(tab->path())) return plumacode::paths::parent(tab->path());
             return QFileInfo(tab->path()).absolutePath();
+        }
         return QDir::homePath();
     };
     host.addTab = [this](QWidget* view, const QString& title) {

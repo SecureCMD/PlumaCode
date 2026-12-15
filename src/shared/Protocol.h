@@ -62,7 +62,18 @@
 //                                                       with all it has (links copied as
 //                                                       links); fails with Exists, never
 //                                                       replaces; nothing left on a failure
-//   Cancel       u32 id (of a ListFiles, FindInFiles, RunGit or ReadFile; its last reply
+//   OpenTerminal str directory, u32 rows, u32 columns,  Output…     u8 stream (always 1), bytes
+//                u32 n, n × str "NAME=value"          Exited      u8 started, i32 exit code
+//                                                     — TM-05: the user's shell, as a login shell, on a
+//                                                       pseudo-terminal in `directory`, with those
+//                                                       variables; Cancel hangs it up (SIGHUP)
+//   TerminalInput u32 terminal, bytes                 (none)      — typed into that OpenTerminal's
+//   TerminalResize u32 terminal, u32 rows, u32 columns (none)
+//   TerminalState u32 terminal                        TerminalStateReply  str program in front,
+//                                                                 str its folder, u8 others in front
+//                                                     — what runs and where (empty if gone)
+//   Cancel       u32 id (of a ListFiles, FindInFiles, RunGit, ReadFile or
+//                OpenTerminal; its last reply
 //                still comes: a ReadFile's, Error "cancelled")
 //   Quit         (the agent exits)
 //   —                                                 Event       u8 kind (0 file changed,
@@ -89,7 +100,7 @@
 
 namespace plumacode::shared::protocol {
 
-inline constexpr uint32_t kVersion = 5;
+inline constexpr uint32_t kVersion = 6;
 inline constexpr uint32_t kMaxFrame = 1u << 30;
 inline constexpr uint64_t kMaxRange = 64u << 20;
 
@@ -113,6 +124,10 @@ enum Type : uint8_t {
     Rename = 17,
     RemoveTree = 18,
     CopyTree = 19,
+    OpenTerminal = 20,
+    TerminalInput = 21,
+    TerminalResize = 22,
+    TerminalState = 23,
 
     HelloReply = 0x81,
     StatReply = 0x82,
@@ -126,6 +141,7 @@ enum Type : uint8_t {
     Event = 0x8A,
     Output = 0x8B,
     Exited = 0x8C,
+    TerminalStateReply = 0x8D,
 };
 
 enum class ErrorCode : uint32_t { Other = 0, NotFound, Exists, Denied, NotFolder, IsFolder, NoSpace, Conflict, Invalid };
