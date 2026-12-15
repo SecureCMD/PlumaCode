@@ -42,6 +42,12 @@ public:
                      std::function<void(GitRepository*, const QString& error)> done);
     // Already found: the one at `root`, or nullptr.
     static GitRepository* at(const QString& root);
+    // QA-02: who uses it (a window, a side bar's set of repositories, a blame). Once the last one
+    // lets it go, or is destroyed, it goes too (with its watchers), unless it is held again
+    // before the event loop turns. One never held stays, as before.
+    void hold(QObject* user);
+    void release(QObject* user);
+    int holders() const { return int(holders_.size()); }
     // Tests: forget every repository found.
     static void forgetAllForTesting();
     // Tests: discarded files are deleted, not sent to the system's trash.
@@ -282,6 +288,7 @@ private:
     void withStash(const QStringList& args, bool stash, bool remote, GitRunner::Progress progress, OutcomeDone done);
 
     QString root_;
+    QSet<QObject*> holders_;
     QString gitDir_;
     QString commonDir_;
     QString destination_;  // GT-44: the server's, for a repository on one

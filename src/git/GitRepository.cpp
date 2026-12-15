@@ -142,6 +142,27 @@ void GitRepository::forgetAllForTesting() {
     registry().clear();
 }
 
+void GitRepository::hold(QObject* user) {
+    if (!user || holders_.contains(user)) return;
+    holders_.insert(user);
+    connect(user, &QObject::destroyed, this, [this, user] { release(user); });
+}
+
+void GitRepository::release(QObject* user) {
+    if (!holders_.remove(user)) return;
+    disconnect(user, &QObject::destroyed, this, nullptr);
+    if (!holders_.isEmpty()) return;
+    // Let go and taken again in the same turn (a side bar reading its folder again): it stays.
+    QTimer::singleShot(0, this, [this] {
+        if (!holders_.isEmpty()) return;
+        for (auto it = registry().begin(); it != registry().end();) {
+            if (it.value() == this) it = registry().erase(it);
+            else ++it;
+        }
+        deleteLater();
+    });
+}
+
 GitRepository::GitRepository(const QString& root, const QString& gitDir, const QString& commonDir, const QString& program)
     : QObject(QCoreApplication::instance()), root_(root), gitDir_(gitDir), commonDir_(commonDir) {
     if (const auto remote = remote::parse(root)) {
