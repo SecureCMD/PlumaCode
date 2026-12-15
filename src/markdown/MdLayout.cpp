@@ -168,6 +168,18 @@ void MdLayout::setViewportWidth(qreal width) {
     notifyChanged();
 }
 
+void MdLayout::setCellSelection(const CellRange& range, const QColor& background) {
+    cellSelection_ = range.valid() ? range : CellRange{};
+    cellSelectionBg_ = background;
+}
+
+void MdLayout::setTablesWrapByDefault(bool on) {
+    if (on == tablesWrap_) return;
+    tablesWrap_ = on;
+    invalidateAll();
+    notifyChanged();
+}
+
 void MdLayout::setSourceMode(bool on) {
     if (on == source_) return;
     source_ = on;
@@ -1041,13 +1053,18 @@ MdLayout::TableHit MdLayout::tableAt(const QPointF& point) const {
     if (!blk.tableRow) return {};
     const TableRowLayout& row = *blk.tableRow;
     const QPointF local = point - QPointF(contentLeft(), blockTop(i));
-    if (local.y() < row.gridTop || local.y() > row.gridTop + row.height) return {};
     constexpr qreal grab = 4;
+    constexpr qreal edge = 14;  // TB-10: how far outside the grid the row and column edges reach
+    const bool header = row.header;
+    if (local.y() < row.gridTop - (header ? edge : 0) || local.y() > row.gridTop + row.height) return {};
     qreal total = 0;
     for (qreal w : row.table->columns) total += w;
-    if (local.x() < -grab || local.x() > total + grab) return {};
+    if (local.x() < -edge || local.x() > total + grab) return {};
+    if (local.y() < row.gridTop && local.x() < 0) return {};  // the corner
     const TableRange table = tableRange(i);
     TableHit hit;
+    hit.rowEdge = local.x() < grab && local.y() >= row.gridTop;
+    hit.columnEdge = header && !hit.rowEdge && local.y() < row.gridTop + grab;
     hit.first = table.first;
     hit.row = i == table.first ? 0 : i - table.first - 1;
     hit.column = 0;
@@ -1193,7 +1210,7 @@ std::shared_ptr<const MdLayout::TableGeometry> MdLayout::tableGeometry(const Tab
     if (blocks_[table.first].tableGeometry) return blocks_[table.first].tableGeometry;
     auto geometry = std::make_shared<TableGeometry>();
     const table::Options options = tableOptions(table.first);
-    geometry->wrap = options.wrap;
+    geometry->wrap = options.wraps(tablesWrap_);
     ensureParsed(table.first);
     const QList<LineInfo::Cell> headerCells = blocks_[table.first].info().cells;
     const int columns = int(headerCells.size());
@@ -1387,7 +1404,7 @@ qreal MdLayout::layoutTableRow(int blockNumber, const QTextBlock& b, const Table
 }
 
 void MdLayout::drawTableRow(QPainter* painter, const Block& blk, const QTextBlock& block, qreal top,
-                            const QList<QTextLayout::FormatRange>& selections) const {
+                            const QList<QTextLayout::FormatRange>& textSelections) const {
     const TableRowLayout& row = *blk.tableRow;
     const QPointF origin(contentLeft(), top);
     const qreal gridTop = top + row.gridTop;
@@ -1395,12 +1412,23 @@ void MdLayout::drawTableRow(QPainter* painter, const Block& blk, const QTextBloc
     qreal total = 0;
     for (qreal w : row.table->columns) total += w;
     QTextLayout* tl = block.layout();
+    // TB-10: whole rows or columns selected: their cells filled, instead of the text selection.
+    int rowIndex = -1;
+    QList<QTextLayout::FormatRange> selections = textSelections;
+    if (cellSelection_.valid()) {
+        const TableRange table = tableRange(block.blockNumber());
+        if (table.first == cellSelection_.first) {
+            rowIndex = block.blockNumber() == table.first ? 0 : block.blockNumber() - table.first - 1;
+            selections.clear();
+        }
+    }
 
     painter->save();
     if (row.header) painter->fillRect(QRectF(origin.x(), gridTop, total, row.height), tableHeaderBg_);
     for (int c = 0; c < row.cells.size(); ++c) {
         const TableCellLines& cell = row.cells.at(c);
         const QRectF rect = cell.rect.translated(origin);
+        if (cellSelection_.contains(rowIndex, c)) painter->fillRect(rect, cellSelectionBg_);
         painter->save();
         painter->setClipRect(rect, Qt::IntersectClip);
         painter->setPen(fg_);

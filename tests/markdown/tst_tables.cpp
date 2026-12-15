@@ -10,6 +10,9 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QScrollBar>
+#include <QSignalSpy>
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QTest>
 #include <QTextBlock>
 
@@ -102,6 +105,7 @@ private slots:
     void gridWhileEditing();
     void optionsLineHidden();
     void wrapGrowsRows();
+    void wrapByDefault();
     void widthsFromOptions();
     void caretRoundTrip();
     void longTextEndsInEllipsis();
@@ -112,6 +116,8 @@ private slots:
     void pasteIntoCell();
     void menuCommands();
     void resizeByDragging();
+    void selectRowsAndColumns();
+    void sortRows();
     void insertTable();
     void consistentAfterEdits();
 
@@ -253,6 +259,54 @@ void TestTables::wrapGrowsRows() {
         if (line.naturalTextWidth() < 1) continue;
         QVERIFY(line.x() + line.naturalTextWidth() <= widths[0] + widths[1] + 1);
     }
+}
+
+// TB-09: every table wraps when the settings say so; "nowrap" keeps one from it, and the menu
+// writes only what differs from the default.
+void TestTables::wrapByDefault() {
+    QCOMPARE(table::parseOptions(QStringLiteral("<!-- plumacode:table nowrap -->"))->noWrap, true);
+    table::Options noWrap;
+    noWrap.noWrap = true;
+    QCOMPARE(table::optionsLine(noWrap, QString()), QStringLiteral("<!-- plumacode:table nowrap -->"));
+    QVERIFY(!noWrap.isDefault());
+    QVERIFY(!noWrap.wraps(true));
+    QVERIFY(table::Options{}.wraps(true));
+    QVERIFY(!table::Options{}.wraps(false));
+
+    const QString longText = QStringLiteral("word ").repeated(80).trimmed();
+    const QString base = QStringLiteral("| a | b |\n| --- | --- |\n| x | ") + longText + QStringLiteral(" |\n");
+    MdLayout* layout = view_->mdLayout();
+    setState(*view_, QStringLiteral("‸\n") + base);
+    const qreal oneLine = layout->blockBoundingRect(view_->document()->findBlockByNumber(3)).height();
+    view_->setTablesWrapByDefault(true);
+    QVERIFY(layout->blockBoundingRect(view_->document()->findBlockByNumber(3)).height() > oneLine * 3);
+
+    // The menu: checked, and turning it off writes "nowrap"; on again removes the line.
+    QMenu* menu = view_->createTableMenu(1, 0, 0, view_);
+    QAction* wrap = menu->findChild<QAction*>(QStringLiteral("tableWrap"));
+    QAction* all = menu->findChild<QAction*>(QStringLiteral("tableWrapAll"));
+    QVERIFY(wrap->isChecked());
+    QVERIFY(all->isChecked());
+    wrap->trigger();
+    delete menu;
+    QCOMPARE(view_->text(), QStringLiteral("\n<!-- plumacode:table nowrap -->\n") + base);
+    QApplication::processEvents();
+    QCOMPARE(layout->blockBoundingRect(view_->document()->findBlockByNumber(4)).height(), oneLine);
+    menu = view_->createTableMenu(2, 0, 0, view_);
+    QVERIFY(!menu->findChild<QAction*>(QStringLiteral("tableWrap"))->isChecked());
+    menu->findChild<QAction*>(QStringLiteral("tableWrap"))->trigger();
+    delete menu;
+    QCOMPARE(view_->text(), QStringLiteral("\n") + base);
+
+    // "Wrap Text in All Tables" asks for the setting; the view waits for it.
+    menu = view_->createTableMenu(1, 0, 0, view_);
+    QSignalSpy asked(view_, &MarkdownView::tablesWrapByDefaultRequested);
+    menu->findChild<QAction*>(QStringLiteral("tableWrapAll"))->trigger();
+    delete menu;
+    QCOMPARE(asked.size(), 1);
+    QCOMPARE(asked.at(0).at(0).toBool(), false);
+    view_->setTablesWrapByDefault(false);
+    QCOMPARE(layout->blockBoundingRect(view_->document()->findBlockByNumber(3)).height(), oneLine);
 }
 
 void TestTables::widthsFromOptions() {
@@ -471,6 +525,100 @@ void TestTables::menuCommands() {
     QVERIFY(!menu->findChild<QAction*>(QStringLiteral("tableDeleteRow"))->isEnabled());
     QVERIFY(!menu->findChild<QAction*>(QStringLiteral("tableDeleteColumn"))->isEnabled());
     delete menu;
+}
+
+// TB-10: whole rows (at the left of a row) and columns (at the top of the header) with the
+// mouse, Shift+click and dragging extending; copied as tab-separated text, emptied by Delete,
+// deleted together from the menu.
+void TestTables::selectRowsAndColumns() {
+    const QString table = QStringLiteral("| a | b | c |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | x\\|y | 6 |\n");
+    setState(*view_, QStringLiteral("‸x\n") + table);
+    MdLayout* layout = view_->mdLayout();
+    const QRectF grid = layout->tableRect(1);
+    const QList<qreal> widths = layout->tableColumnWidths(1);
+    const QPointF scroll(view_->horizontalScrollBar()->value(), view_->verticalScrollBar()->value());
+    QWidget* viewport = view_->viewport();
+    auto send = [&](QEvent::Type type, QPointF docAt, Qt::MouseButtons buttons, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        const QPointF at = docAt - scroll;
+        QMouseEvent event(type, at, viewport->mapToGlobal(at), Qt::LeftButton, buttons, mods);
+        QApplication::sendEvent(viewport, &event);
+    };
+    auto rowY = [&](int row) {  // the middle of a row of the grid
+        const qreal h = grid.height() / 3;
+        return grid.top() + h * (row + 0.5);
+    };
+    // At the left of the second body row: that row.
+    const QPointF rowEdge(grid.left() - 6, rowY(2));
+    QVERIFY(layout->tableAt(rowEdge).rowEdge);
+    send(QEvent::MouseButtonPress, rowEdge, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, rowEdge, Qt::NoButton);
+    QCOMPARE(view_->tableCellSelection(), (table::CellRange{1, 2, 2, 0, 2}));
+    view_->copyText();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("4\tx|y\t6"));
+    // Shift+click at the first body row: both.
+    send(QEvent::MouseButtonPress, QPointF(grid.left() - 6, rowY(1)), Qt::LeftButton, Qt::ShiftModifier);
+    send(QEvent::MouseButtonRelease, QPointF(grid.left() - 6, rowY(1)), Qt::NoButton);
+    QCOMPARE(view_->tableCellSelection(), (table::CellRange{1, 1, 2, 0, 2}));
+    // The menu deletes both rows, in one step.
+    QMenu* menu = view_->createTableMenu(1, 1, 0, view_);
+    QAction* deleteRows = menu->findChild<QAction*>(QStringLiteral("tableDeleteRow"));
+    QCOMPARE(deleteRows->text(), QStringLiteral("Delete Rows"));
+    deleteRows->trigger();
+    delete menu;
+    QCOMPARE(view_->text(), QStringLiteral("x\n| a | b | c |\n| --- | --- | --- |\n"));
+    QVERIFY(!view_->tableCellSelection().valid());
+    view_->document()->undo();
+    QCOMPARE(view_->text(), QStringLiteral("x\n") + table);
+
+    // At the top of the header, dragging from the second column to the third: those columns.
+    const QPointF top(grid.left() + widths[0] + widths[1] / 2, grid.top() + 1);
+    QVERIFY(layout->tableAt(top).columnEdge);
+    send(QEvent::MouseButtonPress, top, Qt::LeftButton);
+    send(QEvent::MouseMove, QPointF(grid.left() + widths[0] + widths[1] + widths[2] / 2, rowY(2)), Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, QPointF(grid.left() + widths[0] + widths[1] + widths[2] / 2, rowY(2)), Qt::NoButton);
+    QCOMPARE(view_->tableCellSelection(), (table::CellRange{1, 0, 2, 1, 2}));
+    view_->copyText();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("b\tc\n2\t3\nx|y\t6"));
+    // Delete empties their cells, the pipes and the other column kept; one undo step.
+    QTest::keyClick(view_, Qt::Key_Delete);
+    QCOMPARE(view_->text(), QStringLiteral("x\n| a |  |  |\n| --- | --- | --- |\n| 1 |  |  |\n| 4 |  |  |\n"));
+    view_->document()->undo();
+    QCOMPARE(view_->text(), QStringLiteral("x\n") + table);
+    // Cut: copied, then emptied.
+    view_->selectTableColumns(1, 0, 0);
+    view_->cutText();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("a\n1\n4"));
+    QCOMPARE(view_->text(), QStringLiteral("x\n|  | b | c |\n| --- | --- | --- |\n|  | 2 | 3 |\n|  | x\\|y | 6 |\n"));
+    view_->document()->undo();
+    // A key that moves the caret ends it.
+    view_->selectTableRows(1, 1, 1);
+    QVERIFY(view_->tableCellSelection().valid());
+    QTest::keyClick(view_, Qt::Key_Right);
+    QVERIFY(!view_->tableCellSelection().valid());
+    QString why;
+    QVERIFY2(layout->verifyConsistency(&why) == 0, qPrintable(why));
+}
+
+// TB-10: the body rows ordered by a column: numbers by value, without case, empty cells last.
+void TestTables::sortRows() {
+    QVERIFY(table::naturalCompare(QStringLiteral("9"), QStringLiteral("10")) < 0);
+    QVERIFY(table::naturalCompare(QStringLiteral("item 9"), QStringLiteral("item 10")) < 0);
+    QVERIFY(table::naturalCompare(QStringLiteral("-2.5"), QStringLiteral("1")) < 0);
+    QVERIFY(table::naturalCompare(QStringLiteral("alpha"), QStringLiteral("Beta")) < 0);
+    QVERIFY(table::naturalCompare(QStringLiteral("007"), QStringLiteral("7")) == 0);
+    const QString table = QStringLiteral("| name | n |\n| --- | --- |\n| beta | 10 |\n|  | 2 |\n| Alpha | 9 |\n| gamma |  |\n");
+    setState(*view_, QStringLiteral("‸x\n") + table);
+    view_->sortTableRows(1, 0, false);
+    QCOMPARE(view_->text(), QStringLiteral("x\n| name | n |\n| --- | --- |\n| Alpha | 9 |\n| beta | 10 |\n| gamma |  |\n|  | 2 |\n"));
+    view_->document()->undo();
+    QCOMPARE(view_->text(), QStringLiteral("x\n") + table);
+    // From the menu, by numbers, the largest first.
+    QMenu* menu = view_->createTableMenu(1, 1, 1, view_);
+    menu->findChild<QAction*>(QStringLiteral("tableSortDescending"))->trigger();
+    delete menu;
+    QCOMPARE(view_->text(), QStringLiteral("x\n| name | n |\n| --- | --- |\n| beta | 10 |\n| Alpha | 9 |\n|  | 2 |\n| gamma |  |\n"));
+    view_->document()->undo();
+    QCOMPARE(view_->text(), QStringLiteral("x\n") + table);
 }
 
 // Dragging the right border of a column resizes it and keeps the widths in the options line;
