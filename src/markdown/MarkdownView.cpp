@@ -31,7 +31,6 @@
 #include <QThreadPool>
 #include <QActionGroup>
 #include <QClipboard>
-#include <QCollator>
 #include <QGuiApplication>
 #include <QHelpEvent>
 #include <QIcon>
@@ -1533,12 +1532,9 @@ void MarkdownView::sortTableRows(int first, int column, bool descending) {
         }
         lines.append({key, document()->findBlockByNumber(first + 1 + r).text()});
     }
-    QCollator collator;
-    collator.setNumericMode(true);
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
     std::stable_sort(lines.begin(), lines.end(), [&](const Line& a, const Line& b) {
         if (a.key.isEmpty() != b.key.isEmpty()) return b.key.isEmpty();  // empty last, either way
-        const int order = collator.compare(a.key, b.key);
+        const int order = table::naturalCompare(a.key, b.key);
         return descending ? order > 0 : order < 0;
     });
     endCellSelection();

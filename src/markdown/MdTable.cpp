@@ -3,6 +3,7 @@
 
 #include "markdown/MdTable.h"
 
+#include <QLocale>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -36,6 +37,37 @@ Align alignOf(QStringView cell) {
 }
 
 }  // namespace
+
+int naturalCompare(const QString& a, const QString& b) {
+    bool okA = false, okB = false;
+    const double x = QLocale::c().toDouble(a.trimmed(), &okA);
+    const double y = QLocale::c().toDouble(b.trimmed(), &okB);
+    if (okA && okB) return x < y ? -1 : x > y ? 1 : 0;
+    qsizetype i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (a[i].isDigit() && b[j].isDigit()) {
+            qsizetype ei = i, ej = j;
+            while (ei < a.size() && a[ei].isDigit()) ++ei;
+            while (ej < b.size() && b[ej].isDigit()) ++ej;
+            // By value: without leading zeros, the longer is larger, else digit by digit.
+            QStringView da = QStringView(a).mid(i, ei - i), db = QStringView(b).mid(j, ej - j);
+            while (da.size() > 1 && da.front() == u'0') da = da.mid(1);
+            while (db.size() > 1 && db.front() == u'0') db = db.mid(1);
+            if (da.size() != db.size()) return da.size() < db.size() ? -1 : 1;
+            if (const int c = da.compare(db); c != 0) return c < 0 ? -1 : 1;
+            i = ei;
+            j = ej;
+            continue;
+        }
+        const QChar ca = a[i].toCaseFolded(), cb = b[j].toCaseFolded();
+        if (ca != cb) return ca < cb ? -1 : 1;
+        ++i;
+        ++j;
+    }
+    if (i < a.size() || j < b.size()) return i < a.size() ? 1 : -1;
+    const int c = QString::compare(a, b, Qt::CaseSensitive);  // only case (or leading zeros) differ
+    return c < 0 ? -1 : c > 0 ? 1 : 0;
+}
 
 std::optional<Options> parseOptions(const QString& line) {
     static const QRegularExpression re(

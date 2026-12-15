@@ -601,6 +601,11 @@ void TestTables::selectRowsAndColumns() {
 
 // TB-10: the body rows ordered by a column: numbers by value, without case, empty cells last.
 void TestTables::sortRows() {
+    QVERIFY(table::naturalCompare(QStringLiteral("9"), QStringLiteral("10")) < 0);
+    QVERIFY(table::naturalCompare(QStringLiteral("item 9"), QStringLiteral("item 10")) < 0);
+    QVERIFY(table::naturalCompare(QStringLiteral("-2.5"), QStringLiteral("1")) < 0);
+    QVERIFY(table::naturalCompare(QStringLiteral("alpha"), QStringLiteral("Beta")) < 0);
+    QVERIFY(table::naturalCompare(QStringLiteral("007"), QStringLiteral("7")) == 0);
     const QString table = QStringLiteral("| name | n |\n| --- | --- |\n| beta | 10 |\n|  | 2 |\n| Alpha | 9 |\n| gamma |  |\n");
     setState(*view_, QStringLiteral("‸x\n") + table);
     view_->sortTableRows(1, 0, false);
