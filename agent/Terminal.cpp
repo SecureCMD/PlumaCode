@@ -157,6 +157,9 @@ void openTerminal(Output& out, uint32_t id, Reader& in, const std::atomic<bool>&
     envp.push_back(nullptr);
     const char* home = ::getenv("HOME");
     const std::string fallback = home && *home ? home : "/";
+    // "~" and "~/…": the home folder (a task's "cwd", TK-03).
+    std::string where = folder;
+    if (where == "~" || where.rfind("~/", 0) == 0) where = fallback + where.substr(1);
 
     std::shared_ptr<Terminal> term = terminalOf(id);  // reserveTerminal()'s
     if (!term) term = std::make_shared<Terminal>();
@@ -218,7 +221,7 @@ void openTerminal(Output& out, uint32_t id, Reader& in, const std::atomic<bool>&
                 ::dup2(fd, 2);
                 if (fd > 2) ::close(fd);
                 ::signal(SIGPIPE, SIG_DFL);
-                if (::chdir(folder.c_str()) != 0) (void)!::chdir(fallback.c_str());
+                if (::chdir(where.c_str()) != 0) (void)!::chdir(fallback.c_str());
                 ::execve(shell.c_str(), argv.data(), envp.data());
             }
             const int error = errno;

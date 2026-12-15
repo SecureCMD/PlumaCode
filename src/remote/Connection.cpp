@@ -469,6 +469,7 @@ void Connection::handleFrame(uint32_t id, protocol::Type type, const std::string
     if (it == pending_.end()) return;  // forgotten
     const bool last = type == protocol::Done || type == protocol::SearchDone || type == protocol::Exited || type == protocol::Error ||
                       (it->type == protocol::Stat && type == protocol::StatReply) ||
+                      (it->type == protocol::TerminalState && type == protocol::TerminalStateReply) ||
                       (it->type == protocol::Hello && type == protocol::HelloReply);
     // A request made with a context is answered only while it lives. The callback may
     // make or forget requests: it runs on a copy.
@@ -520,6 +521,10 @@ void Connection::cancel(uint32_t id, bool quietly) {
         return;
     }
     if (state_ == State::Connected) sendFrame(++nextId_, protocol::Cancel, protocol::Writer().u32(id).payload());
+}
+
+void Connection::post(protocol::Type type, std::string_view payload) {
+    if (state_ == State::Connected) sendFrame(++nextId_, type, payload);
 }
 
 void Connection::forget(uint32_t id) {

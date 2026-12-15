@@ -137,6 +137,9 @@ public:
     void cancel(uint32_t id, bool quietly = false);
     // Forgets a request: its replies are dropped.
     void forget(uint32_t id);
+    // TM-05: a message that gets no reply (a terminal's input, its size); dropped unless
+    // connected.
+    void post(shared::protocol::Type type, std::string_view payload);
 
     // While ssh waits for an answer to a question, the time limit to get through stops.
     void setAsking(bool asking);
