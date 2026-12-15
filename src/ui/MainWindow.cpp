@@ -96,6 +96,7 @@
 #include "terminal/Terminals.h"
 #endif
 #include "markdown/MdOutline.h"
+#include "markdown/MdTable.h"
 #include "remote/Connection.h"
 #include "remote/RemotePath.h"
 #include "remote/Wsl.h"
@@ -1068,27 +1069,69 @@ bool MainWindow::toggleMarkdownMode() {
     return true;
 }
 
+bool MainWindow::goToHeading(DocumentTab* tab, const QString& anchor) {
+    auto slug = [](const QString& text) {  // GitHub's anchors: "My Title!" -> "my-title"
+        QString out;
+        for (const QChar c : text.toLower()) {
+            if (c.isLetterOrNumber() || c == u'-' || c == u'_') out += c;
+            else if (c.isSpace()) out += u'-';
+        }
+        return out;
+    };
+    for (const plumamd::OutlineHeading& h : plumamd::outline(QString::fromUtf8(tab->content()))) {
+        if (slug(h.text) == anchor.toLower() || h.text.compare(anchor, Qt::CaseInsensitive) == 0) {
+            tab->textTarget()->goToLine(h.line + 1, 1);
+            return true;
+        }
+    }
+    tab->infoBar()->showMessage(tr("There is no heading \"%1\" in this document.").arg(anchor), {{tr("OK"), nullptr}});
+    return false;
+}
+
+namespace {
+
+// MD-21: where "/x.md" starts for a document: its repository's root, else the window's
+// folder if the document is in it, else the document's own folder.
+QString linkRoot(const QString& document, const QString& windowFolder) {
+    const QString folder = QFileInfo(document).absolutePath();
+    for (QDir dir(folder);; ) {
+        if (QFileInfo::exists(dir.filePath(QStringLiteral(".git")))) return dir.absolutePath();
+        if (!dir.cdUp()) break;
+    }
+    if (!windowFolder.isEmpty() && !plumacode::paths::isRemote(windowFolder)) {
+        const QString root = QDir(windowFolder).absolutePath();
+        if (folder == root || folder.startsWith(root + u'/')) return root;
+    }
+    return folder;
+}
+
+// MD-21: a link as Markdown writers mean it: "notes" for notes.md, a folder for its README.
+QString linkTarget(const QString& path) {
+    const QFileInfo info(path);
+    if (info.isDir()) {
+        for (const char* name : {"README.md", "readme.md", "Readme.md", "index.md"}) {
+            const QString readme = QDir(path).filePath(QString::fromLatin1(name));
+            if (QFileInfo(readme).isFile()) return readme;
+        }
+        return path;
+    }
+    if (!info.exists() && info.suffix().isEmpty()) {
+        for (const char* suffix : {".md", ".markdown"}) {
+            const QString file = path + QString::fromLatin1(suffix);
+            if (QFileInfo(file).isFile()) return file;
+        }
+    }
+    return path;
+}
+
+}  // namespace
+
 void MainWindow::openLink(DocumentTab* tab, const QString& link) {
     const QString trimmed = link.trimmed();
     if (trimmed.isEmpty()) return;
     // A heading of this document.
     if (trimmed.startsWith(u'#')) {
-        auto slug = [](const QString& text) {  // GitHub's anchors: "My Title!" -> "my-title"
-            QString out;
-            for (const QChar c : text.toLower()) {
-                if (c.isLetterOrNumber() || c == u'-' || c == u'_') out += c;
-                else if (c.isSpace()) out += u'-';
-            }
-            return out;
-        };
-        const QString anchor = QUrl::fromPercentEncoding(trimmed.mid(1).toUtf8());
-        for (const plumamd::OutlineHeading& h : plumamd::outline(QString::fromUtf8(tab->content()))) {
-            if (slug(h.text) == anchor.toLower() || h.text.compare(anchor, Qt::CaseInsensitive) == 0) {
-                tab->textTarget()->goToLine(h.line + 1, 1);
-                return;
-            }
-        }
-        tab->infoBar()->showMessage(tr("There is no heading \"%1\" in this document.").arg(anchor), {{tr("OK"), nullptr}});
+        goToHeading(tab, QUrl::fromPercentEncoding(trimmed.mid(1).toUtf8()));
         return;
     }
     const QUrl url(trimmed);
@@ -1097,9 +1140,12 @@ void MainWindow::openLink(DocumentTab* tab, const QString& link) {
         return;
     }
     // A local file, relative to the document.
-    QString path = url.isLocalFile() ? url.toLocalFile() : QUrl::fromPercentEncoding(trimmed.toUtf8());
-    path = path.section(u'#', 0, 0).section(u'?', 0, 0);
-    if (QFileInfo(path).isRelative()) {
+    QString path = url.isLocalFile() ? url.toLocalFile() : trimmed;
+    const QString anchor = url.isLocalFile() ? url.fragment() : QUrl::fromPercentEncoding(path.section(u'#', 1).toUtf8());
+    path = QUrl::fromPercentEncoding(path.section(u'#', 0, 0).section(u'?', 0, 0).toUtf8());
+    if (path.isEmpty()) return;
+    const bool fromRoot = !url.isLocalFile() && path.startsWith(u'/') && !QFileInfo::exists(path);
+    if (QFileInfo(path).isRelative() || fromRoot) {
         if (tab->isUntitled()) {
             tab->infoBar()->showMessage(tr("Save the document first: %1 is relative to its folder.").arg(path), {{tr("OK"), nullptr}});
             return;
@@ -1107,11 +1153,17 @@ void MainWindow::openLink(DocumentTab* tab, const QString& link) {
         // A document on a server links to files there: they open in a tab (a server has no
         // application to show the others with).
         if (plumacode::paths::isRemote(tab->path())) {
-            openRemote(plumacode::paths::parent(tab->path()) + u'/' + path);
+            if (fromRoot) {
+                const QString root = !folder_.isEmpty() && plumacode::paths::isRemote(folder_) ? folder_ : plumacode::paths::parent(tab->path());
+                openRemote(root + path);
+            } else {
+                openRemote(plumacode::paths::parent(tab->path()) + u'/' + path);
+            }
             return;
         }
-        path = QFileInfo(tab->path()).dir().absoluteFilePath(path);
+        path = fromRoot ? linkRoot(tab->path(), folder_) + path : QFileInfo(tab->path()).dir().absoluteFilePath(path);
     }
+    path = linkTarget(path);
     const QFileInfo info(path);
     if (!info.exists()) {
         tab->infoBar()->showMessage(tr("Cannot find %1.").arg(QDir::toNativeSeparators(info.absoluteFilePath())),
@@ -1120,8 +1172,13 @@ void MainWindow::openLink(DocumentTab* tab, const QString& link) {
     }
     QFile file(info.absoluteFilePath());
     const bool text = info.isFile() && file.open(QIODevice::ReadOnly) && !plumacode::looksBinary(file.peek(8192));
-    if (text) openFile(info.absoluteFilePath());
-    else openExternal(QUrl::fromLocalFile(info.absoluteFilePath()));  // folders, images, PDFs…
+    if (!text) {
+        openExternal(QUrl::fromLocalFile(info.absoluteFilePath()));  // folders, images, PDFs…
+        return;
+    }
+    if (!openFile(info.absoluteFilePath())) return;
+    DocumentTab* opened = currentDocument();
+    if (!anchor.isEmpty() && opened && QFileInfo(opened->path()) == info) goToHeading(opened, anchor);
 }
 
 void MainWindow::openExternal(const QUrl& url) {
@@ -1568,6 +1625,42 @@ void MainWindow::createMenus() {
     };
     codeCommand(edit, "format_json", tr("Format &JSON"), reformatJson(false));
     codeCommand(edit, "minify_json", tr("Minif&y JSON"), reformatJson(true));
+    // TB-11: a new table where the caret is, in a Markdown document (in the preview, at its
+    // first cell; in the source, its Markdown after the current line).
+    command(edit, "insert_table", tr("&Insert Table"), [this] {
+        DocumentTab* tab = currentDocument();
+        if (!tab || !tab->isMarkdown() || tab->isHexView() || tab->isLargeView()) {
+            statusBar_->showMessage(tr("A table can only be inserted in a Markdown document."), 5000);
+            return;
+        }
+        if (plumamd::MarkdownView* view = tab->markdownView()) {
+            view->insertTable();
+            view->setFocus();
+            return;
+        }
+        EditorView* e = tab->editor();
+        const sptr_t lineNumber = e->send(SCI_LINEFROMPOSITION, e->send(SCI_GETCURRENTPOS));
+        const sptr_t start = e->send(SCI_POSITIONFROMLINE, lineNumber);
+        const sptr_t end = e->send(SCI_GETLINEENDPOSITION, lineNumber);
+        QByteArray bytes(int(end - start), Qt::Uninitialized);
+        Sci_TextRangeFull range{{start, end}, bytes.data()};
+        if (end > start) e->send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
+        const QString line = QString::fromUtf8(bytes.constData(), int(end - start));
+        const QString prefix = plumamd::table::linePrefix(line);
+        const QString table = plumamd::table::newTable(3, 2, prefix, [](int n) { return tr("Column %1").arg(n); }).join(u'\n');
+        const bool empty = line.trimmed().isEmpty() || line == prefix;
+        const QByteArray text = (empty ? table + u'\n' : u'\n' + prefix + u'\n' + table).toUtf8();
+        const sptr_t at = empty ? start : end;
+        e->send(SCI_BEGINUNDOACTION);
+        if (empty) e->send(SCI_DELETERANGE, start, end - start);
+        e->send(SCI_INSERTTEXT, at, reinterpret_cast<sptr_t>(text.constData()));
+        e->send(SCI_ENDUNDOACTION);
+        // The first header selected, to type over.
+        const sptr_t header = lineNumber + (empty ? 0 : 2);
+        const sptr_t cell = e->send(SCI_POSITIONFROMLINE, header) + prefix.toUtf8().size() + 2;
+        e->send(SCI_SETSEL, cell, cell + tr("Column %1").arg(1).toUtf8().size());
+        e->setFocus();
+    });
 
     // HX-13..HX-15: the hex editor's tools on the selected bytes; only there.
     using HexToolFn = std::function<void(HexEditor*)>;
