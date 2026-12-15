@@ -96,6 +96,7 @@
 #include "terminal/Terminals.h"
 #endif
 #include "markdown/MdOutline.h"
+#include "markdown/MdTable.h"
 #include "remote/Connection.h"
 #include "remote/RemotePath.h"
 #include "remote/Wsl.h"
@@ -1624,6 +1625,42 @@ void MainWindow::createMenus() {
     };
     codeCommand(edit, "format_json", tr("Format &JSON"), reformatJson(false));
     codeCommand(edit, "minify_json", tr("Minif&y JSON"), reformatJson(true));
+    // TB-11: a new table where the caret is, in a Markdown document (in the preview, at its
+    // first cell; in the source, its Markdown after the current line).
+    command(edit, "insert_table", tr("&Insert Table"), [this] {
+        DocumentTab* tab = currentDocument();
+        if (!tab || !tab->isMarkdown() || tab->isHexView() || tab->isLargeView()) {
+            statusBar_->showMessage(tr("A table can only be inserted in a Markdown document."), 5000);
+            return;
+        }
+        if (plumamd::MarkdownView* view = tab->markdownView()) {
+            view->insertTable();
+            view->setFocus();
+            return;
+        }
+        EditorView* e = tab->editor();
+        const sptr_t lineNumber = e->send(SCI_LINEFROMPOSITION, e->send(SCI_GETCURRENTPOS));
+        const sptr_t start = e->send(SCI_POSITIONFROMLINE, lineNumber);
+        const sptr_t end = e->send(SCI_GETLINEENDPOSITION, lineNumber);
+        QByteArray bytes(int(end - start), Qt::Uninitialized);
+        Sci_TextRangeFull range{{start, end}, bytes.data()};
+        if (end > start) e->send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
+        const QString line = QString::fromUtf8(bytes.constData(), int(end - start));
+        const QString prefix = plumamd::table::linePrefix(line);
+        const QString table = plumamd::table::newTable(3, 2, prefix, [](int n) { return tr("Column %1").arg(n); }).join(u'\n');
+        const bool empty = line.trimmed().isEmpty() || line == prefix;
+        const QByteArray text = (empty ? table + u'\n' : u'\n' + prefix + u'\n' + table).toUtf8();
+        const sptr_t at = empty ? start : end;
+        e->send(SCI_BEGINUNDOACTION);
+        if (empty) e->send(SCI_DELETERANGE, start, end - start);
+        e->send(SCI_INSERTTEXT, at, reinterpret_cast<sptr_t>(text.constData()));
+        e->send(SCI_ENDUNDOACTION);
+        // The first header selected, to type over.
+        const sptr_t header = lineNumber + (empty ? 0 : 2);
+        const sptr_t cell = e->send(SCI_POSITIONFROMLINE, header) + prefix.toUtf8().size() + 2;
+        e->send(SCI_SETSEL, cell, cell + tr("Column %1").arg(1).toUtf8().size());
+        e->setFocus();
+    });
 
     // HX-13..HX-15: the hex editor's tools on the selected bytes; only there.
     using HexToolFn = std::function<void(HexEditor*)>;

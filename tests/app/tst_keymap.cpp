@@ -142,7 +142,9 @@ private slots:
                                   QStringLiteral("terminal_panel_right"), QStringLiteral("terminal_panel_top"),
                                   QStringLiteral("terminal_to_tab"), QStringLiteral("terminal_to_panel"),
                                   // TK-01: once, to make the file.
-                                  QStringLiteral("configure_tasks")};
+                                  QStringLiteral("configure_tasks"),
+                                  // TB-11: from the menu or the palette.
+                                  QStringLiteral("insert_table")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
