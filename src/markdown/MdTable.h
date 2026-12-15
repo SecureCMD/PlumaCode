@@ -41,6 +41,11 @@ struct Options {
     bool operator==(const Options&) const = default;
 };
 
+// TB-10: how sorting by a column orders two cells: runs of digits by their value (and as
+// numbers with a sign and decimals when the whole text is one), the rest without case. The same
+// on every system (QCollator's numeric mode needs ICU).
+int naturalCompare(const QString& a, const QString& b);
+
 // TB-10: a rectangle of cells of the table whose header is block `first` (row 0: the header).
 struct CellRange {
     int first = -1;
