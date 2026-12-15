@@ -298,6 +298,48 @@ private slots:
         QCOMPARE(w.tabs()->count(), 2);
     }
 
+    // TB-11: Edit > Insert Table, in the preview and in the source.
+    void insertTableCommand() {
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("table.md"), "# Title\n")));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(tab->isMarkdownView());
+        QAction* insert = w.commands().action(QStringLiteral("insert_table"));
+        QVERIFY(insert);
+        tab->textTarget()->goToLine(1, 1);
+        insert->trigger();
+        QVERIFY(QString::fromUtf8(tab->content()).contains(QStringLiteral("| Column 1 | Column 2 | Column 3 |")));
+
+        // The source mode of the preview: the same.
+        QVERIFY(w.toggleMarkdownMode());
+        QVERIFY(tab->markdownView()->sourceMode());
+        insert->trigger();
+        QCOMPARE(QString::fromUtf8(tab->content()).count(QStringLiteral("| Column 1 |")), 2);
+
+        // The code editor (a Markdown document that is not in the preview): after the current
+        // line, apart from it, the first header selected.
+        Window plain;
+        tab = plain.currentDocument();
+        tab->editor()->setContent("> Quote\n");
+        tab->setLanguage(LanguageRegistry::forPath(QStringLiteral("x.md")));
+        QVERIFY(tab->isMarkdown() && !tab->isMarkdownView());
+        tab->editor()->send(SCI_GOTOPOS, 0);
+        insert = plain.commands().action(QStringLiteral("insert_table"));
+        insert->trigger();
+        QCOMPARE(QString::fromUtf8(tab->content()),
+                 QStringLiteral("> Quote\n> \n> | Column 1 | Column 2 | Column 3 |\n> | --- | --- | --- |\n> |  |  |  |\n> |  |  |  |\n"));
+        QByteArray selected(tab->editor()->send(SCI_GETSELTEXT, 0, 0) + 1, '\0');
+        tab->editor()->send(SCI_GETSELTEXT, 0, reinterpret_cast<sptr_t>(selected.data()));
+        QCOMPARE(QByteArray(selected.constData()), QByteArray("Column 1"));
+        tab->editor()->send(SCI_UNDO);
+        QCOMPARE(QString::fromUtf8(tab->content()), QStringLiteral("> Quote\n"));
+
+        // Not Markdown: said, nothing inserted.
+        tab->setLanguage(LanguageRegistry::forPath(QStringLiteral("x.txt")));
+        insert->trigger();
+        QCOMPARE(QString::fromUtf8(tab->content()), QStringLiteral("> Quote\n"));
+    }
+
     // MD-21: following links to other Markdown documents, as on GitHub.
     void linksToOtherDocuments() {
         Window w;

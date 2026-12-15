@@ -12,6 +12,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Terminal on a server:** in a folder opened over SSH, a terminal runs the shell on the server, over the same connection, starting in the folder. The folder's tasks are the server's too: Configure Tasks makes the file there and they run in terminals there.
 - **Hex view:** a trackpad scrolls it smoothly, by pixels, as the editor and the large file view already did.
 - **Links between Markdown documents:** Cmd/Ctrl-click a link to another document in the Markdown view to open it at the heading it names (`notes.md#set-up`), in its tab if it is already open. As on GitHub, `/docs/x.md` starts at the root of the repository, `notes` finds `notes.md` and a link to a folder opens its README. On a server, a link with a heading no longer fails to open.
+- **Insert Table:** Edit → Insert Table, also in the command palette, starts a Markdown table where the caret is, in the preview (at its first cell) or in the source.
 
 ## 3.12.0
 
