@@ -298,6 +298,43 @@ private slots:
         QCOMPARE(w.tabs()->count(), 2);
     }
 
+    // MD-21: following links to other Markdown documents, as on GitHub.
+    void linksToOtherDocuments() {
+        Window w;
+        QVERIFY(QDir(dir_.path()).mkpath(QStringLiteral("repo/.git")));
+        file(QStringLiteral("repo/guide/README.md"), "# Guide\n");
+        file(QStringLiteral("repo/notes.md"), "# Notes\n\nIntro\n\n## Set Up\n\nSteps\n");
+        const QString main = file(QStringLiteral("repo/docs/main.md"), "# Main\n");
+        QVERIFY(w.openFile(main));
+        DocumentTab* tab = w.currentDocument();
+
+        // At a heading of the other document.
+        w.openLink(tab, QStringLiteral("../notes.md#set-up"));
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("notes.md"));
+        QVERIFY(w.currentDocument()->isMarkdownView());
+        QCOMPARE(w.currentDocument()->caretLine(), 5);
+
+        // Already open: the same tab, at the heading.
+        w.currentDocument()->textTarget()->goToLine(1, 1);
+        w.openLink(tab, QStringLiteral("../notes.md#Set%20Up"));
+        QCOMPARE(w.currentDocument()->caretLine(), 5);
+        QCOMPARE(w.tabs()->count(), 2);
+
+        // From the root of the repository; without extension.
+        w.openLink(tab, QStringLiteral("/notes"));
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("notes.md"));
+        QCOMPARE(w.tabs()->count(), 2);
+
+        // A folder: its README.
+        w.openLink(tab, QStringLiteral("/guide/"));
+        QCOMPARE(QFileInfo(w.currentDocument()->path()).absoluteFilePath(),
+                 QFileInfo(dir_.filePath(QStringLiteral("repo/guide/README.md"))).absoluteFilePath());
+
+        // A heading that is not there: said in the other document.
+        w.openLink(tab, QStringLiteral("../notes.md#nowhere"));
+        QVERIFY(w.currentDocument()->infoBar()->text().contains(QStringLiteral("nowhere")));
+    }
+
     void cmdClickActivatesALink() {
         Window w;
         w.resize(800, 600);
