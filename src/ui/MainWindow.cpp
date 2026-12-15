@@ -3699,6 +3699,11 @@ void MainWindow::showRecentDocuments(int step) {
     if (!recentPanel_) {
         recentPanel_ = new QuickPanel(this);
         connect(recentPanel_, &QuickPanel::accepted, this, [this](int id) {
+            // RD-06: a recent file that is not open opens.
+            if (const qsizetype closed = id - recentShown_.size(); closed >= 0 && closed < recentClosed_.size()) {
+                openRecent(recentClosed_[closed]);
+                return;
+            }
             DocumentTab* tab = id >= 0 && id < recentShown_.size() ? recentShown_[id].data() : nullptr;
             if (!tab || !allTabs().contains(tab)) return;
             showTab(tab);
@@ -3707,6 +3712,14 @@ void MainWindow::showRecentDocuments(int step) {
     }
     const QList<DocumentTab*> tabs = recentTabs();
     recentShown_.clear();
+    // RD-06: then the recent files already closed (File > Open Recent), most recent first.
+    recentClosed_.clear();
+    for (const QString& path : std::as_const(recentFiles_)) {
+        if (findTab(path)) continue;
+        if (!plumacode::paths::isRemote(path) && !QFileInfo(path).isFile()) continue;  // a folder, or gone
+        recentClosed_.append(path);
+    }
+    const int closedCount = int(recentClosed_.size());
     QList<QuickPanel::Item> items;
     for (int i = 0; i < tabs.size(); ++i) {
         DocumentTab* tab = tabs[i];
@@ -3714,7 +3727,13 @@ void MainWindow::showRecentDocuments(int step) {
         QString detail = tab->isUntitled() ? QString() : plumacode::paths::display(tab->path());
         if (groupCount() > 1) detail = tr("Group %1").arg(grid_->groups().indexOf(groupOf(tab)) + 1) + QStringLiteral("  ") + detail;
         // Ranked by `recent` while nothing is typed: the order of use.
-        items.append({tab->fileName() + (tab->isModified() ? QStringLiteral(" ●") : QString()), detail, i, int(tabs.size() - i), 0});
+        items.append({tab->fileName() + (tab->isModified() ? QStringLiteral(" ●") : QString()), detail, i,
+                      closedCount + int(tabs.size() - i), 0});
+    }
+    for (int j = 0; j < closedCount; ++j) {
+        const QString& path = recentClosed_[j];
+        items.append({plumacode::paths::fileName(path), tr("Closed") + QStringLiteral("  ") + recentText(path),
+                      int(tabs.size()) + j, closedCount - j, 0});
     }
     // The modifier of the keys that opened it (Ctrl of Ctrl+Tab): letting it go chooses.
     const Qt::KeyboardModifiers held = QGuiApplication::keyboardModifiers() & ~Qt::ShiftModifier;
@@ -3725,8 +3744,9 @@ void MainWindow::showRecentDocuments(int step) {
             break;
         }
     // The one used before this one (back and forth between two with a quick Ctrl+Tab), or
-    // the least recent going backwards.
-    recentPanel_->setCurrentRow(step > 0 ? std::min<int>(1, int(tabs.size()) - 1) : int(tabs.size()) - 1);
+    // the least recent going backwards (of the open ones: the closed come after them).
+    const int total = int(items.size());
+    recentPanel_->setCurrentRow(step > 0 ? std::min(1, total - 1) : std::max(0, int(tabs.size()) - 1));
 }
 
 void MainWindow::openMenuBar() {
@@ -4963,6 +4983,10 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
     QList<SessionTab> list;
     if (current) *current = -1;
     const QList<QTabWidget*> groups = grid_->groups();
+    // RD-05: the order of use, kept with the tabs.
+    QList<DocumentTab*> used;
+    for (const QPointer<DocumentTab>& tab : recentTabs_)
+        if (tab && !used.contains(tab.data())) used.append(tab.data());
     for (DocumentTab* tab : allTabs()) {
         if (current && tab == currentDocument()) *current = int(list.size());  // if it is kept
         if (tab->isPristine()) continue;
@@ -4979,6 +5003,7 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
             s.view = tab->editor()->viewState();
             s.group = groupIndex;
             s.selected = selected;
+            s.used = int(used.indexOf(tab));
             list.append(s);
             continue;
         }
@@ -4993,6 +5018,7 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
             s.doc.path = tab->loadingPath();
             s.group = groupIndex;
             s.selected = selected;
+            s.used = int(used.indexOf(tab));
             list.append(s);
             continue;
         }
@@ -5021,6 +5047,7 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
         }
         s.group = groupIndex;
         s.selected = selected;
+        s.used = int(used.indexOf(tab));
         list.append(s);
     }
     if (current && *current >= list.size()) *current = list.isEmpty() ? -1 : 0;  // it was not kept
@@ -5130,6 +5157,18 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
         showTab(chosen);
         chosen->setFocus();
     }
+    // RD-05: the order of use the tabs had (the current one first, if it stayed).
+    QList<std::pair<int, DocumentTab*>> ranked;
+    for (const auto& [tab, i] : made)
+        if (tab && tabs[i].used >= 0) ranked.append({tabs[i].used, tab});
+    std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    QList<QPointer<DocumentTab>> order;
+    if (keepCurrent && currentDocument()) order.append(currentDocument());
+    for (const auto& [rank, tab] : ranked)
+        if (!order.contains(tab)) order.append(tab);
+    for (const QPointer<DocumentTab>& tab : std::as_const(recentTabs_))
+        if (tab && !order.contains(tab)) order.append(tab);
+    recentTabs_ = order;
     updateTabTitles();
     updateTitle();
     syncWatchedFiles();

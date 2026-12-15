@@ -135,6 +135,7 @@ public:
         quint64 baseAddress = 0;                         // HX-26
         QString charTable;                               // HX-34: a .tbl file
         DocumentTab::History history;                    // UH-01: with hot exit
+        int used = -1;  // RD-05: its place in the order of use (0: the last used); -1: never shown
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -531,6 +532,7 @@ private:
     QAction* hexAction_ = nullptr;  // HX-09, checked for a document in the hex editor
     QList<QPointer<DocumentTab>> recentTabs_;    // by last use, most recent first
     QList<QPointer<DocumentTab>> recentShown_;   // what recentPanel_ lists, by its ids
+    QStringList recentClosed_;                   // RD-06: after them, recent files not open
     QuickPanel* windowsPanel_ = nullptr;
     QPointer<GitRepository> repository_;
     QPointer<QuickPanel> branchPanel_;
