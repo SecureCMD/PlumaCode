@@ -21,6 +21,8 @@ import time
 HELLO, STAT, LIST_DIRECTORY, LIST_FILES, READ_FILE, WRITE_FILE, CREATE_FILE = 1, 2, 3, 4, 5, 6, 7
 WATCH, UNWATCH, FIND_IN_FILES, CANCEL, QUIT, READ_RANGE, REMOVE_FILE, RUN_GIT = 8, 9, 10, 11, 12, 13, 14, 15
 MAKE_FOLDER, RENAME, REMOVE_TREE, COPY_TREE = 16, 17, 18, 19
+OPEN_TERMINAL, TERMINAL_INPUT, TERMINAL_RESIZE, TERMINAL_STATE = 20, 21, 22, 23
+TERMINAL_STATE_REPLY = 0x8D
 HELLO_REPLY, STAT_REPLY, ENTRIES, PATHS, DATA, DONE, HITS, SEARCH_DONE, ERROR, EVENT, OUTPUT, EXITED = range(0x81, 0x8D)
 NOT_FOUND, EXISTS, CONFLICT, INVALID = 1, 2, 7, 8
 FILE_CHANGED, FOLDER_CHANGED = 0, 1
@@ -61,7 +63,9 @@ class Payload:
 
 class Agent:
     def __init__(self, path, *args):
-        self.p = subprocess.Popen([path, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        # TM-05: the shell a terminal runs, without the user's start-up files.
+        env = dict(os.environ, SHELL="/bin/sh")
+        self.p = subprocess.Popen([path, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
         self.id = 0
         self.replies = {}
         self.events = queue.Queue()
@@ -95,7 +99,7 @@ class Agent:
     # A request's replies up to its last one: StatReply for Stat, HelloReply for Hello, else
     # Done, SearchDone, Exited or Error (ReadFile and WriteFile send a StatReply before it).
     def collect(self, rid, type_, timeout=30):
-        last = {STAT: STAT_REPLY, HELLO: HELLO_REPLY}.get(type_, DONE)
+        last = {STAT: STAT_REPLY, HELLO: HELLO_REPLY, TERMINAL_STATE: TERMINAL_STATE_REPLY}.get(type_, DONE)
         frames = []
         while True:
             t, p = self.queue(rid).get(timeout=timeout)
@@ -162,6 +166,7 @@ def main():
             test_git(agent, root)
         else:
             print("skip  git: not installed")
+        test_terminal(agent, root)
         test_errors(agent)
         agent.send(QUIT)
         check(agent.p.wait(timeout=5) == 0, "quit")
@@ -173,7 +178,7 @@ def test_hello(agent):
     t, p = agent.queue(0).get(timeout=10)  # said at once, without being asked
     r = Payload(p)
     protocol, version, system, machine, home = r.take("<I"), r.str(), r.str(), r.str(), r.str()
-    check(t == HELLO_REPLY and protocol == 5 and home, f"hello: {version.decode()} on {system.decode()} {machine.decode()}")
+    check(t == HELLO_REPLY and protocol == 6 and home, f"hello: {version.decode()} on {system.decode()} {machine.decode()}")
     [(t, _)] = agent.request(HELLO)
     check(t == HELLO_REPLY, "hello on request too")
 
@@ -514,6 +519,70 @@ def test_git(agent, root):
     agent.send(CANCEL, struct.pack("<I", rid))
     started, code, out, err = git_result(agent.collect(rid, RUN_GIT, timeout=10))
     check(code == -1 and time.time() - start < 5, f"git: cancelled, in {1000 * (time.time() - start):.0f} ms")
+
+
+# TM-05: a terminal on the server: the shell's output, typed input, its size, what runs and where,
+# hung up by Cancel, and its exit code.
+def test_terminal(agent, root):
+    folder = f"{root}/term"
+    os.makedirs(folder, exist_ok=True)
+    rid = agent.send(OPEN_TERMINAL, s(folder) + struct.pack("<II", 24, 80) + struct.pack("<I", 1) + s("PLUMA_TEST=yes"))
+    seen = b""
+
+    def until(text, timeout=10):
+        nonlocal seen
+        deadline = time.time() + timeout
+        while text not in seen and time.time() < deadline:
+            try:
+                t, p = agent.queue(rid).get(timeout=max(0.05, deadline - time.time()))
+            except queue.Empty:
+                break
+            if t == OUTPUT:
+                seen += p[5:]
+            elif t in (EXITED, ERROR):
+                return t, p
+        return None
+
+    def type_(text):
+        agent.send(TERMINAL_INPUT, struct.pack("<I", rid) + s(text))
+
+    type_("echo he''llo $PLUMA_TEST; stty size\n")
+    until(b"24 80")
+    check(b"hello yes" in seen and b"24 80" in seen, "terminal: the shell's output, the variables, its size")
+    agent.send(TERMINAL_RESIZE, struct.pack("<III", rid, 30, 100))
+    type_("stty size\n")
+    until(b"30 100")
+    check(b"30 100" in seen, "terminal: resized")
+    [(t, p)] = agent.request(TERMINAL_STATE, struct.pack("<I", rid))
+    r = Payload(p)
+    program, where, others = r.str(), r.str(), r.take("<B")
+    check(t == TERMINAL_STATE_REPLY and program in (b"sh", b"bash", b"dash") and os.path.realpath(where.decode()) == folder
+          and others == 0, f"terminal: the shell in front, in its folder ({program.decode()} in {where.decode()})")
+    type_("cd .. && sleep 30\n")
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        [(t, p)] = agent.request(TERMINAL_STATE, struct.pack("<I", rid))
+        r = Payload(p)
+        program, where, others = r.str(), r.str(), r.take("<B")
+        if program == b"sleep":
+            break
+        time.sleep(0.1)
+    check(program == b"sleep" and others == 1 and os.path.realpath(where.decode()) == root,
+          f"terminal: a command in front, where it runs ({program.decode()} in {where.decode()})")
+    start = time.time()
+    agent.send(CANCEL, struct.pack("<I", rid))
+    end = until(b"\0never", timeout=10)
+    check(end is not None and end[0] == EXITED and time.time() - start < 5, "terminal: hung up")
+    [(t, p)] = agent.request(TERMINAL_STATE, struct.pack("<I", rid))
+    check(t == TERMINAL_STATE_REPLY and Payload(p).str() == b"", "terminal: gone once it ended")
+
+    rid = agent.send(OPEN_TERMINAL, s(f"{root}/not-there") + struct.pack("<III", 24, 80, 0))
+    seen = b""
+    type_("pwd; exit 3\n")
+    end = until(b"\0never", timeout=10)
+    started, code = struct.unpack("<Bi", end[1]) if end and end[0] == EXITED else (0, 0)
+    check(end is not None and end[0] == EXITED and started == 1 and code == 3, f"terminal: its exit code ({code})")
+    check(os.path.expanduser("~").encode() in seen, "terminal: a folder not there: the home folder")
 
 
 def test_errors(agent):
