@@ -2,6 +2,8 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+- **Memory:** a git repository is let go, with what watches its files, once no window, side bar or blame uses it any more (before, every one opened stayed until PlumaCode quit).
+
 ## 3.12.0
 
 Files in the tree: make, rename, move, copy, duplicate and delete them, and undo it.
