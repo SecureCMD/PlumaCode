@@ -49,9 +49,6 @@ public:
     // TM-02: what the context menu offers besides copying and pasting (where the terminal goes).
     void setMenuExtras(std::function<void(QMenu*)> extras) { menuExtras_ = std::move(extras); }
 
-    // The 16 ANSI colours of a light or dark theme (VS Code's).
-    static std::array<quint32, 16> ansiColours(bool dark);
-
 signals:
     void titleChanged(const QString& title);
 

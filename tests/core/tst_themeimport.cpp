@@ -91,6 +91,30 @@ private slots:
         QVERIFY(!Theme::fromJsonc(R"({ "editor": { "brackets": ["#12"] } })", &error));
     }
 
+    // TM-04: the terminal's colours, from VS Code's; what is not given, the editor's and the
+    // default ANSI colours.
+    void terminalColours() {
+        const QByteArray json = R"({ "type": "dark", "colors": { "editor.background": "#101010",
+            "editor.foreground": "#EEEEEE", "terminal.foreground": "#C0C0C0", "terminal.ansiRed": "#FF0001",
+            "terminal.ansiBrightCyan": "#00FFFE", "terminal.selectionBackground": "#FFFFFF80" } })";
+        QString error;
+        const auto text = plumacode::themeimport::convert(json, QStringLiteral("Shell"), &error);
+        QVERIFY2(text, qPrintable(error));
+        const auto theme = Theme::fromJsonc(*text, &error);
+        QVERIFY2(theme, qPrintable(error + QString::fromUtf8(*text)));
+        QCOMPARE(theme->terminalForeground(), plumacode::Rgb(0xC0C0C0));
+        QCOMPARE(theme->terminalBackground(), plumacode::Rgb(0x101010));  // the editor's
+        QCOMPARE(theme->terminalSelection(), plumacode::Rgb(0x888888));   // over the background
+        QCOMPARE(theme->terminalAnsi()[1], plumacode::Rgb(0xFF0001));
+        QCOMPARE(theme->terminalAnsi()[14], plumacode::Rgb(0x00FFFE));
+        QCOMPARE(theme->terminalAnsi()[2], Theme::defaultAnsi(true)[2]);
+        // The DOS theme: the prompt's grey on black, the VGA colours.
+        QCOMPARE(Theme::dos().terminalBackground(), plumacode::Rgb(0x000000));
+        QCOMPARE(Theme::dos().terminalAnsi()[3], plumacode::Rgb(0xAA5500));
+        QVERIFY(!Theme::fromJsonc(R"({ "terminal": { "red": "red" } })", &error));
+        QVERIFY(error.contains(QLatin1String("red")));
+    }
+
     // T-20: every theme that comes with PlumaCode loads, with its name and kind; and its
     // resource is listed (a file left out of the list, or a name wrong, fails here).
     void bundledThemes() {
