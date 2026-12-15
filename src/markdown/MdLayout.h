@@ -65,6 +65,9 @@ public:
     // MD-07: the placeholder of a blocked remote image at `point`; clicking it allows them.
     bool remoteImageAt(const QPointF& point) const;
     void setRemoteImagesAllowed(bool allowed) { images_->setRemoteAllowed(allowed); }
+    // TB-09: tables wrap their cells unless their options say "nowrap".
+    void setTablesWrapByDefault(bool on);
+    bool tablesWrapByDefault() const { return tablesWrap_; }
     // Fonts, colours, line spacing and content width (MD-05).
     void setTheme(const plumacode::Theme& theme);
     const plumacode::Theme& theme() const { return theme_; }
@@ -118,8 +121,16 @@ public:
         int row = -1;
         int column = -1;
         int border = -1;  // the column whose right border is under the point (to resize it), or -1
+        // TB-10: the point is at the left of the row (to select rows), or at the top of the
+        // header (to select columns).
+        bool rowEdge = false;
+        bool columnEdge = false;
         bool valid() const { return first >= 0; }
     };
+    // TB-10: whole rows or columns selected, a rectangle of cells drawn as selected.
+    using CellRange = table::CellRange;
+    void setCellSelection(const CellRange& range, const QColor& background);
+    CellRange cellSelection() const { return cellSelection_; }
     TableHit tableAt(const QPointF& point) const;
     QRectF tableRect(int first) const;  // the grid, in document coordinates
     QList<qreal> tableColumnWidths(int first) const;
@@ -267,6 +278,10 @@ private:
     ParseOptions options_;
 
     qreal viewportWidth_ = 800;
+
+    bool tablesWrap_ = false;  // TB-09
+    CellRange cellSelection_;  // TB-10
+    QColor cellSelectionBg_;
     int activeFrom_ = -1;
     int activeTo_ = -1;
     int caret_ = -1;

@@ -173,6 +173,9 @@
         // Where pasted or dropped images are saved: a folder next to the document, or an
         // absolute path. The link in the text is relative to the document.
         "attachmentsFolder": "attachments",
+        // Wrap long text in the cells of every table, rows growing to show it. A table can
+        // still say otherwise from its menu (Wrap Text in Cells).
+        "wrapTables": false,
     },
 
     // Folders on other machines over SSH (File > Connect to Server…).

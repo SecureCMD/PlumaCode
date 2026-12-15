@@ -5377,6 +5377,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Column %1</source>
         <translation>Columna %1</translation>
     </message>
+    <message>
+        <source>Tables</source>
+        <translation>Tablas</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -9513,6 +9517,34 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Dark Preview</source>
         <translation>Vista previa oscura</translation>
+    </message>
+    <message>
+        <source>Wrap Text in All Tables</source>
+        <translation>Ajustar el texto en todas las tablas</translation>
+    </message>
+    <message>
+        <source>Delete Rows</source>
+        <translation>Eliminar filas</translation>
+    </message>
+    <message>
+        <source>Delete Columns</source>
+        <translation>Eliminar columnas</translation>
+    </message>
+    <message>
+        <source>Select Row</source>
+        <translation>Seleccionar fila</translation>
+    </message>
+    <message>
+        <source>Select Column</source>
+        <translation>Seleccionar columna</translation>
+    </message>
+    <message>
+        <source>Sort Rows by This Column, A to Z</source>
+        <translation>Ordenar las filas por esta columna, de la A a la Z</translation>
+    </message>
+    <message>
+        <source>Sort Rows by This Column, Z to A</source>
+        <translation>Ordenar las filas por esta columna, de la Z a la A</translation>
     </message>
 </context>
 <context>

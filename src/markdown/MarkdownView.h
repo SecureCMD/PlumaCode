@@ -55,6 +55,8 @@ public:
     // MD-10: pasted images are saved in this folder, relative to the document (default
     // "attachments"), and linked from the text.
     void setAttachmentsFolder(const QString& folder) { attachmentsFolder_ = folder; }
+    // TB-09: tables wrap the text in their cells unless their options say otherwise.
+    void setTablesWrapByDefault(bool on);
     QString attachmentsFolder() const { return attachmentsFolder_; }
 
     // The document text exactly as it will be saved ('\n' line endings). Unlike
@@ -105,10 +107,24 @@ public:
     QMenu* createTableMenu(int first, int row, int column, QWidget* parent);
     // Moves the caret to a cell; `select` selects its text.
     void goToTableCell(int first, int row, int column, bool select);
+    // TB-10: whole rows or columns selected (also with the mouse: at the left of a row, at the
+    // top of a column). Copy gives their cells as tab-separated text; Delete, Backspace and Cut
+    // empty them. Anything else that moves the caret ends the selection.
+    void selectTableRows(int first, int from, int to);
+    void selectTableColumns(int first, int from, int to);
+    table::CellRange tableCellSelection() const;
+    // TB-10: the body rows ordered by the text of `column` (numbers by value, letters without
+    // case); empty cells last.
+    void sortTableRows(int first, int column, bool descending);
+    // Cut and Copy as the Edit menu does them: selected cells by themselves, the pipes kept.
+    void cutText();
+    void copyText();
 
 signals:
     // Cmd/Ctrl+click on a link (MD-08). `url` is as written in the document.
     void linkActivated(const QString& url);
+    // TB-09: the table menu's "Wrap Text in All Tables" (a setting, for the window to write).
+    void tablesWrapByDefaultRequested(bool on);
     // MD-07: the user chose to load remote images always, not only in this document.
     void remoteImagesAlwaysRequested();
     // MD-18: the appearance button was clicked.
@@ -125,6 +141,7 @@ protected:
     bool viewportEvent(QEvent* event) override;
     bool canInsertFromMimeData(const QMimeData* source) const override;
     void insertFromMimeData(const QMimeData* source) override;
+    QMimeData* createMimeDataFromSelection() const override;
     void changeEvent(QEvent* event) override;
 
 private:
@@ -143,6 +160,9 @@ private:
     void leaveTable(int first, bool down, bool keepAnchor);
     void replaceLine(QTextCursor& cursor, int blockNumber, const QString& text);
     void showTableButton(int first);
+    void selectTableCells(int first, int row0, int row1, int column0, int column1);
+    void endCellSelection();
+    bool emptySelectedCells();
     QPointF documentPosition(const QPointF& viewportPosition) const;
 
     MdLayout* layout_ = nullptr;
@@ -150,6 +170,12 @@ private:
     bool followSystemTheme_ = true;
     QString filePath_;
     QString attachmentsFolder_ = QStringLiteral("attachments");
+    // TB-10: whole rows or columns selected, and from where (Shift+click and dragging extend).
+    table::CellRange cells_;
+    bool cellRows_ = false;  // rows (else columns)
+    int cellAnchor_ = -1;
+    bool cellDrag_ = false;
+    bool settingCells_ = false;
     // Resizing a column by dragging its right border.
     int dragTable_ = -1;
     int dragBorder_ = -1;

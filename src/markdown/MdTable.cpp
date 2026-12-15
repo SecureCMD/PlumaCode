@@ -46,6 +46,8 @@ std::optional<Options> parseOptions(const QString& line) {
     for (const QString& word : m.captured(1).split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts)) {
         if (word == QLatin1String("wrap")) {
             options.wrap = true;
+        } else if (word == QLatin1String("nowrap")) {
+            options.noWrap = true;
         } else if (word.startsWith(QLatin1String("widths="))) {
             for (const QString& w : word.mid(7).split(u',')) {
                 bool ok = false;
@@ -64,6 +66,7 @@ std::optional<Options> parseOptions(const QString& line) {
 QString optionsLine(const Options& options, const QString& prefix) {
     QString line = prefix + QStringLiteral("<!-- plumacode:table");
     if (options.wrap) line += QStringLiteral(" wrap");
+    else if (options.noWrap) line += QStringLiteral(" nowrap");
     if (!options.widths.isEmpty()) {
         QStringList widths;
         for (double w : options.widths) widths.append(number(w));
