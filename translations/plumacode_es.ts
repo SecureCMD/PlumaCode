@@ -5362,6 +5362,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Cerrado</translation>
     </message>
     <message>
+        <source>%1, large file view</source>
+        <translation>%1, vista de archivos grandes</translation>
+    </message>
+    <message>
         <source>&amp;Insert Table</source>
         <translation>In&amp;sertar tabla</translation>
     </message>
