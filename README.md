@@ -174,6 +174,7 @@ it holds in memory, such as a minified JSON, has one); text that is not UTF-8 sh
 
 The status bar shows which of the two a text document is in, **Editor | Large File**, and a
 click on the other half takes it there (as Ctrl+K L does), keeping the caret and the selection.
+The tab of a document in the large file view is marked with ▤.
 Unsaved changes go across too, and undo at the start goes back to the view they came from. Going
 to the code editor with a line too long for it asks first.
 
