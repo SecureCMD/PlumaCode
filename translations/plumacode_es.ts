@@ -8753,6 +8753,78 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>Spaces and tabs</source>
         <translation>Espacios y tabuladores</translation>
     </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Cursor</source>
+        <translation>Cursor</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>Negro</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Rojo</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Verde</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Amarillo</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Azul</translation>
+    </message>
+    <message>
+        <source>Magenta</source>
+        <translation>Magenta</translation>
+    </message>
+    <message>
+        <source>Cyan</source>
+        <translation>Cian</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Blanco</translation>
+    </message>
+    <message>
+        <source>Bright black</source>
+        <translation>Negro brillante</translation>
+    </message>
+    <message>
+        <source>Bright red</source>
+        <translation>Rojo brillante</translation>
+    </message>
+    <message>
+        <source>Bright green</source>
+        <translation>Verde brillante</translation>
+    </message>
+    <message>
+        <source>Bright yellow</source>
+        <translation>Amarillo brillante</translation>
+    </message>
+    <message>
+        <source>Bright blue</source>
+        <translation>Azul brillante</translation>
+    </message>
+    <message>
+        <source>Bright magenta</source>
+        <translation>Magenta brillante</translation>
+    </message>
+    <message>
+        <source>Bright cyan</source>
+        <translation>Cian brillante</translation>
+    </message>
+    <message>
+        <source>Bright white</source>
+        <translation>Blanco brillante</translation>
+    </message>
 </context>
 <context>
     <name>UrlRequest</name>

@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Terminal colours from the theme:** the terminal takes its background, text, cursor, selection and 16 ANSI colours from the theme (a `"terminal"` section; the Theme Editor lists them). The 21 themes that come with PlumaCode have their authors' terminal colours, imported VS Code themes bring theirs, and the DOS theme is the prompt's light grey on black with the VGA colours.
+
 ## 3.12.0
 
 Files in the tree: make, rename, move, copy, duplicate and delete them, and undo it.

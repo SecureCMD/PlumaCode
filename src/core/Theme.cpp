@@ -327,6 +327,20 @@ std::optional<Theme> Theme::fromJsonc(const QByteArray& jsonc, QString* error, c
         }
     }
 
+    // TM-04: the terminal's colours, each one on its own.
+    const QJsonObject term = root.value(QLatin1StringView("terminal")).toObject();
+    auto optional = [&r, &term](const char* key, std::optional<Rgb>& out) {
+        if (!term.contains(QLatin1StringView(key))) return;
+        Rgb c = 0;
+        r.color(term, key, c);
+        out = c;
+    };
+    optional("background", theme.terminal.background);
+    optional("foreground", theme.terminal.foreground);
+    optional("cursor", theme.terminal.cursor);
+    optional("selection", theme.terminal.selection);
+    for (size_t i = 0; i < 16; ++i) optional(ansiNames()[i], theme.terminal.ansi[i]);
+
     const QJsonObject md = root.value(QLatin1StringView("markdown")).toObject();
     Markdown& m = theme.markdown;
     r.string(md, "fontFamily", m.fontFamily);
@@ -363,6 +377,28 @@ std::optional<Theme> Theme::load(const QString& path, QString* error, std::optio
         return std::nullopt;
     }
     return fromJsonc(file.readAll(), error, nullptr, systemDark);
+}
+
+const std::array<const char*, 16>& Theme::ansiNames() {
+    static const std::array<const char*, 16> names = {
+        "black",       "red",       "green",       "yellow",       "blue",       "magenta",       "cyan",       "white",
+        "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"};
+    return names;
+}
+
+std::array<Rgb, 16> Theme::defaultAnsi(bool dark) {
+    if (dark)
+        return {0x000000, 0xCD3131, 0x0DBC79, 0xE5E510, 0x2472C8, 0xBC3FBC, 0x11A8CD, 0xE5E5E5,
+                0x666666, 0xF14C4C, 0x23D18B, 0xF5F543, 0x3B8EEA, 0xD670D6, 0x29B8DB, 0xE5E5E5};
+    return {0x000000, 0xCD3131, 0x00BC00, 0x949800, 0x0451A5, 0xBC05BC, 0x0598BC, 0x555555,
+            0x666666, 0xCD3131, 0x14CE14, 0xB5BA00, 0x0451A5, 0xBC05BC, 0x0598BC, 0xA5A5A5};
+}
+
+std::array<Rgb, 16> Theme::terminalAnsi() const {
+    std::array<Rgb, 16> colours = defaultAnsi(dark);
+    for (size_t i = 0; i < 16; ++i)
+        if (terminal.ansi[i]) colours[i] = *terminal.ansi[i];
+    return colours;
 }
 
 bool markdownIsDark(const Theme& theme) {
