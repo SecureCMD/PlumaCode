@@ -11,6 +11,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Servers:** a file still being read from a server when its tab is closed is stopped there, not read to its end.
 - **Terminal on a server:** in a folder opened over SSH, a terminal runs the shell on the server, over the same connection, starting in the folder. The folder's tasks are the server's too: Configure Tasks makes the file there and they run in terminals there.
 - **Hex view:** a trackpad scrolls it smoothly, by pixels, as the editor and the large file view already did.
+- **Ctrl+Tab:** the order of use of the documents comes back with the session, and the recent files already closed are listed after the open ones, to open again.
 
 ## 3.12.0
 
