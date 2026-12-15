@@ -10,6 +10,7 @@
 #include <QSet>
 
 #include "core/Jsonc.h"
+#include "remote/RemotePath.h"
 
 namespace tasks {
 
@@ -110,6 +111,13 @@ QList<Task> parse(const QByteArray& jsonc, QStringList* problems, const QString&
 
 QString directoryOf(const Task& task, const QString& folder) {
     if (task.cwd.isEmpty()) return folder;
+    // TK-03: a folder on a server: the path there ("~" is the server's home, which the agent knows).
+    if (const auto remote = plumacode::remote::parse(folder)) {
+        const QString& cwd = task.cwd;
+        if (cwd == QLatin1String("~") || cwd.startsWith(QLatin1String("~/")) || cwd.startsWith(u'/'))
+            return plumacode::remote::join(remote->destination, cwd.startsWith(u'~') ? cwd : QDir::cleanPath(cwd));
+        return plumacode::remote::join(remote->destination, QDir::cleanPath(remote->path + u'/' + cwd));
+    }
     QString cwd = task.cwd;
     if (cwd == QLatin1String("~") || cwd.startsWith(QLatin1String("~/"))) cwd = QDir::homePath() + cwd.mid(1);
     return QDir::cleanPath(QDir(folder).absoluteFilePath(cwd));

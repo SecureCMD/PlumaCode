@@ -375,7 +375,8 @@ endif()
 # Linux; Windows (ConPTY) later.
 if(NOT WIN32)
     include("${PROJECT_SOURCE_DIR}/cmake/Libvterm.cmake")
-    target_sources(plumaapp PRIVATE terminal/Pty.h terminal/Pty.cpp terminal/TerminalSession.h terminal/TerminalSession.cpp
+    target_sources(plumaapp PRIVATE terminal/Pty.h terminal/Pty.cpp terminal/RemotePty.h terminal/RemotePty.cpp
+                                    terminal/TerminalSession.h terminal/TerminalSession.cpp
                                     terminal/TerminalView.h terminal/TerminalView.cpp
                                     terminal/Terminals.h terminal/Terminals.cpp)
     target_link_libraries(plumaapp PRIVATE plumacode_vterm)

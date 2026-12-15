@@ -298,6 +298,11 @@ the 16 ANSI colours, `"red"` to `"brightWhite"`), taken from a VS Code theme's `
 colours when it is imported; the themes that come with PlumaCode have their own, and the DOS theme
 is the prompt's grey on black. macOS and Linux for now.
 
+In a folder on a server (over SSH), a terminal runs the shell **there**, as a login shell, over
+the same connection as the folder: the agent opens it on the server, so nothing else needs
+setting up. It starts in the folder, and closing it, or quitting, hangs it up. If the connection
+drops, the terminal says so and keeps its text.
+
 **Find** (Cmd/Ctrl+F with the focus in a terminal, or **Find…** in its right-click menu) looks
 through the scrollback and the screen: every match is marked, the newest is selected, and Enter
 goes up to older ones (Shift+Enter down, round at either end; Cmd+G and Cmd+Shift+G on macOS, F3
@@ -330,7 +335,9 @@ stays open when the command ends, with its output. The focus stays where it was.
 (`Ctrl` is Command on macOS, as in `keybindings.jsonc`). `"cwd"` is where it runs, relative to
 the folder or absolute; `"platform"` (`"macos"`, `"windows"`, `"linux"` or a list) keeps a task
 to some systems. The file is read again when it changes, and its problems are shown in the
-window.
+window. In a folder on a server the tasks are the server's: they run in terminals there, and the
+file is read again when it is saved in PlumaCode (changed otherwise, when the folder is opened
+again).
 
 The tasks are in the command palette too (`Run Task: Server`), and **Terminal → Run Last Task**
 (Ctrl+F5, Command+F5 on macOS) runs again the one run last.
@@ -884,6 +891,7 @@ for macOS next to it; commit the results.
 | `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session; the entropy map, statistics and strings; what a screen reader hears; a PNG's structure in the tree and on the bytes; a base address, following pointers back and forth; bits typed one at a time, byte colours, the bytes changed since saving; converting into a new document, XOR keys and their window, inserting files, saving the selection, patches made and applied; Intel HEX opened at its address and exported as S-records; character tables in the text column, find and the session, relative search and its window; the bytes as an image in each mode, clicks and edits; two files aligned (runs one by one from either side, scrolling through the alignment, aligning again after an edit, offset by offset over the limit); the disassembly tab (an executable from its entry point, an architecture chosen, Go to Target with and without a base address); YARA rules over the file and the selection, their window and the bookmarks of their matches; templates of one's own from the window's folders (by their magic), by hand, and with errors |
 | `tst_remotewindow` (HX-21) | A large binary file on a server read as it is shown: blocks asked for and arriving, editing reading the rest, saving, reloading, finding after reading it all |
 | `tst_remotewindow` (FT-03) | Files and folders of this machine copied into a server's folder (a taken name gets "copy"), and undone after asking |
+| `tst_remotewindow` (TM-05, TK-03) | A terminal in a server's folder: the shell there, what is typed, its size, what runs in it and where (from the agent), Control+C and its end; the folder's tasks: Configure Tasks making the file on the server, read again when saved, a task run in a terminal there in its own folder |
 | `tst_hextools` | The hex editor's tools: binary alignment (insertions, deletions and changes at random cover both files in order; periodic data; 32 MB in a moment; cancelling); the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
 | `tst_hexcodecs` | Decompressing data other programs made (zlib, deflate, gzip, xz, LZMA), cut short and damaged; every codec both ways; output limits against small files that expand hugely; IPS patches (run-length records, truncation, the "EOF" offset) and BPS ones (from a buffer with moved bytes, random changes, the wrong original, damage); XOR keys of one byte and from known text; disassembly in every architecture (all bytes covered, jump and call targets) and the test's own executable from its entry point; Intel HEX and S-record read (Wikipedia's examples, extended addresses, gaps, errors by line) and written; character tables and relative search across blocks |
 | `tst_svgcss` | SVG rewritten so that Qt draws it as a browser does: CSS custom properties with fallbacks and nesting, light and dark `prefers-color-scheme` styles, colours with alpha as an opacity, `feDropShadow` expanded, stray `<clipPath>`s into `<defs>`, simple class rules into each element's style; plain SVG untouched |

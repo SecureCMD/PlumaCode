@@ -21,6 +21,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QPointer>
 #include <QElapsedTimer>
 #include <QTreeView>
 #include <QTreeWidget>
@@ -35,9 +36,15 @@
 #include "editor/EditorView.h"
 #include "editor/TextTarget.h"
 #include "remote/Connection.h"
+#include "fs/Paths.h"
 #include "remote/RemotePath.h"
 #include "search/FileIndexer.h"
 #include "ui/DocumentTab.h"
+#ifdef PLUMACODE_TERMINAL
+#include "terminal/TerminalSession.h"
+#include "terminal/TerminalView.h"
+#include "terminal/Terminals.h"
+#endif
 #include "ui/FindInFilesPanel.h"
 #include "ui/InfoBar.h"
 #include "ui/MainWindow.h"
@@ -107,6 +114,7 @@ private slots:
         QVERIFY(writeFile(ssh, readFile(QStringLiteral(FAKE_SSH_PATH))));
         QFile::setPermissions(ssh, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         qputenv("FAKE_SSH_LOG", tmp_.filePath(QStringLiteral("ssh.log")).toLocal8Bit());
+        qputenv("SHELL", "/bin/sh");  // TM-05: the server's shell, without the user's start-up files
 
         // The windows take ssh and the agents' folder from the settings; where the agents come
         // from is not a setting.
@@ -608,6 +616,74 @@ private slots:
         QVERIFY(QFileInfo::exists(root_ + QStringLiteral("/src/main.cpp")));
         QVERIFY(!bar->canUndo());
     }
+
+#ifdef PLUMACODE_TERMINAL
+    // TM-05: a terminal in a server's folder runs the shell there: its output, what is typed,
+    // its size, what runs in it and where, and its end.
+    void terminalOnTheServer() {
+        Window w;
+        w.resize(900, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFolder(remote()));
+        QTRY_VERIFY_WITH_TIMEOUT(w.sideBar()->indexOf(remote(QStringLiteral("src"))).isValid(), kTimeout);
+        plumacode::TerminalView* view = w.terminals()->newTerminal();
+        QVERIFY(view);
+        plumacode::TerminalSession* s = view->session();
+        QCOMPARE(s->directory(), remote());
+        QVERIFY(s->isRunning());
+        auto all = [s] { return s->text(-s->scrollbackLines(), 0, s->rows() - 1, s->columns()); };
+        s->sendText(QStringLiteral("cd src; echo re''mote $TERM_PROGRAM\r"));
+        QTRY_VERIFY2_WITH_TIMEOUT(all().contains(QStringLiteral("remote PlumaCode")), qPrintable(all()), kTimeout);
+        // Its size, there too.
+        s->resize(13, 57);
+        s->sendText(QStringLiteral("stty size\r"));
+        QTRY_VERIFY2_WITH_TIMEOUT(all().contains(QStringLiteral("13 57")), qPrintable(all()), kTimeout);
+        // What runs, and where (the agent says).
+        s->sendText(QStringLiteral("sleep 30\r"));
+        QTRY_COMPARE_WITH_TIMEOUT(s->foregroundProgram(), QStringLiteral("sleep"), kTimeout);
+        QVERIFY(s->busy());
+        QVERIFY2(s->currentDirectory().endsWith(QStringLiteral("/src")), qPrintable(s->currentDirectory()));
+        QVERIFY(plumacode::paths::isRemote(s->currentDirectory()));
+        // Control+C, and the shell's end closes the terminal.
+        s->sendText(QStringLiteral("c"), 4);
+        QTRY_VERIFY_WITH_TIMEOUT(!s->busy(), kTimeout);
+        QPointer<plumacode::TerminalView> watched = view;
+        s->sendText(QStringLiteral("exit\r"));
+        QTRY_VERIFY_WITH_TIMEOUT(!watched, kTimeout);
+    }
+
+    // TK-03: a server's folder has its tasks: Configure Tasks makes the file there, saved in the
+    // window they are read again, and a task runs in a terminal there, in its folder.
+    void tasksOnTheServer() {
+        Window w;
+        w.resize(900, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFolder(remote()));
+        QTRY_VERIFY_WITH_TIMEOUT(w.sideBar()->indexOf(remote(QStringLiteral("src"))).isValid(), kTimeout);
+        w.commands().action(QStringLiteral("configure_tasks"))->trigger();
+        const QString file = root_ + QStringLiteral("/.plumacode/tasks.jsonc");
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(file), kTimeout);
+        QTRY_VERIFY_WITH_TIMEOUT(w.currentDocument() && w.currentDocument()->path() == remote(QStringLiteral(".plumacode/tasks.jsonc")), kTimeout);
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(loaded(tab));
+        const QByteArray tasks = R"js([{ "name": "Where", "command": "echo ran-in-$(basename $(pwd))", "cwd": "src" }])js";
+        tab->editor()->send(SCI_SETTEXT, 0, reinterpret_cast<sptr_t>(tasks.constData()));
+        w.commands().action(QStringLiteral("save"))->trigger();
+        QTRY_COMPARE_WITH_TIMEOUT(readFile(file), tasks, kTimeout);
+        QAction* action = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((action = w.findChild<QAction*>(QStringLiteral("task:Where"))), kTimeout);
+        action->trigger();
+        plumacode::TerminalView* view = w.terminals()->taskTerminal(QStringLiteral("Where"));
+        QVERIFY(view);
+        plumacode::TerminalSession* s = view->session();
+        auto all = [s] { return s->text(-s->scrollbackLines(), 0, s->rows() - 1, s->columns()); };
+        QTRY_VERIFY2_WITH_TIMEOUT(all().contains(QStringLiteral("ran-in-src")), qPrintable(all()), kTimeout);
+        QVERIFY(QFile::remove(file));
+        QVERIFY(QDir(root_ + QStringLiteral("/.plumacode")).removeRecursively());
+    }
+#endif
 
     void cleanupTestCase() {
         for (Connection* c : Connection::all()) c->close();
