@@ -677,6 +677,7 @@ private:
     std::optional<QByteArray> tasksContent_;  // and what it had (none: no file)
     QString lastTask_;  // TK-02: the one run last, for Run Last Task
     void loadTasks();
+    void tasksRead(const QString& path, const std::optional<QByteArray>& content, const QString& readError);
     void updateLastTaskAction();
     void fillTasksMenu(QMenu* menu);
     void configureTasks();

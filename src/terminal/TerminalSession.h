@@ -21,7 +21,7 @@ struct VTermScreen;
 
 namespace plumacode {
 
-class Pty;
+class PtyBase;
 
 class TerminalSession : public QObject {
     Q_OBJECT
@@ -116,7 +116,7 @@ private:
     void feed(const QByteArray& bytes);
     void notify();
 
-    Pty* pty_ = nullptr;
+    PtyBase* pty_ = nullptr;  // here (Pty) or on a server (RemotePty, TM-05)
     VTerm* vt_ = nullptr;
     VTermScreen* screen_ = nullptr;
     int rows_ = 24;

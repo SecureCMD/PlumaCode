@@ -47,7 +47,7 @@ struct CStrings {
 
 }  // namespace
 
-Pty::Pty(QObject* parent) : QObject(parent) {}
+Pty::Pty(QObject* parent) : PtyBase(parent) {}
 
 Pty::~Pty() {
     if (pid_ > 0 && !finished_) {

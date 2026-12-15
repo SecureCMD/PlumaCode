@@ -9,6 +9,8 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Links in the terminal:** Cmd-click (Ctrl-click on Windows and Linux) a file name in a terminal to open it in the editor, at its line and column when they come with it (`src/main.cpp:12:5`, `main.cpp(12,5)`, Python's tracebacks), or a web address to open it in the browser. Holding the key underlines them.
 - **Memory:** a git repository is let go, with what watches its files, once no window, side bar or blame uses it any more (before, every one opened stayed until PlumaCode quit).
 - **Servers:** a file still being read from a server when its tab is closed is stopped there, not read to its end.
+- **Terminal on a server:** in a folder opened over SSH, a terminal runs the shell on the server, over the same connection, starting in the folder. The folder's tasks are the server's too: Configure Tasks makes the file there and they run in terminals there.
+- **Hex view:** a trackpad scrolls it smoothly, by pixels, as the editor and the large file view already did.
 
 ## 3.12.0
 

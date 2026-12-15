@@ -5346,16 +5346,16 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Configurar tareas</translation>
     </message>
     <message>
-        <source>Tasks belong to a folder of this computer: open one first (File &gt; Open Folder).</source>
-        <translation>Las tareas son de una carpeta de este ordenador: abre una primero (Archivo &gt; Abrir carpeta).</translation>
-    </message>
-    <message>
         <source>%1 could not be made: %2</source>
         <translation>No se pudo crear %1: %2</translation>
     </message>
     <message>
         <source>Run Last T&amp;ask</source>
         <translation>&amp;Repetir la última tarea</translation>
+    </message>
+    <message>
+        <source>Tasks belong to a folder: open one first (File &gt; Open Folder).</source>
+        <translation>Las tareas son de una carpeta: abre una primero (Archivo &gt; Abrir carpeta).</translation>
     </message>
 </context>
 <context>
@@ -8982,6 +8982,17 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>The server could not search.</source>
         <translation>El servidor no pudo buscar.</translation>
+    </message>
+</context>
+<context>
+    <name>plumacode::RemotePty</name>
+    <message>
+        <source>%1 is not a folder on a server.</source>
+        <translation>%1 no es una carpeta de un servidor.</translation>
+    </message>
+    <message>
+        <source>The shell could not start on %1.</source>
+        <translation>El shell no ha podido arrancar en %1.</translation>
     </message>
 </context>
 <context>
