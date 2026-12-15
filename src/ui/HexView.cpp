@@ -13,8 +13,10 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QToolTip>
+#include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
 
 #include "editor/PixelFonts.h"
 
@@ -720,7 +722,63 @@ void HexView::resizeEvent(QResizeEvent* event) {
 }
 
 void HexView::scrollContentsBy(int, int) {
+    // Moved by the scroll bar, the keys or the caret: whole rows again.
+    if (!settingSmooth_) endSmoothScroll();
     viewport()->update();
+}
+
+void HexView::setSmoothScrolling(bool on) {
+    smoothScrolling_ = on;
+    if (!on) endSmoothScroll();
+}
+
+void HexView::scrollByPixels(double pixels) {
+    QScrollBar* bar = verticalScrollBar();
+    const int lineHeight = layout_.lineHeight;
+    double offset = offset_ + pixels;
+    int row = bar->value();
+    while (offset >= lineHeight && row < bar->maximum()) {
+        ++row;
+        offset -= lineHeight;
+    }
+    while (offset < 0 && row > 0) {
+        --row;
+        offset += lineHeight;
+    }
+    // At either end, nothing past it.
+    if (offset < 0 || row >= bar->maximum()) offset = 0;
+    offset_ = std::min(offset, double(lineHeight - 1));
+    settingSmooth_ = true;
+    bar->setValue(row);
+    settingSmooth_ = false;
+    applyScrollOffset();
+    viewport()->update();
+}
+
+void HexView::applyScrollOffset() {
+    // As the editor and the large file view: the viewport a row taller, moved up.
+    const int top = int(std::lround(offset_));
+    setViewportMargins(0, -top, 0, offset_ > 0 ? -(layout_.lineHeight - top) : 0);
+    if (offset_ > 0)
+        for (QWidget* w : findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
+            if (w->objectName().startsWith(QLatin1String("qt_scrollarea_"))) w->raise();
+}
+
+void HexView::endSmoothScroll() {
+    if (offset_ == 0) return;
+    offset_ = 0;
+    applyScrollOffset();
+}
+
+void HexView::wheelEvent(QWheelEvent* event) {
+    if (smoothScrolling_ && !event->pixelDelta().isNull() && std::abs(event->angleDelta().y()) >= std::abs(event->angleDelta().x()) &&
+        !(event->modifiers() & Qt::ControlModifier)) {
+        scrollByPixels(-event->pixelDelta().y());
+        event->accept();
+        return;
+    }
+    endSmoothScroll();
+    QAbstractScrollArea::wheelEvent(event);
 }
 
 // --- Painting -----------------------------------------------------------------------------
