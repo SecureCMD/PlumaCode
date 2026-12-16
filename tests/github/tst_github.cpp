@@ -156,6 +156,15 @@ private slots:
         QVERIFY(repo);
         QCOMPARE(remote, QStringLiteral("fork"));
         QVERIFY(!repoOfRemotes(QStringLiteral("lab\tgit@gitlab.com:o/r.git (fetch)\n")));
+        // GH-09: from `git config --get-regexp '^remote\..*\.url$'`, remote names with dots too.
+        repo = repoOfConfig(QStringLiteral("remote.lab.url git@gitlab.com:o/r.git\nremote.my.fork.url https://github.com/me/r.git\n"), &remote);
+        QVERIFY(repo);
+        QCOMPARE(repo->fullName(), QStringLiteral("me/r"));
+        QCOMPARE(remote, QStringLiteral("my.fork"));
+        repo = repoOfConfig(QStringLiteral("remote.my.fork.url https://github.com/me/r.git\nremote.origin.url git@github.com:o/r.git\n"), &remote);
+        QCOMPARE(repo->fullName(), QStringLiteral("o/r"));
+        QCOMPARE(remote, QStringLiteral("origin"));
+        QVERIFY(!repoOfConfig(QStringLiteral("remote.lab.url git@gitlab.com:o/r.git\n")));
     }
 
     void readsAPull() {

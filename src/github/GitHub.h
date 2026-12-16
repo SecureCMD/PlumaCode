@@ -45,6 +45,9 @@ std::optional<Repo> parseRemoteUrl(const QString& url);
 // From `git remote -v`: the repository of "origin", or else of the first remote on GitHub;
 // `remote` gets its name.
 std::optional<Repo> repoOfRemotes(const QString& remoteVerbose, QString* remote = nullptr);
+// The same from `git config --get-regexp '^remote\..*\.url$'` ("remote.origin.url URL"): the URLs
+// as configured, not as url.*.insteadOf rewrites them.
+std::optional<Repo> repoOfConfig(const QString& remoteUrls, QString* remote = nullptr);
 
 struct PullRequest {
     int number = 0;

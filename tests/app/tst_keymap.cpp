@@ -144,7 +144,7 @@ private slots:
                                   // TK-01: once, to make the file.
                                   QStringLiteral("configure_tasks"),
                                   // TB-11: from the menu or the palette.
-                                  QStringLiteral("insert_table")};
+                                  QStringLiteral("insert_table"), QStringLiteral("git_pull_request_comments")};
         for (const CommandRegistry::Command& c : w.commands().commands()) {
             if (keyless.contains(c.id)) continue;
             if (c.id == QLatin1String("exit") && Keymap::currentPlatform() == QLatin1String("windows")) continue;
