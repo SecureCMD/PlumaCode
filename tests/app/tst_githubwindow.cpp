@@ -7,10 +7,15 @@
 // replying, closing; commenting on lines and sending a review; merging; opening a pull request
 // of a branch (pushed first) and checking one out.
 
+#include <Scintilla.h>
+
 #include <algorithm>
 
 
 #include <QApplication>
+#include <QDir>
+#include <QInputDialog>
+#include <QTemporaryDir>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
@@ -34,6 +39,12 @@
 #include "FakeGitHub.h"
 #include "GitHubFixtures.h"
 #include "GitTestRepo.h"
+#include "app/SettingsStore.h"
+#include "editor/EditorView.h"
+#include "ui/DocumentTab.h"
+#include "ui/InfoBar.h"
+#include "ui/MainWindow.h"
+#include "ui/PullComments.h"
 #include "git/GitRepository.h"
 #include "github/GitHubAccount.h"
 #include "github/GitHubClient.h"
@@ -81,6 +92,12 @@ void whenShown(const QString& name, std::function<void(T*)> act) {
     });
     timer->start();
 }
+
+// GH-09: a document window that does not ask before closing.
+class EditorWindow : public MainWindow {
+protected:
+    Answer askToSave(DocumentTab*) override { return Answer::Discard; }
+};
 
 }  // namespace
 
@@ -237,6 +254,128 @@ private slots:
         view->closeButton()->click();
         QTRY_COMPARE(gh.requestsTo("PATCH /repos/o/r/pulls/7").size(), 1);
         QCOMPARE(gh.requestsTo("PATCH /repos/o/r/pulls/7").first().json().value(u"state").toString(), QStringLiteral("closed"));
+    }
+
+    // GH-09: the comments of the branch's pull request in the editor's margin.
+    void commentsInEditor() {
+        QTemporaryDir config;
+        SettingsStore::setUserPathForTesting(config.filePath(QStringLiteral("settings.jsonc")));
+        // Signed in already (in the repository window): the token is kept for the run.
+        account::remember(QStringLiteral("github.com"), account::Token{QStringLiteral("ghp_test"), QStringLiteral("signin"), {}});
+        FakeGitHub gh;
+        Client::setApiBaseForTesting(gh.url());
+        gh.on("GET /user", user(QStringLiteral("me")));
+        gh.on("GET /repos/o/r/pulls", QJsonArray{pullJson(7, QStringLiteral("Dark mode"))});
+        // The file at the head (abc123, which git does not have): a line was added since, above.
+        gh.on("GET /repos/o/r/contents/src/a.cpp", QJsonObject{{QStringLiteral("content"), QString::fromLatin1(QByteArray("a\nb\nc\nd\n").toBase64())}});
+        auto onLine = [](qint64 id, qint64 replyTo, int line, const QString& body) {
+            QJsonObject o = codeCommentJson(id, 50, replyTo, QStringLiteral("2026-12-01T12:00:00Z"), body);
+            o.insert(QStringLiteral("line"), line > 0 ? QJsonValue(line) : QJsonValue());
+            return o;
+        };
+        QJsonObject left = onLine(300, 0, 3, QStringLiteral("Old side"));
+        left.insert(QStringLiteral("side"), QStringLiteral("LEFT"));
+        QJsonObject other = onLine(400, 0, 1, QStringLiteral("Another file"));
+        other.insert(QStringLiteral("path"), QStringLiteral("src/b.cpp"));
+        gh.on("GET /repos/o/r/pulls/7/comments", QJsonArray{onLine(100, 0, 2, QStringLiteral("Why?")), onLine(101, 100, 2, QStringLiteral("Because")),
+                                                           onLine(200, 0, 4, QStringLiteral("Typo")), onLine(500, 0, 0, QStringLiteral("Outdated")),
+                                                           left, other});
+        auto thread = [](const QString& id, bool resolved, qint64 first) {
+            return QJsonObject{{QStringLiteral("id"), id}, {QStringLiteral("isResolved"), resolved},
+                               {QStringLiteral("comments"), QJsonObject{{QStringLiteral("nodes"), QJsonArray{QJsonObject{{QStringLiteral("databaseId"), first}}}}}}};
+        };
+        const QJsonObject threads{{QStringLiteral("data"), QJsonObject{{QStringLiteral("repository"), QJsonObject{{QStringLiteral("pullRequest"),
+            QJsonObject{{QStringLiteral("reviewThreads"), QJsonObject{{QStringLiteral("nodes"), QJsonArray{thread(QStringLiteral("T1"), false, 100),
+                                                                                                            thread(QStringLiteral("T2"), true, 200)}}}}}}}}}}};
+        gh.on("POST /graphql", [threads](const FakeGitHub::Request& r) {
+            if (r.json().value(u"query").toString().contains(QLatin1String("resolveReviewThread")))
+                return FakeGitHub::Answer{200, R"({"data":{"resolveReviewThread":{"thread":{"id":"T1","isResolved":true}}}})", {}};
+            return FakeGitHub::Answer{200, QJsonDocument(threads).toJson(QJsonDocument::Compact), {}};
+        });
+
+        GitTestRepo t;
+        makeProject(t);
+        t.git({"checkout", "-q", "feature/x"});
+        t.write(QStringLiteral("src/a.cpp"), "a\nnew\nb\nc\nd\n");
+        const QString path = QDir(t.path()).filePath(QStringLiteral("src/a.cpp"));
+        EditorWindow w;
+        w.resize(900, 600);
+        w.show();
+        QVERIFY(w.openFile(path));
+        DocumentTab* tab = w.currentDocument();
+        EditorView* editor = tab->editor();
+
+        // The threads of this file on the right side, each on the line it is on now; the one
+        // GitHub no longer places is counted.
+        PullComments* comments = w.pullComments();
+        QTRY_COMPARE_WITH_TIMEOUT(comments->placed().size(), 2, 10000);
+        QCOMPARE(comments->pull().number, 7);
+        QCOMPARE(comments->relativePath(), QStringLiteral("src/a.cpp"));
+        QCOMPARE(comments->placed().at(0).line, 2);  // "b"
+        QCOMPARE(comments->placed().at(0).thread.comments.size(), 2);
+        QCOMPARE(comments->placed().at(1).line, 4);  // "d"
+        QCOMPARE(comments->outdated(), 1);
+        QVERIFY(editor->pullCommentMarginVisible());
+        QCOMPARE(editor->send(SCI_MARKERGET, 2) & EditorView::kPullCommentMask, sptr_t(1) << EditorView::kPullComment);
+        QCOMPARE(editor->send(SCI_MARKERGET, 4) & EditorView::kPullCommentMask, sptr_t(1) << EditorView::kPullCommentResolved);
+        QCOMPARE(gh.requestsTo("GET /repos/o/r/pulls").first().query, QStringLiteral("state=open&head=o:feature/x"));
+        shot(&w, QStringLiteral("github-editor-comments"));
+
+        // Typing above moves them with their lines.
+        editor->send(SCI_INSERTTEXT, 0, reinterpret_cast<sptr_t>("top\n"));
+        QCOMPARE(comments->placed().at(0).line, 3);
+
+        // The command shows the next comments under their line, and the bar acts on them.
+        editor->send(SCI_GOTOPOS, 0);
+        QAction* show = nullptr;
+        for (QAction* a : w.findChildren<QAction*>())
+            if (a->text() == QStringLiteral("Pull Request &Comments")) show = a;
+        QVERIFY(show);
+        show->trigger();
+        QCOMPARE(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)), 3);
+        auto annotation = [editor](int line) {
+            QByteArray text(int(editor->send(SCI_ANNOTATIONGETTEXT, line)), '\0');
+            editor->send(SCI_ANNOTATIONGETTEXT, line, reinterpret_cast<sptr_t>(text.data()));
+            return QString::fromUtf8(text);
+        };
+        QVERIFY2(annotation(3).contains(QStringLiteral("bea")) && annotation(3).contains(QStringLiteral("Why?")) &&
+                 annotation(3).contains(QStringLiteral("Because")), qPrintable(annotation(3)));
+        QVERIFY2(tab->infoBar()->text().contains(QStringLiteral("#7")) && tab->infoBar()->text().contains(QStringLiteral("1 of 2")),
+                 qPrintable(tab->infoBar()->text()));
+        QVERIFY(tab->infoBar()->actionTexts().contains(QStringLiteral("Resolve")));
+        shot(&w, QStringLiteral("github-editor-thread"));
+
+        // A reply: in the thread, at once.
+        gh.on("POST /repos/o/r/pulls/7/comments/100/replies", codeCommentJson(102, 50, 100, QStringLiteral("2026-12-02T11:00:00Z"), QStringLiteral("Done now")));
+        QTimer::singleShot(50, [] {
+            for (QWidget* widget : QApplication::topLevelWidgets())
+                if (auto* d = qobject_cast<QInputDialog*>(widget); d && d->isVisible()) {
+                    d->setTextValue(QStringLiteral("Done now"));
+                    d->accept();
+                }
+        });
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Reply…")));
+        QTRY_COMPARE(gh.requestsTo("POST /repos/o/r/pulls/7/comments/100/replies").size(), 1);
+        QCOMPARE(gh.requestsTo("POST /repos/o/r/pulls/7/comments/100/replies").first().json().value(u"body").toString(), QStringLiteral("Done now"));
+        QTRY_VERIFY2(annotation(3).contains(QStringLiteral("Done now")), qPrintable(annotation(3)));
+
+        // Resolving it: its mark turns grey, the bar offers to open it again.
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Resolve")));
+        QTRY_COMPARE(editor->send(SCI_MARKERGET, 3) & EditorView::kPullCommentMask, sptr_t(1) << EditorView::kPullCommentResolved);
+        QTRY_VERIFY(tab->infoBar()->actionTexts().contains(QStringLiteral("Unresolve")));
+        QVERIFY(annotation(3).contains(QStringLiteral("(resolved)")));
+
+        // Next: the other line; Esc closes.
+        QVERIFY(tab->infoBar()->trigger(QStringLiteral("Next")));
+        QVERIFY(annotation(5).contains(QStringLiteral("Typo")));
+        QVERIFY(annotation(3).isEmpty());
+        QTest::keyClick(editor, Qt::Key_Escape);
+        QVERIFY(annotation(5).isEmpty());
+
+        // Turned off: no marks, no margin.
+        QVERIFY(w.settings()->setValue({QStringLiteral("gitPullRequestComments")}, false));
+        QTRY_VERIFY(!editor->pullCommentMarginVisible());
+        QCOMPARE(editor->send(SCI_MARKERGET, 3) & EditorView::kPullCommentMask, 0);
     }
 
     // GH-07, GH-08: comments on lines, a review, merging.

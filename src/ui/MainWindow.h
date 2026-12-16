@@ -44,6 +44,7 @@ class FindBar;
 class GoToLineBar;
 class StatusBar;
 class LineBlame;
+class PullComments;
 class SettingsStore;
 class SessionStore;
 class WindowManager;
@@ -257,6 +258,7 @@ public:
     // The current group's tabs.
     QTabWidget* tabs() const { return tabs_; }
     StatusBar* statusBarWidget() const { return statusBar_; }
+    PullComments* pullComments() const { return pullComments_; }
     QWidget* editorViewport() const;
     // Created the first time they are used, to keep them out of startup (NF-01).
     FindBar* findBar();
@@ -377,6 +379,10 @@ public:
     // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
     void showChange();
     void closeChange();
+    // GH-09: the pull request's comments on `line` (-1: the caret's, or the next with some)
+    // under it, and in the bar: reply, resolve, the previous or next, close (Esc).
+    void showPullComments(int line = -1);
+    void goToPullComment(bool forward);
     QuickPanel* openDocumentsPanel() const { return documentsPanel_; }
     QuickPanel* recentDocumentsPanel() const { return recentPanel_; }
     // RD-01: the tabs by last use, the current one first (tests).
@@ -709,6 +715,8 @@ private:
     void showOutline(const QList<plumamd::OutlineHeading>& headings, bool markdown);
     StatusBar* statusBar_ = nullptr;
     LineBlame* lineBlame_ = nullptr;  // GT-45
+    PullComments* pullComments_ = nullptr;  // GH-09
+    int commentLine_ = -1;  // GH-09: the line whose comments peekTab_ shows; -1: none
     // F-05: one watcher for each file system with open documents (this machine, servers).
     QHash<plumacode::FileSystem*, plumacode::FileWatcher*> watchers_;
     QTimer* diskCheckTimer_ = nullptr;

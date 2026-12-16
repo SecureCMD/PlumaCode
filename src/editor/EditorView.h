@@ -61,8 +61,18 @@ public:
     static constexpr int kConflictTheirs = 15;
     static constexpr int kConflictMarker = 16;
     static constexpr int kConflictMask = (1 << kConflictOurs) | (1 << kConflictTheirs) | (1 << kConflictMarker);
+    // GH-09: a comment of the branch's pull request on the line (open or resolved), in margin 3,
+    // after the folding arrows, shown with setPullCommentMarginVisible().
+    static constexpr int kPullCommentMargin = 3;
+    static constexpr int kPullComment = 23;
+    static constexpr int kPullCommentResolved = 24;
+    static constexpr int kPullCommentMask = (1 << kPullComment) | (1 << kPullCommentResolved);
+    void setPullCommentMarginVisible(bool visible);
+    bool pullCommentMarginVisible() const { return pullCommentMargin_; }
     // DG-05: the style of the original lines shown under a change.
     static constexpr int kPeekStyle = 254;
+    // GH-09: the style of a pull request's comments shown under their line.
+    static constexpr int kCommentStyle = 253;
     void setChangeMarginVisible(bool visible);
     // T-05: the kind of text at `position` (comment, keyword…), as the theme colours it.
     plumacode::Token tokenAt(sptr_t position) const;
@@ -236,6 +246,8 @@ private:
     QTimer* wheelTimer_ = nullptr;
 
     bool changeMargin_ = false;
+    bool pullCommentMargin_ = false;
+    void definePullCommentMarkers();
     QPointer<QWidget> scrollMarks_;  // DG-06 (a child of the scroll bar, which may go first)
     void applyDefaults();
     void applyDocumentSettings();

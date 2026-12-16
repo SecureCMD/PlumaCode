@@ -18,6 +18,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Wrap every table:** the table menu's Wrap Text in All Tables (the setting `markdown.wrapTables`) wraps long text in the cells of all tables; a table can still say otherwise.
 - **Whole rows and columns of a table:** click at the left of a row or at the top of a column to select it (Shift+click or drag for more). Copy gives the cells as tab-separated text, Delete and Cut empty them without touching the pipes, and the menu deletes the rows or columns together. Cut of a selection over several cells now keeps the pipes too.
 - **Sort a table:** the table menu sorts the rows by a column, A to Z or Z to A, numbers by value and without case, empty cells last; one undo step.
+- **Pull request comments in the editor:** when the branch checked out has an open pull request on GitHub, its comments on the code show in the margin beside their lines, where those lines are now (also after editing). A click shows the thread under the line, to reply, resolve it or go to the next. Git → Pull Request Comments does the same from the keyboard; the setting `gitPullRequestComments` turns it off.
 
 ## 3.12.0
 
