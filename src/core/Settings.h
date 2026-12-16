@@ -89,6 +89,8 @@ struct Settings {
     // git.blame.statusBarItem (the same template variables).
     bool gitBlameStatusBar = true;
     QString gitBlameStatusBarTemplate = QStringLiteral("${authorName} (${authorDateAgo}) · ${hashShort}");
+    // GH-09: the comments of the branch's pull request in the editor's margin.
+    bool gitPullRequestComments = true;
     // K-13: the open and save dialogs: the system's, or PlumaCode's own in the DOS way.
     bool dosFileDialog = false;
 

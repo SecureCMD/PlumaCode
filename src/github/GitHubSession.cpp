@@ -204,6 +204,39 @@ void Session::detail(int number, DetailDone done) {
     });
 }
 
+void Session::threads(int number, ThreadsDone done) {
+    if (!client_) return done({}, Error{401, {}});
+    struct Gather {
+        QList<Comment> comments;
+        QJsonArray nodes;
+        Error error;
+        int left = 2;
+    };
+    auto g = std::make_shared<Gather>();
+    QPointer<Session> self(this);
+    auto finishOne = [self, g, done] {
+        if (--g->left > 0 || !self) return;
+        QList<Thread> threads = threadsOf(g->comments);
+        applyThreadStates(threads, g->nodes);
+        self->handle(g->error);
+        done(threads, g->error);
+    };
+    client_->getAll(client_->repoPath(QStringLiteral("/pulls/%1/comments").arg(number)), [g, finishOne](const QJsonValue& json, const Error& error) {
+        g->error = error;
+        g->comments = parseComments(json.toArray(), true);
+        finishOne();
+    });
+    const QJsonObject vars{{QStringLiteral("owner"), repo_.owner}, {QStringLiteral("name"), repo_.name}, {QStringLiteral("number"), number}};
+    client_->graphql(QString::fromLatin1(kThreadsQuery), vars, [g, finishOne](const QJsonValue& json, const Error&) {
+        g->nodes = json.toObject()
+                       .value(u"repository").toObject()
+                       .value(u"pullRequest").toObject()
+                       .value(u"reviewThreads").toObject()
+                       .value(u"nodes").toArray();
+        finishOne();
+    });
+}
+
 void Session::comment(int number, const QString& body, CommentDone done) {
     QPointer<Session> self(this);
     client_->send("POST", client_->repoPath(QStringLiteral("/issues/%1/comments").arg(number)), {{QStringLiteral("body"), body}},

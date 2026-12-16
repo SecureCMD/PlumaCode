@@ -5381,6 +5381,73 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Tables</source>
         <translation>Tablas</translation>
     </message>
+    <message>
+        <source>Pull Request &amp;Comments</source>
+        <translation>Co&amp;mentarios del pull request</translation>
+    </message>
+    <message>
+        <source>Pull request #%1 has no comments on this file.</source>
+        <translation>El pull request #%1 no tiene comentarios en este archivo.</translation>
+    </message>
+    <message>
+        <source>The branch has no open pull request on GitHub.</source>
+        <translation>La rama no tiene ningún pull request abierto en GitHub.</translation>
+    </message>
+    <message>
+        <source>(resolved)</source>
+        <translation>(resuelto)</translation>
+    </message>
+    <message>
+        <source>%1, %2:</source>
+        <translation>%1, %2:</translation>
+    </message>
+    <message>
+        <source>Pull request #%1 “%2”: comments on line %3 (%4 of %5)</source>
+        <translation>Pull request #%1 «%2»: comentarios en la línea %3 (%4 de %5)</translation>
+    </message>
+    <message numerus="yes">
+        <source>(%n more on code that changed)</source>
+        <translation>
+            <numerusform>(y %n más en código que ha cambiado)</numerusform>
+            <numerusform>(y %n más en código que ha cambiado)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Reply…</source>
+        <translation>Responder…</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Responder</translation>
+    </message>
+    <message>
+        <source>Your reply (Markdown):</source>
+        <translation>Tu respuesta (Markdown):</translation>
+    </message>
+    <message>
+        <source>GitHub did not take the reply: %1</source>
+        <translation>GitHub no ha aceptado la respuesta: %1</translation>
+    </message>
+    <message>
+        <source>Unresolve</source>
+        <translation>Volver a abrir</translation>
+    </message>
+    <message>
+        <source>Resolve</source>
+        <translation>Resolver</translation>
+    </message>
+    <message>
+        <source>GitHub did not take it: %1</source>
+        <translation>GitHub no lo ha aceptado: %1</translation>
+    </message>
+    <message>
+        <source>Open Pull Request</source>
+        <translation>Abrir el pull request</translation>
+    </message>
+    <message>
+        <source>Open on GitHub</source>
+        <translation>Abrir en GitHub</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -5516,6 +5583,13 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>&amp;Create Pull Request</source>
         <translation>&amp;Crear el pull request</translation>
+    </message>
+</context>
+<context>
+    <name>PullComments</name>
+    <message>
+        <source>The pull request is not known.</source>
+        <translation>No se conoce el pull request.</translation>
     </message>
 </context>
 <context>
