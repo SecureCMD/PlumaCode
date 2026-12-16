@@ -689,6 +689,11 @@ repository window's side bar has **Pull Requests**, with how many are open:
 - **Merging:** **Merge…** with a merge commit, squash or rebase (as the repository allows), and
   deleting the branch after. **Check Out** brings its branch here (a pull request from a fork
   becomes `pr/NUMBER`). **Ready for Review** for a draft.
+- **In the editor:** when the branch checked out has an open pull request, its comments on the
+  code show in the margin beside their lines (blue while the conversation is open, grey once it
+  is resolved), where those lines are now, even after editing the file. Click one, or Git →
+  Pull Request Comments, to read the thread under its line, reply, resolve it, go to the next or
+  open the pull request. The setting `gitPullRequestComments` turns it off.
 
 ### GitHub Actions
 

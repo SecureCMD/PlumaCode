@@ -63,6 +63,10 @@ public:
     using DetailDone = std::function<void(const Detail& detail, const Error& error)>;
     void detail(int number, DetailDone done);
 
+    // GH-09: only the threads on the code (with whether each is resolved), for the editor.
+    using ThreadsDone = std::function<void(const QList<Thread>& threads, const Error& error)>;
+    void threads(int number, ThreadsDone done);
+
     using PullDone = std::function<void(const PullRequest& pull, const Error& error)>;
     using CommentDone = std::function<void(const Comment& comment, const Error& error)>;
     using ErrorDone = std::function<void(const Error& error)>;

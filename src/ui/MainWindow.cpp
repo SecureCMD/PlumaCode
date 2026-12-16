@@ -123,6 +123,8 @@
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
 #include "ui/LineBlame.h"
+#include "ui/PullComments.h"
+#include "ui/git/PullRequestsView.h"
 #include "ui/ResourceMonitor.h"
 #include "ui/StatusBar.h"
 #include "ui/SystemIntegrationPanel.h"
@@ -270,6 +272,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     lineBlame_ = new LineBlame(this);
     connect(lineBlame_, &LineBlame::changed, this, [this] { statusBar_->setBlame(lineBlame_->text(), lineBlame_->toolTip()); });
     connect(statusBar_, &StatusBar::resourceUsageClicked, this, &MainWindow::showResourceMonitor);
+    // GH-09: the comments of the branch's pull request in the margin; what is shown follows them.
+    pullComments_ = new PullComments(this);
+    connect(pullComments_, &PullComments::changed, this, [this] {
+        if (commentLine_ < 0 || !peekTab_) return;
+        if (pullComments_->threadsAt(commentLine_).isEmpty()) closeChange();
+        else showPullComments(commentLine_);
+    });
     connect(statusBar_, &StatusBar::blameClicked, this, [this] {
         const std::optional<plumacode::gitparse::BlameLine> line = lineBlame_->current();
         GitRepository* repository = lineBlame_->repository();
@@ -467,6 +476,14 @@ void MainWindow::applySettings() {
         options.program = s.gitPath;
         options.maxBytes = qint64(s.gutterDiffMaxSize) * 1024 * 1024;
         lineBlame_->setOptions(options);
+    }
+    if (pullComments_) {
+        const plumacode::Settings& s = settings_->settings();
+        PullComments::Options options;
+        options.enabled = s.gitPullRequestComments;
+        options.program = s.gitPath;
+        options.maxBytes = qint64(s.gutterDiffMaxSize) * 1024 * 1024;
+        pullComments_->setOptions(options);
     }
     // GT-01: the repository window follows the theme of the window that opened it.
     // MR-01: every repository of the folder (and the depth looked into, which may have changed).
@@ -2141,6 +2158,7 @@ void MainWindow::createMenus() {
     command(gitMenu, "git_file_history", tr("File &History"), [this] { gitFileHistory(); });
     command(gitMenu, "git_blame", tr("Bl&ame"), [this] { gitBlame(); });
     command(gitMenu, "git_line_history", tr("Who Changed This &Line"), [this] { gitLineHistory(); });
+    command(gitMenu, "git_pull_request_comments", tr("Pull Request &Comments"), [this] { showPullComments(); });
     gitMenu->addSeparator();
     QMenu* recentRepos = gitMenu->addMenu(tr("Recent Re&positories"));
     recentRepos->setObjectName(QStringLiteral("recentRepositories"));
@@ -3572,7 +3590,105 @@ void MainWindow::showChange() {
                                  {tr("Close"), [this] { closeChange(); }}});
 }
 
+void MainWindow::showPullComments(int line) {
+    DocumentTab* tab = currentDocument();
+    if (!tab || tab->isMarkdownView() || !pullComments_ || pullComments_->document() != tab->document()) return;
+    EditorView* editor = tab->editor();
+    if (line < 0) {
+        line = int(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)));
+        if (pullComments_->threadsAt(line).isEmpty()) line = pullComments_->nextLine(line, true);
+        if (line < 0) {
+            const plumacode::github::PullRequest pull = pullComments_->pull();
+            statusBar_->showMessage(pull.number ? tr("Pull request #%1 has no comments on this file.").arg(pull.number)
+                                                : tr("The branch has no open pull request on GitHub."), 5000);
+            return;
+        }
+    }
+    const QList<plumacode::github::Thread> threads = pullComments_->threadsAt(line);
+    if (threads.isEmpty()) return;
+    const bool same = peekTab_ == tab && commentLine_ == line;
+    if (!same) closeChange();
+    // Each thread: who said what and when, the replies after it.
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    QStringList parts;
+    for (const plumacode::github::Thread& t : threads) {
+        QStringList lines;
+        if (t.resolved) lines << tr("(resolved)");
+        for (const plumacode::github::Comment& c : t.comments) {
+            lines << tr("%1, %2:").arg(c.author, LineBlame::ago(c.created.toSecsSinceEpoch(), now));
+            for (const QString& l : c.body.trimmed().split(u'\n')) lines << QStringLiteral("    ") + l.trimmed();
+        }
+        parts << lines.join(u'\n');
+    }
+    const QByteArray shown = parts.join(QStringLiteral("\n\n")).toUtf8();
+    editor->send(SCI_ANNOTATIONCLEARALL);
+    editor->send(SCI_ANNOTATIONSETTEXT, line, reinterpret_cast<sptr_t>(shown.constData()));
+    editor->send(SCI_ANNOTATIONSETSTYLE, line, EditorView::kCommentStyle);
+    editor->send(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_BOXED);
+    if (!same) {
+        editor->send(SCI_ENSUREVISIBLEENFORCEPOLICY, line);
+        editor->send(SCI_GOTOLINE, line);
+        editor->send(SCI_SCROLLRANGE, editor->send(SCI_POSITIONFROMLINE, std::min<sptr_t>(line + 1 + shown.count('\n'), editor->send(SCI_GETLINECOUNT) - 1)),
+                     editor->send(SCI_POSITIONFROMLINE, line));
+        editor->installEventFilter(this);  // Esc closes it
+    }
+    peekTab_ = tab;
+    commentLine_ = line;
+    // Which of the file's lines with comments this is.
+    QList<int> lines;
+    for (const PullComments::Placed& p : pullComments_->placed())
+        if (lines.isEmpty() || lines.last() != p.line) lines << p.line;
+    const plumacode::github::PullRequest pull = pullComments_->pull();
+    const plumacode::github::Thread first = threads.first();
+    const qint64 id = first.comments.first().id;
+    const QString url = first.comments.first().url;
+    QString message = tr("Pull request #%1 “%2”: comments on line %3 (%4 of %5)")
+                          .arg(pull.number).arg(pull.title).arg(line + 1).arg(lines.indexOf(line) + 1).arg(lines.size());
+    if (pullComments_->outdated() > 0) message += u' ' + tr("(%n more on code that changed)", nullptr, pullComments_->outdated());
+    QList<InfoBar::Action> actions;
+    actions.append({tr("Reply…"), [this, id] {
+        bool ok = false;
+        const QString body = QInputDialog::getMultiLineText(this, tr("Reply"), tr("Your reply (Markdown):"), {}, &ok);
+        if (!ok || body.trimmed().isEmpty()) return;
+        pullComments_->reply(id, body, [this](const QString& error) {
+            if (!error.isEmpty()) statusBar_->showMessage(tr("GitHub did not take the reply: %1").arg(error), 8000);
+        });
+    }});
+    if (!first.nodeId.isEmpty())
+        actions.append({first.resolved ? tr("Unresolve") : tr("Resolve"), [this, id, resolve = !first.resolved] {
+            pullComments_->resolve(id, resolve, [this](const QString& error) {
+                if (!error.isEmpty()) statusBar_->showMessage(tr("GitHub did not take it: %1").arg(error), 8000);
+            });
+        }});
+    if (lines.size() > 1) {
+        actions.append({tr("Previous"), [this] { goToPullComment(false); }});
+        actions.append({tr("Next"), [this] { goToPullComment(true); }});
+    }
+    if (GitRepository* repository = pullComments_->repository()) {
+        actions.append({tr("Open Pull Request"), [this, root = repository->root(), number = pull.number] {
+            closeChange();
+            openRepository(root, [number](RepositoryWindow* window) {
+                window->showPullRequests();
+                window->pullRequestList()->select(number);
+            });
+        }});
+    }
+    if (!url.isEmpty()) actions.append({tr("Open on GitHub"), [url] { QDesktopServices::openUrl(QUrl(url)); }});
+    actions.append({tr("Close"), [this] { closeChange(); }});
+    tab->infoBar()->showMessage(message, actions);
+}
+
+void MainWindow::goToPullComment(bool forward) {
+    DocumentTab* tab = currentDocument();
+    if (!tab || !pullComments_) return;
+    EditorView* editor = tab->editor();
+    const int from = commentLine_ >= 0 && peekTab_ == tab ? commentLine_ : int(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)));
+    const int line = pullComments_->nextLine(from, forward);
+    if (line >= 0) showPullComments(line);
+}
+
 void MainWindow::closeChange() {
+    commentLine_ = -1;
     if (!peekTab_) return;
     EditorView* editor = peekTab_->editor();
     editor->send(SCI_ANNOTATIONCLEARALL);
@@ -4377,10 +4493,11 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     // DG-05: a click on a change mark shows that change.
     connect(tab->editor(), &ScintillaEditBase::marginClicked, this,
             [this, tab](Scintilla::Position position, Scintilla::KeyMod, int margin) {
-                if (margin != 1) return;
+                if (margin != 1 && margin != EditorView::kPullCommentMargin) return;
                 showTab(tab);
                 tab->editor()->send(SCI_GOTOPOS, position);
-                showChange();
+                if (margin == 1) return showChange();
+                showPullComments(int(tab->editor()->send(SCI_LINEFROMPOSITION, position)));
             });
     if (viewOf) {
         // G-03: what concerns the file is the document's; the view only shows it.
@@ -4977,6 +5094,7 @@ void MainWindow::currentChanged() {
     }
     statusBar_->setDocument(tab);
     lineBlame_->setDocument(tab);
+    pullComments_->setDocument(tab);
     chooseRepository();  // MR-02
     TextTarget* target = tab ? tab->textTarget() : nullptr;
     if (findBar_) {

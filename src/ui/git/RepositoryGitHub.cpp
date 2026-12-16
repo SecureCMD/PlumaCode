@@ -35,13 +35,8 @@ void RepositoryWindow::findGitHub() {
     repository_->runner()->read({QStringLiteral("config"), QStringLiteral("--get-regexp"), QStringLiteral("^remote\\..*\\.url$")},
                                 [self](const GitRunner::Result& result) {
         if (!self) return;
-        QString verbose;
-        for (const QString& line : QString::fromUtf8(result.out).split(u'\n', Qt::SkipEmptyParts)) {
-            const QString key = line.section(u' ', 0, 0);
-            verbose += key.mid(7, key.size() - 11) + u'\t' + line.section(u' ', 1).trimmed() + QStringLiteral(" (fetch)\n");
-        }
         QString remote;
-        const auto repo = repoOfRemotes(verbose, &remote);
+        const auto repo = repoOfConfig(QString::fromUtf8(result.out), &remote);
         if (repo && self->github_ && self->github_->repo() == *repo) {
             self->githubRemote_ = remote;
             return;

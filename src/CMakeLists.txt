@@ -318,10 +318,12 @@ qt_add_library(plumaapp STATIC
     ui/QuickPanel.h
     ui/ChangeMarkers.cpp
     ui/LineBlame.cpp
+    ui/PullComments.cpp
     ui/ConflictMarkers.cpp
     ui/ConflictMarkers.h
     ui/ChangeMarkers.h
     ui/LineBlame.h
+    ui/PullComments.h
     ui/Chrome.cpp
     ui/Chrome.h
     ui/ResourceMonitor.cpp
