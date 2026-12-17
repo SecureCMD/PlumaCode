@@ -149,6 +149,20 @@ jobs:
         env:
           PLUMAMD_BENCH_FACTOR: "3"
         run: ctest --preset windows-msvc --output-on-failure
+      - name: Failed tests again, with their exit codes
+        # A test that ends before QTest prints anything (a missing DLL, a crash while starting)
+        # shows no output in ctest's log: run each failed one by itself and say how it ended.
+        if: failure()
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $failed = Get-Content build/windows-msvc/Testing/Temporary/LastTestsFailed.log -ErrorAction SilentlyContinue
+          foreach ($line in $failed) {
+            $name = ($line -split ':')[1]
+            Write-Host "===== $name"
+            & "build/windows-msvc/Release/$name.exe" 2>&1 | Select-Object -Last 80 | ForEach-Object { Write-Host $_ }
+            Write-Host ("exit code 0x{0:X8}" -f $LASTEXITCODE)
+          }
       - name: Startup time and memory (NF-01, NF-02, MD-NF-5)
         shell: bash
         env:
