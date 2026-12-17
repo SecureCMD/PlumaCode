@@ -14,6 +14,9 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#ifndef NOMINMAX
+#define NOMINMAX  // min and max are std's
+#endif
 #include <windows.h>
 
 #include "terminal/Pty.h"
