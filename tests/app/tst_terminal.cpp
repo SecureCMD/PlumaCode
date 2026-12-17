@@ -388,6 +388,45 @@ private slots:
         QVERIFY(view->findVisible());
     }
 
+    // Zoom In and Out with the focus in a terminal: the terminal's text, not the documents'.
+    void zoomInTheTerminal() {
+        MainWindow w;
+        w.resize(900, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.commands().action(QStringLiteral("new_file"))->trigger();
+        QWidget* editor = QApplication::focusWidget();
+        TerminalView* view = w.terminals()->newTerminal();
+        QTRY_VERIFY(view->hasFocus());
+        const double height = view->cellSize().height();
+        // Its keys, from inside the terminal (the shell does not get them).
+        QTest::keySequence(view, w.commands().action(QStringLiteral("zoom_in"))->shortcut());
+        QTest::keySequence(view, w.commands().action(QStringLiteral("zoom_in"))->shortcut());
+        QCOMPARE(w.terminalZoom(), 2);
+        QCOMPARE(w.zoom(), 0);
+        QVERIFY(view->cellSize().height() > height);
+        // A new terminal has the same size.
+        TerminalView* second = w.terminals()->newTerminal();
+        QCOMPARE(second->cellSize().height(), view->cellSize().height());
+        QTRY_VERIFY(second->hasFocus());
+        w.commands().action(QStringLiteral("zoom_out"))->trigger();
+        QCOMPARE(w.terminalZoom(), 1);
+        // With the focus in a document, the documents'.
+        QVERIFY(editor);
+        editor->setFocus();
+        QTRY_VERIFY(editor->hasFocus());
+        w.commands().action(QStringLiteral("zoom_in"))->trigger();
+        QCOMPARE(w.zoom(), 1);
+        QCOMPARE(w.terminalZoom(), 1);
+        // Actual Size: the terminal's back to the settings'.
+        second->setFocus();
+        QTRY_VERIFY(second->hasFocus());
+        w.commands().action(QStringLiteral("reset_zoom"))->trigger();
+        QCOMPARE(w.terminalZoom(), 0);
+        QCOMPARE(w.zoom(), 1);
+        QCOMPARE(view->cellSize().height(), height);
+    }
+
     // TM-04: Command-click (Control-click) on a file name opens it at its line.
     void linkInTheWindow() {
         QTemporaryDir dir;
