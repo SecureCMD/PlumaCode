@@ -475,6 +475,17 @@ void TerminalView::keyPressEvent(QKeyEvent* event) {
         session_->sendKey(special, vmods);
         return;
     }
+#if defined(Q_OS_WIN)
+    // TW-01: Windows reports AltGr as Control+Alt: a character the layout types with it (@, #,
+    // € on a Spanish keyboard) is that character, not a control code.
+    if ((mods & Qt::ControlModifier) && (mods & Qt::AltModifier)) {
+        const QString typed = event->text();
+        if (!typed.isEmpty() && typed.at(0).isPrint()) {
+            session_->sendText(typed);
+            return;
+        }
+    }
+#endif
     // Control with a letter or one of @[\]^_ and space: its control code, as a byte (libvterm
     // would send some of them, Ctrl+[ among them, as CSI u sequences shells do not read).
     if (mods & kControl) {

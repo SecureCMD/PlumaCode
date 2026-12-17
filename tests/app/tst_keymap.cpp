@@ -66,10 +66,6 @@ private slots:
             QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
             QSet<QKeySequence> seen;
             for (const Keymap::Binding& b : *bindings) {
-#ifndef PLUMACODE_TERMINAL
-                // TM-01: no terminal on this system yet, its keys there for the others.
-                if (b.command.endsWith(QLatin1String("_terminal"))) continue;
-#endif
                 QVERIFY2(w.commands().contains(b.command), qPrintable(platform + u' ' + b.command));
                 QVERIFY2(!seen.contains(b.keys), qPrintable(platform + u' ' + b.keys.toString()));
                 seen.insert(b.keys);
