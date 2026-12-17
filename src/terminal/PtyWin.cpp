@@ -20,6 +20,9 @@
 #include <thread>
 #include <vector>
 
+#ifndef NOMINMAX
+#define NOMINMAX  // min and max are std's
+#endif
 #include <windows.h>
 #include <tlhelp32.h>
 
