@@ -78,6 +78,8 @@ QString Pty::userShell() {
     return QStringLiteral("/bin/sh");
 }
 
+QStringList Pty::shellArguments(const QString&) { return {QStringLiteral("-l")}; }
+
 bool Pty::start(const QString& program, const QStringList& arguments, const QString& directory,
                 const QStringList& environment, int rows, int columns, QString* error) {
     if (pid_ > 0) {
