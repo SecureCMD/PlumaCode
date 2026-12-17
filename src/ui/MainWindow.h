@@ -402,6 +402,10 @@ public:
     const plumacode::Theme& theme() const { return theme_; }
     void setZoom(int points);
     int zoom() const { return zoom_; }
+    int terminalZoom() const { return terminalZoom_; }
+    // Zoom In, Zoom Out and Actual Size: the terminal's when the focus is in one, else the
+    // documents' (`step` 0: back to the size in the settings).
+    void zoomBy(int step);
     // E-08: View > Word Wrap, for every document of the window. Until the window turns it on or
     // off, the "wordWrap" setting decides; after that the window's choice, kept in the session.
     void setWordWrap(bool on);
@@ -646,6 +650,7 @@ private:
     SettingsStore* settings_ = nullptr;
     plumacode::Theme theme_;
     int zoom_ = 0;
+    int terminalZoom_ = 0;  // TM-01: the terminals' own, with the focus in one
     std::optional<bool> wordWrap_;
     std::optional<bool> markdownDark_;
     std::optional<bool> hexInspector_;  // HX-11

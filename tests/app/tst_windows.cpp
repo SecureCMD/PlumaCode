@@ -82,6 +82,18 @@ private slots:
         SettingsStore::setUserPathForTesting(settings_);
     }
 
+    // On macOS, Settings… is the application menu's Preferences: no other command takes its
+    // place by its text (as "Configure Tasks…" did, with Qt's heuristic).
+    void onlySettingsIsPreferences() {
+        MainWindow w;
+        QStringList preferences;
+        for (QAction* action : w.findChildren<QAction*>()) {
+            if (action->menuRole() == QAction::PreferencesRole) preferences << action->text();
+        }
+        QCOMPARE(preferences, QStringList{QStringLiteral("Se&ttings…")});
+        QCOMPARE(w.commands().action(QStringLiteral("configure_tasks"))->menuRole(), QAction::NoRole);
+    }
+
     // AB-01: About, in the Help menu, says the version and where it runs.
     void aboutInHelp() {
         MainWindow w;
