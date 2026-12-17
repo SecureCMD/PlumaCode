@@ -88,6 +88,25 @@ public:
         return path;
     }
 
+    // QA-04: a git that writes each command's arguments, a line each, to `log()` and then runs
+    // the system's (a shell script: not on Windows).
+    QString loggingGit() const {
+        const QString script = QDir(dir_.path()).filePath(QStringLiteral("logging-git"));
+        QFile f(script);
+        if (!f.open(QIODevice::WriteOnly)) return {};
+        f.write("#!/bin/sh\necho \"$*\" >> '" + QFile::encodeName(log()) + "'\nexec git \"$@\"\n");
+        f.close();
+        f.setPermissions(f.permissions() | QFileDevice::ExeOwner | QFileDevice::ExeUser);
+        return script;
+    }
+    QString log() const { return QDir(dir_.path()).filePath(QStringLiteral("git.log")); }
+    // The commands logged so far whose arguments contain `what`.
+    int logged(const QString& what) const {
+        QFile f(log());
+        if (!f.open(QIODevice::ReadOnly)) return 0;
+        return int(QString::fromUtf8(f.readAll()).split(u'\n').filter(what).size());
+    }
+
 private:
     QTemporaryDir dir_;
     QString path_;

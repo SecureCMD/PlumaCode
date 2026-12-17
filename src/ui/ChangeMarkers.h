@@ -89,6 +89,7 @@ private:
     Base base_ = Base::None;
     QByteArray baseText_;    // UTF-8, '\n'
     QByteArray savedText_;   // the text when the document was last unmodified
+    bool savedTooLarge_ = false;  // it was larger than maxBytes: not kept
     bool baseKnown_ = false;
     bool reading_ = false;   // a read of the base is running
     QList<plumacode::LineChange> changes_;

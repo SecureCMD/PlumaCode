@@ -339,6 +339,46 @@ private slots:
         LineBlame::setDelay(500);
     }
 
+    // QA-04: the repository's changes that leave HEAD where it was (`git add`, a save) do not
+    // blame the file again; a commit does.
+    void blameAgainOnlyWhenHeadMoves() {
+#if defined(Q_OS_WIN)
+        QSKIP("the logging git is a shell script");
+#endif
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "one\ntwo\n", QStringLiteral("First"));
+        const QString git = t.loggingGit();
+        LineBlame::setDelay(50);
+        DocumentTab tab;
+        tab.load(t.file(QStringLiteral("a.txt")));
+        QTRY_VERIFY_WITH_TIMEOUT(!tab.isLoading(), 10000);
+        LineBlame blame;
+        LineBlame::Options options;
+        options.program = git;
+        blame.setOptions(options);
+        blame.setDocument(&tab);
+        QTRY_VERIFY_WITH_TIMEOUT(blame.current().has_value(), 10000);
+        GitRepository* repository = blame.repository();
+        QVERIFY(repository);
+        // Read, so that HEAD is known; then blamed with it.
+        repository->refresh();
+        QTRY_VERIFY_WITH_TIMEOUT(repository->loaded(), 10000);
+        blame.refresh();
+        QTest::qWait(500);
+        const int blames = t.logged(QStringLiteral("blame"));
+
+        QSignalSpy changed(repository, &GitRepository::changed);
+        t.write(QStringLiteral("b.txt"), "b\n");
+        t.git({"add", "b.txt"});
+        QTRY_VERIFY_WITH_TIMEOUT(changed.count() > 0, 10000);
+        QTest::qWait(300);
+        QCOMPARE(t.logged(QStringLiteral("blame")), blames);
+
+        t.git({"commit", "-q", "-m", "Second"});
+        QTRY_COMPARE_WITH_TIMEOUT(t.logged(QStringLiteral("blame")), blames + 1, 10000);
+        LineBlame::setDelay(500);
+    }
+
     void blameTemplate() {
         plumacode::gitparse::BlameLine line;
         line.author = QStringLiteral("Ana");

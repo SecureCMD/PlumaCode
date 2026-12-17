@@ -12,6 +12,7 @@
 
 #include <vterm.h>
 
+#include "core/ProcessEnvironment.h"
 #include "fs/Paths.h"
 #include "remote/RemotePath.h"
 #include "terminal/Pty.h"
@@ -223,7 +224,7 @@ bool TerminalSession::start(const QString& directory, QString* error) {
 }
 
 bool TerminalSession::startProgram(const QString& program, const QStringList& arguments, const QString& directory, QString* error) {
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env = plumacode::systemEnvironment();
     env.insert(QStringLiteral("TERM"), QStringLiteral("xterm-256color"));
     env.insert(QStringLiteral("COLORTERM"), QStringLiteral("truecolor"));
     env.insert(QStringLiteral("TERM_PROGRAM"), QStringLiteral("PlumaCode"));
