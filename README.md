@@ -299,7 +299,12 @@ does not restart the shell. It starts in the window's folder and uses the editor
 colours are the theme's: a theme's `"terminal"` section (background, text, cursor, selection and
 the 16 ANSI colours, `"red"` to `"brightWhite"`), taken from a VS Code theme's `terminal.*`
 colours when it is imported; the themes that come with PlumaCode have their own, and the DOS theme
-is the prompt's grey on black. macOS and Linux for now.
+is the prompt's grey on black.
+
+On Windows (10 version 1809 or later) the terminal is a pseudo console (ConPTY) and the shell is
+PowerShell 7 (`pwsh`) if it is installed, else Windows PowerShell, else `cmd.exe`. Copy and paste
+are Ctrl+Shift+C and Ctrl+Shift+V, AltGr types its characters, and links count from the folder
+the terminal started in (Windows does not tell another program's current folder).
 
 In a folder on a server (over SSH), a terminal runs the shell **there**, as a login shell, over
 the same connection as the folder: the agent opens it on the server, so nothing else needs
