@@ -384,6 +384,17 @@ bool SideBar::eventFilter(QObject* watched, QEvent* event) {
         event->accept();
         return true;
     }
+    // FT-01: F2 (Save's too) renames and Delete deletes in the tree: the tree's before the window's
+    // shortcuts take them.
+    if (watched == tree_ && event->type() == QEvent::ShortcutOverride) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        const bool treeKey = (key->modifiers() == Qt::NoModifier && (key->key() == Qt::Key_F2 || key->key() == Qt::Key_Delete)) ||
+                             (key->modifiers() == Qt::ControlModifier && key->key() == Qt::Key_Backspace);
+        if (treeKey && tree_->currentIndex().isValid() && model_->filePath(tree_->currentIndex()) != root_) {
+            event->accept();
+            return true;
+        }
+    }
     if (watched == tree_ && event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->matches(QKeySequence::Undo)) {
         undo();
         return true;

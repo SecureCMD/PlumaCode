@@ -7,6 +7,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QKeyEvent>
 #include <QClipboard>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -340,6 +341,15 @@ private slots:
         QVERIFY(notes);
         tree->setCurrentIndex(bar->indexOf(root + QStringLiteral("/notes.md")));
         tree->setFocus();
+        // F2 is Save's too: the tree takes it before the window's shortcuts (with the window
+        // active, Save won and nothing was renamed).
+        for (const auto& [key, modifiers] : {std::pair{Qt::Key_F2, Qt::KeyboardModifiers()}, std::pair{Qt::Key_Delete, Qt::KeyboardModifiers()},
+                                             std::pair{Qt::Key_Backspace, Qt::KeyboardModifiers(Qt::ControlModifier)}}) {
+            QKeyEvent override(QEvent::ShortcutOverride, key, modifiers);
+            override.ignore();
+            QApplication::sendEvent(tree, &override);
+            QVERIFY(override.isAccepted());
+        }
         QTest::keyClick(tree, Qt::Key_F2);
         QVERIFY(bar->dialog());
         QCOMPARE(bar->dialog()->findChild<QLineEdit*>()->selectedText(), QStringLiteral("notes"));
