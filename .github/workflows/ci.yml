@@ -171,7 +171,8 @@ jobs:
         run: |
           failed=build/windows-msvc/Testing/Temporary/LastTestsFailed.log
           [ -f "$failed" ] || exit 0
-          for name in $(cut -d: -f2 "$failed"); do
+          # ctest writes the list with CRLF: without the CR, or no .exe is found by that name.
+          for name in $(cut -d: -f2 "$failed" | tr -d '\r'); do
             exe=build/windows-msvc/Release/$name.exe
             [ -f "$exe" ] || continue
             echo "::group::$name"

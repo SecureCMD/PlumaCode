@@ -82,17 +82,20 @@ private slots:
     }
 
     void whereItRuns() {
+        // Absolute on every system ("/p/app" has no drive on Windows).
+        const QString root = QDir::rootPath();  // "/" or "C:/"
+        const QString app = root + QStringLiteral("p/app");
         tasks::Task task;
-        QCOMPARE(tasks::directoryOf(task, QStringLiteral("/p/app")), QStringLiteral("/p/app"));
+        QCOMPARE(tasks::directoryOf(task, app), app);
         task.cwd = QStringLiteral("backend/");
-        QCOMPARE(tasks::directoryOf(task, QStringLiteral("/p/app")), QStringLiteral("/p/app/backend"));
+        QCOMPARE(tasks::directoryOf(task, app), app + QStringLiteral("/backend"));
         task.cwd = QStringLiteral("../other");
-        QCOMPARE(tasks::directoryOf(task, QStringLiteral("/p/app")), QStringLiteral("/p/other"));
-        task.cwd = QStringLiteral("/tmp");
-        QCOMPARE(tasks::directoryOf(task, QStringLiteral("/p/app")), QStringLiteral("/tmp"));
+        QCOMPARE(tasks::directoryOf(task, app), root + QStringLiteral("p/other"));
+        task.cwd = root + QStringLiteral("tmp");
+        QCOMPARE(tasks::directoryOf(task, app), root + QStringLiteral("tmp"));
         task.cwd = QStringLiteral("~/src");
-        QCOMPARE(tasks::directoryOf(task, QStringLiteral("/p/app")), QDir::homePath() + QStringLiteral("/src"));
-        QCOMPARE(tasks::pathFor(QStringLiteral("/p/app")), QStringLiteral("/p/app/.plumacode/tasks.jsonc"));
+        QCOMPARE(tasks::directoryOf(task, app), QDir::homePath() + QStringLiteral("/src"));
+        QCOMPARE(tasks::pathFor(app), app + QStringLiteral("/.plumacode/tasks.jsonc"));
     }
 
     // What Configure Tasks writes is a list of good tasks.

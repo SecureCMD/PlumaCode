@@ -220,7 +220,7 @@ bool TerminalSession::start(const QString& directory, QString* error) {
         return true;
     }
     const QString shell = Pty::userShell();
-    return startProgram(shell, {QStringLiteral("-l")}, directory, error);
+    return startProgram(shell, Pty::shellArguments(shell), directory, error);
 }
 
 bool TerminalSession::startProgram(const QString& program, const QStringList& arguments, const QString& directory, QString* error) {
