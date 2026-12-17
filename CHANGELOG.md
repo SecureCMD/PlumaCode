@@ -19,6 +19,8 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Whole rows and columns of a table:** click at the left of a row or at the top of a column to select it (Shift+click or drag for more). Copy gives the cells as tab-separated text, Delete and Cut empty them without touching the pipes, and the menu deletes the rows or columns together. Cut of a selection over several cells now keeps the pipes too.
 - **Sort a table:** the table menu sorts the rows by a column, A to Z or Z to A, numbers by value and without case, empty cells last; one undo step.
 - **Pull request comments in the editor:** when the branch checked out has an open pull request on GitHub, its comments on the code show in the margin beside their lines, where those lines are now (also after editing). A click shows the thread under the line, to reply, resolve it or go to the next. Git → Pull Request Comments does the same from the keyboard; the setting `gitPullRequestComments` turns it off.
+- **Zoom in the terminal:** with the focus in a terminal, Zoom In, Zoom Out and Actual Size (Cmd/Ctrl + and −, Cmd/Ctrl+0) size the terminals' text, no longer the documents'.
+- **Settings on macOS:** PlumaCode → Settings… (Cmd+,) opened the project's tasks file instead of the settings: Qt took Terminal → Configure Tasks… for the Preferences item by its name.
 
 ## 3.12.0
 
