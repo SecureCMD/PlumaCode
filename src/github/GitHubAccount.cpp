@@ -20,6 +20,7 @@
 
 #include <memory>
 
+#include "core/ProcessEnvironment.h"
 #include "github/GitHubClient.h"
 
 #ifndef PLUMACODE_GITHUB_CLIENT_ID
@@ -69,7 +70,7 @@ QString gitProgram() {
 
 // git, never asking anything (no terminal, no askpass, Git Credential Manager without windows).
 QProcessEnvironment quietEnvironment() {
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env = plumacode::systemEnvironment();
     env.remove(QStringLiteral("GIT_ASKPASS"));
     env.remove(QStringLiteral("SSH_ASKPASS"));
     env.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));

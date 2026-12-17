@@ -94,47 +94,64 @@ void LineBlame::refresh() {
         return;
     }
     const QString path = tab->path();
+    // QA-04: the same file: its repository is known (asking git for it again each time ran
+    // `rev-parse` before every blame).
+    if (repository_ && path == repositoryOf_) {
+        blameIn(repository_, path, generation);
+        return;
+    }
     const QPointer<LineBlame> self(this);
     GitRepository::find(plumacode::paths::parent(path), options_.program, this, [self, generation, path](GitRepository* repository, const QString&) {
         if (!self || generation != self->generation_ || !self->tab_ || self->tab_->path() != path) return;
-        const QString relative = repository ? repository->relativePath(path) : QString();
-        if (relative.isEmpty()) {
-            self->blamed(generation, {});
+        self->blameIn(repository, path, generation);
+    });
+}
+
+void LineBlame::blameIn(GitRepository* repository, const QString& path, quint64 generation) {
+    const QString relative = repository ? repository->relativePath(path) : QString();
+    if (relative.isEmpty()) {
+        blamed(generation, {});
+        return;
+    }
+    const QPointer<LineBlame> self(this);
+    if (repository_ != repository) {
+        if (repository_) {
+            disconnect(repository_, nullptr, this, nullptr);
+            repository_->release(this);
+        }
+        repository_ = repository;
+        repository->hold(this);  // QA-02
+        // A commit, a checkout, a reset: the lines' commits change.
+        connect(repository, &GitRepository::changed, this, [this] {
+            if (blamedHeadKnown_ && repository_ && repository_->status().oid == blamedHead_) return;
+            timer_->start(delayMs);
+        });
+    }
+    repositoryOf_ = path;
+    blamedHeadKnown_ = repository->loaded();
+    blamedHead_ = repository->status().oid;
+    // The text as it is in the editor, in the file's encoding and line endings, so lines not
+    // saved yet are "not committed yet" and the others keep their commits.
+    QStringList arguments{QStringLiteral("blame"), QStringLiteral("--porcelain")};
+    QByteArray input;
+    if (tab_->isModified()) {
+        const QByteArray content = tab_->content();
+        if (content.size() > options_.maxBytes) {
+            blamed(generation, {});
             return;
         }
-        if (self->repository_ != repository) {
-            if (self->repository_) {
-                disconnect(self->repository_, nullptr, self, nullptr);
-                self->repository_->release(self);
-            }
-            self->repository_ = repository;
-            repository->hold(self);  // QA-02
-            // A commit, a checkout, a reset: the lines' commits change.
-            connect(repository, &GitRepository::changed, self, [self] { self->timer_->start(delayMs); });
+        if (auto bytes = plumacode::encodeText(QString::fromUtf8(content), tab_->format())) {
+            input = *bytes;
+            arguments << QStringLiteral("--contents") << QStringLiteral("-");
         }
-        // The text as it is in the editor, in the file's encoding and line endings, so lines not
-        // saved yet are "not committed yet" and the others keep their commits.
-        QStringList arguments{QStringLiteral("blame"), QStringLiteral("--porcelain")};
-        QByteArray input;
-        if (self->tab_->isModified()) {
-            const QByteArray content = self->tab_->content();
-            if (content.size() > self->options_.maxBytes) {
-                self->blamed(generation, {});
-                return;
-            }
-            if (auto bytes = plumacode::encodeText(QString::fromUtf8(content), self->tab_->format())) {
-                input = *bytes;
-                arguments << QStringLiteral("--contents") << QStringLiteral("-");
-            }
-        }
-        const qsizetype lines = self->lineCount();
-        arguments << QStringLiteral("--") << relative;
-        repository->runner()->read(arguments, [self, generation, lines](const GitRunner::Result& r) {
-            if (!self || generation != self->generation_) return;
-            self->blamedLines_ = lines;
-            self->blamed(generation, r.ok() ? plumacode::gitparse::parseBlame(r.out) : QList<BlameLine>());
-        }, QStringLiteral("line-blame-%1").arg(quintptr(self.data())), input);
-    });
+    }
+    const qsizetype lines = lineCount();
+    arguments << QStringLiteral("--") << relative;
+    repository->runner()->read(arguments, [self, generation, lines](const GitRunner::Result& r) {
+        if (!self || generation != self->generation_) return;
+        self->blamedLines_ = lines;
+        self->blamed(generation, r.ok() ? plumacode::gitparse::parseBlame(r.out) : QList<BlameLine>());
+    }, QStringLiteral("line-blame-%1").arg(quintptr(this)), input);
 }
 
 void LineBlame::blamed(quint64 generation, const QList<BlameLine>& lines) {

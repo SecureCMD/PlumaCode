@@ -26,6 +26,7 @@
 #include <windows.h>
 #endif
 
+#include "core/ProcessEnvironment.h"
 #include "remote/RemotePath.h"
 #include "shared/Bootstrap.h"
 
@@ -340,7 +341,7 @@ void Connection::start() {
     setState(State::Connecting);
 
     process_ = new QProcess(this);
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env = plumacode::systemEnvironment();
     env.insert(QStringLiteral("SSH_ASKPASS"), QCoreApplication::applicationFilePath());
     env.insert(QStringLiteral("SSH_ASKPASS_REQUIRE"), QStringLiteral("force"));
 #ifndef Q_OS_WIN

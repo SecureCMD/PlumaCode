@@ -120,6 +120,35 @@ private slots:
         QVERIFY(error.contains(QStringLiteral("installed")));
     }
 
+    // QA-04: asked for the same folder by several at once (the folder, the line's blame, the
+    // pull request's comments): git looks once, and all get the answer.
+    void findsOnceForMany() {
+#if defined(Q_OS_WIN)
+        QSKIP("the logging git is a shell script");
+#endif
+        GitTestRepo t;
+        t.commit(QStringLiteral("a.txt"), "one\n", QStringLiteral("First"));
+        const QString git = t.loggingGit();
+        QList<GitRepository*> found;
+        for (int i = 0; i < 3; ++i) GitRepository::find(t.path(), git, this, [&](GitRepository* r, const QString&) { found << r; });
+        // One that is gone before the answer is not called.
+        auto* gone = new QObject;
+        GitRepository::find(t.path(), git, gone, [&](GitRepository*, const QString&) { found << nullptr; });
+        delete gone;
+        QTRY_COMPARE_WITH_TIMEOUT(found.size(), 3, 10000);
+        QTest::qWait(100);
+        QCOMPARE(found.size(), 3);
+        QVERIFY(found[0]);
+        QCOMPARE(found[1], found[0]);
+        QCOMPARE(found[2], found[0]);
+        QCOMPARE(t.logged(QStringLiteral("rev-parse")), 1);
+        // Asked again afterwards: it looks again.
+        bool again = false;
+        GitRepository::find(t.path(), git, this, [&](GitRepository* r, const QString&) { again = r == found[0]; });
+        QTRY_VERIFY_WITH_TIMEOUT(again, 10000);
+        QCOMPARE(t.logged(QStringLiteral("rev-parse")), 2);
+    }
+
     void readsTheRepository() {
         GitTestRepo t;
         t.commit(QStringLiteral("a.txt"), "one\ntwo\nthree\n", QStringLiteral("First"));
