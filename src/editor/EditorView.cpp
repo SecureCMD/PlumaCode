@@ -251,7 +251,12 @@ bool EditorView::foldStep(int operation) {
     // lines after it (styling them first): most of the time, for lines folded the first time.
     const bool noneHidden = send(SCI_GETALLLINESVISIBLE) != 0;
     if (noneHidden) send(SCI_SETAUTOMATICFOLD, SC_AUTOMATICFOLD_SHOW | SC_AUTOMATICFOLD_CLICK);
+    // QA-04: each level set is a modification (fold and marker) sent to the window as signals;
+    // nothing here listens for them, and in a huge file they were a third of the folding's time.
+    const sptr_t mask = send(SCI_GETMODEVENTMASK);
+    send(SCI_SETMODEVENTMASK, mask & ~(SC_MOD_CHANGEFOLD | SC_MOD_CHANGEMARKER));
     const bool more = send(SCI_PRIVATELEXERCALL, operation) != 0;
+    send(SCI_SETMODEVENTMASK, mask);
     if (noneHidden) send(SCI_SETAUTOMATICFOLD, kAutomaticFold);
     return more;
 }

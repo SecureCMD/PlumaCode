@@ -45,6 +45,16 @@
 
 namespace {
 
+// The text from `from` to `to`, copied: text() makes Scintilla's whole buffer contiguous, which
+// can move all of it (a stall the folding did not cause).
+QByteArray textRange(EditorView* editor, sptr_t from, sptr_t to) {
+    QByteArray out(to - from + 1, '\0');
+    Sci_TextRangeFull range{{from, to}, out.data()};
+    editor->send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
+    out.chop(1);
+    return out;
+}
+
 // The most memory the process has had, in MB.
 qint64 peakMb() {
 #ifdef Q_OS_WIN
@@ -338,7 +348,7 @@ void TestHugeJson::large() {
     // The end at once, coloured.
     StallProbe probe;
     const qint64 toEnd = showAt(editor, length - 2000);
-    const sptr_t name = length - 2000 + editor->text().sliced(length - 2000).indexOf("\"name\"");
+    const sptr_t name = length - 2000 + textRange(editor, length - 2000, length).indexOf("\"name\"");
     QCOMPARE(editor->send(SCI_GETSTYLEAT, name + 1), sptr_t(SCE_JSON_PROPERTYNAME));
     // The middle, too.
     const qint64 toMiddle = showAt(editor, length / 2);

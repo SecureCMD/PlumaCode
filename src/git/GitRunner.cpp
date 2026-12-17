@@ -12,6 +12,7 @@
 
 #include <memory>
 
+#include "core/ProcessEnvironment.h"
 #include "remote/Connection.h"
 #include "remote/RemotePath.h"
 #include "shared/Protocol.h"
@@ -68,7 +69,7 @@ void reportProgress(const QByteArray& more, const GitRunner::Progress& progress)
 }
 
 QProcessEnvironment environment(bool write) {
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env = plumacode::systemEnvironment();
     for (const auto& [name, value] : gitVariables(write)) env.insert(name, value);
     return env;
 }

@@ -86,14 +86,19 @@ void ChangeMarkers::setOptions(const Options& options) {
     if (options == options_) return;
     const bool baseChanged = options.backend != options_.backend || options.program != options_.program ||
                              options.enabled != options_.enabled;
+    // The saved text, if it was too large for the old limit and is not for this one.
+    const bool readSaved = savedTooLarge_ && options.maxBytes > options_.maxBytes && !tab_->isModified();
     options_ = options;
     tab_->editor()->setChangeMarginVisible(options.enabled);
+    if (readSaved) savePoint();
     if (baseChanged) refreshBase();
     else schedule();
 }
 
 void ChangeMarkers::savePoint() {
-    savedText_ = tab_->content();
+    // QA-03: a text too large for marks is not kept (a huge file would be in memory twice).
+    savedTooLarge_ = tab_->contentSize() > options_.maxBytes;
+    savedText_ = savedTooLarge_ ? QByteArray() : tab_->content();
     if (base_ == Base::Saved) baseText_ = savedText_;
     schedule();
 }
@@ -241,11 +246,13 @@ void ChangeMarkers::recompute() {
         clear({});
         return;
     }
-    QByteArray current = tab_->content();
-    if (current.size() > options_.maxBytes || baseText_.size() > options_.maxBytes) {
+    // QA-03: the size first; a text too large for marks is not copied to find it out.
+    if (tab_->contentSize() > options_.maxBytes || baseText_.size() > options_.maxBytes ||
+        (base_ == Base::Saved && savedTooLarge_)) {
         clear(tr("Too large for change marks (\"gutterDiffMaxSize\")"));  // DG-07
         return;
     }
+    QByteArray current = tab_->content();
     if (cancel_) cancel_->store(true);
     cancel_ = std::make_shared<std::atomic<bool>>(false);
     const quint64 generation = ++diffGeneration_;
