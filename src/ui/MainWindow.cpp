@@ -972,6 +972,20 @@ void MainWindow::setZoom(int points) {
     for (DocumentTab* tab : allTabs()) tab->setZoom(zoom_);
 }
 
+void MainWindow::zoomBy(int step) {
+#ifdef PLUMACODE_TERMINAL
+    // With the focus in a terminal, its size (all the window's terminals), not the documents'.
+    plumacode::TerminalView* view = nullptr;
+    for (QWidget* w = QApplication::focusWidget(); w && !view; w = w->parentWidget()) view = qobject_cast<plumacode::TerminalView*>(w);
+    if (view && view->window() == this) {
+        terminalZoom_ = step == 0 ? 0 : std::clamp(terminalZoom_ + step, -8, 30);
+        applyTerminalSettings();
+        return;
+    }
+#endif
+    setZoom(step == 0 ? 0 : zoom_ + step);
+}
+
 void MainWindow::setWordWrap(bool on) {
     wordWrap_ = on;
     applyWordWrap();
@@ -1461,6 +1475,10 @@ void MainWindow::createMenus() {
     using Fn = std::function<void()>;
     auto command = [this](QMenu* menu, const char* id, const QString& text, Fn fn) {
         QAction* action = menu->addAction(text, this, std::move(fn));
+        // On macOS, Qt moves an item whose text starts with "Config", "Options", "Setup",
+        // "Settings", "Preferences", "About" or "Quit" to the application menu, in place of the
+        // real one ("Configure Tasks…" took Settings…'s place). Only the items that say so go.
+        action->setMenuRole(QAction::NoRole);
         commands_.add(QString::fromLatin1(id), action, menu->title().remove(u'&'));
         return action;
     };
@@ -2088,9 +2106,9 @@ void MainWindow::createMenus() {
     whitespaceAction_->setCheckable(true);
     view->addSeparator();
     // U-04: zoom, for every document, until the window closes (the size itself is a setting).
-    command(view, "zoom_in", tr("Zoom I&n"), [this] { setZoom(zoom_ + 1); });
-    command(view, "zoom_out", tr("Zoom O&ut"), [this] { setZoom(zoom_ - 1); });
-    command(view, "reset_zoom", tr("&Actual Size"), [this] { setZoom(0); });
+    command(view, "zoom_in", tr("Zoom I&n"), [this] { zoomBy(1); });
+    command(view, "zoom_out", tr("Zoom O&ut"), [this] { zoomBy(-1); });
+    command(view, "reset_zoom", tr("&Actual Size"), [this] { zoomBy(0); });
     view->addSeparator();
     // U-05.
     // G-01 to G-08: groups of tabs in columns and rows.
@@ -6148,7 +6166,7 @@ void MainWindow::applyTerminalSettings() {
     if (!terminals_) return;
     const plumacode::Settings& settings = settings_->settings();
     const QString family = theme_.editor.fontFamily.isEmpty() ? settings.fontFamily : theme_.editor.fontFamily;
-    const double size = (theme_.editor.fontSize > 0 ? theme_.editor.fontSize : settings.fontSize) + zoom_;
+    const double size = (theme_.editor.fontSize > 0 ? theme_.editor.fontSize : settings.fontSize) + terminalZoom_;
     terminals_->setAppearance(theme_, family, std::max(6.0, size));
 #endif
 }
@@ -6158,7 +6176,8 @@ void MainWindow::applyTerminalKeys() {
     if (!terminals_) return;
     // The terminal's own commands work from inside it, though the shell would take their keys.
     QList<QKeySequence> keys;
-    for (const char* id : {"new_terminal", "toggle_terminal", "terminal_to_tab", "terminal_to_panel", "next_window", "show_command_palette", "show_find"})
+    for (const char* id : {"new_terminal", "toggle_terminal", "terminal_to_tab", "terminal_to_panel", "next_window", "show_command_palette", "show_find",
+                           "zoom_in", "zoom_out", "reset_zoom"})
         if (QAction* action = commands_.action(QString::fromLatin1(id)))
             for (const QKeySequence& k : action->shortcuts())
                 if (k.count() == 1) keys << k;
