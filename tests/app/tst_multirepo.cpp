@@ -50,9 +50,12 @@ bool git(const QString& dir, const QStringList& args) {
     QProcess p;
     p.setWorkingDirectory(dir);
     p.start(u"git"_s, args);
-    p.waitForFinished(30000);
-    if (p.exitCode() != 0) qWarning("git %s: %s", qPrintable(args.join(u' ')), p.readAllStandardError().constData());
-    return p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+    const bool finished = p.waitForFinished(30000);
+    const bool ok = finished && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+    if (!ok)
+        qWarning("git %s: %s (%s, exit code %d) %s", qPrintable(args.join(u' ')), finished ? "finished" : "did not finish",
+                 p.exitStatus() == QProcess::NormalExit ? "normal exit" : "crashed", p.exitCode(), p.readAllStandardError().constData());
+    return ok;
 }
 
 // A repository at `dir` with one commit of `file`, on `branch`.
