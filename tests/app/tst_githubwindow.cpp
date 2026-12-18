@@ -36,6 +36,12 @@
 
 #include <functional>
 
+#if defined(Q_OS_MACOS)
+#include <malloc/malloc.h>
+#elif defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
 #include "FakeGitHub.h"
 #include "GitHubFixtures.h"
 #include "GitTestRepo.h"
@@ -91,6 +97,20 @@ void whenShown(const QString& name, std::function<void(T*)> act) {
         }
     });
     timer->start();
+}
+
+// Bytes in use in the heap (-1: not known here). Unlike the process's memory, it does not
+// depend on when the allocator gives freed pages back to the system.
+qint64 heapInUse() {
+#if defined(Q_OS_MACOS)
+    malloc_statistics_t stats{};
+    malloc_zone_statistics(nullptr, &stats);
+    return qint64(stats.size_in_use);
+#elif defined(__GLIBC__)
+    return qint64(mallinfo2().uordblks);
+#else
+    return -1;
+#endif
 }
 
 // GH-09: a document window that does not ask before closing.
@@ -864,6 +884,101 @@ private slots:
         QVERIFY(!t.git({"branch", "--list", "feature/dark-mode"}, bare).trimmed().isEmpty());
         QTRY_COMPARE(window.pullRequestView()->number(), 12);
         QVERIFY(window.showingPullRequests());
+    }
+
+    // QA-03: the window open for hours. Its timers reload the list (every minute), the pull
+    // request shown and Actions (every 10 s while a run goes on); here each reload is asked for
+    // at once, 200 times, and GitHub answers something different each time (same
+    // size). Nothing may pile up: the window ends with the objects it had, and memory stays.
+    void openForHours() {
+        FakeGitHub gh;
+        Client::setApiBaseForTesting(gh.url());
+        gh.on("GET /user", user(QStringLiteral("me")));
+        serveDetail(gh);
+        gh.on("GET /repos/o/r/actions/workflows", workflowsJson());
+        int round = 0;
+        auto json = [](const auto& value) {
+            return FakeGitHub::Answer{200, QJsonDocument(value).toJson(QJsonDocument::Compact), {}};
+        };
+        gh.on("GET /repos/o/r/pulls", [&](const FakeGitHub::Request&) {
+            return json(QJsonArray{pullJson(7, QStringLiteral("Dark mode %1").arg(round)),
+                                   pullJson(8, QStringLiteral("Light mode %1").arg(round), QStringLiteral("feature/y"))});
+        });
+        gh.on("GET /repos/o/r/pulls/7", [&](const FakeGitHub::Request&) {
+            return json(pullJson(7, QStringLiteral("Dark mode %1").arg(round)));
+        });
+        gh.on("GET /repos/o/r/issues/7/comments", [&](const FakeGitHub::Request&) {
+            return json(QJsonArray{commentJson(1, QStringLiteral("carl"), QStringLiteral("2026-12-01T11:00:00Z"), QStringLiteral("Nice %1").arg(round)),
+                                   commentJson(2, QStringLiteral("ana"), QStringLiteral("2026-12-01T12:00:00Z"), QStringLiteral("Round %1").arg(round))});
+        });
+        auto runState = [&] { return round % 2 ? QStringLiteral("in_progress") : QStringLiteral("queued"); };
+        gh.on("GET /repos/o/r/actions/runs", [&](const FakeGitHub::Request&) {
+            return json(runsJson({runJson(5, QStringLiteral("CI"), runState(), {}), runJson(6, QStringLiteral("Lint"), QStringLiteral("completed"), QStringLiteral("success"))}));
+        });
+        gh.on("GET /repos/o/r/actions/runs/5", [&](const FakeGitHub::Request&) { return json(runJson(5, QStringLiteral("CI"), runState(), {})); });
+        gh.on("GET /repos/o/r/actions/runs/5/jobs", jobsJson(5));
+
+        GitTestRepo t;
+        makeProject(t);
+        GitRepository* repo = find(t.path());
+        QVERIFY(repo);
+        RepositoryWindow window(repo);
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.resize(1300, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        signIn(window);
+        PullRequestList* list = window.pullRequestList();
+        PullRequestView* view = window.pullRequestView();
+        QTRY_COMPARE(list->list()->topLevelItemCount(), 2);
+        view->showPull(7);
+        QTRY_COMPARE(view->detail().pull.number, 7);
+        window.showActions();
+        RunList* runs = window.runList();
+        RunView* run = window.runView();
+        QTRY_COMPARE(runs->list()->topLevelItemCount(), 2);
+        run->showRun(5);
+        QTRY_COMPARE(run->runId(), 5);
+
+        qsizetype requests = 0;
+        auto cycle = [&](int times) {
+            for (int i = 0; i < times; ++i) {
+                ++round;
+                window.showPullRequests();
+                list->reload();
+                view->reload();
+                QTRY_VERIFY(!list->loading() && !view->loading());
+                window.showActions();
+                runs->reload();
+                run->reload();
+                QTRY_VERIFY(!runs->loading() && !run->loading());
+            }
+            requests += gh.requests().size();
+            gh.clearRequests();  // the fake server's own record of them, not the window's
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QCoreApplication::processEvents();
+        };
+        auto objects = [&] { return window.findChildren<QObject*>().size(); };
+        cycle(30);  // caches and fonts settle
+        QVERIFY2(view->titleLabel()->text().contains(QStringLiteral("Dark mode %1").arg(round)), qPrintable(view->titleLabel()->text()));
+        QVERIFY(view->conversation()->toPlainText().contains(QStringLiteral("Round %1").arg(round)));
+        const qsizetype objectsBefore = objects();
+        const qsizetype windowsBefore = QApplication::topLevelWidgets().size();
+        const qint64 memoryBefore = heapInUse();
+        const qsizetype requestsBefore = requests;
+        cycle(200);
+        const qint64 memoryAfter = heapInUse();
+        qInfo("%lld requests; objects %lld -> %lld; heap %.1f -> %.1f MiB", qlonglong(requests - requestsBefore),
+              qlonglong(objectsBefore), qlonglong(objects()), double(memoryBefore) / (1 << 20), double(memoryAfter) / (1 << 20));
+        QVERIFY(view->conversation()->toPlainText().contains(QStringLiteral("Round %1").arg(round)));
+        // A timer may come and go; anything kept per round would be hundreds more.
+        QVERIFY2(objects() <= objectsBefore + 2, qPrintable(QString::number(objects())));
+        QCOMPARE(QApplication::topLevelWidgets().size(), windowsBefore);
+#if !defined(__SANITIZE_ADDRESS__) && !(defined(__has_feature) && __has_feature(address_sanitizer))
+        // 200 rounds are over 3 hours of the list's timer; a reply or a conversation kept per
+        // round would be well over this (the fake server's own record of requests was 20 MiB).
+        if (memoryBefore > 0) QVERIFY2(memoryAfter - memoryBefore < 2 * 1024 * 1024, "the heap grows");
+#endif
     }
 
     // GH-08: checking out a pull request's branch.
