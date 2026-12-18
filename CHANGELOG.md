@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.13.0
+
+The terminal everywhere (on a server, on Windows), with the theme's colours, find and links; tables and links in Markdown; pull request comments in the editor.
 
 - **Terminal colours from the theme:** the terminal takes its background, text, cursor, selection and 16 ANSI colours from the theme (a `"terminal"` section; the Theme Editor lists them). The 21 themes that come with PlumaCode have their authors' terminal colours, imported VS Code themes bring theirs, and the DOS theme is the prompt's light grey on black with the VGA colours.
 - **Find in the terminal:** Cmd/Ctrl+F with the focus in a terminal finds in its scrollback and screen: every match marked, the newest first, Enter for older ones and Shift+Enter for newer, with Match Case and regular expressions.
@@ -26,6 +28,7 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 - **Memory with many files opened and closed:** on macOS each git command read the environment in a way whose objects waited to be freed; opening and closing tabs no longer makes PlumaCode grow.
 - **Fewer git commands:** a file and its folder asking for the same repository at once ask git once, and the caret line's blame is worked out again only when HEAD moves (a commit, a checkout), not on every save or `git add`.
 - **Settings on macOS:** PlumaCode → Settings… (Cmd+,) opened the project's tasks file instead of the settings: Qt took Terminal → Configure Tasks… for the Preferences item by its name.
+- **Find in files:** a search could end without some of its results, the last files searched finishing after it said it was done.
 
 ## 3.12.0
 
