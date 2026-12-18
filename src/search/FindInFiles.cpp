@@ -177,15 +177,18 @@ bool FindInFiles::start(const FindInFilesRequest& request, QString* error) {
                 }
                 out.append({order, path, std::move(matches)});
             }
-            const bool last = --state->pending == 0;
-            QMetaObject::invokeMethod(
-                QCoreApplication::instance(),
-                [self, id, last, out = std::move(out)]() mutable {
-                    if (!self) return;
-                    if (!out.isEmpty()) self->deliver(id, std::move(out));
-                    if (last) self->done(id);
-                },
-                Qt::QueuedConnection);
+            // The results are posted before counting this task as done: the task that counts last
+            // then posts `done` after every other task's results, so none arrives after `finished`.
+            if (!out.isEmpty())
+                QMetaObject::invokeMethod(
+                    QCoreApplication::instance(),
+                    [self, id, out = std::move(out)]() mutable {
+                        if (self) self->deliver(id, std::move(out));
+                    },
+                    Qt::QueuedConnection);
+            if (--state->pending == 0)
+                QMetaObject::invokeMethod(
+                    QCoreApplication::instance(), [self, id] { if (self) self->done(id); }, Qt::QueuedConnection);
         });
     }
     return true;
