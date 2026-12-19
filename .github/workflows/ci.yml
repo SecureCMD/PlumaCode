@@ -82,7 +82,9 @@ jobs:
             qt6-tools-dev qt6-l10n-tools qt6-translations-l10n
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
-        run: cmake --preset asan
+        # Line tables only (-g1): ASan's reports keep their functions and lines, and the test
+        # binaries fit in the disk of GitHub's runners (with -g they run out of space).
+        run: cmake --preset asan -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -g1 -DNDEBUG"
       - name: Build
         run: cmake --build --preset asan
       - name: Test
