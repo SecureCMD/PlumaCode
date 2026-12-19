@@ -135,4 +135,24 @@ std::optional<QList<LineChange>> diffLines(QByteArrayView base, QByteArrayView c
     return changes;
 }
 
+qsizetype mapLine(const QList<LineChange>& changes, qsizetype baseLine) {
+    // How far the current text is from the base, after the changes passed.
+    qsizetype shift = 0;
+    for (const LineChange& c : changes) {
+        if (c.kind == LineChange::Kind::Added) {
+            // Inserted before base line c.baseLine.
+            if (c.baseLine > baseLine) break;
+            shift += c.count;
+            continue;
+        }
+        if (baseLine < c.baseLine) break;
+        if (baseLine < c.baseLine + c.baseCount) {
+            if (c.kind == LineChange::Kind::Deleted) return c.line;
+            return c.line + std::min(baseLine - c.baseLine, std::max<qsizetype>(c.count, 1) - 1);
+        }
+        shift += (c.kind == LineChange::Kind::Deleted ? 0 : c.count) - c.baseCount;
+    }
+    return baseLine + shift;
+}
+
 }  // namespace plumacode

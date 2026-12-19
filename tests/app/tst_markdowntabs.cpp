@@ -298,6 +298,98 @@ private slots:
         QCOMPARE(w.tabs()->count(), 2);
     }
 
+    // TB-11: Edit > Insert Table, in the preview and in the source.
+    void insertTableCommand() {
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("table.md"), "# Title\n")));
+        DocumentTab* tab = w.currentDocument();
+        QVERIFY(tab->isMarkdownView());
+        QAction* insert = w.commands().action(QStringLiteral("insert_table"));
+        QVERIFY(insert);
+        tab->textTarget()->goToLine(1, 1);
+        insert->trigger();
+        QVERIFY(QString::fromUtf8(tab->content()).contains(QStringLiteral("| Column 1 | Column 2 | Column 3 |")));
+
+        // The source mode of the preview: the same.
+        QVERIFY(w.toggleMarkdownMode());
+        QVERIFY(tab->markdownView()->sourceMode());
+        insert->trigger();
+        QCOMPARE(QString::fromUtf8(tab->content()).count(QStringLiteral("| Column 1 |")), 2);
+
+        // The code editor (a Markdown document that is not in the preview): after the current
+        // line, apart from it, the first header selected.
+        Window plain;
+        tab = plain.currentDocument();
+        tab->editor()->setContent("> Quote\n");
+        tab->setLanguage(LanguageRegistry::forPath(QStringLiteral("x.md")));
+        QVERIFY(tab->isMarkdown() && !tab->isMarkdownView());
+        tab->editor()->send(SCI_GOTOPOS, 0);
+        insert = plain.commands().action(QStringLiteral("insert_table"));
+        insert->trigger();
+        QCOMPARE(QString::fromUtf8(tab->content()),
+                 QStringLiteral("> Quote\n> \n> | Column 1 | Column 2 | Column 3 |\n> | --- | --- | --- |\n> |  |  |  |\n> |  |  |  |\n"));
+        QByteArray selected(tab->editor()->send(SCI_GETSELTEXT, 0, 0) + 1, '\0');
+        tab->editor()->send(SCI_GETSELTEXT, 0, reinterpret_cast<sptr_t>(selected.data()));
+        QCOMPARE(QByteArray(selected.constData()), QByteArray("Column 1"));
+        tab->editor()->send(SCI_UNDO);
+        QCOMPARE(QString::fromUtf8(tab->content()), QStringLiteral("> Quote\n"));
+
+        // Not Markdown: said, nothing inserted.
+        tab->setLanguage(LanguageRegistry::forPath(QStringLiteral("x.txt")));
+        insert->trigger();
+        QCOMPARE(QString::fromUtf8(tab->content()), QStringLiteral("> Quote\n"));
+    }
+
+    // TB-09: "markdown.wrapTables" wraps every table; the table menu's "Wrap Text in All
+    // Tables" writes it, and the open views follow.
+    void wrapTablesSetting() {
+        QVERIFY(writeFile(settings_, R"({"markdown": {"wrapTables": true}})"));
+        Window w;
+        QVERIFY(w.openFile(file(QStringLiteral("wrap.md"), "| a | b |\n| --- | --- |\n| c | d |\n")));
+        plumamd::MarkdownView* view = w.currentDocument()->markdownView();
+        QVERIFY(view->mdLayout()->tablesWrapByDefault());
+        emit view->tablesWrapByDefaultRequested(false);
+        QVERIFY(QString::fromUtf8(readFile(settings_)).contains(QStringLiteral("\"wrapTables\": false")));
+        QTRY_VERIFY(!view->mdLayout()->tablesWrapByDefault());
+    }
+
+    // MD-21: following links to other Markdown documents, as on GitHub.
+    void linksToOtherDocuments() {
+        Window w;
+        QVERIFY(QDir(dir_.path()).mkpath(QStringLiteral("repo/.git")));
+        file(QStringLiteral("repo/guide/README.md"), "# Guide\n");
+        file(QStringLiteral("repo/notes.md"), "# Notes\n\nIntro\n\n## Set Up\n\nSteps\n");
+        const QString main = file(QStringLiteral("repo/docs/main.md"), "# Main\n");
+        QVERIFY(w.openFile(main));
+        DocumentTab* tab = w.currentDocument();
+
+        // At a heading of the other document.
+        w.openLink(tab, QStringLiteral("../notes.md#set-up"));
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("notes.md"));
+        QVERIFY(w.currentDocument()->isMarkdownView());
+        QCOMPARE(w.currentDocument()->caretLine(), 5);
+
+        // Already open: the same tab, at the heading.
+        w.currentDocument()->textTarget()->goToLine(1, 1);
+        w.openLink(tab, QStringLiteral("../notes.md#Set%20Up"));
+        QCOMPARE(w.currentDocument()->caretLine(), 5);
+        QCOMPARE(w.tabs()->count(), 2);
+
+        // From the root of the repository; without extension.
+        w.openLink(tab, QStringLiteral("/notes"));
+        QCOMPARE(w.currentDocument()->fileName(), QStringLiteral("notes.md"));
+        QCOMPARE(w.tabs()->count(), 2);
+
+        // A folder: its README.
+        w.openLink(tab, QStringLiteral("/guide/"));
+        QCOMPARE(QFileInfo(w.currentDocument()->path()).absoluteFilePath(),
+                 QFileInfo(dir_.filePath(QStringLiteral("repo/guide/README.md"))).absoluteFilePath());
+
+        // A heading that is not there: said in the other document.
+        w.openLink(tab, QStringLiteral("../notes.md#nowhere"));
+        QVERIFY(w.currentDocument()->infoBar()->text().contains(QStringLiteral("nowhere")));
+    }
+
     void cmdClickActivatesALink() {
         Window w;
         w.resize(800, 600);

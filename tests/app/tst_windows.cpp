@@ -82,6 +82,18 @@ private slots:
         SettingsStore::setUserPathForTesting(settings_);
     }
 
+    // On macOS, Settings… is the application menu's Preferences: no other command takes its
+    // place by its text (as "Configure Tasks…" did, with Qt's heuristic).
+    void onlySettingsIsPreferences() {
+        MainWindow w;
+        QStringList preferences;
+        for (QAction* action : w.findChildren<QAction*>()) {
+            if (action->menuRole() == QAction::PreferencesRole) preferences << action->text();
+        }
+        QCOMPARE(preferences, QStringList{QStringLiteral("Se&ttings…")});
+        QCOMPARE(w.commands().action(QStringLiteral("configure_tasks"))->menuRole(), QAction::NoRole);
+    }
+
     // AB-01: About, in the Help menu, says the version and where it runs.
     void aboutInHelp() {
         MainWindow w;
@@ -215,7 +227,9 @@ private slots:
         // A folder that has its window: that window, no new one.
         handler.open({files_ + QStringLiteral("/project/inner")});
         QCOMPARE(manager.windows().size(), 3);
-        QCOMPARE(manager.activeWindow(), loose);  // activation comes from the system
+        // Activation comes from the system: offscreen sends none (the active one stays), Cocoa
+        // with the app in front (GitHub's macOS runners) activates the folder's window at once.
+        QVERIFY(manager.activeWindow() == loose || manager.activeWindow() == inner);
         // Loose files with no empty window active: a new window, one for all of them, even
         // with a window of loose files open ("Open With" from Finder).
         activate(loose);

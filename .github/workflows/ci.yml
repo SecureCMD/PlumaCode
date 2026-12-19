@@ -122,6 +122,17 @@ jobs:
           cmake -DAPP=build/release/src/PlumaCode.app/Contents/MacOS/PlumaCode -DFILE=CMakeLists.txt \
                 -DMAX_STARTUP_MS=250 -DMAX_MEMORY_MIB=60 -DMAX_MARKDOWN_EXTRA_MIB=30 -P scripts/check-startup.cmake
           du -sh build/release/src/PlumaCode.app
+      - name: Crash reports of the tests
+        # A test that aborts ("Subprocess aborted") leaves only "Received signal 6"; macOS writes
+        # a report with the stack of every thread.
+        if: failure()
+        run: |
+          for f in ~/Library/Logs/DiagnosticReports/tst_*.ips; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            cat "$f"
+            echo "::endgroup::"
+          done
 
   windows:
     name: Windows (MSVC 2022, Qt 6.8)
@@ -171,7 +182,8 @@ jobs:
         run: |
           failed=build/windows-msvc/Testing/Temporary/LastTestsFailed.log
           [ -f "$failed" ] || exit 0
-          for name in $(cut -d: -f2 "$failed"); do
+          # ctest writes the list with CRLF: without the CR, or no .exe is found by that name.
+          for name in $(cut -d: -f2 "$failed" | tr -d '\r'); do
             exe=build/windows-msvc/Release/$name.exe
             [ -f "$exe" ] || continue
             echo "::group::$name"

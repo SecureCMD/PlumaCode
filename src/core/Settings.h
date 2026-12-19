@@ -89,6 +89,8 @@ struct Settings {
     // git.blame.statusBarItem (the same template variables).
     bool gitBlameStatusBar = true;
     QString gitBlameStatusBarTemplate = QStringLiteral("${authorName} (${authorDateAgo}) · ${hashShort}");
+    // GH-09: the comments of the branch's pull request in the editor's margin.
+    bool gitPullRequestComments = true;
     // K-13: the open and save dialogs: the system's, or PlumaCode's own in the DOS way.
     bool dosFileDialog = false;
 
@@ -105,6 +107,8 @@ struct Settings {
         bool remoteImagesAlways = false;
         // MD-10: where pasted and dropped images go, relative to the document (or absolute).
         QString attachmentsFolder = QStringLiteral("attachments");
+        // TB-09: tables wrap long text in their cells (each can still say otherwise).
+        bool wrapTables = false;
         bool operator==(const Markdown&) const = default;
     } markdown;
 

@@ -27,6 +27,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QSpinBox>
+#include <QWheelEvent>
 #include <QLineEdit>
 #include <QMimeData>
 #include <QPlainTextEdit>
@@ -93,6 +94,43 @@ private slots:
         settings_ = dir_.filePath(QStringLiteral("config/settings.jsonc"));
         QVERIFY(writeFile(settings_, "{}"));
         SettingsStore::setUserPathForTesting(settings_);
+    }
+
+    // SS-03: a trackpad scrolls the hex view by pixels; the scroll bar, the keys or a wheel's
+    // notches go back to whole rows; off, it goes by rows.
+    void smoothScroll() {
+        HexView v;
+        v.resize(700, 300);
+        v.setBuffer(ByteBuffer(QByteArray(64 * 1024, 'x')));
+        v.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&v));
+        auto trackpad = [&v](int dy) {
+            const QPointF at(v.viewport()->width() / 2.0, 20);
+            QWheelEvent event(at, v.mapToGlobal(at.toPoint()), QPoint(0, dy), QPoint(0, dy * 3), Qt::NoButton, Qt::NoModifier,
+                              Qt::ScrollUpdate, false);
+            QApplication::sendEvent(v.viewport(), &event);
+        };
+        QScrollBar* bar = v.verticalScrollBar();
+        trackpad(-5);  // down 5 px
+        QCOMPARE(bar->value(), 0);
+        QCOMPARE(v.scrollOffset(), 5.0);
+        for (int i = 0; i < 20; ++i) trackpad(-5);  // 105 px: some rows, and a part of one
+        QVERIFY(bar->value() > 0);
+        QVERIFY(v.scrollOffset() >= 0);
+        const int row = bar->value();
+        // Up past the top: stops there.
+        for (int i = 0; i < 100; ++i) trackpad(10);
+        QCOMPARE(bar->value(), 0);
+        QCOMPARE(v.scrollOffset(), 0.0);
+        // The scroll bar: whole rows.
+        trackpad(-7);
+        QVERIFY(v.scrollOffset() > 0);
+        bar->setValue(row);
+        QCOMPARE(v.scrollOffset(), 0.0);
+        // Off: by rows only.
+        v.setSmoothScrolling(false);
+        trackpad(-7);
+        QCOMPARE(v.scrollOffset(), 0.0);
     }
 
     // HX-05: digits write over a byte a half at a time; insert mode adds bytes; typing is one

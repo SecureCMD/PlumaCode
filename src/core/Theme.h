@@ -120,6 +120,27 @@ struct Theme {
         Rgb scrollBarHandleColor() const { return scrollBarHandle.value_or(background); }
     } ui;
 
+    // TM-04: the integrated terminal's colours. Unset, the editor's background, text, caret and
+    // selection, and VS Code's 16 ANSI colours for a light or dark theme. In the file:
+    // "terminal": { "background", "foreground", "cursor", "selection", "black", "red", "green",
+    // "yellow", "blue", "magenta", "cyan", "white", "brightBlack", … "brightWhite" }.
+    struct Terminal {
+        std::optional<Rgb> background;
+        std::optional<Rgb> foreground;
+        std::optional<Rgb> cursor;
+        std::optional<Rgb> selection;
+        std::array<std::optional<Rgb>, 16> ansi{};
+    } terminal;
+    // The names of the 16 ANSI colours in a theme file, in their order.
+    static const std::array<const char*, 16>& ansiNames();
+    // VS Code's 16 ANSI colours for a light or dark theme.
+    static std::array<Rgb, 16> defaultAnsi(bool dark);
+    Rgb terminalBackground() const { return terminal.background.value_or(editor.background); }
+    Rgb terminalForeground() const { return terminal.foreground.value_or(editor.foreground); }
+    Rgb terminalCursor() const { return terminal.cursor.value_or(editor.caret); }
+    Rgb terminalSelection() const { return terminal.selection.value_or(editor.selection); }
+    std::array<Rgb, 16> terminalAnsi() const;
+
     const TextStyle& style(Token token) const { return syntax[size_t(token)]; }
 
     // The built-in light or dark theme.

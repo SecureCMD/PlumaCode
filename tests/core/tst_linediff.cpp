@@ -64,6 +64,26 @@ private slots:
         QCOMPARE((*changes)[2].baseCount, 0);  // added
     }
 
+    // GH-09: a line of the base, in the current text.
+    void mapLines() {
+        const QByteArray base = "a\nb\nc\nd\ne\nf\n";
+        auto map = [&base](const QByteArray& current) {
+            const auto changes = plumacode::diffLines(base, current);
+            QList<qsizetype> out;
+            for (qsizetype l = 0; l < 6; ++l) out << plumacode::mapLine(*changes, l);
+            return out;
+        };
+        QCOMPARE(map(base), (QList<qsizetype>{0, 1, 2, 3, 4, 5}));
+        // Two lines added before c, one at the end.
+        QCOMPARE(map("a\nb\nx\ny\nc\nd\ne\nf\nz\n"), (QList<qsizetype>{0, 1, 4, 5, 6, 7}));
+        // b deleted: its comment goes to the line after (c).
+        QCOMPARE(map("a\nc\nd\ne\nf\n"), (QList<qsizetype>{0, 1, 1, 2, 3, 4}));
+        // c and d into one line, a line added at the top.
+        QCOMPARE(map("new\na\nb\nCD\ne\nf\n"), (QList<qsizetype>{1, 2, 3, 3, 4, 5}));
+        // Everything after a deleted.
+        QCOMPARE(map("a\n"), (QList<qsizetype>{0, 1, 1, 1, 1, 1}));
+    }
+
     void tooDifferentOrCancelled() {
         QByteArray base;
         QByteArray current;

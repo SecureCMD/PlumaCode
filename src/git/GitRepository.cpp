@@ -59,6 +59,19 @@ GitRepository::Outcome outcomeOf(const GitRunner::Result& result) {
     return o;
 }
 
+// QA-04: the finds running, by folder and program, and who waits for each. A file opened in a
+// window with its folder asked three times at once (the folder, the line's blame, the pull
+// request's comments): git ran once for each.
+struct FindWaiter {
+    QPointer<QObject> context;
+    bool withoutContext = false;  // called always
+    std::function<void(GitRepository*, const QString&)> done;
+};
+QHash<QString, QList<FindWaiter>>& findsRunning() {
+    static QHash<QString, QList<FindWaiter>> running;
+    return running;
+}
+
 }  // namespace
 
 void GitRepository::find(const QString& folder, const QString& program, QObject* context,
@@ -106,27 +119,34 @@ void GitRepository::find(const QString& folder, const QString& program, QObject*
         QTimer::singleShot(0, context, [done] { done(nullptr, QObject::tr("The folder does not exist.")); });
         return;
     }
-    auto* runner = new GitRunner(folder, program, context);
+    const QString key = program + u'\n' + QDir::cleanPath(folder);
+    QList<FindWaiter>& waiters = findsRunning()[key];
+    waiters.append({context, context == nullptr, std::move(done)});
+    if (waiters.size() > 1) return;  // asked already: it answers them all
+    auto* runner = new GitRunner(folder, program, qApp);
     runner->read({QStringLiteral("rev-parse"), QStringLiteral("--show-toplevel"), QStringLiteral("--absolute-git-dir"),
                   QStringLiteral("--git-common-dir")},
-                 [runner, folder, program, done](const GitRunner::Result& result) {
+                 [runner, key, folder, program](const GitRunner::Result& result) {
                      runner->deleteLater();
+                     GitRepository* repository = nullptr;
+                     QString error;
                      const QStringList lines = QString::fromUtf8(result.out).split(u'\n', Qt::SkipEmptyParts);
                      if (!result.ok() || lines.size() < 3) {
-                         done(nullptr, result.started ? QObject::tr("The folder is not in a git repository.") : result.message());
-                         return;
+                         error = result.started ? QObject::tr("The folder is not in a git repository.") : result.message();
+                     } else if (GitRepository* known = at(QDir::cleanPath(lines[0]))) {
+                         repository = known;
+                     } else {
+                         const QString root = QDir::cleanPath(lines[0]);
+                         const QString gitDir = QDir::cleanPath(lines[1]);
+                         QString common = lines[2];
+                         if (QDir::isRelativePath(common)) common = QDir(folder).absoluteFilePath(common);
+                         repository = new GitRepository(root, gitDir, QDir::cleanPath(common), program);
+                         registry().insert(root, repository);
                      }
-                     const QString root = QDir::cleanPath(lines[0]);
-                     if (GitRepository* known = at(root)) {
-                         done(known, {});
-                         return;
-                     }
-                     const QString gitDir = QDir::cleanPath(lines[1]);
-                     QString common = lines[2];
-                     if (QDir::isRelativePath(common)) common = QDir(folder).absoluteFilePath(common);
-                     auto* repository = new GitRepository(root, gitDir, QDir::cleanPath(common), program);
-                     registry().insert(root, repository);
-                     done(repository, {});
+                     // A waiter's answer may let the repository go: the others get nullptr then.
+                     const QPointer<GitRepository> found(repository);
+                     for (const FindWaiter& waiter : findsRunning().take(key))
+                         if (waiter.context || waiter.withoutContext) waiter.done(found.data(), error);
                  });
 }
 
@@ -140,6 +160,27 @@ void GitRepository::forgetAllForTesting() {
     for (const QPointer<GitRepository>& r : std::as_const(registry()))
         if (r) delete r.data();
     registry().clear();
+}
+
+void GitRepository::hold(QObject* user) {
+    if (!user || holders_.contains(user)) return;
+    holders_.insert(user);
+    connect(user, &QObject::destroyed, this, [this, user] { release(user); });
+}
+
+void GitRepository::release(QObject* user) {
+    if (!holders_.remove(user)) return;
+    disconnect(user, &QObject::destroyed, this, nullptr);
+    if (!holders_.isEmpty()) return;
+    // Let go and taken again in the same turn (a side bar reading its folder again): it stays.
+    QTimer::singleShot(0, this, [this] {
+        if (!holders_.isEmpty()) return;
+        for (auto it = registry().begin(); it != registry().end();) {
+            if (it.value() == this) it = registry().erase(it);
+            else ++it;
+        }
+        deleteLater();
+    });
 }
 
 GitRepository::GitRepository(const QString& root, const QString& gitDir, const QString& commonDir, const QString& program)

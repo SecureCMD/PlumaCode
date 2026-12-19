@@ -12,7 +12,11 @@
 
 #include <vterm.h>
 
+#include "core/ProcessEnvironment.h"
+#include "fs/Paths.h"
+#include "remote/RemotePath.h"
 #include "terminal/Pty.h"
+#include "terminal/RemotePty.h"
 
 namespace plumacode {
 
@@ -196,12 +200,31 @@ TerminalSession::~TerminalSession() {
 }
 
 bool TerminalSession::start(const QString& directory, QString* error) {
+    // TM-05: a folder on a server: the shell there, through its agent.
+    if (paths::isRemote(directory)) {
+        const QStringList env = {QStringLiteral("TERM=xterm-256color"), QStringLiteral("COLORTERM=truecolor"),
+                                 QStringLiteral("TERM_PROGRAM=PlumaCode"),
+                                 QStringLiteral("TERM_PROGRAM_VERSION=") + QCoreApplication::applicationVersion()};
+        directory_ = directory;
+        const auto where = remote::parse(paths::absolute(directory));
+        shellName_ = where ? where->destination : QStringLiteral("ssh");
+        auto* pty = new RemotePty(this);
+        pty_ = pty;
+        connect(pty, &PtyBase::output, this, &TerminalSession::feed);
+        connect(pty, &PtyBase::finished, this, &TerminalSession::finished);
+        if (!pty->start(directory, env, rows_, columns_, error)) {
+            delete pty_;
+            pty_ = nullptr;
+            return false;
+        }
+        return true;
+    }
     const QString shell = Pty::userShell();
-    return startProgram(shell, {QStringLiteral("-l")}, directory, error);
+    return startProgram(shell, Pty::shellArguments(shell), directory, error);
 }
 
 bool TerminalSession::startProgram(const QString& program, const QStringList& arguments, const QString& directory, QString* error) {
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env = plumacode::systemEnvironment();
     env.insert(QStringLiteral("TERM"), QStringLiteral("xterm-256color"));
     env.insert(QStringLiteral("COLORTERM"), QStringLiteral("truecolor"));
     env.insert(QStringLiteral("TERM_PROGRAM"), QStringLiteral("PlumaCode"));
@@ -216,10 +239,11 @@ bool TerminalSession::startProgram(const QString& program, const QStringList& ar
     directory_ = QFileInfo(directory).isDir() ? directory : QDir::homePath();
     env.insert(QStringLiteral("PWD"), directory_);
     shellName_ = QFileInfo(program).fileName();
-    pty_ = new Pty(this);
-    connect(pty_, &Pty::output, this, &TerminalSession::feed);
-    connect(pty_, &Pty::finished, this, &TerminalSession::finished);
-    if (!pty_->start(program, arguments, directory_, env.toStringList(), rows_, columns_, error)) {
+    auto* pty = new Pty(this);
+    pty_ = pty;
+    connect(pty, &PtyBase::output, this, &TerminalSession::feed);
+    connect(pty, &PtyBase::finished, this, &TerminalSession::finished);
+    if (!pty->start(program, arguments, directory_, env.toStringList(), rows_, columns_, error)) {
         delete pty_;
         pty_ = nullptr;
         return false;
@@ -233,6 +257,11 @@ bool TerminalSession::isRunning() const {
 
 QString TerminalSession::foregroundProgram() const {
     return pty_ ? pty_->foregroundProgram() : QString();
+}
+
+QString TerminalSession::currentDirectory() const {
+    const QString now = pty_ ? pty_->currentDirectory() : QString();
+    return now.isEmpty() ? directory_ : now;
 }
 
 bool TerminalSession::busy() const {

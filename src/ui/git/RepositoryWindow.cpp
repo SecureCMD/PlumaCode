@@ -78,6 +78,7 @@ RepositoryWindow::RepositoryWindow(GitRepository* repository, QWidget* parent) :
     setAttribute(Qt::WA_DeleteOnClose);
     setObjectName(QStringLiteral("repositoryWindow"));
     windows().insert(repository, this);
+    if (repository) repository->hold(this);  // QA-02: while the window is open
 
     QToolBar* tools = addToolBar(tr("Repository"));
     tools->setObjectName(QStringLiteral("gitToolBar"));

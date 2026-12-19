@@ -119,6 +119,9 @@ public:
     void close();
     // Kills ssh as if the network had dropped (tests).
     void dropForTesting();
+    // The bytes of the frames received so far (tests), and the requests still waiting.
+    qint64 receivedForTesting() const { return received_; }
+    int pendingForTesting() const { return int(pending_.size()); }
 
     // A reply frame of a request: its type and payload. The last one is Done, SearchDone,
     // Exited or Error; a request lost with the connection gets Error with code kLost.
@@ -134,6 +137,9 @@ public:
     void cancel(uint32_t id, bool quietly = false);
     // Forgets a request: its replies are dropped.
     void forget(uint32_t id);
+    // TM-05: a message that gets no reply (a terminal's input, its size); dropped unless
+    // connected.
+    void post(shared::protocol::Type type, std::string_view payload);
 
     // While ssh waits for an answer to a question, the time limit to get through stops.
     void setAsking(bool asking);
@@ -158,6 +164,7 @@ private:
         bool hasContext = false;
         Reply reply;
         bool sent = false;
+        bool cancelSent = false;  // QA-02: its context went while it was still coming
 
         bool alive() const { return reply && (!hasContext || context); }
     };
@@ -202,6 +209,7 @@ private:
     bool helloSeen_ = false;
     uint32_t nextId_ = 0;
     QHash<uint32_t, Pending> pending_;
+    qint64 received_ = 0;
     QList<uint32_t> queue_;  // ids waiting to be sent, in order
 };
 

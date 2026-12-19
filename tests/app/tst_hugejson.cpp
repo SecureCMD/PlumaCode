@@ -16,6 +16,8 @@
 #include <QPushButton>
 #include <QToolButton>
 #include <QTemporaryDir>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTest>
 #include <QTimer>
 
@@ -42,6 +44,16 @@
 #include "ui/StatusBar.h"
 
 namespace {
+
+// The text from `from` to `to`, copied: text() makes Scintilla's whole buffer contiguous, which
+// can move all of it (a stall the folding did not cause).
+QByteArray textRange(EditorView* editor, sptr_t from, sptr_t to) {
+    QByteArray out(to - from + 1, '\0');
+    Sci_TextRangeFull range{{from, to}, out.data()};
+    editor->send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
+    out.chop(1);
+    return out;
+}
 
 // The most memory the process has had, in MB.
 qint64 peakMb() {
@@ -336,7 +348,7 @@ void TestHugeJson::large() {
     // The end at once, coloured.
     StallProbe probe;
     const qint64 toEnd = showAt(editor, length - 2000);
-    const sptr_t name = length - 2000 + editor->text().sliced(length - 2000).indexOf("\"name\"");
+    const sptr_t name = length - 2000 + textRange(editor, length - 2000, length).indexOf("\"name\"");
     QCOMPARE(editor->send(SCI_GETSTYLEAT, name + 1), sptr_t(SCE_JSON_PROPERTYNAME));
     // The middle, too.
     const qint64 toMiddle = showAt(editor, length / 2);
@@ -852,6 +864,10 @@ void TestHugeJson::viewSwitch() {
     QVERIFY(!toEditor->isChecked());
     QVERIFY(window.commands().action(QStringLiteral("toggle_large_view"))->isChecked());
     QVERIFY(!tab->isModified());
+    // LV-03: the tab says so too.
+    QTabWidget* tabs = window.tabs();
+    QCOMPARE(tabs->tabText(tabs->indexOf(tab)), QStringLiteral("▤ switch.json"));
+    QCOMPARE(tabs->tabBar()->accessibleTabName(tabs->indexOf(tab)), QStringLiteral("switch.json, large file view"));
     QCOMPARE(tab->largeView()->anchor(), 4);
     QCOMPARE(tab->largeView()->caret(), 9);
     QVERIFY(tab->largeView()->hasFocus() || !window.isActiveWindow());
@@ -864,6 +880,7 @@ void TestHugeJson::viewSwitch() {
     QVERIFY(!tab->isLargeView());
     QVERIFY(toEditor->isChecked());
     QVERIFY(!tab->isModified());
+    QCOMPARE(tabs->tabText(tabs->indexOf(tab)), QStringLiteral("switch.json"));
     QCOMPARE(editor->send(SCI_GETCURRENTPOS), 12);
 
     // Unsaved: across with the text, typed in there, back; undo goes back over both.
@@ -875,6 +892,7 @@ void TestHugeJson::viewSwitch() {
     QVERIFY(tab->isModified());
     QCOMPARE(tab->largeView()->buffer().bytes(), "E" + json);
     QCOMPARE(tab->largeView()->caret(), 1);
+    QCOMPARE(tabs->tabText(tabs->indexOf(tab)), QStringLiteral("▤ switch.json ●"));
     QTest::keyClick(tab->largeView(), Qt::Key_L);
     QCOMPARE(tab->largeView()->buffer().bytes(), "El" + json);
     toEditor->click();

@@ -44,6 +44,7 @@ class FindBar;
 class GoToLineBar;
 class StatusBar;
 class LineBlame;
+class PullComments;
 class SettingsStore;
 class SessionStore;
 class WindowManager;
@@ -135,6 +136,7 @@ public:
         quint64 baseAddress = 0;                         // HX-26
         QString charTable;                               // HX-34: a .tbl file
         DocumentTab::History history;                    // UH-01: with hot exit
+        int used = -1;  // RD-05: its place in the order of use (0: the last used); -1: never shown
     };
     // The tabs, left to right. Without `withUnsaved`, unsaved untitled documents are left out
     // and modified files are kept as their file.
@@ -256,6 +258,7 @@ public:
     // The current group's tabs.
     QTabWidget* tabs() const { return tabs_; }
     StatusBar* statusBarWidget() const { return statusBar_; }
+    PullComments* pullComments() const { return pullComments_; }
     QWidget* editorViewport() const;
     // Created the first time they are used, to keep them out of startup (NF-01).
     FindBar* findBar();
@@ -376,6 +379,10 @@ public:
     // DG-05: the original of the change at the caret, under it, with Revert, Previous, Next.
     void showChange();
     void closeChange();
+    // GH-09: the pull request's comments on `line` (-1: the caret's, or the next with some)
+    // under it, and in the bar: reply, resolve, the previous or next, close (Esc).
+    void showPullComments(int line = -1);
+    void goToPullComment(bool forward);
     QuickPanel* openDocumentsPanel() const { return documentsPanel_; }
     QuickPanel* recentDocumentsPanel() const { return recentPanel_; }
     // RD-01: the tabs by last use, the current one first (tests).
@@ -395,6 +402,10 @@ public:
     const plumacode::Theme& theme() const { return theme_; }
     void setZoom(int points);
     int zoom() const { return zoom_; }
+    int terminalZoom() const { return terminalZoom_; }
+    // Zoom In, Zoom Out and Actual Size: the terminal's when the focus is in one, else the
+    // documents' (`step` 0: back to the size in the settings).
+    void zoomBy(int step);
     // E-08: View > Word Wrap, for every document of the window. Until the window turns it on or
     // off, the "wordWrap" setting decides; after that the window's choice, kept in the session.
     void setWordWrap(bool on);
@@ -424,6 +435,9 @@ public:
     bool switchView(bool large);
     // MD-08: a link of `tab` (Cmd/Ctrl+click): web addresses go to the browser, local files
     // open in a tab (or in their application, if they are not text), "#heading" scrolls there.
+    // MD-21: "other.md#heading" opens the other document at that heading; "/docs/x.md" is from
+    // the root of the document's repository (or the window's folder), as on GitHub; a link
+    // without extension finds the ".md" file, and one to a folder its README.
     void openLink(DocumentTab* tab, const QString& url);
     void alwaysLoadRemoteImages();
     // MD-11: the headings of the current Markdown document. Created when first shown.
@@ -468,6 +482,8 @@ protected:
     virtual void showError(const QString& title, const QString& text);
     // Opens a URL or file in its application (the browser, an image viewer…).
     virtual void openExternal(const QUrl& url);
+    // MD-08, MD-21: scrolls `tab` to the heading `anchor` names (GitHub's slug or its text).
+    bool goToHeading(DocumentTab* tab, const QString& anchor);
     // T-07: the name of a new theme ("" if cancelled).
     virtual QString askThemeName(const QString& suggested);
     // T-12: a theme file to export to (`save`) or import ("" if cancelled).
@@ -531,6 +547,7 @@ private:
     QAction* hexAction_ = nullptr;  // HX-09, checked for a document in the hex editor
     QList<QPointer<DocumentTab>> recentTabs_;    // by last use, most recent first
     QList<QPointer<DocumentTab>> recentShown_;   // what recentPanel_ lists, by its ids
+    QStringList recentClosed_;                   // RD-06: after them, recent files not open
     QuickPanel* windowsPanel_ = nullptr;
     QPointer<GitRepository> repository_;
     QPointer<QuickPanel> branchPanel_;
@@ -633,6 +650,7 @@ private:
     SettingsStore* settings_ = nullptr;
     plumacode::Theme theme_;
     int zoom_ = 0;
+    int terminalZoom_ = 0;  // TM-01: the terminals' own, with the focus in one
     std::optional<bool> wordWrap_;
     std::optional<bool> markdownDark_;
     std::optional<bool> hexInspector_;  // HX-11
@@ -677,6 +695,7 @@ private:
     std::optional<QByteArray> tasksContent_;  // and what it had (none: no file)
     QString lastTask_;  // TK-02: the one run last, for Run Last Task
     void loadTasks();
+    void tasksRead(const QString& path, const std::optional<QByteArray>& content, const QString& readError);
     void updateLastTaskAction();
     void fillTasksMenu(QMenu* menu);
     void configureTasks();
@@ -688,6 +707,9 @@ public:
     bool runTask(const QString& name);
     // TK-02: the task run last, again (while the folder still has it).
     bool runLastTask();
+    // TM-04: Find, Find Next and Find Previous in the terminal that has the focus (its find bar
+    // included): 0 show, 1 next (older), 2 previous. False: no terminal has it.
+    bool findInTerminal(int what);
 
 private:
     QTreeWidget* outlineTree_ = nullptr;
@@ -698,6 +720,8 @@ private:
     void showOutline(const QList<plumamd::OutlineHeading>& headings, bool markdown);
     StatusBar* statusBar_ = nullptr;
     LineBlame* lineBlame_ = nullptr;  // GT-45
+    PullComments* pullComments_ = nullptr;  // GH-09
+    int commentLine_ = -1;  // GH-09: the line whose comments peekTab_ shows; -1: none
     // F-05: one watcher for each file system with open documents (this machine, servers).
     QHash<plumacode::FileSystem*, plumacode::FileWatcher*> watchers_;
     QTimer* diskCheckTimer_ = nullptr;

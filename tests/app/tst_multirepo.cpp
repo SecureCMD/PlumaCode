@@ -50,9 +50,12 @@ bool git(const QString& dir, const QStringList& args) {
     QProcess p;
     p.setWorkingDirectory(dir);
     p.start(u"git"_s, args);
-    p.waitForFinished(30000);
-    if (p.exitCode() != 0) qWarning("git %s: %s", qPrintable(args.join(u' ')), p.readAllStandardError().constData());
-    return p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+    const bool finished = p.waitForFinished(30000);
+    const bool ok = finished && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+    if (!ok)
+        qWarning("git %s: %s (%s, exit code %d) %s", qPrintable(args.join(u' ')), finished ? "finished" : "did not finish",
+                 p.exitStatus() == QProcess::NormalExit ? "normal exit" : "crashed", p.exitCode(), p.readAllStandardError().constData());
+    return ok;
 }
 
 // A repository at `dir` with one commit of `file`, on `branch`.
@@ -187,6 +190,43 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!none.searching(), kTimeout);
         QVERIFY(none.several());
         QVERIFY(none.entries().isEmpty());
+    }
+
+    // QA-02: a repository goes once nothing holds it (its watchers with it): the set that found
+    // it letting it go, a window holding it too, the same folder read again keeping it.
+    void repositoriesGo() {
+        QTemporaryDir tmp;
+        const QString root = QDir(tmp.path()).canonicalPath();
+        QVERIFY(makeRepository(root + u"/proj-a"_s, u"main"_s));
+        QVERIFY(makeRepository(root + u"/proj-b"_s, u"main"_s));
+        auto set = std::make_unique<RepositorySet>();
+        set->setFolder(root, {}, {});
+        QTRY_VERIFY_WITH_TIMEOUT(!set->searching() && set->entries().size() == 2, kTimeout);
+        QPointer<GitRepository> a = set->entries().at(0).repository;
+        QPointer<GitRepository> b = set->entries().at(1).repository;
+        QVERIFY(a && b);
+        QCOMPARE(a->holders(), 1);
+        // The same folder again: they stay, the same ones.
+        set->setFolder(root, {}, {});
+        QTRY_VERIFY_WITH_TIMEOUT(!set->searching() && set->entries().size() == 2, kTimeout);
+        QTest::qWait(20);
+        QVERIFY(a && b);
+        QCOMPARE(set->entries().at(0).repository.data(), a.data());
+        // One held by someone else too: it stays when the set goes; the other goes.
+        QObject window;
+        a->hold(&window);
+        set.reset();
+        QTRY_VERIFY(!b);
+        QVERIFY(a);
+        QVERIFY(!GitRepository::at(root + u"/proj-b"_s));
+        QCOMPARE(GitRepository::at(root + u"/proj-a"_s), a.data());
+        a->release(&window);
+        QTRY_VERIFY(!a);
+        QVERIFY(!GitRepository::at(root + u"/proj-a"_s));
+        // Found again: a new one.
+        RepositorySet again;
+        again.setFolder(root, {}, {});
+        QTRY_VERIFY_WITH_TIMEOUT(!again.searching() && again.entries().size() == 2, kTimeout);
     }
 
     // MR-02..MR-04 in the window.

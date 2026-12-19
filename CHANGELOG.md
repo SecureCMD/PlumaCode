@@ -2,6 +2,34 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 3.13.0
+
+The terminal everywhere (on a server, on Windows), with the theme's colours, find and links; tables and links in Markdown; pull request comments in the editor.
+
+- **Terminal colours from the theme:** the terminal takes its background, text, cursor, selection and 16 ANSI colours from the theme (a `"terminal"` section; the Theme Editor lists them). The 21 themes that come with PlumaCode have their authors' terminal colours, imported VS Code themes bring theirs, and the DOS theme is the prompt's light grey on black with the VGA colours.
+- **Find in the terminal:** Cmd/Ctrl+F with the focus in a terminal finds in its scrollback and screen: every match marked, the newest first, Enter for older ones and Shift+Enter for newer, with Match Case and regular expressions.
+- **Links in the terminal:** Cmd-click (Ctrl-click on Windows and Linux) a file name in a terminal to open it in the editor, at its line and column when they come with it (`src/main.cpp:12:5`, `main.cpp(12,5)`, Python's tracebacks), or a web address to open it in the browser. Holding the key underlines them.
+- **Memory:** a git repository is let go, with what watches its files, once no window, side bar or blame uses it any more (before, every one opened stayed until PlumaCode quit).
+- **Servers:** a file still being read from a server when its tab is closed is stopped there, not read to its end.
+- **Terminal on a server:** in a folder opened over SSH, a terminal runs the shell on the server, over the same connection, starting in the folder. The folder's tasks are the server's too: Configure Tasks makes the file there and they run in terminals there.
+- **Hex view:** a trackpad scrolls it smoothly, by pixels, as the editor and the large file view already did.
+- **Links between Markdown documents:** Cmd/Ctrl-click a link to another document in the Markdown view to open it at the heading it names (`notes.md#set-up`), in its tab if it is already open. As on GitHub, `/docs/x.md` starts at the root of the repository, `notes` finds `notes.md` and a link to a folder opens its README. On a server, a link with a heading no longer fails to open.
+- **Insert Table:** Edit → Insert Table, also in the command palette, starts a Markdown table where the caret is, in the preview (at its first cell) or in the source.
+- **Large file view in the tab:** a document in the large file view has ▤ before its name in the tab (screen readers say "large file view").
+- **Ctrl+Tab:** the order of use of the documents comes back with the session, and the recent files already closed are listed after the open ones, to open again.
+- **Wrap every table:** the table menu's Wrap Text in All Tables (the setting `markdown.wrapTables`) wraps long text in the cells of all tables; a table can still say otherwise.
+- **Whole rows and columns of a table:** click at the left of a row or at the top of a column to select it (Shift+click or drag for more). Copy gives the cells as tab-separated text, Delete and Cut empty them without touching the pipes, and the menu deletes the rows or columns together. Cut of a selection over several cells now keeps the pipes too.
+- **Sort a table:** the table menu sorts the rows by a column, A to Z or Z to A, numbers by value and without case, empty cells last; one undo step.
+- **Pull request comments in the editor:** when the branch checked out has an open pull request on GitHub, its comments on the code show in the margin beside their lines, where those lines are now (also after editing). A click shows the thread under the line, to reply, resolve it or go to the next. Git → Pull Request Comments does the same from the keyboard; the setting `gitPullRequestComments` turns it off.
+- **Zoom in the terminal:** with the focus in a terminal, Zoom In, Zoom Out and Actual Size (Cmd/Ctrl + and −, Cmd/Ctrl+0) size the terminals' text, no longer the documents'.
+- **Terminal on Windows:** the integrated terminal and the tasks now work on Windows (10 version 1809 or later), through a pseudo console: PowerShell 7 if it is installed, else Windows PowerShell, else `cmd.exe`, with the same panel, tabs, find, links and theme colours as on macOS and Linux, and the same keys (Alt+F12, Alt+Shift+F12, Ctrl+F5 for the last task).
+- **F2 and Delete in the file tree:** with the window in front, F2 saved the document (Save has F2 too) instead of renaming the file chosen in the tree; the tree takes F2, Delete and Ctrl+Backspace (Cmd+Backspace on macOS) first now.
+- **Memory and CPU with large files:** a file too large for change marks (`gutterDiffMaxSize`) is no longer kept a second time in memory to compare it with: a 50 MB JSON takes half the memory it did. Its fold levels are worked out in the background in a third of the time.
+- **Memory with many files opened and closed:** on macOS each git command read the environment in a way whose objects waited to be freed; opening and closing tabs no longer makes PlumaCode grow.
+- **Fewer git commands:** a file and its folder asking for the same repository at once ask git once, and the caret line's blame is worked out again only when HEAD moves (a commit, a checkout), not on every save or `git add`.
+- **Settings on macOS:** PlumaCode → Settings… (Cmd+,) opened the project's tasks file instead of the settings: Qt took Terminal → Configure Tasks… for the Preferences item by its name.
+- **Find in files:** a search could end without some of its results, the last files searched finishing after it said it was done.
+
 ## 3.12.0
 
 Files in the tree: make, rename, move, copy, duplicate and delete them, and undo it.

@@ -13,6 +13,8 @@
 #include <memory>
 #include <mutex>
 
+#include "core/ProcessEnvironment.h"
+
 namespace git {
 
 namespace {
@@ -82,7 +84,7 @@ bool runGit(const QString& program, const QString& dir, const QStringList& argum
     // Only reads: `git status` would otherwise take the index's lock to refresh it, and taking
     // it changes the git folder the side bar watches, which asks for the status again, and so on
     // (and a commit in the terminal at that moment fails).
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env = plumacode::systemEnvironment();
     env.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
     env.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     process.setProcessEnvironment(env);

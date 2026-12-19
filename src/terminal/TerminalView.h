@@ -14,10 +14,16 @@
 
 #include <array>
 #include <functional>
+#include <optional>
+#include <vector>
 
 #include "terminal/TerminalSession.h"
 
+class QLabel;
+class QLineEdit;
 class QMenu;
+class QTimer;
+class QToolButton;
 
 namespace plumacode {
 
@@ -44,19 +50,45 @@ public:
     void copy();
     void paste();
 
+    // TM-04: finding text in the scrollback and on the screen. The bar opens with the selection
+    // (of one line) to find; the newest match is found first, and "next" goes up, to older output.
+    void showFind();
+    void hideFind();
+    bool findVisible() const;
+    QString findText() const;
+    // The next match up (older) or down (newer), selected and scrolled into view; false: none.
+    bool findNext(bool up = true);
+    int matchCount() const { return int(matches_.size()); }
+    int currentMatch() const { return current_; }  // -1: none
+
     // Keys that stay the window's though the shell would take them (the terminal's commands).
     void setAppKeys(const QList<QKeySequence>& keys);
     // TM-02: what the context menu offers besides copying and pasting (where the terminal goes).
     void setMenuExtras(std::function<void(QMenu*)> extras) { menuExtras_ = std::move(extras); }
 
-    // The 16 ANSI colours of a light or dark theme (VS Code's).
-    static std::array<quint32, 16> ansiColours(bool dark);
+    // TM-04: a file name with its line (`src/main.cpp:12:5`, `main.cpp(12,5)`, Python's
+    // `File "x.py", line 12`) or a web address at a cell of the whole text (rows from the top
+    // of the scrollback). A file only if it is there (relative to where the shell is now).
+    struct Link {
+        int row = 0;
+        int column = 0;
+        int end = 0;  // past the last column
+        QString path;  // a file, absolute
+        int line = 0;  // 0: none
+        int lineColumn = 0;
+        QString url;  // or a web address
+    };
+    std::optional<Link> linkAt(int row, int column) const;
+    // Opens it: a file in the editor (openFile), an address in the browser.
+    void openLink(const Link& link);
 
 signals:
     void titleChanged(const QString& title);
+    void openFile(const QString& path, int line, int column);
 
 protected:
     bool event(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -66,6 +98,8 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void keyReleaseEvent(QKeyEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void focusInEvent(QFocusEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
@@ -88,6 +122,21 @@ private:
     int mouseModifiers(Qt::KeyboardModifiers modifiers) const;
     // The keys the shell gets rather than the window's shortcuts.
     bool forTheShell(const QKeyEvent* event) const;
+    // TM-04: find.
+    struct Match {
+        int row = 0;  // from the top of the scrollback, as Point
+        int column = 0;
+        int end = 0;  // past the last column
+    };
+    // The modifier that makes text a link under the mouse (Command on macOS, Control elsewhere).
+    static bool linkModifier(Qt::KeyboardModifiers modifiers);
+    void hoverLink(const QPoint& at, Qt::KeyboardModifiers modifiers);
+    void buildFindBar();
+    void placeFindBar();
+    // Finds every match again; `keepPlace`: the current one stays current (else the newest).
+    void updateMatches(bool keepPlace);
+    void showMatch();
+    void updateFindCount();
 
     QPointer<TerminalSession> session_;
     QFont font_;
@@ -107,6 +156,17 @@ private:
     double wheelRest_ = 0;
     QList<QKeySequence> appKeys_;
     std::function<void(QMenu*)> menuExtras_;
+    QWidget* findBar_ = nullptr;
+    QLineEdit* findField_ = nullptr;
+    QLabel* findCount_ = nullptr;
+    QToolButton* matchCase_ = nullptr;
+    QToolButton* regex_ = nullptr;
+    QTimer* findTimer_ = nullptr;  // the matches again, a moment after new output
+    std::vector<Match> matches_;  // in order
+    int current_ = -1;
+    bool badPattern_ = false;
+    std::optional<Link> hovered_;  // underlined, with the modifier held
+    QPoint mouseAt_{-1, -1};
 };
 
 }  // namespace plumacode

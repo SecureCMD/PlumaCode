@@ -5346,16 +5346,107 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <translation>Configurar tareas</translation>
     </message>
     <message>
-        <source>Tasks belong to a folder of this computer: open one first (File &gt; Open Folder).</source>
-        <translation>Las tareas son de una carpeta de este ordenador: abre una primero (Archivo &gt; Abrir carpeta).</translation>
-    </message>
-    <message>
         <source>%1 could not be made: %2</source>
         <translation>No se pudo crear %1: %2</translation>
     </message>
     <message>
         <source>Run Last T&amp;ask</source>
         <translation>&amp;Repetir la última tarea</translation>
+    </message>
+    <message>
+        <source>Tasks belong to a folder: open one first (File &gt; Open Folder).</source>
+        <translation>Las tareas son de una carpeta: abre una primero (Archivo &gt; Abrir carpeta).</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>Cerrado</translation>
+    </message>
+    <message>
+        <source>%1, large file view</source>
+        <translation>%1, vista de archivos grandes</translation>
+    </message>
+    <message>
+        <source>&amp;Insert Table</source>
+        <translation>In&amp;sertar tabla</translation>
+    </message>
+    <message>
+        <source>A table can only be inserted in a Markdown document.</source>
+        <translation>Solo se puede insertar una tabla en un documento Markdown.</translation>
+    </message>
+    <message>
+        <source>Column %1</source>
+        <translation>Columna %1</translation>
+    </message>
+    <message>
+        <source>Tables</source>
+        <translation>Tablas</translation>
+    </message>
+    <message>
+        <source>Pull Request &amp;Comments</source>
+        <translation>Co&amp;mentarios del pull request</translation>
+    </message>
+    <message>
+        <source>Pull request #%1 has no comments on this file.</source>
+        <translation>El pull request #%1 no tiene comentarios en este archivo.</translation>
+    </message>
+    <message>
+        <source>The branch has no open pull request on GitHub.</source>
+        <translation>La rama no tiene ningún pull request abierto en GitHub.</translation>
+    </message>
+    <message>
+        <source>(resolved)</source>
+        <translation>(resuelto)</translation>
+    </message>
+    <message>
+        <source>%1, %2:</source>
+        <translation>%1, %2:</translation>
+    </message>
+    <message>
+        <source>Pull request #%1 “%2”: comments on line %3 (%4 of %5)</source>
+        <translation>Pull request #%1 «%2»: comentarios en la línea %3 (%4 de %5)</translation>
+    </message>
+    <message numerus="yes">
+        <source>(%n more on code that changed)</source>
+        <translation>
+            <numerusform>(y %n más en código que ha cambiado)</numerusform>
+            <numerusform>(y %n más en código que ha cambiado)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Reply…</source>
+        <translation>Responder…</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Responder</translation>
+    </message>
+    <message>
+        <source>Your reply (Markdown):</source>
+        <translation>Tu respuesta (Markdown):</translation>
+    </message>
+    <message>
+        <source>GitHub did not take the reply: %1</source>
+        <translation>GitHub no ha aceptado la respuesta: %1</translation>
+    </message>
+    <message>
+        <source>Unresolve</source>
+        <translation>Volver a abrir</translation>
+    </message>
+    <message>
+        <source>Resolve</source>
+        <translation>Resolver</translation>
+    </message>
+    <message>
+        <source>GitHub did not take it: %1</source>
+        <translation>GitHub no lo ha aceptado: %1</translation>
+    </message>
+    <message>
+        <source>Open Pull Request</source>
+        <translation>Abrir el pull request</translation>
+    </message>
+    <message>
+        <source>Open on GitHub</source>
+        <translation>Abrir en GitHub</translation>
     </message>
 </context>
 <context>
@@ -5492,6 +5583,13 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>&amp;Create Pull Request</source>
         <translation>&amp;Crear el pull request</translation>
+    </message>
+</context>
+<context>
+    <name>PullComments</name>
+    <message>
+        <source>The pull request is not known.</source>
+        <translation>No se conoce el pull request.</translation>
     </message>
 </context>
 <context>
@@ -8753,6 +8851,78 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>Spaces and tabs</source>
         <translation>Espacios y tabuladores</translation>
     </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Cursor</source>
+        <translation>Cursor</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>Negro</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Rojo</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Verde</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Amarillo</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Azul</translation>
+    </message>
+    <message>
+        <source>Magenta</source>
+        <translation>Magenta</translation>
+    </message>
+    <message>
+        <source>Cyan</source>
+        <translation>Cian</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Blanco</translation>
+    </message>
+    <message>
+        <source>Bright black</source>
+        <translation>Negro brillante</translation>
+    </message>
+    <message>
+        <source>Bright red</source>
+        <translation>Rojo brillante</translation>
+    </message>
+    <message>
+        <source>Bright green</source>
+        <translation>Verde brillante</translation>
+    </message>
+    <message>
+        <source>Bright yellow</source>
+        <translation>Amarillo brillante</translation>
+    </message>
+    <message>
+        <source>Bright blue</source>
+        <translation>Azul brillante</translation>
+    </message>
+    <message>
+        <source>Bright magenta</source>
+        <translation>Magenta brillante</translation>
+    </message>
+    <message>
+        <source>Bright cyan</source>
+        <translation>Cian brillante</translation>
+    </message>
+    <message>
+        <source>Bright white</source>
+        <translation>Blanco brillante</translation>
+    </message>
 </context>
 <context>
     <name>UrlRequest</name>
@@ -8913,6 +9083,17 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     </message>
 </context>
 <context>
+    <name>plumacode::RemotePty</name>
+    <message>
+        <source>%1 is not a folder on a server.</source>
+        <translation>%1 no es una carpeta de un servidor.</translation>
+    </message>
+    <message>
+        <source>The shell could not start on %1.</source>
+        <translation>El shell no ha podido arrancar en %1.</translation>
+    </message>
+</context>
+<context>
     <name>plumacode::ResourceMonitor</name>
     <message>
         <source>%1 B</source>
@@ -9052,6 +9233,53 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Select All</source>
         <translation>Seleccionar todo</translation>
+    </message>
+    <message>
+        <source>Find…</source>
+        <translation>Buscar…</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>No results</source>
+        <translation>Sin resultados</translation>
+    </message>
+    <message>
+        <source>Match Case</source>
+        <translation>Distinguir mayúsculas y minúsculas</translation>
+    </message>
+    <message>
+        <source>Regular Expression</source>
+        <translation>Expresión regular</translation>
+    </message>
+    <message>
+        <source>Previous Match, Older (Enter)</source>
+        <translation>Coincidencia anterior, más antigua (Intro)</translation>
+    </message>
+    <message>
+        <source>Next Match, Newer (Shift+Enter)</source>
+        <translation>Coincidencia siguiente, más reciente (Mayús+Intro)</translation>
+    </message>
+    <message>
+        <source>Close (Escape)</source>
+        <translation>Cerrar (Esc)</translation>
+    </message>
+    <message>
+        <source>Not valid</source>
+        <translation>No es válida</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n match(es)</source>
+        <translation>
+            <numerusform>%n coincidencia</numerusform>
+            <numerusform>%n coincidencias</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
     </message>
 </context>
 <context>
@@ -9363,6 +9591,34 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Dark Preview</source>
         <translation>Vista previa oscura</translation>
+    </message>
+    <message>
+        <source>Wrap Text in All Tables</source>
+        <translation>Ajustar el texto en todas las tablas</translation>
+    </message>
+    <message>
+        <source>Delete Rows</source>
+        <translation>Eliminar filas</translation>
+    </message>
+    <message>
+        <source>Delete Columns</source>
+        <translation>Eliminar columnas</translation>
+    </message>
+    <message>
+        <source>Select Row</source>
+        <translation>Seleccionar fila</translation>
+    </message>
+    <message>
+        <source>Select Column</source>
+        <translation>Seleccionar columna</translation>
+    </message>
+    <message>
+        <source>Sort Rows by This Column, A to Z</source>
+        <translation>Ordenar las filas por esta columna, de la A a la Z</translation>
+    </message>
+    <message>
+        <source>Sort Rows by This Column, Z to A</source>
+        <translation>Ordenar las filas por esta columna, de la Z a la A</translation>
     </message>
 </context>
 <context>

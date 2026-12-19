@@ -53,7 +53,7 @@ name or id: `"theme": "dracula"`. They are MIT-licensed; their licences are in
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 **View → Theme Editor…** (Cmd/Ctrl+K, Cmd/Ctrl+T) changes the colours and fonts while you see
-them: every part of the theme is in a list (the editor, the syntax colours, the window, the
+them: every part of the theme is in a list (the editor, the syntax colours, the window, the terminal, the
 fonts, the Markdown preview), each with a colour picker that has the 16 VGA colours, the
 theme's own and a screen colour picker. Changes show at once in every window; **What Is
 This?** and a click on anything finds what colours it. **View → Import Theme…** (or **Import…**
@@ -112,7 +112,9 @@ key is one the system keeps for itself (F11 on macOS, Alt+Tab…), a bar says so
 
 **Ctrl+Tab** (Control+Tab on macOS) lists the window's open documents by last use, as Atom and
 VS Code do: keep Ctrl down and press Tab to go down the list (Shift+Tab goes up), then let go to
-switch. A quick Ctrl+Tab goes back and forth between the last two. The next and previous tab
+switch. A quick Ctrl+Tab goes back and forth between the last two. The order is kept with the
+session, and the recent files already closed come after the open ones, to open again. The next
+and previous tab
 in their order are Ctrl+PgDown and Ctrl+PgUp (Command+Option+→ and ← on macOS).
 
 ### Without key combinations, as in MS-DOS
@@ -172,6 +174,7 @@ it holds in memory, such as a minified JSON, has one); text that is not UTF-8 sh
 
 The status bar shows which of the two a text document is in, **Editor | Large File**, and a
 click on the other half takes it there (as Ctrl+K L does), keeping the caret and the selection.
+The tab of a document in the large file view is marked with ▤.
 Unsaved changes go across too, and undo at the start goes back to the view they came from. Going
 to the code editor with a line too long for it asks first.
 
@@ -292,8 +295,34 @@ After a crash each unsaved document comes back in the window of its folder. The 
 at the bottom of the window; **New Terminal** (Alt+Shift+F12) opens another, as a tab of the
 panel. The panel goes to any side (Terminal → Move to … Panel, or a right-click on a terminal or
 on its tab), and a terminal can go among the documents as a tab of its own and back; moving it
-does not restart the shell. It starts in the window's folder and uses the editor's font. macOS
-and Linux for now.
+does not restart the shell. It starts in the window's folder and uses the editor's font, and its
+colours are the theme's: a theme's `"terminal"` section (background, text, cursor, selection and
+the 16 ANSI colours, `"red"` to `"brightWhite"`), taken from a VS Code theme's `terminal.*`
+colours when it is imported; the themes that come with PlumaCode have their own, and the DOS theme
+is the prompt's grey on black.
+
+On Windows (10 version 1809 or later) the terminal is a pseudo console (ConPTY) and the shell is
+PowerShell 7 (`pwsh`) if it is installed, else Windows PowerShell, else `cmd.exe`. Copy and paste
+are Ctrl+Shift+C and Ctrl+Shift+V, AltGr types its characters, and links count from the folder
+the terminal started in (Windows does not tell another program's current folder).
+
+In a folder on a server (over SSH), a terminal runs the shell **there**, as a login shell, over
+the same connection as the folder: the agent opens it on the server, so nothing else needs
+setting up. It starts in the folder, and closing it, or quitting, hangs it up. If the connection
+drops, the terminal says so and keeps its text.
+
+**Find** (Cmd/Ctrl+F with the focus in a terminal, or **Find…** in its right-click menu) looks
+through the scrollback and the screen: every match is marked, the newest is selected, and Enter
+goes up to older ones (Shift+Enter down, round at either end; Cmd+G and Cmd+Shift+G on macOS, F3
+and Shift+F3 elsewhere, too). It can match case and take a regular expression; new output is
+searched as it comes. Escape goes back to the shell. On Windows and Linux Ctrl+F is then no longer
+the shell's.
+
+**Links:** hold Cmd (Ctrl on Windows and Linux) and the file names and web addresses under the
+mouse are underlined; a click opens the file in the editor, at its line and column when they come
+with it (`src/main.cpp:12:5`, `main.cpp(12,5)`, Python's `File "tool.py", line 7`, git's
+`b/src/main.cpp`), or the address in the browser. A file name counts only if the file is there,
+from the folder the shell (or the program running in it) is in now.
 
 ### Tasks
 
@@ -314,7 +343,9 @@ stays open when the command ends, with its output. The focus stays where it was.
 (`Ctrl` is Command on macOS, as in `keybindings.jsonc`). `"cwd"` is where it runs, relative to
 the folder or absolute; `"platform"` (`"macos"`, `"windows"`, `"linux"` or a list) keeps a task
 to some systems. The file is read again when it changes, and its problems are shown in the
-window.
+window. In a folder on a server the tasks are the server's: they run in terminals there, and the
+file is read again when it is saved in PlumaCode (changed otherwise, when the folder is opened
+again).
 
 The tasks are in the command palette too (`Run Task: Server`), and **Terminal → Run Last Task**
 (Ctrl+F5, Command+F5 on macOS) runs again the one run last.
@@ -331,9 +362,11 @@ file is saved exactly as written: PlumaCode never reformats it.
 - The round button at the top right of the preview (a sun or a moon), or **View → Light or Dark
   Preview**, shows the preview light or dark whatever the theme; the editor keeps its colours.
   It applies to every document of the window, and the session remembers it.
-- Links open with Cmd/Ctrl+click. Images show inline; pasting or dropping one saves it in an
-  `attachments` folder next to the document (`"markdown": {"attachmentsFolder": …}`) and adds
-  the link.
+- Links open with Cmd/Ctrl+click; one to another document opens it at the heading it names
+  (`notes.md#set-up`), and, as on GitHub, `/docs/x.md` starts at the repository root, `notes`
+  finds `notes.md` and a folder opens its README. Images show inline; pasting or dropping one
+  saves it in an `attachments` folder next to the document
+  (`"markdown": {"attachmentsFolder": …}`) and adds the link.
 - SVG images are drawn as browsers draw them, also where Qt alone would not: colours from CSS
   custom properties (`var(--ink)`), light and dark styles (`prefers-color-scheme`, following
   the preview's appearance), colours with alpha, drop shadows and class rules. An image
@@ -348,7 +381,13 @@ file is saved exactly as written: PlumaCode never reformats it.
   of cutting it, sets the column widths, tidies up the Markdown, or lets you edit tables as
   Markdown. Wrapping and widths are kept in an HTML comment above the table
   (`<!-- plumacode:table wrap widths=20,50,30 -->`), which other Markdown programs ignore;
-  nothing is written until you change them.
+  nothing is written until you change them. To wrap every table, choose **Wrap Text in All
+  Tables** in that menu (the setting `"markdown": {"wrapTables": true}`); a table can still say
+  otherwise. Click at the left of a row, or at the top of a column, to select it whole
+  (Shift+click or drag for more): Copy gives the cells as tab-separated text for a spreadsheet,
+  Delete empties them, and the menu deletes them together. The menu also sorts the rows by a
+  column, A to Z or Z to A (numbers by value, empty cells last). **Edit → Insert Table** (also in the command
+  palette) starts a new one where the caret is, in the preview or in the Markdown source.
 - Files over 5 MB open as source; the bar above them offers the preview anyway.
 - `"markdown"` in the settings also sets the default mode, the column width and the font.
 
@@ -655,6 +694,11 @@ repository window's side bar has **Pull Requests**, with how many are open:
 - **Merging:** **Merge…** with a merge commit, squash or rebase (as the repository allows), and
   deleting the branch after. **Check Out** brings its branch here (a pull request from a fork
   becomes `pr/NUMBER`). **Ready for Review** for a draft.
+- **In the editor:** when the branch checked out has an open pull request, its comments on the
+  code show in the margin beside their lines (blue while the conversation is open, grey once it
+  is resolved), where those lines are now, even after editing the file. Click one, or Git →
+  Pull Request Comments, to read the thread under its line, reply, resolve it, go to the next or
+  open the pull request. The setting `gitPullRequestComments` turns it off.
 
 ### GitHub Actions
 
@@ -865,9 +909,10 @@ for macOS next to it; commit the results.
 | `tst_gitignore` | `.gitignore` syntax: git's wildmatch cases and the examples of gitignore(5), nested files |
 | `tst_fileindexer` | Listing a folder's files in the background: `.gitignore` at every level, the repository's rules above the folder, excluded folders and files, 50 000 files in under a second |
 | `tst_resultfilter` | Filters on Find in Files' results: how they are written (`+`, `path:`, `/regex/i`), a path's text at a name's start, and one after another |
-| `tst_hexeditor` | The hex editor: digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session; the entropy map, statistics and strings; what a screen reader hears; a PNG's structure in the tree and on the bytes; a base address, following pointers back and forth; bits typed one at a time, byte colours, the bytes changed since saving; converting into a new document, XOR keys and their window, inserting files, saving the selection, patches made and applied; Intel HEX opened at its address and exported as S-records; character tables in the text column, find and the session, relative search and its window; the bytes as an image in each mode, clicks and edits; two files aligned (runs one by one from either side, scrolling through the alignment, aligning again after an edit, offset by offset over the limit); the disassembly tab (an executable from its entry point, an architecture chosen, Go to Target with and without a base address); YARA rules over the file and the selection, their window and the bookmarks of their matches; templates of one's own from the window's folders (by their magic), by hand, and with errors |
+| `tst_hexeditor` | The hex editor: scrolling by pixels with a trackpad, digits and characters over the bytes or inserted, one undo step per run of typing, the keys and clicks, the clipboard as hex or text, find as hex or text around the end, go to an offset, text and hex back and forth keeping unsaved changes (UTF-16, binaries verbatim), a 70 MB file opened in under a second and saved, the window's commands, and the session; the data inspector and editing through it, fill, insert and the operations as one undo step, checksums and copy as code, the Bytes menu only in hex; grouping, decimal offsets and encodings in the view, the window and the session; find with wildcards and numbers, find all, replace one and all; two files compared (differences by runs both ways, scrolling together, in the window with Next Change); bookmarks from the bar and the list, and through the session; the entropy map, statistics and strings; what a screen reader hears; a PNG's structure in the tree and on the bytes; a base address, following pointers back and forth; bits typed one at a time, byte colours, the bytes changed since saving; converting into a new document, XOR keys and their window, inserting files, saving the selection, patches made and applied; Intel HEX opened at its address and exported as S-records; character tables in the text column, find and the session, relative search and its window; the bytes as an image in each mode, clicks and edits; two files aligned (runs one by one from either side, scrolling through the alignment, aligning again after an edit, offset by offset over the limit); the disassembly tab (an executable from its entry point, an architecture chosen, Go to Target with and without a base address); YARA rules over the file and the selection, their window and the bookmarks of their matches; templates of one's own from the window's folders (by their magic), by hand, and with errors |
 | `tst_remotewindow` (HX-21) | A large binary file on a server read as it is shown: blocks asked for and arriving, editing reading the rest, saving, reloading, finding after reading it all |
 | `tst_remotewindow` (FT-03) | Files and folders of this machine copied into a server's folder (a taken name gets "copy"), and undone after asking |
+| `tst_remotewindow` (TM-05, TK-03) | A terminal in a server's folder: the shell there, what is typed, its size, what runs in it and where (from the agent), Control+C and its end; the folder's tasks: Configure Tasks making the file on the server, read again when saved, a task run in a terminal there in its own folder |
 | `tst_hextools` | The hex editor's tools: binary alignment (insertions, deletions and changes at random cover both files in order; periodic data; 32 MB in a moment; cancelling); the inspector's values in both byte orders and back (ranges, floats, UTF-8, dates), checksums against known ones and by blocks, the operations on bytes, bytes as code, the text column in each encoding (UTF-8 across rows, all of EBCDIC both ways), hex patterns with wildcards, histogram and entropy (and its map), strings in ASCII and UTF-16 across blocks |
 | `tst_hexcodecs` | Decompressing data other programs made (zlib, deflate, gzip, xz, LZMA), cut short and damaged; every codec both ways; output limits against small files that expand hugely; IPS patches (run-length records, truncation, the "EOF" offset) and BPS ones (from a buffer with moved bytes, random changes, the wrong original, damage); XOR keys of one byte and from known text; disassembly in every architecture (all bytes covered, jump and call targets) and the test's own executable from its entry point; Intel HEX and S-record read (Wikipedia's examples, extended addresses, gaps, errors by line) and written; character tables and relative search across blocks |
 | `tst_svgcss` | SVG rewritten so that Qt draws it as a browser does: CSS custom properties with fallbacks and nesting, light and dark `prefers-color-scheme` styles, colours with alpha as an opacity, `feDropShadow` expanded, stray `<clipPath>`s into `<defs>`, simple class rules into each element's style; plain SVG untouched |
@@ -888,11 +933,11 @@ for macOS next to it; commit the results.
 | `tst_gotoanything` | Goto Anything: the folder's files and open documents by fuzzy path, `name:line` and `:line`, the listing followed while open, under 50 ms per key press with 50 000 files |
 | `tst_findinfiles` | Find in Files: Where filters, lines and columns (CRLF, UTF-8, long lines), binary and large files skipped, match limit, cancelling, the results panel and F4, filters on the results (Replace All only what they leave), first results in under a second with 50 000 files, and a window with that folder never stalls |
 | `tst_bench2` | The 2.0's targets: a new window with 10 000 files painted in < 150 ms, memory per window and per view, a theme change in 4 windows of 8 groups in < 100 ms, typing with 100 MB in 4 groups within 16 ms |
-| `tst_themeimport` | VS Code and TextMate themes converted to PlumaCode themes: the editor's colours, the syntax categories by scope, the window's colours; themes that include others; a VS Code extension's themes; zip archives |
+| `tst_themeimport` | VS Code and TextMate themes converted to PlumaCode themes: the editor's colours, the syntax categories by scope, the window's and the terminal's colours; themes that include others; a VS Code extension's themes; zip archives |
 | `tst_linediff` | The changed lines between two versions of a text: added, modified, deleted, several changes, too different, 10 MB quickly |
 | `tst_changemarks` | The change marks: against the saved file and against git (libgit2 and the system's git), `git add` moves them, untracked files have none, every view shows them, Next/Previous Change, a git that cannot run, the size limit |
 | `tst_themeeditor` | The theme editor: changes in every window at once, undo, redo, discard, saving a built-in theme as a new file with only the changes (and choosing it), changing a theme of your own in place with its comments, What Is This?, closing without saving |
-| `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents, Ctrl+Tab the documents by last use (hold, Tab, let go), the clock in the menu bar (format, the exact minute, on and off live) |
+| `tst_dosnav` | The window as in MS-DOS: F10 opens the menus (on macOS the copy inside the window, with letters that work without Option), F6 goes zone by zone and frames it, Esc goes back, the status bar with the arrows, the function key line by zone and its clicks, F5 the open documents, Ctrl+Tab the documents by last use (hold, Tab, let go) and then the recent files closed, the clock in the menu bar (format, the exact minute, on and off live) |
 | `tst_mnemonics` | No two items of a menu, menus of the menu bar or controls of a panel share an underlined letter, in English and Spanish |
 | `tst_splitview` | Groups of tabs in a grid: splitting, nesting, the group on each side, moving and dragging files between groups, the same document in two groups (one text, a caret each), sizes, maximizing, closing, the layouts, the session (including 1.0's), and tabs that do not fit (the list at the end of the bar, reordering, dragging back to the bar) |
 | `tst_windows` | Several windows: new windows, open in a new window, Open Folder in a new window unless the window is empty, each path from the system to its window (loose files and folders to a new one), shared recent files, a window's state kept with its folder and brought back, quitting keeps every window with its unsaved changes, the session brings them all back, macOS window tabs |
@@ -900,7 +945,7 @@ for macOS next to it; commit the results.
 | `tst_sublimekeys` | Sublime Text's 55 most used keys, pressed as on each system (files, tabs, editing, clipboard, selection, caret moves, find, folding, Goto Anything, groups), do what they do in Sublime; Alt+Z toggles word wrap |
 | `tst_settings` | Settings are validated key by key (a mistake is reported and never takes the other settings with it), applied on save, and drive the theme, fonts, zoom, indentation and word wrap |
 | `tst_imagepreview` | SVG and other image files open in the preview, over the code or the hex editor; Cmd/Ctrl+E goes back and forth; the preview shows unsaved edits and follows the text; zoom, fit and actual size; broken files say so; a reload keeps the mode; `"imagePreview": false` |
-| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
+| `tst_markdowntabs` | Markdown files open in the live preview inside tabs; every table wrapped from the settings; Cmd/Ctrl+E is remembered per file; no Markdown work at startup; large files open as source; links (to headings of other documents too, from the repository root, to folders), Insert Table, outline, find and go to line in the preview; the preview light or dark from its button; no network without permission |
 | `tst_fileopen` | Files macOS asks PlumaCode to open (Finder, the Dock, `open -a`), at launch or while it runs |
 | `tst_urlscheme` | `plumacode://` URLs from the Finder extension are checked (paths, limits, actions); New File numbers taken names and never writes over a file; folders open with the side bar |
 | `tst_finderintegration` | Whether the Finder extension is on (pluginkit's output) and the view that turns it on |
@@ -912,7 +957,7 @@ for macOS next to it; commit the results.
 | `tst_lineindex` | The lines of a file too large to read whole, counted on another thread: the line of a position and the start of a line as the plain text says, before and after random edits; for JSON, whether each 64 KB point is inside a string |
 | `tst_largeview` | The large file view: rows the same wherever their layout starts (in a line of 300 KB, with wide and invalid characters), typing, deleting, undo and redo, the keys, find, go to line, saving a block at a time; 200 MB open, jump and type at once; typing in a minified line of 50 MB under 16 ms |
 | `tst_smoothscroll` | Scrolling by pixels with a trackpad and in a few frames with a wheel, back to whole lines on a key or another scroll, the focus coming back without moving the view, and what a frame costs |
-| `tst_terminal` | The terminal: a shell's output, keys and their bytes, size, scrollback, title, bracketed paste, a program ending with a job behind; in the window, the panel at every side, among the documents and back with the same shell, the right-click menus, closing; tasks run by their keys in a terminal of their own, again in the same one (what still runs stopped first), the file read again when it changes, Configure Tasks, the tasks in the command palette and the last one run again |
+| `tst_terminal` | The terminal: a shell's output, keys and their bytes, size, scrollback, title, bracketed paste, a program ending with a job behind, the theme's terminal colours, finding (the newest first, up and down, round, case, regular expressions, wide characters), file names with their lines and web addresses in the text; in the window, Find in a terminal, a Cmd/Ctrl-click opening a file at its line, the panel at every side, among the documents and back with the same shell, the right-click menus, closing; tasks run by their keys in a terminal of their own, again in the same one (what still runs stopped first), the file read again when it changes, Configure Tasks, the tasks in the command palette and the last one run again |
 | `tst_jsonformat` | Format and Minify JSON: only whitespace moves (strings, escapes, comments, words kept apart), empty containers, JSON Lines, unbalanced brackets and unended strings refused with their line, a round trip, cancelling |
 | `tst_hugejson` | JSON coloured only where it is shown: the colours and fold levels Lexilla gives reading the whole file, jumping around it and after edits, bracket pairs from the scan; 100 MB painted at its end in under 100 ms, folded in the background without stalls; a minified file of tens of MB on one line coloured near what is shown; Format JSON offered for it, cancelled, undone in one step, refused when broken; a file too large for the memory asks first (large file view, hex editor, as text, or not), and the large file view from the window (Edit menu, find, go to line, save, back to the code editor) |
 | `plumamd_bench`, `startup_smoke` | Performance targets |

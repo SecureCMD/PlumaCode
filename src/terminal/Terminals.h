@@ -41,6 +41,7 @@ public:
         std::function<void(QWidget* view, const QString& title)> retitle;
         std::function<void()> focusEditor;                             // the current document
         std::function<void(QWidget* view)> showTab;                    // made current in its group
+        std::function<void(const QString& path, int line, int column)> openFile;  // TM-04: a link
     };
     void setHost(Host host) { host_ = std::move(host); }
 

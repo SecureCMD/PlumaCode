@@ -96,6 +96,7 @@
 #include "terminal/Terminals.h"
 #endif
 #include "markdown/MdOutline.h"
+#include "markdown/MdTable.h"
 #include "remote/Connection.h"
 #include "remote/RemotePath.h"
 #include "remote/Wsl.h"
@@ -122,6 +123,8 @@
 #include "app/SessionStore.h"
 #include "ui/SideBar.h"
 #include "ui/LineBlame.h"
+#include "ui/PullComments.h"
+#include "ui/git/PullRequestsView.h"
 #include "ui/ResourceMonitor.h"
 #include "ui/StatusBar.h"
 #include "ui/SystemIntegrationPanel.h"
@@ -269,6 +272,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     lineBlame_ = new LineBlame(this);
     connect(lineBlame_, &LineBlame::changed, this, [this] { statusBar_->setBlame(lineBlame_->text(), lineBlame_->toolTip()); });
     connect(statusBar_, &StatusBar::resourceUsageClicked, this, &MainWindow::showResourceMonitor);
+    // GH-09: the comments of the branch's pull request in the margin; what is shown follows them.
+    pullComments_ = new PullComments(this);
+    connect(pullComments_, &PullComments::changed, this, [this] {
+        if (commentLine_ < 0 || !peekTab_) return;
+        if (pullComments_->threadsAt(commentLine_).isEmpty()) closeChange();
+        else showPullComments(commentLine_);
+    });
     connect(statusBar_, &StatusBar::blameClicked, this, [this] {
         const std::optional<plumacode::gitparse::BlameLine> line = lineBlame_->current();
         GitRepository* repository = lineBlame_->repository();
@@ -466,6 +476,14 @@ void MainWindow::applySettings() {
         options.program = s.gitPath;
         options.maxBytes = qint64(s.gutterDiffMaxSize) * 1024 * 1024;
         lineBlame_->setOptions(options);
+    }
+    if (pullComments_) {
+        const plumacode::Settings& s = settings_->settings();
+        PullComments::Options options;
+        options.enabled = s.gitPullRequestComments;
+        options.program = s.gitPath;
+        options.maxBytes = qint64(s.gutterDiffMaxSize) * 1024 * 1024;
+        pullComments_->setOptions(options);
     }
     // GT-01: the repository window follows the theme of the window that opened it.
     // MR-01: every repository of the folder (and the depth looked into, which may have changed).
@@ -954,6 +972,20 @@ void MainWindow::setZoom(int points) {
     for (DocumentTab* tab : allTabs()) tab->setZoom(zoom_);
 }
 
+void MainWindow::zoomBy(int step) {
+#ifdef PLUMACODE_TERMINAL
+    // With the focus in a terminal, its size (all the window's terminals), not the documents'.
+    plumacode::TerminalView* view = nullptr;
+    for (QWidget* w = QApplication::focusWidget(); w && !view; w = w->parentWidget()) view = qobject_cast<plumacode::TerminalView*>(w);
+    if (view && view->window() == this) {
+        terminalZoom_ = step == 0 ? 0 : std::clamp(terminalZoom_ + step, -8, 30);
+        applyTerminalSettings();
+        return;
+    }
+#endif
+    setZoom(step == 0 ? 0 : zoom_ + step);
+}
+
 void MainWindow::setWordWrap(bool on) {
     wordWrap_ = on;
     applyWordWrap();
@@ -1068,27 +1100,69 @@ bool MainWindow::toggleMarkdownMode() {
     return true;
 }
 
+bool MainWindow::goToHeading(DocumentTab* tab, const QString& anchor) {
+    auto slug = [](const QString& text) {  // GitHub's anchors: "My Title!" -> "my-title"
+        QString out;
+        for (const QChar c : text.toLower()) {
+            if (c.isLetterOrNumber() || c == u'-' || c == u'_') out += c;
+            else if (c.isSpace()) out += u'-';
+        }
+        return out;
+    };
+    for (const plumamd::OutlineHeading& h : plumamd::outline(QString::fromUtf8(tab->content()))) {
+        if (slug(h.text) == anchor.toLower() || h.text.compare(anchor, Qt::CaseInsensitive) == 0) {
+            tab->textTarget()->goToLine(h.line + 1, 1);
+            return true;
+        }
+    }
+    tab->infoBar()->showMessage(tr("There is no heading \"%1\" in this document.").arg(anchor), {{tr("OK"), nullptr}});
+    return false;
+}
+
+namespace {
+
+// MD-21: where "/x.md" starts for a document: its repository's root, else the window's
+// folder if the document is in it, else the document's own folder.
+QString linkRoot(const QString& document, const QString& windowFolder) {
+    const QString folder = QFileInfo(document).absolutePath();
+    for (QDir dir(folder);; ) {
+        if (QFileInfo::exists(dir.filePath(QStringLiteral(".git")))) return dir.absolutePath();
+        if (!dir.cdUp()) break;
+    }
+    if (!windowFolder.isEmpty() && !plumacode::paths::isRemote(windowFolder)) {
+        const QString root = QDir(windowFolder).absolutePath();
+        if (folder == root || folder.startsWith(root + u'/')) return root;
+    }
+    return folder;
+}
+
+// MD-21: a link as Markdown writers mean it: "notes" for notes.md, a folder for its README.
+QString linkTarget(const QString& path) {
+    const QFileInfo info(path);
+    if (info.isDir()) {
+        for (const char* name : {"README.md", "readme.md", "Readme.md", "index.md"}) {
+            const QString readme = QDir(path).filePath(QString::fromLatin1(name));
+            if (QFileInfo(readme).isFile()) return readme;
+        }
+        return path;
+    }
+    if (!info.exists() && info.suffix().isEmpty()) {
+        for (const char* suffix : {".md", ".markdown"}) {
+            const QString file = path + QString::fromLatin1(suffix);
+            if (QFileInfo(file).isFile()) return file;
+        }
+    }
+    return path;
+}
+
+}  // namespace
+
 void MainWindow::openLink(DocumentTab* tab, const QString& link) {
     const QString trimmed = link.trimmed();
     if (trimmed.isEmpty()) return;
     // A heading of this document.
     if (trimmed.startsWith(u'#')) {
-        auto slug = [](const QString& text) {  // GitHub's anchors: "My Title!" -> "my-title"
-            QString out;
-            for (const QChar c : text.toLower()) {
-                if (c.isLetterOrNumber() || c == u'-' || c == u'_') out += c;
-                else if (c.isSpace()) out += u'-';
-            }
-            return out;
-        };
-        const QString anchor = QUrl::fromPercentEncoding(trimmed.mid(1).toUtf8());
-        for (const plumamd::OutlineHeading& h : plumamd::outline(QString::fromUtf8(tab->content()))) {
-            if (slug(h.text) == anchor.toLower() || h.text.compare(anchor, Qt::CaseInsensitive) == 0) {
-                tab->textTarget()->goToLine(h.line + 1, 1);
-                return;
-            }
-        }
-        tab->infoBar()->showMessage(tr("There is no heading \"%1\" in this document.").arg(anchor), {{tr("OK"), nullptr}});
+        goToHeading(tab, QUrl::fromPercentEncoding(trimmed.mid(1).toUtf8()));
         return;
     }
     const QUrl url(trimmed);
@@ -1097,9 +1171,12 @@ void MainWindow::openLink(DocumentTab* tab, const QString& link) {
         return;
     }
     // A local file, relative to the document.
-    QString path = url.isLocalFile() ? url.toLocalFile() : QUrl::fromPercentEncoding(trimmed.toUtf8());
-    path = path.section(u'#', 0, 0).section(u'?', 0, 0);
-    if (QFileInfo(path).isRelative()) {
+    QString path = url.isLocalFile() ? url.toLocalFile() : trimmed;
+    const QString anchor = url.isLocalFile() ? url.fragment() : QUrl::fromPercentEncoding(path.section(u'#', 1).toUtf8());
+    path = QUrl::fromPercentEncoding(path.section(u'#', 0, 0).section(u'?', 0, 0).toUtf8());
+    if (path.isEmpty()) return;
+    const bool fromRoot = !url.isLocalFile() && path.startsWith(u'/') && !QFileInfo::exists(path);
+    if (QFileInfo(path).isRelative() || fromRoot) {
         if (tab->isUntitled()) {
             tab->infoBar()->showMessage(tr("Save the document first: %1 is relative to its folder.").arg(path), {{tr("OK"), nullptr}});
             return;
@@ -1107,11 +1184,17 @@ void MainWindow::openLink(DocumentTab* tab, const QString& link) {
         // A document on a server links to files there: they open in a tab (a server has no
         // application to show the others with).
         if (plumacode::paths::isRemote(tab->path())) {
-            openRemote(plumacode::paths::parent(tab->path()) + u'/' + path);
+            if (fromRoot) {
+                const QString root = !folder_.isEmpty() && plumacode::paths::isRemote(folder_) ? folder_ : plumacode::paths::parent(tab->path());
+                openRemote(root + path);
+            } else {
+                openRemote(plumacode::paths::parent(tab->path()) + u'/' + path);
+            }
             return;
         }
-        path = QFileInfo(tab->path()).dir().absoluteFilePath(path);
+        path = fromRoot ? linkRoot(tab->path(), folder_) + path : QFileInfo(tab->path()).dir().absoluteFilePath(path);
     }
+    path = linkTarget(path);
     const QFileInfo info(path);
     if (!info.exists()) {
         tab->infoBar()->showMessage(tr("Cannot find %1.").arg(QDir::toNativeSeparators(info.absoluteFilePath())),
@@ -1120,8 +1203,13 @@ void MainWindow::openLink(DocumentTab* tab, const QString& link) {
     }
     QFile file(info.absoluteFilePath());
     const bool text = info.isFile() && file.open(QIODevice::ReadOnly) && !plumacode::looksBinary(file.peek(8192));
-    if (text) openFile(info.absoluteFilePath());
-    else openExternal(QUrl::fromLocalFile(info.absoluteFilePath()));  // folders, images, PDFs…
+    if (!text) {
+        openExternal(QUrl::fromLocalFile(info.absoluteFilePath()));  // folders, images, PDFs…
+        return;
+    }
+    if (!openFile(info.absoluteFilePath())) return;
+    DocumentTab* opened = currentDocument();
+    if (!anchor.isEmpty() && opened && QFileInfo(opened->path()) == info) goToHeading(opened, anchor);
 }
 
 void MainWindow::openExternal(const QUrl& url) {
@@ -1387,6 +1475,10 @@ void MainWindow::createMenus() {
     using Fn = std::function<void()>;
     auto command = [this](QMenu* menu, const char* id, const QString& text, Fn fn) {
         QAction* action = menu->addAction(text, this, std::move(fn));
+        // On macOS, Qt moves an item whose text starts with "Config", "Options", "Setup",
+        // "Settings", "Preferences", "About" or "Quit" to the application menu, in place of the
+        // real one ("Configure Tasks…" took Settings…'s place). Only the items that say so go.
+        action->setMenuRole(QAction::NoRole);
         commands_.add(QString::fromLatin1(id), action, menu->title().remove(u'&'));
         return action;
     };
@@ -1518,8 +1610,11 @@ void MainWindow::createMenus() {
     edit->addSeparator();
     // As in Sublime, with nothing selected they cut or copy the whole line (and pasting it
     // then inserts it as a line above the caret).
-    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, &QTextEdit::cut, &EditorView::cut, &HexView::cut, &LargeTextView::cut);
-    editCommand("copy", tr("&Copy"), &QLineEdit::copy, &QTextEdit::copy, &EditorView::copy, &HexView::copy, &LargeTextView::copy);
+    // TB-10: in Markdown, selected cells by themselves (the pipes stay).
+    editCommand("cut", tr("Cu&t"), &QLineEdit::cut, [](QTextEdit* v) { static_cast<plumamd::MarkdownView*>(v)->cutText(); },
+                &EditorView::cut, &HexView::cut, &LargeTextView::cut);
+    editCommand("copy", tr("&Copy"), &QLineEdit::copy, [](QTextEdit* v) { static_cast<plumamd::MarkdownView*>(v)->copyText(); },
+                &EditorView::copy, &HexView::copy, &LargeTextView::copy);
     editCommand("paste", tr("&Paste"), &QLineEdit::paste, &QTextEdit::paste, &EditorView::paste, &HexView::paste, &LargeTextView::paste);
     edit->addSeparator();
     editCommand("select_all", tr("Select &All"), &QLineEdit::selectAll, &QTextEdit::selectAll, message(SCI_SELECTALL), &HexView::selectAll, &LargeTextView::selectAll);
@@ -1568,6 +1663,42 @@ void MainWindow::createMenus() {
     };
     codeCommand(edit, "format_json", tr("Format &JSON"), reformatJson(false));
     codeCommand(edit, "minify_json", tr("Minif&y JSON"), reformatJson(true));
+    // TB-11: a new table where the caret is, in a Markdown document (in the preview, at its
+    // first cell; in the source, its Markdown after the current line).
+    command(edit, "insert_table", tr("&Insert Table"), [this] {
+        DocumentTab* tab = currentDocument();
+        if (!tab || !tab->isMarkdown() || tab->isHexView() || tab->isLargeView()) {
+            statusBar_->showMessage(tr("A table can only be inserted in a Markdown document."), 5000);
+            return;
+        }
+        if (plumamd::MarkdownView* view = tab->markdownView()) {
+            view->insertTable();
+            view->setFocus();
+            return;
+        }
+        EditorView* e = tab->editor();
+        const sptr_t lineNumber = e->send(SCI_LINEFROMPOSITION, e->send(SCI_GETCURRENTPOS));
+        const sptr_t start = e->send(SCI_POSITIONFROMLINE, lineNumber);
+        const sptr_t end = e->send(SCI_GETLINEENDPOSITION, lineNumber);
+        QByteArray bytes(int(end - start), Qt::Uninitialized);
+        Sci_TextRangeFull range{{start, end}, bytes.data()};
+        if (end > start) e->send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
+        const QString line = QString::fromUtf8(bytes.constData(), int(end - start));
+        const QString prefix = plumamd::table::linePrefix(line);
+        const QString table = plumamd::table::newTable(3, 2, prefix, [](int n) { return tr("Column %1").arg(n); }).join(u'\n');
+        const bool empty = line.trimmed().isEmpty() || line == prefix;
+        const QByteArray text = (empty ? table + u'\n' : u'\n' + prefix + u'\n' + table).toUtf8();
+        const sptr_t at = empty ? start : end;
+        e->send(SCI_BEGINUNDOACTION);
+        if (empty) e->send(SCI_DELETERANGE, start, end - start);
+        e->send(SCI_INSERTTEXT, at, reinterpret_cast<sptr_t>(text.constData()));
+        e->send(SCI_ENDUNDOACTION);
+        // The first header selected, to type over.
+        const sptr_t header = lineNumber + (empty ? 0 : 2);
+        const sptr_t cell = e->send(SCI_POSITIONFROMLINE, header) + prefix.toUtf8().size() + 2;
+        e->send(SCI_SETSEL, cell, cell + tr("Column %1").arg(1).toUtf8().size());
+        e->setFocus();
+    });
 
     // HX-13..HX-15: the hex editor's tools on the selected bytes; only there.
     using HexToolFn = std::function<void(HexEditor*)>;
@@ -1814,11 +1945,13 @@ void MainWindow::createMenus() {
         return tab ? tab->largeView() : nullptr;
     };
     command(find, "show_find", tr("&Find…"), [this, hex, large] {
+        if (findInTerminal(0)) return;
         if (LargeTextView* l = large()) l->showFindBar();
         else if (HexEditor* h = hex()) h->openFind();
         else findBar()->showFind();
     });
     command(find, "find_next", tr("Find &Next"), [this, hex, large] {
+        if (findInTerminal(1)) return;
         if (LargeTextView* l = large()) {
             l->findAgain(true);
         } else if (HexEditor* h = hex()) {
@@ -1830,6 +1963,7 @@ void MainWindow::createMenus() {
         }
     });
     command(find, "find_prev", tr("Find &Previous"), [this, hex, large] {
+        if (findInTerminal(2)) return;
         if (LargeTextView* l = large()) {
             l->findAgain(false);
         } else if (HexEditor* h = hex()) {
@@ -1972,9 +2106,9 @@ void MainWindow::createMenus() {
     whitespaceAction_->setCheckable(true);
     view->addSeparator();
     // U-04: zoom, for every document, until the window closes (the size itself is a setting).
-    command(view, "zoom_in", tr("Zoom I&n"), [this] { setZoom(zoom_ + 1); });
-    command(view, "zoom_out", tr("Zoom O&ut"), [this] { setZoom(zoom_ - 1); });
-    command(view, "reset_zoom", tr("&Actual Size"), [this] { setZoom(0); });
+    command(view, "zoom_in", tr("Zoom I&n"), [this] { zoomBy(1); });
+    command(view, "zoom_out", tr("Zoom O&ut"), [this] { zoomBy(-1); });
+    command(view, "reset_zoom", tr("&Actual Size"), [this] { zoomBy(0); });
     view->addSeparator();
     // U-05.
     // G-01 to G-08: groups of tabs in columns and rows.
@@ -2042,6 +2176,7 @@ void MainWindow::createMenus() {
     command(gitMenu, "git_file_history", tr("File &History"), [this] { gitFileHistory(); });
     command(gitMenu, "git_blame", tr("Bl&ame"), [this] { gitBlame(); });
     command(gitMenu, "git_line_history", tr("Who Changed This &Line"), [this] { gitLineHistory(); });
+    command(gitMenu, "git_pull_request_comments", tr("Pull Request &Comments"), [this] { showPullComments(); });
     gitMenu->addSeparator();
     QMenu* recentRepos = gitMenu->addMenu(tr("Recent Re&positories"));
     recentRepos->setObjectName(QStringLiteral("recentRepositories"));
@@ -3061,7 +3196,10 @@ void MainWindow::chooseRepository() {
         }
     }
     if (chosen == repository_) return;
+    // QA-02: the window's own, held while it is (it may stay when the side bar's set lets it go).
+    if (repository_) repository_->release(this);
     repository_ = chosen;
+    if (repository_) repository_->hold(this);
     updateBranchStatus();
 }
 
@@ -3470,7 +3608,105 @@ void MainWindow::showChange() {
                                  {tr("Close"), [this] { closeChange(); }}});
 }
 
+void MainWindow::showPullComments(int line) {
+    DocumentTab* tab = currentDocument();
+    if (!tab || tab->isMarkdownView() || !pullComments_ || pullComments_->document() != tab->document()) return;
+    EditorView* editor = tab->editor();
+    if (line < 0) {
+        line = int(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)));
+        if (pullComments_->threadsAt(line).isEmpty()) line = pullComments_->nextLine(line, true);
+        if (line < 0) {
+            const plumacode::github::PullRequest pull = pullComments_->pull();
+            statusBar_->showMessage(pull.number ? tr("Pull request #%1 has no comments on this file.").arg(pull.number)
+                                                : tr("The branch has no open pull request on GitHub."), 5000);
+            return;
+        }
+    }
+    const QList<plumacode::github::Thread> threads = pullComments_->threadsAt(line);
+    if (threads.isEmpty()) return;
+    const bool same = peekTab_ == tab && commentLine_ == line;
+    if (!same) closeChange();
+    // Each thread: who said what and when, the replies after it.
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    QStringList parts;
+    for (const plumacode::github::Thread& t : threads) {
+        QStringList lines;
+        if (t.resolved) lines << tr("(resolved)");
+        for (const plumacode::github::Comment& c : t.comments) {
+            lines << tr("%1, %2:").arg(c.author, LineBlame::ago(c.created.toSecsSinceEpoch(), now));
+            for (const QString& l : c.body.trimmed().split(u'\n')) lines << QStringLiteral("    ") + l.trimmed();
+        }
+        parts << lines.join(u'\n');
+    }
+    const QByteArray shown = parts.join(QStringLiteral("\n\n")).toUtf8();
+    editor->send(SCI_ANNOTATIONCLEARALL);
+    editor->send(SCI_ANNOTATIONSETTEXT, line, reinterpret_cast<sptr_t>(shown.constData()));
+    editor->send(SCI_ANNOTATIONSETSTYLE, line, EditorView::kCommentStyle);
+    editor->send(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_BOXED);
+    if (!same) {
+        editor->send(SCI_ENSUREVISIBLEENFORCEPOLICY, line);
+        editor->send(SCI_GOTOLINE, line);
+        editor->send(SCI_SCROLLRANGE, editor->send(SCI_POSITIONFROMLINE, std::min<sptr_t>(line + 1 + shown.count('\n'), editor->send(SCI_GETLINECOUNT) - 1)),
+                     editor->send(SCI_POSITIONFROMLINE, line));
+        editor->installEventFilter(this);  // Esc closes it
+    }
+    peekTab_ = tab;
+    commentLine_ = line;
+    // Which of the file's lines with comments this is.
+    QList<int> lines;
+    for (const PullComments::Placed& p : pullComments_->placed())
+        if (lines.isEmpty() || lines.last() != p.line) lines << p.line;
+    const plumacode::github::PullRequest pull = pullComments_->pull();
+    const plumacode::github::Thread first = threads.first();
+    const qint64 id = first.comments.first().id;
+    const QString url = first.comments.first().url;
+    QString message = tr("Pull request #%1 “%2”: comments on line %3 (%4 of %5)")
+                          .arg(pull.number).arg(pull.title).arg(line + 1).arg(lines.indexOf(line) + 1).arg(lines.size());
+    if (pullComments_->outdated() > 0) message += u' ' + tr("(%n more on code that changed)", nullptr, pullComments_->outdated());
+    QList<InfoBar::Action> actions;
+    actions.append({tr("Reply…"), [this, id] {
+        bool ok = false;
+        const QString body = QInputDialog::getMultiLineText(this, tr("Reply"), tr("Your reply (Markdown):"), {}, &ok);
+        if (!ok || body.trimmed().isEmpty()) return;
+        pullComments_->reply(id, body, [this](const QString& error) {
+            if (!error.isEmpty()) statusBar_->showMessage(tr("GitHub did not take the reply: %1").arg(error), 8000);
+        });
+    }});
+    if (!first.nodeId.isEmpty())
+        actions.append({first.resolved ? tr("Unresolve") : tr("Resolve"), [this, id, resolve = !first.resolved] {
+            pullComments_->resolve(id, resolve, [this](const QString& error) {
+                if (!error.isEmpty()) statusBar_->showMessage(tr("GitHub did not take it: %1").arg(error), 8000);
+            });
+        }});
+    if (lines.size() > 1) {
+        actions.append({tr("Previous"), [this] { goToPullComment(false); }});
+        actions.append({tr("Next"), [this] { goToPullComment(true); }});
+    }
+    if (GitRepository* repository = pullComments_->repository()) {
+        actions.append({tr("Open Pull Request"), [this, root = repository->root(), number = pull.number] {
+            closeChange();
+            openRepository(root, [number](RepositoryWindow* window) {
+                window->showPullRequests();
+                window->pullRequestList()->select(number);
+            });
+        }});
+    }
+    if (!url.isEmpty()) actions.append({tr("Open on GitHub"), [url] { QDesktopServices::openUrl(QUrl(url)); }});
+    actions.append({tr("Close"), [this] { closeChange(); }});
+    tab->infoBar()->showMessage(message, actions);
+}
+
+void MainWindow::goToPullComment(bool forward) {
+    DocumentTab* tab = currentDocument();
+    if (!tab || !pullComments_) return;
+    EditorView* editor = tab->editor();
+    const int from = commentLine_ >= 0 && peekTab_ == tab ? commentLine_ : int(editor->send(SCI_LINEFROMPOSITION, editor->send(SCI_GETCURRENTPOS)));
+    const int line = pullComments_->nextLine(from, forward);
+    if (line >= 0) showPullComments(line);
+}
+
 void MainWindow::closeChange() {
+    commentLine_ = -1;
     if (!peekTab_) return;
     EditorView* editor = peekTab_->editor();
     editor->send(SCI_ANNOTATIONCLEARALL);
@@ -3693,6 +3929,11 @@ void MainWindow::showRecentDocuments(int step) {
     if (!recentPanel_) {
         recentPanel_ = new QuickPanel(this);
         connect(recentPanel_, &QuickPanel::accepted, this, [this](int id) {
+            // RD-06: a recent file that is not open opens.
+            if (const qsizetype closed = id - recentShown_.size(); closed >= 0 && closed < recentClosed_.size()) {
+                openRecent(recentClosed_[closed]);
+                return;
+            }
             DocumentTab* tab = id >= 0 && id < recentShown_.size() ? recentShown_[id].data() : nullptr;
             if (!tab || !allTabs().contains(tab)) return;
             showTab(tab);
@@ -3701,6 +3942,14 @@ void MainWindow::showRecentDocuments(int step) {
     }
     const QList<DocumentTab*> tabs = recentTabs();
     recentShown_.clear();
+    // RD-06: then the recent files already closed (File > Open Recent), most recent first.
+    recentClosed_.clear();
+    for (const QString& path : std::as_const(recentFiles_)) {
+        if (findTab(path)) continue;
+        if (!plumacode::paths::isRemote(path) && !QFileInfo(path).isFile()) continue;  // a folder, or gone
+        recentClosed_.append(path);
+    }
+    const int closedCount = int(recentClosed_.size());
     QList<QuickPanel::Item> items;
     for (int i = 0; i < tabs.size(); ++i) {
         DocumentTab* tab = tabs[i];
@@ -3708,7 +3957,13 @@ void MainWindow::showRecentDocuments(int step) {
         QString detail = tab->isUntitled() ? QString() : plumacode::paths::display(tab->path());
         if (groupCount() > 1) detail = tr("Group %1").arg(grid_->groups().indexOf(groupOf(tab)) + 1) + QStringLiteral("  ") + detail;
         // Ranked by `recent` while nothing is typed: the order of use.
-        items.append({tab->fileName() + (tab->isModified() ? QStringLiteral(" ●") : QString()), detail, i, int(tabs.size() - i), 0});
+        items.append({tab->fileName() + (tab->isModified() ? QStringLiteral(" ●") : QString()), detail, i,
+                      closedCount + int(tabs.size() - i), 0});
+    }
+    for (int j = 0; j < closedCount; ++j) {
+        const QString& path = recentClosed_[j];
+        items.append({plumacode::paths::fileName(path), tr("Closed") + QStringLiteral("  ") + recentText(path),
+                      int(tabs.size()) + j, closedCount - j, 0});
     }
     // The modifier of the keys that opened it (Ctrl of Ctrl+Tab): letting it go chooses.
     const Qt::KeyboardModifiers held = QGuiApplication::keyboardModifiers() & ~Qt::ShiftModifier;
@@ -3719,8 +3974,9 @@ void MainWindow::showRecentDocuments(int step) {
             break;
         }
     // The one used before this one (back and forth between two with a quick Ctrl+Tab), or
-    // the least recent going backwards.
-    recentPanel_->setCurrentRow(step > 0 ? std::min<int>(1, int(tabs.size()) - 1) : int(tabs.size()) - 1);
+    // the least recent going backwards (of the open ones: the closed come after them).
+    const int total = int(items.size());
+    recentPanel_->setCurrentRow(step > 0 ? std::min(1, total - 1) : std::max(0, int(tabs.size()) - 1));
 }
 
 void MainWindow::openMenuBar() {
@@ -4255,10 +4511,11 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
     // DG-05: a click on a change mark shows that change.
     connect(tab->editor(), &ScintillaEditBase::marginClicked, this,
             [this, tab](Scintilla::Position position, Scintilla::KeyMod, int margin) {
-                if (margin != 1) return;
+                if (margin != 1 && margin != EditorView::kPullCommentMargin) return;
                 showTab(tab);
                 tab->editor()->send(SCI_GOTOPOS, position);
-                showChange();
+                if (margin == 1) return showChange();
+                showPullComments(int(tab->editor()->send(SCI_LINEFROMPOSITION, position)));
             });
     if (viewOf) {
         // G-03: what concerns the file is the document's; the view only shows it.
@@ -4273,7 +4530,17 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
             for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab->isHexView());
     });
     connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
+    connect(tab, &DocumentTab::tablesWrapByDefaultRequested, this, [this](bool on) {
+        // TB-09: a setting, so every window's tables follow.
+        QString error;
+        if (!settings_->setValue({QStringLiteral("markdown"), QStringLiteral("wrapTables")}, on, &error))
+            QMessageBox::warning(this, tr("Tables"), tr("The setting could not be saved: %1").arg(error));
+    });
     connect(tab, &DocumentTab::markdownAppearanceToggleRequested, this, &MainWindow::toggleMarkdownAppearance);
+    connect(tab, &DocumentTab::saveFinished, this, [this](const QString& path, const plumacode::FileResult& result) {
+        // TK-03: a server's tasks file is not watched: read again when saved here.
+        if (result.ok() && !folder_.isEmpty() && plumacode::paths::isRemote(path) && path == tasks::pathFor(folder_)) loadTasks();
+    });
     connect(tab, &DocumentTab::saveFinished, this, [this, tab](const QString& path, const plumacode::FileResult& result) {
         remoteSaveFinished(tab, path, result);
         if (tab == currentDocument()) chooseRepository();  // MR-02: saved under another name
@@ -4845,6 +5112,7 @@ void MainWindow::currentChanged() {
     }
     statusBar_->setDocument(tab);
     lineBlame_->setDocument(tab);
+    pullComments_->setDocument(tab);
     chooseRepository();  // MR-02
     TextTarget* target = tab ? tab->textTarget() : nullptr;
     if (findBar_) {
@@ -4868,8 +5136,13 @@ void MainWindow::updateTabTitles() {
         if (!tab->isUntitled() && names.value(title) > 1)
             title += QStringLiteral(" — ") + QFileInfo(tab->path()).dir().dirName();
         // NF-07: screen readers say "edited" rather than the dot.
-        const QString shown = tab->isModified() ? title + QStringLiteral(" ●") : title;
-        const QString spoken = tab->isModified() ? tr("%1, edited").arg(title) : title;
+        QString shown = tab->isModified() ? title + QStringLiteral(" ●") : title;
+        QString spoken = tab->isModified() ? tr("%1, edited").arg(title) : title;
+        // LV-03: the large file view, marked in the tab too.
+        if (tab->isLargeView()) {
+            shown = QStringLiteral("▤ ") + shown;
+            spoken = tr("%1, large file view").arg(spoken);
+        }
         tab->setAccessibleTitle(spoken);
         QTabWidget* group = groupOf(tab);
         const int index = group->indexOf(tab);
@@ -4953,6 +5226,10 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
     QList<SessionTab> list;
     if (current) *current = -1;
     const QList<QTabWidget*> groups = grid_->groups();
+    // RD-05: the order of use, kept with the tabs.
+    QList<DocumentTab*> used;
+    for (const QPointer<DocumentTab>& tab : recentTabs_)
+        if (tab && !used.contains(tab.data())) used.append(tab.data());
     for (DocumentTab* tab : allTabs()) {
         if (current && tab == currentDocument()) *current = int(list.size());  // if it is kept
         if (tab->isPristine()) continue;
@@ -4969,6 +5246,7 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
             s.view = tab->editor()->viewState();
             s.group = groupIndex;
             s.selected = selected;
+            s.used = int(used.indexOf(tab));
             list.append(s);
             continue;
         }
@@ -4983,6 +5261,7 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
             s.doc.path = tab->loadingPath();
             s.group = groupIndex;
             s.selected = selected;
+            s.used = int(used.indexOf(tab));
             list.append(s);
             continue;
         }
@@ -5011,6 +5290,7 @@ QList<MainWindow::SessionTab> MainWindow::sessionTabs(bool withUnsaved, int* cur
         }
         s.group = groupIndex;
         s.selected = selected;
+        s.used = int(used.indexOf(tab));
         list.append(s);
     }
     if (current && *current >= list.size()) *current = list.isEmpty() ? -1 : 0;  // it was not kept
@@ -5120,6 +5400,18 @@ void MainWindow::restoreSession(const QList<SessionTab>& tabs, int current) {
         showTab(chosen);
         chosen->setFocus();
     }
+    // RD-05: the order of use the tabs had (the current one first, if it stayed).
+    QList<std::pair<int, DocumentTab*>> ranked;
+    for (const auto& [tab, i] : made)
+        if (tab && tabs[i].used >= 0) ranked.append({tabs[i].used, tab});
+    std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    QList<QPointer<DocumentTab>> order;
+    if (keepCurrent && currentDocument()) order.append(currentDocument());
+    for (const auto& [rank, tab] : ranked)
+        if (!order.contains(tab)) order.append(tab);
+    for (const QPointer<DocumentTab>& tab : std::as_const(recentTabs_))
+        if (tab && !order.contains(tab)) order.append(tab);
+    recentTabs_ = order;
     updateTabTitles();
     updateTitle();
     syncWatchedFiles();
@@ -5642,14 +5934,26 @@ void MainWindow::alwaysLoadRemoteImages() {
 // ---- TK-01: the folder's tasks ----
 
 void MainWindow::loadTasks() {
-    // A folder on a server has none (its terminals would be this computer's), nor a system
-    // without the terminal (their keys would do nothing).
+    // None on a system without the terminal (their keys would do nothing).
 #ifdef PLUMACODE_TERMINAL
-    const QString path = folder_.isEmpty() || plumacode::paths::isRemote(folder_) ? QString() : tasks::pathFor(folder_);
+    const QString path = folder_.isEmpty() ? QString() : tasks::pathFor(folder_);
 #else
     const QString path;
 #endif
-    // What is read: the same as last time (something else changed in the folder), nothing to do.
+    // TK-03: a folder on a server: read there (its tasks run in terminals there, TM-05).
+    if (!path.isEmpty() && plumacode::paths::isRemote(path)) {
+        const QString folder = folder_;
+        plumacode::FileSystem::forPath(path)->readFile(path, this, {}, [this, path, folder](QByteArray bytes, plumacode::FileInfo,
+                                                                                          plumacode::FileResult result) {
+            if (folder_ != folder) return;  // another folder since
+            std::optional<QByteArray> content;
+            QString error;
+            if (result.ok()) content = bytes;
+            else if (result.code != plumacode::FileResult::NotFound) error = result.message;
+            tasksRead(path, content, error);
+        });
+        return;
+    }
     std::optional<QByteArray> content;
     QString readError;
     if (!path.isEmpty()) {
@@ -5657,6 +5961,11 @@ void MainWindow::loadTasks() {
         if (file.open(QIODevice::ReadOnly)) content = file.readAll();
         else if (file.exists()) readError = file.errorString();
     }
+    tasksRead(path, content, readError);
+}
+
+void MainWindow::tasksRead(const QString& path, const std::optional<QByteArray>& content, const QString& readError) {
+    // What is read: the same as last time (something else changed in the folder), nothing to do.
     const bool same = tasksRead_ && tasksPath_ == path && tasksContent_ == content && readError.isEmpty();
     tasksRead_ = true;
     tasksPath_ = path;
@@ -5678,7 +5987,7 @@ void MainWindow::loadTasks() {
     }
     if (const QStringList watched = tasksWatcher_->files() + tasksWatcher_->directories(); !watched.isEmpty())
         tasksWatcher_->removePaths(watched);
-    if (!path.isEmpty()) {
+    if (!path.isEmpty() && !plumacode::paths::isRemote(path)) {
         for (const QString& p : {folder_, QFileInfo(path).absolutePath(), path})
             if (QFileInfo::exists(p)) tasksWatcher_->addPath(p);
     }
@@ -5721,12 +6030,38 @@ void MainWindow::fillTasksMenu(QMenu* menu) {
 }
 
 void MainWindow::configureTasks() {
-    if (folder_.isEmpty() || plumacode::paths::isRemote(folder_)) {
-        QMessageBox::information(this, tr("Configure Tasks"),
-                                 tr("Tasks belong to a folder of this computer: open one first (File > Open Folder)."));
+    if (folder_.isEmpty()) {
+        QMessageBox::information(this, tr("Configure Tasks"), tr("Tasks belong to a folder: open one first (File > Open Folder)."));
         return;
     }
     const QString path = tasks::pathFor(folder_);
+    // TK-03: on a server, made there (the folder, then the file with the example) and opened.
+    if (plumacode::paths::isRemote(path)) {
+        plumacode::FileSystem* fs = plumacode::FileSystem::forPath(path);
+        QPointer<MainWindow> self(this);
+        fs->stat(path, this, [self, fs, path](plumacode::FileInfo info, plumacode::FileResult) {
+            if (!self) return;
+            if (info.exists) {
+                self->openFile(path);
+                return;
+            }
+            fs->makeFolder(plumacode::paths::parent(path), self, [self, fs, path](plumacode::FileResult) {
+                if (!self) return;
+                // Made, or there already: the file next.
+                fs->writeFile(path, tasks::templateJsonc(), std::nullopt, self,
+                              [self, path](plumacode::FileInfo, plumacode::FileResult result) {
+                    if (!self) return;
+                    if (!result.ok()) {
+                        QMessageBox::warning(self, tr("Configure Tasks"), tr("%1 could not be made: %2").arg(path, result.message));
+                        return;
+                    }
+                    self->openFile(path);
+                    self->loadTasks();
+                });
+            });
+        });
+        return;
+    }
     if (!QFileInfo::exists(path)) {
         QDir().mkpath(QFileInfo(path).absolutePath());
         QFile file(path);
@@ -5773,10 +6108,14 @@ plumacode::Terminals* MainWindow::terminals() {
     terminals_ = new plumacode::Terminals(this);
     plumacode::Terminals::Host host;
     host.directory = [this] {
-        // The folder open in the window, else the current file's, else the home folder.
-        if (!folder_.isEmpty() && !plumacode::paths::isRemote(folder_) && QFileInfo(folder_).isDir()) return folder_;
-        if (DocumentTab* tab = currentDocument(); tab && !tab->path().isEmpty() && !plumacode::paths::isRemote(tab->path()))
+        // The folder open in the window, else the current file's, else the home folder. TM-05:
+        // a folder on a server is the shell's there.
+        if (!folder_.isEmpty() && plumacode::paths::isRemote(folder_)) return folder_;
+        if (!folder_.isEmpty() && QFileInfo(folder_).isDir()) return folder_;
+        if (DocumentTab* tab = currentDocument(); tab && !tab->path().isEmpty()) {
+            if (plumacode::paths::isRemote(tab->path())) return plumacode::paths::parent(tab->path());
             return QFileInfo(tab->path()).absolutePath();
+        }
         return QDir::homePath();
     };
     host.addTab = [this](QWidget* view, const QString& title) {
@@ -5808,6 +6147,10 @@ plumacode::Terminals* MainWindow::terminals() {
     host.focusEditor = [this] {
         if (DocumentTab* tab = currentDocument()) tab->setFocus();
     };
+    host.openFile = [this](const QString& path, int line, int column) {
+        if (line > 0) openAt(path, line, std::max(0, column - 1));
+        else openFile(path);
+    };
     terminals_->setHost(std::move(host));
     terminals_->setDefaultArea(terminalArea_);
     applyTerminalSettings();
@@ -5823,7 +6166,7 @@ void MainWindow::applyTerminalSettings() {
     if (!terminals_) return;
     const plumacode::Settings& settings = settings_->settings();
     const QString family = theme_.editor.fontFamily.isEmpty() ? settings.fontFamily : theme_.editor.fontFamily;
-    const double size = (theme_.editor.fontSize > 0 ? theme_.editor.fontSize : settings.fontSize) + zoom_;
+    const double size = (theme_.editor.fontSize > 0 ? theme_.editor.fontSize : settings.fontSize) + terminalZoom_;
     terminals_->setAppearance(theme_, family, std::max(6.0, size));
 #endif
 }
@@ -5833,7 +6176,8 @@ void MainWindow::applyTerminalKeys() {
     if (!terminals_) return;
     // The terminal's own commands work from inside it, though the shell would take their keys.
     QList<QKeySequence> keys;
-    for (const char* id : {"new_terminal", "toggle_terminal", "terminal_to_tab", "terminal_to_panel", "next_window", "show_command_palette"})
+    for (const char* id : {"new_terminal", "toggle_terminal", "terminal_to_tab", "terminal_to_panel", "next_window", "show_command_palette", "show_find",
+                           "zoom_in", "zoom_out", "reset_zoom"})
         if (QAction* action = commands_.action(QString::fromLatin1(id)))
             for (const QKeySequence& k : action->shortcuts())
                 if (k.count() == 1) keys << k;
@@ -5841,6 +6185,20 @@ void MainWindow::applyTerminalKeys() {
     for (const tasks::Task& task : std::as_const(tasks_))
         if (task.keys.count() == 1) keys << task.keys;
     terminals_->setAppKeys(keys);
+#endif
+}
+
+bool MainWindow::findInTerminal(int what) {
+#ifdef PLUMACODE_TERMINAL
+    plumacode::TerminalView* view = nullptr;
+    for (QWidget* w = QApplication::focusWidget(); w && !view; w = w->parentWidget()) view = qobject_cast<plumacode::TerminalView*>(w);
+    if (!view || view->window() != this) return false;
+    if (what == 0 || view->findText().isEmpty()) view->showFind();
+    else view->findNext(what == 1);
+    return true;
+#else
+    Q_UNUSED(what);
+    return false;
 #endif
 }
 

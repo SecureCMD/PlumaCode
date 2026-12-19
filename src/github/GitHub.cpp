@@ -84,6 +84,16 @@ std::optional<Repo> repoOfRemotes(const QString& remoteVerbose, QString* remote)
     return first;
 }
 
+std::optional<Repo> repoOfConfig(const QString& remoteUrls, QString* remote) {
+    QString verbose;
+    for (const QString& line : remoteUrls.split(u'\n', Qt::SkipEmptyParts)) {
+        const QString key = line.section(u' ', 0, 0);
+        if (!key.startsWith(QLatin1String("remote.")) || !key.endsWith(QLatin1String(".url"))) continue;
+        verbose += key.mid(7, key.size() - 11) + u'\t' + line.section(u' ', 1).trimmed() + QStringLiteral(" (fetch)\n");
+    }
+    return repoOfRemotes(verbose, remote);
+}
+
 PullRequest parsePull(const QJsonObject& json) {
     PullRequest p;
     p.number = json.value(u"number").toInt();

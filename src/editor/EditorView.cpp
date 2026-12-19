@@ -36,6 +36,7 @@
 #include <QPalette>
 #include <QStyleOptionSlider>
 #include <QScrollBar>
+#include <QImage>
 #include <QPainter>
 
 namespace {
@@ -250,7 +251,12 @@ bool EditorView::foldStep(int operation) {
     // lines after it (styling them first): most of the time, for lines folded the first time.
     const bool noneHidden = send(SCI_GETALLLINESVISIBLE) != 0;
     if (noneHidden) send(SCI_SETAUTOMATICFOLD, SC_AUTOMATICFOLD_SHOW | SC_AUTOMATICFOLD_CLICK);
+    // QA-04: each level set is a modification (fold and marker) sent to the window as signals;
+    // nothing here listens for them, and in a huge file they were a third of the folding's time.
+    const sptr_t mask = send(SCI_GETMODEVENTMASK);
+    send(SCI_SETMODEVENTMASK, mask & ~(SC_MOD_CHANGEFOLD | SC_MOD_CHANGEMARKER));
     const bool more = send(SCI_PRIVATELEXERCALL, operation) != 0;
+    send(SCI_SETMODEVENTMASK, mask);
     if (noneHidden) send(SCI_SETAUTOMATICFOLD, kAutomaticFold);
     return more;
 }
@@ -361,6 +367,11 @@ void EditorView::applyDefaults() {
         send(SCI_MARKERDEFINE, marker, SC_MARK_BACKGROUND);
         send(SCI_MARKERSETALPHA, marker, 70);
     }
+    send(SCI_SETMARGINS, 4);
+    send(SCI_SETMARGINTYPEN, kPullCommentMargin, SC_MARGIN_SYMBOL);
+    send(SCI_SETMARGINMASKN, kPullCommentMargin, kPullCommentMask);
+    send(SCI_SETMARGINWIDTHN, kPullCommentMargin, 0);  // shown with setPullCommentMarginVisible()
+    send(SCI_SETMARGINSENSITIVEN, kPullCommentMargin, 1);  // GH-09: a click shows the comments
     send(SCI_SETMARGINLEFT, 0, 4);
     send(SCI_SETMARGINTYPEN, kFoldMargin, SC_MARGIN_SYMBOL);
     send(SCI_SETMARGINMASKN, kFoldMargin, SC_MASK_FOLDERS);
@@ -443,6 +454,9 @@ void EditorView::applyStyles() {
         static_cast<ScrollMarks*>(scrollMarks_.data())->setColours(QColor::fromRgb(e.diffAdded), QColor::fromRgb(e.diffModified),
                                                            QColor::fromRgb(e.diffDeleted));
     send(SCI_STYLESETBACK, kPeekStyle, bgr(e.lineNumberBackground));
+    // GH-09: a pull request's comments, in the text's colour on the margin's.
+    send(SCI_STYLESETFORE, kCommentStyle, bgr(e.foreground));
+    send(SCI_STYLESETBACK, kCommentStyle, bgr(e.lineNumberBackground));
     for (const auto& [marker, colour] : {std::pair{kChangeAdded, e.diffAdded}, std::pair{kChangeModified, e.diffModified},
                                          std::pair{kChangeDeleted, e.diffDeleted}}) {
         send(SCI_MARKERSETFORE, marker, bgr(colour));
@@ -748,6 +762,42 @@ void EditorView::updateLineNumberMargin() {
     send(SCI_SETMARGINWIDTHN, kFoldMargin, display_.folding ? send(SCI_TEXTHEIGHT, 0) : 0);
     // The change marks: a narrow bar, a fifth of a line's height (DG-01).
     send(SCI_SETMARGINWIDTHN, 1, changeMargin_ ? std::max<sptr_t>(4, send(SCI_TEXTHEIGHT, 0) / 5) : 0);
+    if (pullCommentMargin_) definePullCommentMarkers();
+    send(SCI_SETMARGINWIDTHN, kPullCommentMargin, pullCommentMargin_ ? send(SCI_TEXTHEIGHT, 0) + 2 : 0);
+}
+
+void EditorView::setPullCommentMarginVisible(bool visible) {
+    if (visible == pullCommentMargin_) return;
+    pullCommentMargin_ = visible;
+    updateLineNumberMargin();
+}
+
+void EditorView::definePullCommentMarkers() {
+    // A speech bubble as high as a line, drawn at the screen's scale: in the changes' blue when
+    // the conversation is open, in the line numbers' grey when it is resolved.
+    const qreal ratio = std::max<qreal>(1, devicePixelRatioF());
+    const int side = int(std::lround(qreal(send(SCI_TEXTHEIGHT, 0)) * 0.8 * ratio)) | 1;
+    for (const auto& [marker, rgb] : {std::pair{kPullComment, theme_.editor.diffModified}, std::pair{kPullCommentResolved, theme_.editor.lineNumber}}) {
+        QImage image(side, side, QImage::Format_RGBA8888);
+        image.fill(Qt::transparent);
+        QPainter p(&image);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor::fromRgb(rgb));
+        const qreal m = side * 0.08;
+        const QRectF body(m, m, side - 2 * m, side * 0.68);
+        p.drawRoundedRect(body, side * 0.18, side * 0.18);
+        const QPointF tail[] = {{body.left() + side * 0.22, body.bottom() - 1}, {body.left() + side * 0.5, body.bottom() - 1},
+                                {body.left() + side * 0.2, side - m}};
+        p.drawPolygon(tail, 3);
+        p.end();
+        // Scintilla wants RGBA, not premultiplied.
+        image = image.convertToFormat(QImage::Format_RGBA8888);
+        send(SCI_RGBAIMAGESETWIDTH, side);
+        send(SCI_RGBAIMAGESETHEIGHT, side);
+        send(SCI_RGBAIMAGESETSCALE, int(std::lround(ratio * 100)));
+        send(SCI_MARKERDEFINERGBAIMAGE, marker, reinterpret_cast<sptr_t>(image.constBits()));
+    }
 }
 
 plumacode::Token EditorView::tokenAt(sptr_t position) const {

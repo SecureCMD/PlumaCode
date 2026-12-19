@@ -293,6 +293,26 @@ void ThemeEditor::buildEntries() {
                          t.ui.styled = true;
                      }});
 
+    // TM-04: the terminal; unset, its colours are the editor's and VS Code's ANSI colours.
+    const QString terminal = tr("Terminal");
+#define PC_TERMINAL(label, key, getter)                                                                         \
+    entries_.append({terminal, label, {QStringLiteral("terminal"), QStringLiteral(#key)}, K::Colour,            \
+                     [](const Theme& t) { return QVariant::fromValue<Rgb>(t.getter()); },                       \
+                     [](Theme& t, const QVariant& v) { t.terminal.key = v.value<Rgb>(); }})
+    PC_TERMINAL(tr("Background"), background, terminalBackground);
+    PC_TERMINAL(tr("Text"), foreground, terminalForeground);
+    PC_TERMINAL(tr("Cursor"), cursor, terminalCursor);
+    PC_TERMINAL(tr("Selection"), selection, terminalSelection);
+#undef PC_TERMINAL
+    const QString ansiLabels[16] = {tr("Black"),        tr("Red"),           tr("Green"),       tr("Yellow"),
+                                    tr("Blue"),         tr("Magenta"),       tr("Cyan"),        tr("White"),
+                                    tr("Bright black"), tr("Bright red"),    tr("Bright green"), tr("Bright yellow"),
+                                    tr("Bright blue"),  tr("Bright magenta"), tr("Bright cyan"), tr("Bright white")};
+    for (size_t i = 0; i < 16; ++i)
+        entries_.append({terminal, ansiLabels[i], {QStringLiteral("terminal"), QString::fromLatin1(Theme::ansiNames()[i])}, K::Colour,
+                         [i](const Theme& t) { return QVariant::fromValue<Rgb>(t.terminalAnsi()[i]); },
+                         [i](Theme& t, const QVariant& v) { t.terminal.ansi[i] = v.value<Rgb>(); }});
+
     const QString fonts = tr("Fonts");
     entries_.append({fonts, tr("Editor font"), {QStringLiteral("editor"), QStringLiteral("fontFamily")}, K::Font,
                      [](const Theme& t) { return QVariant(t.editor.fontFamily); },

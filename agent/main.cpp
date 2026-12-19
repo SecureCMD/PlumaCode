@@ -128,6 +128,20 @@ private:
                 op(out_, id, in);
             });
         };
+        // QA-02: a quick one that a Cancel can stop (in the pool, with its flag).
+        auto cancellable = [this, id, payload](void (*op)(Output&, uint32_t, protocol::Reader&, const std::atomic<bool>&)) {
+            auto cancel = std::make_shared<std::atomic<bool>>(false);
+            {
+                const std::lock_guard lock(cancelMutex_);
+                cancels_[id] = cancel;
+            }
+            pool_.run([this, id, payload, op, cancel] {
+                protocol::Reader in(*payload);
+                op(out_, id, in, *cancel);
+                const std::lock_guard lock(cancelMutex_);
+                cancels_.erase(id);
+            });
+        };
         auto longRunning = [this, id, payload](void (*op)(Output&, uint32_t, protocol::Reader&, const std::atomic<bool>&)) {
             auto cancel = std::make_shared<std::atomic<bool>>(false);
             {
@@ -145,7 +159,7 @@ private:
         case protocol::Hello: hello(id); break;
         case protocol::Stat: quick(&agent::stat); break;
         case protocol::ListDirectory: quick(&listDirectory); break;
-        case protocol::ReadFile: quick(&readFile); break;
+        case protocol::ReadFile: cancellable(&readFile); break;
         case protocol::ReadRange: quick(&readRange); break;
         case protocol::WriteFile: quick(&writeFile); break;
         case protocol::CreateFile: quick(&createFile); break;
@@ -157,6 +171,26 @@ private:
         case protocol::RunGit: longRunning(&runGit); break;
         case protocol::ListFiles: longRunning(&listFiles); break;
         case protocol::FindInFiles: longRunning(&findInFiles); break;
+        case protocol::OpenTerminal:
+            reserveTerminal(id);
+            longRunning(&openTerminal);
+            break;
+        case protocol::TerminalState: quick(&terminalState); break;
+        case protocol::TerminalInput: {
+            protocol::Reader in(*payload);
+            const uint32_t terminal = in.u32();
+            const std::string_view bytes = in.str();
+            if (in.ok()) terminalInput(terminal, bytes);
+            break;
+        }
+        case protocol::TerminalResize: {
+            protocol::Reader in(*payload);
+            const uint32_t terminal = in.u32();
+            const uint32_t rows = in.u32();
+            const uint32_t columns = in.u32();
+            if (in.ok()) terminalResize(terminal, std::min<uint32_t>(rows, 1000), std::min<uint32_t>(columns, 1000));
+            break;
+        }
         case protocol::Watch:
         case protocol::Unwatch: {
             protocol::Reader in(*payload);

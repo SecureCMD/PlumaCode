@@ -21,7 +21,7 @@ struct VTermScreen;
 
 namespace plumacode {
 
-class Pty;
+class PtyBase;
 
 class TerminalSession : public QObject {
     Q_OBJECT
@@ -61,6 +61,8 @@ public:
     QString foregroundProgram() const;
     bool busy() const;  // the shell ran something that is still in front
     QString directory() const { return directory_; }
+    // TM-04: where the program in front, or the shell, is now (after a cd); else directory().
+    QString currentDirectory() const;
     QString shellName() const { return shellName_; }  // "zsh"
     QString title() const;  // what the shell or the program asked for, else the shell's name
 
@@ -114,7 +116,7 @@ private:
     void feed(const QByteArray& bytes);
     void notify();
 
-    Pty* pty_ = nullptr;
+    PtyBase* pty_ = nullptr;  // here (Pty) or on a server (RemotePty, TM-05)
     VTerm* vt_ = nullptr;
     VTermScreen* screen_ = nullptr;
     int rows_ = 24;

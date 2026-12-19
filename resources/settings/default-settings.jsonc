@@ -147,6 +147,9 @@
     // ${authorDate}, ${authorDateAgo}, ${hash}, ${hashShort} and ${subject}.
     "gitBlameStatusBar": true,
     "gitBlameStatusBarTemplate": "${authorName} (${authorDateAgo}) · ${hashShort}",
+    // The comments of the open pull request of the branch checked out, in the editor's margin
+    // beside their lines (a click shows them), when the repository is on GitHub.
+    "gitPullRequestComments": true,
 
     // The open and save dialogs: "system" (the system's) or "dos" (PlumaCode's own: a list of
     // folders and files worked with the arrows, Enter and Backspace, as in MS-DOS programs).
@@ -173,6 +176,9 @@
         // Where pasted or dropped images are saved: a folder next to the document, or an
         // absolute path. The link in the text is relative to the document.
         "attachmentsFolder": "attachments",
+        // Wrap long text in the cells of every table, rows growing to show it. A table can
+        // still say otherwise from its menu (Wrap Text in Cells).
+        "wrapTables": false,
     },
 
     // Folders on other machines over SSH (File > Connect to Server…).

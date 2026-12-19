@@ -62,6 +62,7 @@ signals:
 
 private:
     void contentChanged();
+    void blameIn(GitRepository* repository, const QString& path, quint64 generation);
     void blamed(quint64 generation, const QList<plumacode::gitparse::BlameLine>& lines);
     void clear();
     qsizetype lineCount() const;
@@ -70,6 +71,11 @@ private:
     QPointer<DocumentTab> tab_;
     QList<QMetaObject::Connection> connections_;
     QPointer<GitRepository> repository_;
+    QString repositoryOf_;     // the file repository_ was found for
+    // QA-04: HEAD's commit when the file was blamed (known once the repository was read): the
+    // repository's other changes (a save, `git add`) leave the lines' commits as they were.
+    QString blamedHead_;
+    bool blamedHeadKnown_ = false;
     QList<plumacode::gitparse::BlameLine> lines_;  // by line: lines_[n - 1] is line n
     qsizetype blamedLines_ = 0;  // the document's lines when it was blamed
     bool stale_ = false;         // typed since: lines_ holds while the lines are as many

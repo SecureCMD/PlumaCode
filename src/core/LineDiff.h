@@ -38,4 +38,9 @@ struct LineChange {
 std::optional<QList<LineChange>> diffLines(QByteArrayView base, QByteArrayView current,
                                            const std::atomic<bool>* cancel = nullptr, qsizetype maxEdits = 4000);
 
+// GH-09: where line `baseLine` (0-based) of the base is in the current text, given the changes
+// diffLines() found. A line in a modified block keeps its place in it (or the block's last line);
+// a deleted line goes to the line after the place it was (the last line at the end).
+qsizetype mapLine(const QList<LineChange>& changes, qsizetype baseLine);
+
 }  // namespace plumacode
