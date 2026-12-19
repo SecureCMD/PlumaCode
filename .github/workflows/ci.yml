@@ -1,6 +1,6 @@
 name: CI
 
-# Linux builds run on every push and pull request (self-hosted runner).
+# Linux builds run on every push and pull request.
 # macOS and Windows use GitHub-hosted runners only for pushes to main, version tags,
 # and pull requests labeled `ci:full`, to save hosted minutes.
 
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   linux:
     name: Linux (Debian 13, Qt 6.8)
-    runs-on: [self-hosted, Linux, X64, plumacode]
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     container: debian:trixie
     env:
@@ -48,9 +48,8 @@ jobs:
           git diff --exit-code -- translations/
           if grep -n 'type="unfinished"' translations/*.ts; then exit 1; fi
       - name: Test
-        # On this runner Qt alone needs ~145 ms to build a 1 MB QTextDocument (the Mac
-        # reference: 78 ms), and other jobs share the machine: stalls of 200-300 ms come and
-        # go. Scale the targets; the checks still catch real slowdowns.
+        # GitHub's Linux runners are slower than the reference Mac, and shared: stalls of
+        # 200-300 ms come and go. Scale the targets; the checks still catch real slowdowns.
         env:
           PLUMAMD_BENCH_FACTOR: "3"
         run: ctest --preset release --output-on-failure
@@ -66,7 +65,7 @@ jobs:
     # Every test except the timing benchmarks, built with AddressSanitizer + UBSan. Memory errors
     # in the parser and the layout do not always show up as wrong results.
     name: Linux sanitizers (ASan + UBSan)
-    runs-on: [self-hosted, Linux, X64, plumacode]
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     container: debian:trixie
     env:
