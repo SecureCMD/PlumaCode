@@ -102,9 +102,9 @@
     // with its disk reads and writes, open files and the git and ssh it runs).
     "resourceUsageInStatusBar": false,
 
-    // Images (SVG, PNG, JPEG, GIF, WebP…) open in a preview; View → Toggle Image Preview
-    // (Cmd/Ctrl+E) switches to the code (SVG) or the hex editor and back. false: they open as
-    // they did before, the preview only when asked for.
+    // Images (SVG, PNG, JPEG, GIF, WebP…) and PDF documents open in a preview; View → Toggle
+    // Image Preview (Cmd/Ctrl+E) switches to the code (SVG, PDF syntax) or the hex editor and
+    // back. false: they open as they did before, the preview only when asked for.
     "imagePreview": true,
 
     // How the hex editor shows the bytes (Edit → Bytes changes it in the window): together in

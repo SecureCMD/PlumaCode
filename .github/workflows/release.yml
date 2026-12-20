@@ -322,7 +322,7 @@ jobs:
           if-no-files-found: error
 
   package-sizes:
-    # NF-04: every download stays under 40 MiB.
+    # NF-04: every download stays under 50 MiB (40 until PDF viewing, PDF-01, brought LaminaPDF).
     name: Package sizes
     needs: [deb, appimage, windows, macos]
     runs-on: ubuntu-24.04
@@ -334,13 +334,13 @@ jobs:
           merge-multiple: true
       - name: Check
         run: |
-          limit=$((40 * 1024 * 1024))
+          limit=$((50 * 1024 * 1024))
           status=0
           for f in dist/PlumaCode-*; do
             size=$(stat -c %s "$f")
             awk -v s="$size" -v f="${f#dist/}" 'BEGIN { printf "%6.1f MiB  %s\n", s / 1048576, f }'
             if [ "$size" -gt "$limit" ]; then
-              echo "::error::NF-04: ${f#dist/} is over 40 MiB"
+              echo "::error::NF-04: ${f#dist/} is over 50 MiB"
               status=1
             fi
           done

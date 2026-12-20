@@ -94,6 +94,9 @@ cmake --build "$build"
 app="$build/src/PlumaCode.app"
 echo "==> Bundling Qt"
 "$qt/bin/macdeployqt" "$app"
+# NF-04: the executable without its local symbols (a release build keeps them): megabytes per
+# architecture. Before signing, which this would undo.
+strip -x "$app/Contents/MacOS/PlumaCode"
 rm -rf "$app/Contents/Resources/agents"
 if [ -n "$agents" ]; then
     echo "==> Bundling the remote agents"
