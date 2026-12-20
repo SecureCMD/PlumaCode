@@ -57,13 +57,14 @@ double factorial(double n)
 
 double combinations(double n, double r)
 {
-    if (std::isnan(n) || std::isnan(r)) return kNan;
+    if (!std::isfinite(n) || !std::isfinite(r)) return kNan;
     n = std::floor(n);
     r = std::floor(r);
     if (n < 0 || r < 0 || n < r) return kNan;
     if (r > n - r) r = n - r;
     double result = 1;
-    for (double i = 1; i <= r; ++i) result *= (n - r + i) / i;
+    // Each factor is at least 2 (r <= n - r), so a large r reaches ∞ in a thousand steps.
+    for (double i = 1; i <= r && std::isfinite(result); ++i) result *= (n - r + i) / i;
     return std::round(result);
 }
 
@@ -174,9 +175,13 @@ double ppmt(double rate, double per, double nperv, double pvalue, double fvalue,
     return pmt(rate, nperv, pvalue, fvalue, type) - ipmt(rate, per, nperv, pvalue, fvalue, type);
 }
 
+// A loan or an asset of more periods than this is a typing slip, and a loop over them would hang.
+constexpr double kMaxPeriods = 1e6;
+
 double cumulative(double rate, double nperv, double pvalue, double start, double end, double type, bool interest)
 {
-    if (rate <= 0 || nperv <= 0 || pvalue <= 0 || start < 1 || end < start || end > nperv || (type != 0 && type != 1))
+    if (!(rate > 0) || !(nperv > 0) || !(pvalue > 0) || !(start >= 1) || !(end >= start) || !(end <= nperv)
+        || (type != 0 && type != 1) || end - start > kMaxPeriods)
         return kNan;
     double sum = 0;
     for (double per = std::ceil(start); per <= std::floor(end); ++per)
@@ -187,13 +192,16 @@ double cumulative(double rate, double nperv, double pvalue, double start, double
 // Excel's DB: fixed-declining balance, the rate rounded to three decimals.
 double db(double cost, double salvage, double life, double period, double month)
 {
-    if (cost < 0 || salvage < 0 || life <= 0 || period <= 0 || month < 1 || month > 12 || period > life + 1)
+    // Written so that NaN fails every test.
+    if (!(cost >= 0) || !(salvage >= 0) || !(life > 0) || !(period > 0) || !(month >= 1) || !(month <= 12)
+        || !(period <= life + 1) || life > kMaxPeriods)
         return kNan;
     const double rate = cost == 0 ? 0 : roundTo(1 - std::pow(salvage / cost, 1 / life), 3);
+    const double last = std::floor(life) + 1;
     double total = 0, dep = 0;
-    for (int p = 1; p <= int(period); ++p) {
+    for (double p = 1; p <= std::floor(period); ++p) {
         if (p == 1) dep = cost * rate * month / 12;
-        else if (p == int(life) + 1) dep = (cost - total) * rate * (12 - month) / 12;
+        else if (p == last) dep = (cost - total) * rate * (12 - month) / 12;
         else dep = (cost - total) * rate;
         total += dep;
     }
@@ -600,9 +608,16 @@ private:
         }
     }
 
-    // Before the power, as both versions: -2^2 = (-2)^2.
+    // Before the power, as both versions: -2^2 = (-2)^2. Every nesting ("(", a sign, a function's
+    // argument) comes through here: deeper than kMaxDepth is an error, not a stack overflow.
     Value unary()
     {
+        struct Depth {
+            int& d;
+            explicit Depth(int& depth) : d(depth) { ++d; }
+            ~Depth() { --d; }
+        } depth(depth_);
+        if (depth_ > kMaxDepth) throw Fail{i_};
         skip();
         const QChar c = peek();
         if (c == u'-') { ++i_; return {-unary().v}; }
@@ -769,9 +784,11 @@ private:
         return {f.fn(args), logical};
     }
 
+    static constexpr int kMaxDepth = 256;
     QStringView s_;
     Decimal decimal_;
     qsizetype i_ = 0;
+    int depth_ = 0;
 };
 
 QString integerDigits(std::uint64_t v, int base)

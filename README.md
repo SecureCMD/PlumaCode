@@ -993,6 +993,22 @@ for macOS next to it; commit the results.
 `cmake --preset asan && cmake --build --preset asan && ctest --preset asan` runs the same tests
 (without the timing ones) under AddressSanitizer and UndefinedBehaviorSanitizer.
 
+`tests/fuzz` has libFuzzer targets for everything that reads text or bytes from elsewhere, with
+AddressSanitizer and UndefinedBehaviorSanitizer: `fuzz_math` (math in the text, a result read
+back is the same number), `fuzz_markdown`, `fuzz_jsonc` (settings, themes, a value edited in
+place), `fuzz_jsonformat` (valid JSON keeps its value), `fuzz_hex` (pattern-language templates,
+YARA rules, Intel HEX and S-records, the file format templates), `fuzz_files` (zip, VS Code and
+TextMate themes, SVG, text encodings), `fuzz_git` (status, refs, stashes, diffs and the patches
+built from them, the log, conflict markers) and `fuzz_text` (regular expressions under a
+deadline, .gitignore patterns, colour codes, line and word diffs). They need a clang with
+libFuzzer (on macOS, LLVM's: `brew install llvm`):
+
+```bash
+cmake --preset fuzz -DCMAKE_CXX_COMPILER=$(brew --prefix llvm)/bin/clang++ -DCMAKE_C_COMPILER=$(brew --prefix llvm)/bin/clang
+cmake --build --preset fuzz
+build/fuzz/tests/fuzz/fuzz_math -max_total_time=600 corpus/math
+```
+
 ```bash
 build/release/tests/plumamd-spec build/release/spec/commonmark-0.31.2.txt --verbose
 build/release/tools/plumamd-demo/plumamd-demo --dump-lines notes.md
