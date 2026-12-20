@@ -17,3 +17,6 @@ plumacode_add_fuzzer(fuzz_hex plumacodecs)
 plumacode_add_fuzzer(fuzz_files plumacodecs)
 plumacode_add_fuzzer(fuzz_git plumacore)
 plumacode_add_fuzzer(fuzz_text plumacore)
+# The application's widgets: a PDF in its tab, and a window used at random.
+plumacode_add_fuzzer(fuzz_pdf plumaapp)
+plumacode_add_fuzzer(fuzz_window plumaapp)

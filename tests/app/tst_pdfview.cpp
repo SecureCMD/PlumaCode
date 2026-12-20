@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QMouseEvent>
 #include <QScrollBar>
 #include <QTemporaryDir>
 #include <QTest>
@@ -147,7 +148,7 @@ private slots:
         QVERIFY2(pdf->isValid(), qPrintable(pdf->error()));
         QCOMPARE(pdf->canvas()->document()->pageCount(), 2);
         QVERIFY(!pdf->canvas()->document()->repaired());  // the sample is a well-formed file
-        QCOMPARE(w.statusBarWidget()->languageText().isEmpty(), false);
+        QCOMPARE(w.statusBarWidget()->languageText(), QStringLiteral("PDF Document"));  // not its bytes' "Hexadecimal"
         QTRY_VERIFY(w.statusBarWidget()->positionText().startsWith(QStringLiteral("Page 1 of 2")));
         // The tiles come, until the screen is sharp.
         QTRY_VERIFY_WITH_TIMEOUT(pdf->canvas()->complete() && pdf->canvas()->drawnTiles() > 0, 10000);
@@ -178,6 +179,71 @@ private slots:
         QVERIFY(tab->editor()->content().startsWith("%PDF-1.7"));
         QVERIFY(tab->toggleImagePreview());
         QVERIFY(tab->pdfView());
+    }
+
+    // A selection goes on from one page to the next ones: dragged from a page's text to a later
+    // page (out of sight: the pages scroll), it holds every page's text between, and copies it.
+    void selectsAcrossPages()
+    {
+        const QString path = dir_.filePath(QStringLiteral("pages.pdf"));
+        QVERIFY(writeFile(path, samplePdf(QStringLiteral("Hello PlumaCode"), 4)));
+        Window w;
+        w.resize(1000, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.openFile(path));
+        View* pdf = w.currentDocument()->pdfView();
+        QVERIFY(pdf && pdf->isValid());
+        Canvas* canvas = pdf->canvas();
+        canvas->selectBetween(0, {80, 710}, 2, {500, 710});
+        QString text = canvas->selectedText();
+        QVERIFY2(text.startsWith(QStringLiteral("Hello PlumaCode")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("Page 2 says hello")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("Page 3 says hello")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("Page 4")), qPrintable(text));
+        // Backwards, from page 3 to the middle of page 1.
+        canvas->selectBetween(2, {500, 710}, 0, {200, 710});
+        text = canvas->selectedText();
+        QVERIFY2(!text.startsWith(QStringLiteral("Hello")) && text.endsWith(QStringLiteral("Page 3 says hello")), qPrintable(text));
+
+        // With the mouse: pressed on page 1's text, moved below the window, the pages scroll and the
+        // selection grows.
+        canvas->setFit(Canvas::Fit::Width);
+        canvas->goToPage(0);
+        QWidget* vp = canvas->viewport();
+        const QPointF start = canvas->viewportPoint(0, {75, 710});
+        QVERIFY(vp->rect().contains(start.toPoint()));
+        auto send = [vp](QEvent::Type type, QPointF at, Qt::MouseButtons buttons) {
+            QMouseEvent e(type, at, vp->mapToGlobal(at), Qt::LeftButton, buttons, Qt::NoModifier);
+            QApplication::sendEvent(vp, &e);
+        };
+        const int top = canvas->verticalScrollBar()->value();
+        send(QEvent::MouseButtonPress, start, Qt::LeftButton);
+        send(QEvent::MouseMove, QPointF(start.x() + 200, vp->height() + 40), Qt::LeftButton);
+        QTRY_VERIFY(canvas->verticalScrollBar()->value() > top + 200);
+        QTRY_VERIFY(canvas->selectedText().contains(QStringLiteral("Page 2 says hello")));
+        send(QEvent::MouseButtonRelease, QPointF(start.x() + 200, vp->height() + 40), Qt::NoButton);
+        const int after = canvas->verticalScrollBar()->value();
+        QTest::qWait(100);
+        QCOMPARE(canvas->verticalScrollBar()->value(), after);  // released: no more scrolling
+        QVERIFY(canvas->selectedText().startsWith(QStringLiteral("Hello PlumaCode")));
+    }
+
+    // Closed while its pages are being drawn: the renderer's threads read the side panel's layers,
+    // so they stop before the panel goes (found by fuzz_window, a use after free under ASan).
+    void destroyedWhileDrawing()
+    {
+        const QByteArray bytes = samplePdf(QStringLiteral("Hello PlumaCode"), 6);
+        for (int i = 0; i < 20; ++i) {
+            auto* view = new View;
+            view->resize(800, 600);
+            view->QWidget::show();
+            view->setData(bytes, QStringLiteral("drawing.pdf"));
+            QVERIFY(view->isValid());
+            view->canvas()->setZoom(4);  // many tiles: the threads are busy
+            QCoreApplication::processEvents();
+            delete view;
+        }
     }
 
     void findLinksAndOutline()

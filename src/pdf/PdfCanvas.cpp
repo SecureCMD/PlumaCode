@@ -11,10 +11,12 @@
 #include <QNativeGestureEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QTimer>
 #include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include <laminapdf/laminapdf.h>
@@ -39,6 +41,9 @@ Canvas::Canvas(QWidget* parent) : QAbstractScrollArea(parent)
     viewport()->setAttribute(Qt::WA_AcceptTouchEvents);
     verticalScrollBar()->setSingleStep(40);
     horizontalScrollBar()->setSingleStep(40);
+    scroller_ = new QTimer(this);
+    scroller_->setInterval(30);
+    connect(scroller_, &QTimer::timeout, this, &Canvas::autoScroll);
 }
 
 Canvas::~Canvas()
@@ -57,11 +62,12 @@ void Canvas::destroyView()
 void Canvas::clear()
 {
     destroyView();
+    layers_ = nullptr;
     doc_.reset();
     pages_.clear();
     stale_.clear();
     hits_.clear();
-    selPage_ = -1;
+    selAnchor_ = selEnd_ = {};
     content_ = {};
     updateScrollBars();
     viewport()->update();
@@ -89,7 +95,8 @@ void Canvas::setDocument(std::shared_ptr<Document> doc, bool keepPlace)
     destroyView();
     hits_.clear();
     currentHit_ = -1;
-    selPage_ = -1;
+    selAnchor_ = selEnd_ = {};
+    layers_ = nullptr;  // the old document's, closed by their owner once it has the new one
     doc_ = std::move(doc);
     if (!doc_) {
         clear();
@@ -398,8 +405,19 @@ void Canvas::paintEvent(QPaintEvent*)
         if (h.page < 0 || h.page >= pages_.size() || !pages_[h.page].intersects(visible)) continue;
         drawQuads(p, h.page, h.first, h.count, i == currentHit_ ? QColor(255, 150, 0, 140) : QColor(255, 220, 0, 90));
     }
-    if (selPage_ >= 0 && selAnchor_ >= 0 && selEnd_ >= 0 && selAnchor_ != selEnd_)
-        drawQuads(p, selPage_, std::min(selAnchor_, selEnd_), std::abs(selEnd_ - selAnchor_), QColor(60, 130, 255, 90));
+    if (hasSelection()) {
+        const Spot from = std::min(selAnchor_, selEnd_), to = std::max(selAnchor_, selEnd_);
+        for (int page = from.page; page <= to.page && page < pages_.size(); ++page) {
+            if (!pages_[page].intersects(visible)) continue;
+            const int first = page == from.page ? from.ch : 0;
+            int last = to.ch;
+            if (page != to.page) {
+                const auto loaded = doc_->page(page);
+                last = loaded && loaded->text ? lp_text_count(loaded->text) : 0;
+            }
+            if (last > first) drawQuads(p, page, first, last - first, QColor(60, 130, 255, 90));
+        }
+    }
 
     if (overlay_) drawOverlay(p);
 }
@@ -415,11 +433,16 @@ void Canvas::drawQuads(QPainter& p, int page, int first, int count, const QColor
 {
     const auto loaded = doc_->page(page);
     if (!loaded || !loaded->text) return;
-    lp_quad quads[64];
-    const int n = std::min(64, lp_text_selection(loaded->text, first, count, quads, 64));
+    // A quad a line: a page selected whole has many.
+    std::vector<lp_quad> quads(64);
+    int n = lp_text_selection(loaded->text, first, count, quads.data(), int(quads.size()));
+    if (n > int(quads.size())) {
+        quads.resize(size_t(n));
+        n = std::min(n, lp_text_selection(loaded->text, first, count, quads.data(), int(quads.size())));
+    }
     const PageBox& box = doc_->box(page);
     for (int i = 0; i < n; ++i) {
-        const lp_quad& q = quads[i];
+        const lp_quad& q = quads[size_t(i)];
         QPolygonF poly;
         for (const QPointF pt : {QPointF(q.x0, q.y0), QPointF(q.x1, q.y1), QPointF(q.x2, q.y2), QPointF(q.x3, q.y3)})
             poly << toViewport(box.toShown(pt) + pages_[page].topLeft());
@@ -515,6 +538,27 @@ int Canvas::pageAt(QPointF v, QPointF* shown) const
     return -1;
 }
 
+int Canvas::nearestPage(QPointF v, QPointF* shown) const
+{
+    if (pages_.isEmpty()) return -1;
+    const QPointF l = toLayout(v);
+    int best = 0;
+    double bestDistance = std::numeric_limits<double>::max();
+    for (int i = 0; i < pages_.size(); ++i) {
+        const QRectF& r = pages_[i];
+        const double dy = l.y() < r.top() ? r.top() - l.y() : l.y() > r.bottom() ? l.y() - r.bottom() : 0;
+        if (dy < bestDistance) {
+            bestDistance = dy;
+            best = i;
+        }
+        if (r.top() > l.y()) break;  // one column, top to bottom
+    }
+    const QRectF& r = pages_[best];
+    const QPointF inside(std::clamp(l.x(), r.left(), r.right()), std::clamp(l.y(), r.top(), r.bottom()));
+    *shown = inside - r.topLeft();
+    return best;
+}
+
 QPointF Canvas::viewportPoint(int page, QPointF pageUnits) const
 {
     if (!doc_ || page < 0 || page >= pages_.size()) return {};
@@ -566,6 +610,21 @@ int Canvas::charAt(int page, QPointF pu, double tolerance) const
     return lp_text_hit(loaded->text, pu.x(), pu.y(), tolerance);
 }
 
+int Canvas::boundaryAt(int page, QPointF pu, double tolerance) const
+{
+    const int c = charAt(page, pu, tolerance);
+    if (c < 0) return -1;
+    const auto loaded = doc_->page(page);
+    lp_text_char ch;
+    lp_text_char_init(&ch);
+    if (lp_text_get_char(loaded->text, c, &ch) != LP_OK) return c;
+    // Along the character's baseline (it may be turned): which half the point is in.
+    const QPointF from(ch.quad.x0, ch.quad.y0), along = QPointF(ch.quad.x1, ch.quad.y1) - from;
+    const double length = QPointF::dotProduct(along, along);
+    if (length <= 0) return c;
+    return QPointF::dotProduct(pu - from, along) / length > 0.5 ? c + 1 : c;
+}
+
 void Canvas::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() != Qt::LeftButton || !doc_) return QAbstractScrollArea::mousePressEvent(event);
@@ -573,8 +632,9 @@ void Canvas::mousePressEvent(QMouseEvent* event)
     dragging_ = true;
     QPointF shown;
     const int page = pageAt(event->position(), &shown);
-    selPage_ = page;
-    selAnchor_ = selEnd_ = page >= 0 ? charAt(page, doc_->box(page).toPageUnits(shown), 4 / zoom_) : -1;
+    // From the text there, or from the margin (the nearest character).
+    const int c = page >= 0 ? boundaryAt(page, doc_->box(page).toPageUnits(shown), 1e9) : -1;
+    selAnchor_ = selEnd_ = c >= 0 ? Spot{page, c} : Spot{};
     viewport()->update();
 }
 
@@ -586,10 +646,12 @@ void Canvas::mouseMoveEvent(QMouseEvent* event)
     pointerPage_ = page;
     pointerPoint_ = page >= 0 ? doc_->box(page).toPageUnits(shown) : QPointF();
     emit pointerMoved();
-    if (dragging_ && selPage_ >= 0 && page == selPage_ && selAnchor_ >= 0) {
-        const int c = charAt(page, pointerPoint_, 24 / zoom_);
-        if (c >= 0) selEnd_ = c >= selAnchor_ ? c + 1 : c;
-        viewport()->update();
+    if (dragging_ && selAnchor_.valid()) {
+        dragTo(event->position());
+        // Past the top or the bottom, the pages scroll for as long as the button is held.
+        const bool outside = event->position().y() < 0 || event->position().y() > viewport()->height();
+        if (outside && !scroller_->isActive()) scroller_->start();
+        else if (!outside) scroller_->stop();
         return;
     }
     if (page < 0) {
@@ -605,9 +667,10 @@ void Canvas::mouseReleaseEvent(QMouseEvent* event)
 {
     if (event->button() != Qt::LeftButton || !doc_) return QAbstractScrollArea::mouseReleaseEvent(event);
     dragging_ = false;
+    scroller_->stop();
     const bool click = (event->position() - pressAt_).manhattanLength() < 4;
     if (!click) return;
-    selAnchor_ = selEnd_ = -1;
+    selAnchor_ = selEnd_ = {};
     viewport()->update();
     QPointF shown;
     const int page = pageAt(event->position(), &shown);
@@ -630,22 +693,75 @@ void Canvas::mouseDoubleClickEvent(QMouseEvent* event)
     int first = c;
     const int length = lp_text_word(loaded->text, c, &first);
     if (length <= 0) return;
-    selPage_ = page;
-    selAnchor_ = first;
-    selEnd_ = first + length;
+    selAnchor_ = {page, first};
+    selEnd_ = {page, first + length};
     viewport()->update();
+}
+
+bool Canvas::hasSelection() const
+{
+    return doc_ && selAnchor_.valid() && selEnd_.valid() && !(selAnchor_ == selEnd_);
+}
+
+// The end of the selection at a viewport point: the character there or the nearest one, on the
+// page there or the nearest one (between pages, above the first or below the last).
+void Canvas::dragTo(QPointF v)
+{
+    dragAt_ = v;
+    QPointF shown;
+    const int page = nearestPage(v, &shown);
+    if (page < 0) return;
+    const QPointF pu = doc_->box(page).toPageUnits(shown);
+    int c = boundaryAt(page, pu, 24 / zoom_);
+    if (c < 0) c = boundaryAt(page, pu, 1e9);
+    if (c < 0) {
+        // A page without text: its start or its end, whichever the drag has passed.
+        const auto loaded = doc_->page(page);
+        const int count = loaded && loaded->text ? lp_text_count(loaded->text) : 0;
+        c = page > selAnchor_.page ? count : 0;
+    }
+    selEnd_ = {page, c};
+    viewport()->update();
+}
+
+void Canvas::autoScroll()
+{
+    if (!dragging_ || !selAnchor_.valid()) return scroller_->stop();
+    const double h = viewport()->height();
+    const double past = dragAt_.y() < 0 ? dragAt_.y() : dragAt_.y() > h ? dragAt_.y() - h : 0;
+    if (past == 0) return scroller_->stop();
+    QScrollBar* v = verticalScrollBar();
+    v->setValue(v->value() + int(std::clamp(past / 2, -80.0, 80.0)) + (past < 0 ? -2 : 2));
+    dragTo(dragAt_);
+}
+
+void Canvas::selectBetween(int fromPage, QPointF from, int toPage, QPointF to)
+{
+    if (!doc_) return;
+    const int c = boundaryAt(fromPage, from, 1e9);
+    if (c < 0) return;
+    selAnchor_ = selEnd_ = {fromPage, c};
+    dragTo(viewportPoint(toPage, to));
 }
 
 QString Canvas::selectedText() const
 {
-    if (!doc_ || selPage_ < 0 || selAnchor_ < 0 || selEnd_ < 0 || selAnchor_ == selEnd_) return {};
-    const auto loaded = doc_->page(selPage_);
-    if (!loaded || !loaded->text) return {};
-    const int first = std::min(selAnchor_, selEnd_), count = std::abs(selEnd_ - selAnchor_);
-    const size_t n = lp_text_utf8(loaded->text, first, count, nullptr, 0);
-    QByteArray buf(qsizetype(n) + 1, '\0');
-    lp_text_utf8(loaded->text, first, count, buf.data(), buf.size());
-    return QString::fromUtf8(buf.constData(), qsizetype(n));
+    if (!hasSelection()) return {};
+    const Spot from = std::min(selAnchor_, selEnd_), to = std::max(selAnchor_, selEnd_);
+    QString text;
+    for (int page = from.page; page <= to.page && page < doc_->pageCount(); ++page) {
+        const auto loaded = doc_->page(page);
+        if (!loaded || !loaded->text) continue;
+        const int first = page == from.page ? from.ch : 0;
+        const int last = page == to.page ? to.ch : lp_text_count(loaded->text);
+        if (last <= first) continue;
+        const size_t n = lp_text_utf8(loaded->text, first, last - first, nullptr, 0);
+        QByteArray buf(qsizetype(n) + 1, '\0');
+        lp_text_utf8(loaded->text, first, last - first, buf.data(), size_t(buf.size()));
+        if (!text.isEmpty() && !text.endsWith(u'\n')) text += u'\n';
+        text += QString::fromUtf8(buf.constData(), qsizetype(n));
+    }
+    return text;
 }
 
 void Canvas::selectAllOnPage()
@@ -654,9 +770,8 @@ void Canvas::selectAllOnPage()
     const int page = currentPage();
     const auto loaded = doc_->page(page);
     if (!loaded || !loaded->text) return;
-    selPage_ = page;
-    selAnchor_ = 0;
-    selEnd_ = lp_text_count(loaded->text);
+    selAnchor_ = {page, 0};
+    selEnd_ = {page, lp_text_count(loaded->text)};
     viewport()->update();
 }
 
@@ -671,7 +786,7 @@ void Canvas::contextMenuEvent(QContextMenuEvent* event)
     if (!doc_) return;
     QMenu menu(this);
     QAction* copy = menu.addAction(tr("Copy"), this, &Canvas::copySelection);
-    copy->setEnabled(!selectedText().isEmpty());
+    copy->setEnabled(hasSelection());  // not the text itself: it may run over hundreds of pages
     QPointF shown;
     const int page = pageAt(event->pos(), &shown);
     if (page >= 0) {
