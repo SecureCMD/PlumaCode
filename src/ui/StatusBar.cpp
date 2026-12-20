@@ -381,6 +381,7 @@ QString StatusBar::languageText() const {
     if (!tab_) return {};
     if (const ImagePreview* image = tab_->imagePreview())
         return image->formatName().isEmpty() ? tr("Image") : tr("%1 Image").arg(image->formatName());
+    if (tab_->pdfView()) return tr("PDF Document");  // PDF-01: shown over its bytes, not as them
     if (tab_->isHexView()) return tr("Hexadecimal");
     if (tab_->isMarkdownView()) return tab_->markdownSourceMode() ? tr("Markdown — Source") : tr("Markdown — Preview");
     return tab_->language().name;

@@ -17,6 +17,7 @@
 
 #include "pdf/PdfDocument.h"
 
+class QTimer;
 struct lp_view;
 struct lp_layers;
 
@@ -65,9 +66,12 @@ public:
     void setHits(const QList<Hit>& hits, int current);
     void showHit(const Hit& hit);
 
-    // The selected text (one page), as plain text; empty without a selection.
+    // The selected text, as plain text (from one page to another: the pages' text one after the
+    // other); empty without a selection.
     QString selectedText() const;
     void selectAllOnPage();
+    // Tests: selects from one point of a page (PDF units) to another, as a drag would.
+    void selectBetween(int fromPage, QPointF from, int toPage, QPointF to);
 
     // The rendering overlay: every tile by state, and the view's figures.
     void setOverlay(bool on);
@@ -119,6 +123,9 @@ private:
     double offsetX() const;
     // The page at a viewport point, and the point in it as shown (points from its top-left).
     int pageAt(QPointF viewport, QPointF* shown = nullptr) const;
+    // The page nearest a viewport point (between pages, or past the first or the last), and the
+    // point brought inside it.
+    int nearestPage(QPointF viewport, QPointF* shown) const;
     QRectF quadRect(int page, double x0, double y0, double x1, double y1) const;  // page units -> layout
     void drawQuads(QPainter& p, int page, int first, int count, const QColor& colour) const;
     void drawOverlay(QPainter& p);
@@ -127,7 +134,13 @@ private:
     void notePage();  // pageChanged when the page at a third of the height is another
     int linkAt(int page, QPointF pageUnits, Target* target) const;
     int charAt(int page, QPointF pageUnits, double tolerance) const;
+    // The place between characters nearest a point: before the character there, or after it when
+    // the point is past its middle; -1 without one within tolerance.
+    int boundaryAt(int page, QPointF pageUnits, double tolerance) const;
     void copySelection();
+    void dragTo(QPointF viewport);
+    void autoScroll();
+    bool hasSelection() const;
 
     std::shared_ptr<Document> doc_;
     lp_view* view_ = nullptr;
@@ -148,8 +161,19 @@ private:
     QColor background_ = QColor(0x50, 0x50, 0x50);
     QList<Hit> hits_;
     int currentHit_ = -1;
-    int selPage_ = -1, selAnchor_ = -1, selEnd_ = -1;  // characters; anchor <= or > end
+    // The selection, from the anchor (where the drag began) to the end, either one first: a
+    // place between characters of a page (ch: before that character; the page's count: after
+    // the last one).
+    struct Spot {
+        int page = -1, ch = -1;
+        bool valid() const { return page >= 0 && ch >= 0; }
+        bool operator<(const Spot& o) const { return page != o.page ? page < o.page : ch < o.ch; }
+        bool operator==(const Spot& o) const { return page == o.page && ch == o.ch; }
+    };
+    Spot selAnchor_, selEnd_;
     bool dragging_ = false;
+    QPointF dragAt_;  // viewport; past its edges, the pages scroll
+    QTimer* scroller_ = nullptr;
     QPointF pressAt_;
     bool overlay_ = false;
     int pointerPage_ = -1;

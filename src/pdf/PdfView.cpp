@@ -230,6 +230,8 @@ View::View(QWidget* parent) : QWidget(parent)
 View::~View()
 {
     if (searchCancel_) *searchCancel_ = true;
+    // The renderer's threads stop before the inspector goes: they read its layers.
+    canvas_->clear();
 }
 
 bool View::confirmOpen(const QString& uri)

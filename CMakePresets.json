@@ -101,7 +101,7 @@
     {
       "name": "fuzz",
       "configurePreset": "fuzz",
-      "targets": ["fuzz_math", "fuzz_markdown", "fuzz_jsonc", "fuzz_jsonformat", "fuzz_hex", "fuzz_files", "fuzz_git", "fuzz_text"]
+      "targets": ["fuzz_math", "fuzz_markdown", "fuzz_jsonc", "fuzz_jsonformat", "fuzz_hex", "fuzz_files", "fuzz_git", "fuzz_text", "fuzz_pdf", "fuzz_window"]
     }
   ],
   "testPresets": [

@@ -8328,6 +8328,10 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>Switch between the PDF and its bytes</source>
         <translation>Cambiar entre el PDF y sus bytes</translation>
     </message>
+    <message>
+        <source>PDF Document</source>
+        <translation>Documento PDF</translation>
+    </message>
 </context>
 <context>
     <name>SubmitReviewDialog</name>
