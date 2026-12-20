@@ -230,7 +230,10 @@ View::View(QWidget* parent) : QWidget(parent)
 View::~View()
 {
     if (searchCancel_) *searchCancel_ = true;
-    // The renderer's threads stop before the inspector goes: they read its layers.
+    // The renderer's threads stop before the inspector goes: they read its layers. Quietly: the
+    // tab around this view is being destroyed, and must not hear of the page changing.
+    blockSignals(true);
+    canvas_->blockSignals(true);
     canvas_->clear();
 }
 
