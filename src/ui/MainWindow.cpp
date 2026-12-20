@@ -3,6 +3,8 @@
 
 #include "ui/MainWindow.h"
 
+#include "core/MathExpression.h"
+
 #include <QApplication>
 #include <QAccessible>
 #include <QActionGroup>
@@ -463,6 +465,9 @@ void MainWindow::applySettings() {
     applyHexDisplay();
     // RM-03.
     statusBar_->setResourceUsageVisible(settings_->settings().resourceUsageInStatusBar);
+    // MA-01.
+    statusBar_->setMath(settings_->settings().mathEvaluate,
+                        settings_->settings().mathDecimalComma ? plumacode::math::Decimal::Comma : plumacode::math::Decimal::Point);
     if (isActiveWindow()) plumacode::ResourceMonitor::instance()->setStatusBarShown(settings_->settings().resourceUsageInStatusBar);
     indexer_->setFilter(folderFilter());
     if (findInFiles_) findInFiles_->setFolderFilter(folderFilter());
@@ -1663,6 +1668,53 @@ void MainWindow::createMenus() {
     };
     codeCommand(edit, "format_json", tr("Format &JSON"), reformatJson(false));
     codeCommand(edit, "minify_json", tr("Minif&y JSON"), reformatJson(true));
+    // MA-03: the result of the selected expression, copied or in place of it.
+    auto selectionResult = [this]() -> std::optional<QString> {
+        DocumentTab* tab = currentDocument();
+        const QStringList pieces = tab ? tab->selectedTextPieces(1 << 20) : QStringList();
+        const QString expression = plumacode::math::selectionExpression(pieces);
+        const auto decimal = settings_->settings().mathDecimalComma ? plumacode::math::Decimal::Comma : plumacode::math::Decimal::Point;
+        const plumacode::math::Result r = expression.isEmpty() ? plumacode::math::Result{0, 1} : plumacode::math::evaluate(expression, decimal);
+        if (!r.ok()) {
+            statusBar_->showMessage(expression.isEmpty() ? tr("Select an expression first.")
+                                                         : tr("The selection is not an expression (column %1).").arg(r.error),
+                                    5000);
+            return std::nullopt;
+        }
+        return plumacode::math::format(r, plumacode::math::Output::Decimal, decimal);
+    };
+    command(edit, "math_copy_result", tr("Copy Result of Selection"), [this, selectionResult] {
+        if (const auto result = selectionResult()) {
+            QApplication::clipboard()->setText(*result);
+            statusBar_->showMessage(tr("Copied %1").arg(*result), 3000);
+        }
+    });
+    command(edit, "math_replace_with_result", tr("Replace Selection with Result"), [this, selectionResult] {
+        DocumentTab* tab = currentDocument();
+        const auto result = selectionResult();
+        if (!tab || !result) return;
+        if (plumamd::MarkdownView* view = tab->markdownView()) {
+            QTextCursor c = view->textCursor();
+            c.insertText(*result);
+            view->setTextCursor(c);
+            return;
+        }
+        // Every selection becomes the one result, in one undo step.
+        EditorView* e = tab->editor();
+        const QByteArray text = result->toUtf8();
+        std::vector<std::pair<sptr_t, sptr_t>> ranges;
+        for (sptr_t i = 0; i < e->send(SCI_GETSELECTIONS); ++i)
+            ranges.emplace_back(e->send(SCI_GETSELECTIONNSTART, i), e->send(SCI_GETSELECTIONNEND, i));
+        std::sort(ranges.begin(), ranges.end());
+        const sptr_t first = ranges.front().first;
+        e->send(SCI_BEGINUNDOACTION);
+        for (auto it = ranges.rbegin(); it != ranges.rend(); ++it) {  // from the end: the others stay put
+            e->send(SCI_SETTARGETRANGE, it->first, it->second);
+            e->send(SCI_REPLACETARGET, text.size(), reinterpret_cast<sptr_t>(text.constData()));
+        }
+        e->send(SCI_ENDUNDOACTION);
+        e->send(SCI_SETSEL, first + text.size(), first + text.size());
+    });
     // TB-11: a new table where the caret is, in a Markdown document (in the preview, at its
     // first cell; in the source, its Markdown after the current line).
     command(edit, "insert_table", tr("&Insert Table"), [this] {

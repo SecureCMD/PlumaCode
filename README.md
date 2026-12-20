@@ -192,6 +192,32 @@ name (an untracked one a U), and a folder with changes is tinted. `"gutterDiff":
 `"gutterDiffMaxSize"` (20 MB) is the largest document they are worked out for. Git is read by
 libgit2, inside PlumaCode; `"git": "system"` uses the git of the PATH (or `"gitPath"`) instead.
 
+### Math in the text
+
+As in Notepad3: type `=?` after an expression to write its result in place of the `?`
+(`(3+4)*5=?` gives `(3+4)*5=35`), or `=` and Enter to write it and go to a new line. Words in front
+are skipped (`Rent: 950 + 3*45 =?`), currency signs left out, and only what follows the last
+lone `=` counts, so results chain (`35*2=?` after it gives 70). Select an expression and its
+result shows in the status bar, beside the position: a click copies it, a right-click shows it
+in hexadecimal or binary. A column of numbers selected (several lines, or a rectangular
+selection) gives its sum. **Edit → Copy Result of Selection** and **Replace Selection with
+Result** do the same from the command palette. It works in the code editor and in the Markdown
+view.
+
+The expressions are Notepad3's, from both its 6.25 and 7.26 versions (which changed the engine,
+and with it some results): `+ - * / ^` (also `**`, `×`, `÷` and `:`), `%` as a percentage
+(`200*15%`) or, with a number after it, the remainder (`10 % 3`), `n!`, comparisons and logic
+(`== = != <> < <= > >= && & || | !`), bits (`~ << >> <<< >>>`), `0x`, `0b` and `0o` numbers, `pi`,
+`e`, `true` and `false`, `//` and `/* */` comments, and the functions (any case): `abs sqrt pow
+exp ln log log10 sin cos tan cot asin acos atan atan2 sinh cosh tanh ceil floor round trunc sign
+clamp even odd fac ncr npr tgamma min max sum average if ifs and or not iseven isodd iserr
+bitand bitor bitxor bitnot bitlshift bitrshift bitlrotate bitrrotate mod rand`, Excel's money
+functions (`pmt fv pv nper ipmt ppmt cumipmt cumprinc db effect nominal`), and `arabic`,
+`bin2dec`, `oct2dec`, `hex2dec` and `numbervalue` of a text in quotes. As in both versions,
+`2^3^2` is 64 and `-2^2` is 4. `"mathDecimalSeparator": ","` reads `1,5` (and `;` between the
+arguments of a function) and writes results with a comma; `"mathEvaluate": false` turns off
+`=?` and the status bar (the commands still work).
+
 ## Folders
 
 **File → Open Folder…**, `plumacode some/folder` or dropping a folder on the window shows it
@@ -897,6 +923,8 @@ for macOS next to it; commit the results.
 | `tst_documenttab` | The code editor opens and saves files byte-exactly in every encoding and line ending; binaries need confirmation |
 | `tst_mainwindow` | Tabs, opening and saving, unsaved-changes prompts, the status bar and its menus, dropped files, files changed or deleted on disk |
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
+| `tst_mathexpression` | Math in the text: every operator and function, the results of Notepad3 6.25 and 7.26 side by side, errors, the decimal comma, hexadecimal and binary, `=?` chains and selections |
+| `tst_mathintext` | `=?` and `=` + Enter in the code editor and the Markdown view, the selection's result in the status bar, the commands and the settings |
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, highlighting of every supported language, and `#RRGGBB` codes on their colour |
 | `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |
 | `tst_accessibility` | Screen readers get the editor's text in UTF-16 offsets (lines, words, characters), its caret and selections, can edit it, and hear changes; documents are named by their tab, and every button, field and list has a name in words |

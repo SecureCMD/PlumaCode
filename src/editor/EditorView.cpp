@@ -270,9 +270,16 @@ void EditorView::keyPressEvent(QKeyEvent* event) {
         event->accept();
         return;
     }
+    const QString text = event->text();
+    const bool enter = (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) &&
+                       !(event->modifiers() & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier));
+    // MA-02: "=?" gives way to the result; "=" and Enter write it before the new line.
+    if (text == QLatin1String("?") && writeMathResult()) {
+        event->accept();
+        return;
+    }
     // Enter and closing brackets change the indentation as they are typed (charAdded); one
     // undo step takes back both.
-    const QString text = event->text();
     const bool indents = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter ||
                          text == QLatin1String("}") || text == QLatin1String("]") || text == QLatin1String(")");
     if (!indents) {
@@ -280,8 +287,29 @@ void EditorView::keyPressEvent(QKeyEvent* event) {
         return;
     }
     send(SCI_BEGINUNDOACTION);
+    if (enter) writeMathResult();
     ScintillaEditBase::keyPressEvent(event);
     send(SCI_ENDUNDOACTION);
+}
+
+bool EditorView::writeMathResult() {
+    if (!math_ || send(SCI_GETREADONLY) || send(SCI_GETSELECTIONS) != 1 || !send(SCI_GETSELECTIONEMPTY)) return false;
+    const sptr_t caret = send(SCI_GETCURRENTPOS);
+    const sptr_t lineStart = send(SCI_POSITIONFROMLINE, send(SCI_LINEFROMPOSITION, caret));
+    if (caret <= lineStart || caret - lineStart > 4096) return false;
+    QByteArray buffer(qsizetype(caret - lineStart) + 1, '\0');
+    Sci_TextRangeFull range{{lineStart, caret}, buffer.data()};
+    send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
+    QString line = QString::fromUtf8(buffer.constData(), qsizetype(caret - lineStart));
+    // The "=" that asks, with blanks after it.
+    qsizetype end = line.size();
+    while (end > 0 && line[end - 1].isSpace()) --end;
+    if (end == 0 || line[end - 1] != u'=') return false;
+    const auto result = plumacode::math::evaluateBeforeEquals(QStringView(line).left(end - 1), mathDecimal_);
+    if (!result) return false;
+    const QByteArray written = plumacode::math::format(*result, plumacode::math::Output::Decimal, mathDecimal_).toUtf8();
+    send(SCI_REPLACESEL, 0, reinterpret_cast<sptr_t>(written.constData()));
+    return true;
 }
 
 // Settings that Scintilla stores in the document, not in the view: they are applied again
@@ -750,6 +778,23 @@ qsizetype EditorView::selectedCharacters() const {
     for (sptr_t i = 0; i < selections; ++i)
         count += send(SCI_COUNTCHARACTERS, send(SCI_GETSELECTIONNSTART, i), send(SCI_GETSELECTIONNEND, i));
     return count;
+}
+
+QStringList EditorView::selectedTextPieces(qsizetype limit) const {
+    const auto selections = send(SCI_GETSELECTIONS);
+    qsizetype total = 0;
+    for (sptr_t i = 0; i < selections; ++i) total += send(SCI_GETSELECTIONNEND, i) - send(SCI_GETSELECTIONNSTART, i);
+    if (total == 0 || total > limit) return {};
+    QStringList pieces;
+    for (sptr_t i = 0; i < selections; ++i) {
+        const sptr_t from = send(SCI_GETSELECTIONNSTART, i), to = send(SCI_GETSELECTIONNEND, i);
+        if (to <= from) continue;
+        QByteArray buffer(qsizetype(to - from) + 1, '\0');
+        Sci_TextRangeFull range{{from, to}, buffer.data()};
+        send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
+        pieces += QString::fromUtf8(buffer.constData(), qsizetype(to - from)).split(u'\n');
+    }
+    return pieces;
 }
 
 void EditorView::updateLineNumberMargin() {

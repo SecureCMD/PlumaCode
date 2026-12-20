@@ -238,6 +238,9 @@ std::optional<Settings> Settings::fromJsonc(const QByteArray& jsonc, const Setti
     r.boolean("gitBlameStatusBar", s.gitBlameStatusBar);
     r.string("gitBlameStatusBarTemplate", s.gitBlameStatusBarTemplate);
     r.boolean("gitPullRequestComments", s.gitPullRequestComments);
+    r.boolean("mathEvaluate", s.mathEvaluate);
+    if (const int decimal = r.choice("mathDecimalSeparator", {QStringLiteral("."), QStringLiteral(",")}); decimal >= 0)
+        s.mathDecimalComma = decimal == 1;
     if (const QJsonValue dialog = r.take("fileDialog"); dialog.toString() == QLatin1String("dos")) s.dosFileDialog = true;
     else if (dialog.toString() == QLatin1String("system")) s.dosFileDialog = false;
     else if (!dialog.isUndefined()) r.problem("fileDialog", QCoreApplication::translate("Settings", "must be \"system\" or \"dos\""));

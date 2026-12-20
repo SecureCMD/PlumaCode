@@ -91,6 +91,10 @@ struct Settings {
     QString gitBlameStatusBarTemplate = QStringLiteral("${authorName} (${authorDateAgo}) · ${hashShort}");
     // GH-09: the comments of the branch's pull request in the editor's margin.
     bool gitPullRequestComments = true;
+    // MA-01..03: math in the text, as in Notepad3: the result of the selection in the status
+    // bar, and "=?" (or "=" and Enter) writing the result.
+    bool mathEvaluate = true;
+    bool mathDecimalComma = false;  // "1,5" and ";" between arguments instead of "1.5" and ","
     // K-13: the open and save dialogs: the system's, or PlumaCode's own in the DOS way.
     bool dosFileDialog = false;
 

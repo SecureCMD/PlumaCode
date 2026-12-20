@@ -8,6 +8,7 @@
 
 #include <optional>
 
+#include "core/MathExpression.h"
 #include "core/TextFile.h"
 
 class DocumentTab;
@@ -42,6 +43,12 @@ public:
     void setResourceUsageVisible(bool visible);
     QString resourceUsageText() const;
 
+    // MA-01: the result of the selected expression ("= 42"), as in Notepad3; a click copies it,
+    // and its menu shows it in hexadecimal or binary. Off: never shown.
+    void setMath(bool on, plumacode::math::Decimal decimal);
+    QString mathText() const;
+    QString mathResult() const { return mathResult_; }
+    void setMathOutput(plumacode::math::Output output);
     // The menus, shared with the main window's menu bar.
     QMenu* indentationMenu() const { return indentationMenu_; }
     QMenu* encodingMenu() const { return encodingMenu_; }
@@ -78,6 +85,7 @@ private:
     void updateFormat();
     void updateConnection();
     void updateResourceUsage();
+    void updateMath();
     void buildMenus();
     QToolButton* addField(QMenu* menu, const QString& description);
 
@@ -97,6 +105,11 @@ private:
     QToolButton* connection_ = nullptr;
     QToolButton* branch_ = nullptr;
     QToolButton* blame_ = nullptr;
+    QToolButton* math_ = nullptr;
+    bool mathOn_ = true;
+    plumacode::math::Decimal mathDecimal_ = plumacode::math::Decimal::Point;
+    plumacode::math::Output mathOutput_ = plumacode::math::Output::Decimal;
+    QString mathResult_;
     QMenu* connectionMenu_ = nullptr;
     QPointer<plumacode::remote::Connection> server_;
     QMetaObject::Connection serverConnection_;
