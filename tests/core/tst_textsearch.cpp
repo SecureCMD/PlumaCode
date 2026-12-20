@@ -103,12 +103,12 @@ private slots:
     }
 
     // A pattern that backtracks without end stops after a few milliseconds a line, not PCRE2's
-    // 10 million steps (200 ms a line; found by fuzz_text): Find Next over a thousand such lines
+    // 10 million steps (200 ms a line; found by fuzz_text): Find Next over fifty such lines
     // answers at once. A long line still gets the steps it needs.
     void runawayRegex() {
         // The pattern and line fuzz_text found (whole word on), fifty times.
-        const QByteArray pattern("(\\V+.)*\0\0\xD5\xA3\0\0\0\0\0\0\0\0\0\0\0\0", 23);
-        const QByteArray line("\x7F\xF5\0\xFF\x7F\xF5$$$$$$$$$$$$$$$$$$$%\x08%\x08\0\0\0) \0\0e\xA3\n", 41);
+        const QByteArray pattern = QByteArray::fromHex("285c562b2e292a0000d5a3000000000000000000000000");
+        const QByteArray line = QByteArray::fromHex("7ff500ff7ff524242424242424242424242424242424242424250825080000002920000065a30a");
         TextSearch s;
         QVERIFY(s.setPattern(QString::fromUtf8(pattern), {true, false, true}));
         const QByteArray text = line.repeated(50);
