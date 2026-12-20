@@ -482,6 +482,10 @@ set_target_properties(plumacode PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/resources/macos/Info.plist.in")
+if(APPLE)
+    # NF-04: code nothing calls left out of the executable (LaminaPDF's libraries above all).
+    target_link_options(plumacode PRIVATE "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:LINKER:-dead_strip>")
+endif()
 if(UNIX AND NOT APPLE)
     # LIN-01: lowercase, as commands are on Linux (`plumacode file`).
     set_target_properties(plumacode PROPERTIES OUTPUT_NAME "plumacode")
