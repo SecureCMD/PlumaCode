@@ -43,6 +43,7 @@
 #include "ui/HexEditor.h"
 #include "ui/HexView.h"
 #include "ui/ImagePreview.h"
+#include "pdf/PdfView.h"
 #include "ui/InfoBar.h"
 #include "ui/MarkdownTarget.h"
 
@@ -324,14 +325,14 @@ QList<DocumentTab*> DocumentTab::views() const {
 }
 
 QWidget* DocumentTab::viewport() const {
-    if (imageActive_) return image_->canvasViewport();
+    if (imageActive_) return pdfShown_ ? pdf_->canvasViewport() : image_->canvasViewport();
     if (largeActive_) return large_->viewport();
     if (hexActive_) return hex_->view()->viewport();
     return markdownActive_ ? markdown_->viewport() : editor_->viewport();
 }
 
 QWidget* DocumentTab::activeView() const {
-    if (imageActive_) return image_;
+    if (imageActive_) return previewWidget();
     if (largeActive_) return large_;
     if (hexActive_) return hex_->view();
     return markdownActive_ ? static_cast<QWidget*>(markdown_) : editor_;
@@ -2174,7 +2175,15 @@ bool DocumentTab::toggleHexMode(QString* error) {
 // IM-01: the image preview.
 
 bool DocumentTab::isImage() const {
-    return !isUntitled() && ImagePreview::canShow(path());
+    return !isUntitled() && (ImagePreview::canShow(path()) || plumacode::pdf::View::canShow(path()));
+}
+
+bool DocumentTab::isPdf() const {
+    return !isUntitled() && plumacode::pdf::View::canShow(path());
+}
+
+QWidget* DocumentTab::previewWidget() const {
+    return pdfShown_ ? static_cast<QWidget*>(pdf_) : image_;
 }
 
 QWidget* DocumentTab::codeWidget() const {
@@ -2184,7 +2193,7 @@ QWidget* DocumentTab::codeWidget() const {
 
 bool DocumentTab::wantsImage(const QString& path, bool samePath) const {
     if (samePath) return imageActive_;  // a reload stays as it was
-    return settings_.imagePreview && ImagePreview::canShow(path);
+    return settings_.imagePreview && (ImagePreview::canShow(path) || plumacode::pdf::View::canShow(path));
 }
 
 void DocumentTab::endImageLoad(bool image) {
@@ -2193,12 +2202,23 @@ void DocumentTab::endImageLoad(bool image) {
 }
 
 void DocumentTab::showImage() {
-    if (!image_) {
+    const bool pdf = plumacode::pdf::View::canShow(path());
+    if (pdf && !pdf_) {
+        pdf_ = new plumacode::pdf::View(this);
+        pdf_->hide();
+        pdf_->setAccessibleName(accessibleTitle_);
+        layout()->addWidget(pdf_);
+        connect(pdf_, &plumacode::pdf::View::viewChanged, this, &DocumentTab::caretMoved);  // the status bar
+        connect(pdf_, &plumacode::pdf::View::openText, this, &DocumentTab::openTextRequested);
+    }
+    if (!pdf && !image_) {
         image_ = new ImagePreview(this);
         image_->hide();
         image_->setAccessibleName(accessibleTitle_);
         layout()->addWidget(image_);
         connect(image_, &ImagePreview::viewChanged, this, &DocumentTab::caretMoved);  // the status bar
+    }
+    if (!imageTimer_) {
         imageTimer_ = new QTimer(this);
         imageTimer_->setSingleShot(true);
         imageTimer_->setInterval(250);
@@ -2207,25 +2227,29 @@ void DocumentTab::showImage() {
         connect(this, &DocumentTab::contentChanged, imageTimer_, [this] {
             if (imageActive_) imageTimer_->start();
         });
-        applyImageAppearance();
     }
+    applyImageAppearance();
     QWidget* code = codeWidget();
     const bool hadFocus = code->hasFocus() || code->isAncestorOf(QApplication::focusWidget());
+    if (imageActive_ && pdfShown_ != pdf) previewWidget()->hide();  // the name changed kind
     imageActive_ = true;
+    pdfShown_ = pdf;
     refreshImage();
     code->hide();
-    image_->show();
-    setFocusProxy(image_);
-    if (hadFocus) image_->setFocus();
+    previewWidget()->show();
+    setFocusProxy(previewWidget());
+    if (hadFocus) previewWidget()->setFocus();
 }
 
 void DocumentTab::leaveImage() {
     if (!imageActive_) return;
-    const bool hadFocus = image_->isAncestorOf(QApplication::focusWidget());
+    QWidget* preview = previewWidget();
+    const bool hadFocus = preview->isAncestorOf(QApplication::focusWidget());
     imageActive_ = false;
     imageTimer_->stop();
-    image_->hide();
-    image_->clear();
+    preview->hide();
+    if (pdfShown_) pdf_->clear();
+    else image_->clear();
     QWidget* code = codeWidget();
     code->show();
     setFocusProxy(code);
@@ -2235,6 +2259,10 @@ void DocumentTab::leaveImage() {
 void DocumentTab::refreshImage() {
     if (!imageActive_) return;
     const QString suffix = QFileInfo(path()).suffix();
+    if (pdfShown_) {
+        refreshPdf();
+        return;
+    }
     if (hexActive_) {
         const plumacode::ByteBuffer& buffer = hex_->view()->buffer();
         if (!buffer.isComplete()) {
@@ -2253,6 +2281,30 @@ void DocumentTab::refreshImage() {
 
 void DocumentTab::applyImageAppearance() {
     if (image_) image_->setColors(QColor(QRgb(theme_.editor.background)), QColor(QRgb(theme_.editor.foreground)));
+    if (pdf_) pdf_->setColors(QColor(QRgb(theme_.editor.background)), QColor(QRgb(theme_.editor.foreground)));
+}
+
+// PDF-01: a file of this computer, unchanged, is read by LaminaPDF from disk as it needs it (a
+// large one is not read whole); bytes changed in the hex editor, or a file on a server, from
+// memory.
+void DocumentTab::refreshPdf() {
+    const bool local = plumacode::FileSystem::forPath(path()) == plumacode::FileSystem::local();
+    if (!isModified() && local && QFileInfo::exists(path())) {
+        pdf_->setFile(path());
+        return;
+    }
+    if (hexActive_) {
+        const plumacode::ByteBuffer& buffer = hex_->view()->buffer();
+        if (!buffer.isComplete()) {
+            pdf_->setWaiting();
+            readRestFromServer([this] { refreshImage(); });
+            return;
+        }
+        pdf_->setData(buffer.bytes(), path());
+        return;
+    }
+    const std::optional<QByteArray> bytes = document()->encodedText(nullptr);
+    pdf_->setData(bytes ? *bytes : content(), path());
 }
 
 bool DocumentTab::toggleImagePreview() {

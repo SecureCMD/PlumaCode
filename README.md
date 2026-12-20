@@ -430,6 +430,43 @@ an enlarged image; pixels stay square when enlarged. The status bar shows the si
 the zoom. SVG styles for dark mode are used on the dark backdrop. `"imagePreview": false` opens
 images as before, as code or bytes.
 
+## PDF documents
+
+PDF files open in a preview drawn by [LaminaPDF](https://github.com/SecureCMD/laminapdf), our
+own PDF engine, made for files ordinary viewers struggle with (engineering sheets with millions
+of paths, huge scans, deep transparency). Pages come in one column, sharp tiles rendered on
+several threads with a preview of every page meanwhile. The bar above them goes to a page (by
+its number or its label, such as `iv`), zooms (− and +, Cmd/Ctrl + wheel or a pinch around the
+pointer, Cmd/Ctrl + `+`, `-`, and Cmd/Ctrl+0 to fit the width), fits the width or the page,
+finds text in every page (Cmd/Ctrl+F, Enter and Shift+Enter, with the count), shows night pages,
+and hides or shows the side panel. Arrows, Page Up/Down, Space and Home/End move as in a reader.
+Drag to select text and copy it, double-click a word; links go to their page, and ask before
+opening a web address. **Toggle Image Preview** (Cmd/Ctrl+E) shows the file's bytes, as PDF
+syntax in the code editor or in the hex editor.
+
+For developers:
+
+- **The point under the pointer in PDF units** in the status bar (`page 3: 72.00, 540.25 pt`),
+  in user space with the page's rotation undone and the crop box's origin added; right-click
+  copies it.
+- **The side panel:** the outline; the document (PDF version, pages, fingerprint, encryption
+  and permissions, damage the engine repaired and how, the information dictionary, viewer
+  preferences, form scripts that are not run, and for the page its box, rotation, problems, what
+  limits left out and its images with their size and place); the fonts, with those not embedded
+  marked and the font each is drawn with (in red when there is none and the text is not drawn);
+  layers to show and hide; the page's annotations; attachments to save; signatures, with the
+  revision each signs, whether its byte range covers it and what changed afterwards (the bytes,
+  not the certificate) and the revisions of incremental updates; the structure tree of a tagged
+  file; form fields; the page's text as Markdown, JSON or plain text (**Open in New Tab**); and
+  the XMP packet. Tabs a document has nothing for are left out.
+- **Tiles:** the rendering overlay, every tile by state and the renderer's figures (render times,
+  queue, memory).
+- **Builds:** a file rewritten on disk (a LaTeX or report build) is shown again at the same
+  page, once it has stopped changing and opens without repairs; the old one stays until then.
+
+Fonts a PDF names but does not embed are drawn with the Liberation fonts, which come with
+PlumaCode. `"imagePreview": false` opens PDFs as bytes, as before.
+
 ## Hex editor
 
 Binary files open in the hex editor: each row shows its offset, its bytes in hexadecimal and the
@@ -924,6 +961,7 @@ for macOS next to it; commit the results.
 | `tst_mainwindow` | Tabs, opening and saving, unsaved-changes prompts, the status bar and its menus, dropped files, files changed or deleted on disk |
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
 | `tst_mathexpression` | Math in the text: every operator and function, the results of Notepad3 6.25 and 7.26 side by side, errors, the decimal comma, hexadecimal and binary, `=?` chains and selections |
+| `tst_pdfview` | PDF documents: a file opens in the preview and is drawn, its source and back, find, links and the outline, the point under the pointer through rotation and crop box, the side panel (substituted fonts, the page's text, the document's facts), a file rebuilt on disk shown again at its page, a damaged one |
 | `tst_mathintext` | `=?` and `=` + Enter in the code editor and the Markdown view, the selection's result in the status bar, the commands and the settings |
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, highlighting of every supported language, and `#RRGGBB` codes on their colour |
 | `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |

@@ -19,6 +19,7 @@
 #include "ui/DocumentTab.h"
 #include "ui/HexEditor.h"
 #include "ui/ImagePreview.h"
+#include "pdf/PdfView.h"
 #include "ui/HexView.h"
 
 using plumacode::Encoding;
@@ -318,7 +319,8 @@ void StatusBar::updateFormat() {
     largeView_->setChecked(tab_->isLargeView());
     markdownMode_->setVisible((tab_->isMarkdown() && !hex) || tab_->isImage());
     markdownMode_->setText(markdownModeText());
-    markdownMode_->setToolTip(tab_->isImage() ? tr("Switch between the image and its code")
+    markdownMode_->setToolTip(tab_->isPdf() ? tr("Switch between the PDF and its bytes")
+                              : tab_->isImage() ? tr("Switch between the image and its code")
                                               : tr("Switch between the live preview and the source"));
 }
 
@@ -334,6 +336,7 @@ QString StatusBar::markdownModeText() const {
 QString StatusBar::positionText() const {
     if (!tab_) return {};
     if (const ImagePreview* image = tab_->imagePreview()) return image->summary();  // IM-01
+    if (const plumacode::pdf::View* pdf = tab_->pdfView()) return pdf->summary();      // PDF-01
     if (HexEditor* hex = tab_->hexEditor()) {
         // HX-04: the offset, in hex and decimal, and the byte there.
         const HexView* view = hex->view();

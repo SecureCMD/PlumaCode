@@ -3,6 +3,8 @@
 
 #include "ui/MainWindow.h"
 
+#include "pdf/PdfView.h"
+
 #include "core/MathExpression.h"
 
 #include <QApplication>
@@ -1998,12 +2000,14 @@ void MainWindow::createMenus() {
     };
     command(find, "show_find", tr("&Find…"), [this, hex, large] {
         if (findInTerminal(0)) return;
+        if (DocumentTab* tab = currentDocument(); tab && tab->pdfView()) return tab->pdfView()->focusFind();  // PDF-01
         if (LargeTextView* l = large()) l->showFindBar();
         else if (HexEditor* h = hex()) h->openFind();
         else findBar()->showFind();
     });
     command(find, "find_next", tr("Find &Next"), [this, hex, large] {
         if (findInTerminal(1)) return;
+        if (DocumentTab* tab = currentDocument(); tab && tab->pdfView()) return tab->pdfView()->findNext(false);
         if (LargeTextView* l = large()) {
             l->findAgain(true);
         } else if (HexEditor* h = hex()) {
@@ -2016,6 +2020,7 @@ void MainWindow::createMenus() {
     });
     command(find, "find_prev", tr("Find &Previous"), [this, hex, large] {
         if (findInTerminal(2)) return;
+        if (DocumentTab* tab = currentDocument(); tab && tab->pdfView()) return tab->pdfView()->findNext(true);
         if (LargeTextView* l = large()) {
             l->findAgain(false);
         } else if (HexEditor* h = hex()) {
@@ -4582,6 +4587,14 @@ DocumentTab* MainWindow::addTab(QTabWidget* group, DocumentTab* viewOf, bool pre
             for (QAction* action : std::as_const(hexActions_)) action->setEnabled(tab->isHexView());
     });
     connect(tab, &DocumentTab::remoteImagesAlwaysRequested, this, &MainWindow::alwaysLoadRemoteImages);
+    // PDF-01: text from a PDF's side panel (its page as Markdown or JSON, its XMP) in a new tab.
+    connect(tab, &DocumentTab::openTextRequested, this, [this, tab](const QString& text, const QString& suffix) {
+        DocumentTab* doc = newDocument();
+        doc->setUntitledName(tr("%1 (%2)").arg(QFileInfo(tab->path()).fileName(), suffix.toUpper()));
+        doc->setLanguage(LanguageRegistry::forPath(QStringLiteral("x.") + suffix));
+        doc->editor()->setContent(text.toUtf8());
+        updateTabTitles();
+    });
     connect(tab, &DocumentTab::tablesWrapByDefaultRequested, this, [this](bool on) {
         // TB-09: a setting, so every window's tables follow.
         QString error;
