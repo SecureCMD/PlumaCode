@@ -466,6 +466,12 @@ private slots:
         f = parse(ByteBuffer(bmp()), Format::Bmp);
         QCOMPARE(find(f, QStringLiteral("DIB header"))->value, QStringLiteral("4×4, 1 bits"));
         QVERIFY(find(f, QStringLiteral("Height"))->value.contains(QStringLiteral("top-down")));
+        {
+            // A height of -2^31, which has no int opposite (found by fuzz_hex).
+            QByteArray tall = bmp();
+            tall.replace(22, 4, QByteArray("\0\0\0\x80", 4));
+            QCOMPARE(find(parse(ByteBuffer(tall), Format::Bmp), QStringLiteral("DIB header"))->value, QStringLiteral("4×2147483648, 1 bits"));
+        }
         QCOMPARE(find(f, QStringLiteral("Colour table"))->length, 8);
         f = parse(ByteBuffer(wav()), Format::Riff);
         QCOMPARE(find(f, QStringLiteral("Chunk fmt "))->value, QStringLiteral("44100 Hz, 16 bits, 2 channels"));
@@ -511,6 +517,15 @@ private slots:
         QCOMPARE(find(f, QStringLiteral("Section export"))->value, QStringLiteral("1 exports"));
         QCOMPARE(find(f, QStringLiteral("add"))->value, QStringLiteral("function"));
         QCOMPARE(find(f, QStringLiteral("Section custom"))->value, QStringLiteral("name"));
+        // A section, or an export's name, that says it is 2^64 - 1 bytes long (found by fuzz_hex:
+        // the offset plus the size overflowed): marked, and nothing reads past the end.
+        for (const QByteArray& tail : {QByteArray("\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01", 11),
+                                       QByteArray("\x07\x0D\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01", 13)}) {
+            const QByteArray huge = QByteArray("\0asm\x01\0\0\0", 8) + tail;
+            const std::vector<Field> parsed = parse(ByteBuffer(huge), Format::Wasm);
+            checkBounds(parsed, huge.size());
+            QVERIFY(parsed.size() >= 2 && parsed[1].problem);
+        }
     }
 
     void damaged() {

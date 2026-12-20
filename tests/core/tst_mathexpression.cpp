@@ -39,6 +39,7 @@ private slots:
     void money();
     void errors_data();
     void errors();
+    void fuzzed();
     void decimalComma();
     void formats();
     void beforeEquals_data();
@@ -205,6 +206,24 @@ void TestMathExpression::errors()
     const Result r = evaluate(expression);
     QVERIFY(!r.ok());
     QCOMPARE(r.error, column);
+}
+
+// Found by fuzz_math: NaN and huge arguments of db (an int cast out of range, and a loop as long
+// as the asset's life), the same loop in cumipmt, ncr of huge numbers, and nesting deep enough to
+// overflow the stack. Each answers at once.
+void TestMathExpression::fuzzed()
+{
+    QCOMPARE(eval("db(101%0,1,4404420000,5)"), QStringLiteral("NaN"));
+    QCOMPARE(eval("db(10000,1000,0/0,1)"), QStringLiteral("NaN"));
+    QCOMPARE(eval("db(10000,1000,1e12,1)"), QStringLiteral("NaN"));
+    QCOMPARE(eval("cumipmt(0.01,1e15,1000,1,1e15,0)"), QStringLiteral("NaN"));
+    QCOMPARE(eval("cumprinc(0/0,10,1000,1,5,0)"), QStringLiteral("NaN"));
+    QCOMPARE(eval("ncr(1e15,5e14)"), QStringLiteral("∞"));
+    QCOMPARE(eval("ncr(1e300,1)"), QStringLiteral("1e+300"));
+    QCOMPARE(eval(QString(200, u'(') + u'1' + QString(200, u')')), QStringLiteral("1"));
+    QCOMPARE(eval(QString(100000, u'(') + u'1' + QString(100000, u')')), QStringLiteral("error"));
+    QCOMPARE(eval(QString(100000, u'-') + u'1'), QStringLiteral("error"));
+    QCOMPARE(eval(QStringLiteral("sqrt") + QString(1000, u' ') + QStringLiteral("4")), QStringLiteral("2"));
 }
 
 void TestMathExpression::decimalComma()

@@ -266,7 +266,8 @@ std::vector<Field> parseBmp(const ByteBuffer& buffer) {
         d.number(QStringLiteral("Vertical resolution"), 42, 4);
         colours = d.number(QStringLiteral("Colours used"), 46, 4);
         d.number(QStringLiteral("Important colours"), 50, 4);
-        if (w && h && bpp) dib.value = QStringLiteral("%1×%2, %3 bits").arg(*w).arg(std::abs(qint32(quint32(*h)))).arg(*bpp);
+        // A height of -2^31 has no int opposite (found by fuzz_hex): taken as 64 bits.
+        if (w && h && bpp) dib.value = QStringLiteral("%1×%2, %3 bits").arg(*w).arg(std::abs(qint64(qint32(quint32(*h))))).arg(*bpp);
     } else if (*dibSize == 12) {
         d.number(QStringLiteral("Width"), 18, 2);
         d.number(QStringLiteral("Height"), 20, 2);
@@ -834,6 +835,10 @@ std::vector<Field> parseDex(const ByteBuffer& buffer) {
 
 // --- WebAssembly ---------------------------------------------------------------------------
 
+// A LEB128 length can say up to 2^64: held to 2^52 (far past any file), offsets plus lengths
+// stay inside qint64, and has() still finds them past the end (found by fuzz_hex).
+qint64 wasmLength(quint64 n) { return qint64(std::min<quint64>(n, quint64(1) << 52)); }
+
 std::vector<Field> parseWasm(const ByteBuffer& buffer) {
     Reader r(buffer, false);
     std::vector<Field> out;
@@ -856,12 +861,13 @@ std::vector<Field> parseWasm(const ByteBuffer& buffer) {
             break;
         }
         const QString name = id < 14 ? QLatin1String(names[id]) : QStringLiteral("unknown %1").arg(id);
-        Field s = group(QStringLiteral("Section %1").arg(name), at, p - at + qint64(*size));
+        const qint64 size64 = wasmLength(*size);
+        Field s = group(QStringLiteral("Section %1").arg(name), at, p - at + size64);
         s.children.push_back(group(QStringLiteral("ID"), at, 1, QString::number(id)));
         s.children.push_back(group(QStringLiteral("Size"), at + 1, p - at - 1, QString::number(*size)));
         const qint64 data = p;
-        const qint64 end = data + qint64(*size);
-        if (!r.has(data, qint64(*size))) s.problem = true;
+        const qint64 end = data + size64;
+        if (!r.has(data, size64)) s.problem = true;
         if (id == 0) {
             qint64 q = data;
             const auto length = uleb(r, q);
@@ -873,9 +879,9 @@ std::vector<Field> parseWasm(const ByteBuffer& buffer) {
             for (quint64 k = 0; count && k < *count && k < quint64(kMaxEntries) && q < end; ++k) {
                 const qint64 from = q;
                 const auto length = uleb(r, q);
-                if (!length || !r.has(q, qint64(*length) + 1)) break;
-                const QString exported = QString::fromUtf8(r.bytes(q, qint64(*length)));
-                q += qint64(*length);
+                if (!length || !r.has(q, wasmLength(*length) + 1)) break;
+                const QString exported = QString::fromUtf8(r.bytes(q, wasmLength(*length)));
+                q += wasmLength(*length);
                 const quint64 kind = *r.u(q, 1);
                 ++q;
                 if (!uleb(r, q)) break;
