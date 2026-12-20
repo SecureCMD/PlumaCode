@@ -143,7 +143,8 @@ Inspector::~Inspector()
 
 QTreeWidget* Inspector::tree(const QStringList& headers)
 {
-    auto* t = new QTreeWidget;
+    auto* t = new QTreeWidget(this);  // owned here also while not a tab
+    t->hide();
     t->setHeaderLabels(headers);
     t->setHeaderHidden(headers.size() < 2);
     t->setRootIsDecorated(false);
@@ -227,7 +228,8 @@ void Inspector::build()
     });
 
     // The page's text, as the engine extracts it.
-    textTab_ = new QWidget;
+    textTab_ = new QWidget(this);
+    textTab_->hide();
     auto* textLayout = new QVBoxLayout(textTab_);
     textLayout->setContentsMargins(4, 4, 4, 4);
     auto* bar = new QHBoxLayout;
@@ -252,7 +254,8 @@ void Inspector::build()
     text_->setLineWrapMode(QPlainTextEdit::NoWrap);
     textLayout->addWidget(text_);
 
-    xmpTab_ = new QWidget;
+    xmpTab_ = new QWidget(this);
+    xmpTab_->hide();
     auto* xmpLayout = new QVBoxLayout(xmpTab_);
     xmpLayout->setContentsMargins(4, 4, 4, 4);
     auto* openXmp = new QPushButton(tr("Open in New Tab"));
@@ -274,6 +277,7 @@ void Inspector::build()
 void Inspector::addTab(QWidget* w, const QString& title, bool show)
 {
     if (show) QTabWidget::addTab(w, title);
+    else w->hide();
 }
 
 QStringList Inspector::tabTitles() const
@@ -315,7 +319,12 @@ void Inspector::setDocument(std::shared_ptr<Document> doc, const QString& path)
     text_->clear();
     xmp_->clear();
     pageGroup_ = nullptr;
-    while (count()) removeTab(0);
+    while (count()) {
+        QWidget* w = widget(0);
+        removeTab(0);
+        w->setParent(this);  // still ours, out of the tabs
+        w->hide();
+    }
     if (!doc_) return;
     lp_document* d = doc_->handle();
 

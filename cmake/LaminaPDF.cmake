@@ -12,6 +12,8 @@ FetchContent_Declare(laminapdf
     URL https://github.com/SecureCMD/laminapdf/archive/refs/tags/v${PLUMACODE_LAMINAPDF_VERSION}.tar.gz
     URL_HASH SHA256=020f5cdc11553e40ef153394c4d39410561651f9eb464a8464d50e0c82f54181
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    # Universal macOS builds: see cmake/LaminaPDFPatch.cmake.
+    PATCH_COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_LIST_DIR}/LaminaPDFPatch.cmake"
     EXCLUDE_FROM_ALL)
 
 set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)

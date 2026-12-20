@@ -105,6 +105,8 @@ private:
     QTimer* settle_ = nullptr;       // waits for it to stop changing
     qint64 seenSize_ = -1;
     qint64 seenTime_ = 0;
+    qint64 openedSize_ = -1;  // the file as last read whole (Windows)
+    qint64 openedTime_ = 0;
     int retries_ = 0;
     QList<Canvas::Hit> hits_;
     int currentHit_ = -1;

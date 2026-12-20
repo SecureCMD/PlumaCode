@@ -210,14 +210,7 @@ private slots:
         canvas->setFit(Canvas::Fit::Width);
         canvas->goToPage(0);
         QTRY_COMPARE(canvas->currentPage(), 0);
-        const QSizeF shown = canvas->document()->box(0).shownSize();
-        const QPointF linkAt = canvas->document()->box(0).toShown({200, 710});
-        // Into viewport pixels: the page's rect is laid out by the canvas.
-        const double zoom = canvas->zoom();
-        Q_UNUSED(shown);
-        const QPoint click = (QPointF(canvas->viewport()->width() / 2.0 - 306 * zoom + linkAt.x() * zoom,
-                                      (16 + linkAt.y()) * zoom - canvas->verticalScrollBar()->value()))
-                                 .toPoint();
+        const QPoint click = canvas->viewportPoint(0, {200, 710}).toPoint();
         QTest::mouseMove(canvas->viewport(), click);
         QTRY_COMPARE(canvas->pointerPage(), 0);
         QVERIFY(std::abs(canvas->pointerPoint().y() - 710) < 2);

@@ -515,6 +515,12 @@ int Canvas::pageAt(QPointF v, QPointF* shown) const
     return -1;
 }
 
+QPointF Canvas::viewportPoint(int page, QPointF pageUnits) const
+{
+    if (!doc_ || page < 0 || page >= pages_.size()) return {};
+    return toViewport(doc_->box(page).toShown(pageUnits) + pages_[page].topLeft());
+}
+
 QString Canvas::pointerText() const
 {
     if (pointerPage_ < 0) return {};

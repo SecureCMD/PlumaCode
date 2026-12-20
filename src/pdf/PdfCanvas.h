@@ -73,6 +73,8 @@ public:
     void setOverlay(bool on);
     bool overlay() const { return overlay_; }
 
+    // Where a point of a page (PDF units) is in the viewport, in pixels.
+    QPointF viewportPoint(int page, QPointF pageUnits) const;
     // The point under the pointer, for the status bar: its page (-1: none) and PDF units.
     int pointerPage() const { return pointerPage_; }
     QPointF pointerPoint() const { return pointerPoint_; }

@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDesktopServices>
+#include <QFile>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -32,6 +33,11 @@ namespace {
 constexpr int kWatchMs = 1000;   // how often a file on disk is looked at
 constexpr int kSettleMs = 300;   // unchanged this long before it is opened again (a build writes in place)
 constexpr int kMaxRetries = 20;  // opening it again while it reads as damaged
+#ifdef Q_OS_WIN
+constexpr bool kReadWhole = true;
+#else
+constexpr bool kReadWhole = false;
+#endif
 
 QToolButton* button(const QString& text, const QString& tip, QWidget* parent, bool checkable = false)
 {
@@ -306,8 +312,20 @@ void View::open(bool keepPlace)
     QString error;
     bool needsPassword = false;
     const QString password = passwordBar_->isVisible() ? password_->text() : QString();
-    std::shared_ptr<Document> doc = fromFile_ ? Document::openFile(path_, password, &error, &needsPassword)
-                                              : Document::openBytes(bytes_, password, &error, &needsPassword);
+    std::shared_ptr<Document> doc;
+    if (fromFile_ && kReadWhole) {
+        // Windows: a file the engine keeps open cannot be written by others (a LaTeX build
+        // rewriting it), so it is read whole and closed.
+        QFile f(path_);
+        const QFileInfo fi(path_);
+        openedSize_ = fi.size();
+        openedTime_ = fi.lastModified().toMSecsSinceEpoch();
+        if (f.open(QIODevice::ReadOnly)) doc = Document::openBytes(f.readAll(), password, &error, &needsPassword);
+        else error = f.errorString();
+    } else {
+        doc = fromFile_ ? Document::openFile(path_, password, &error, &needsPassword)
+                        : Document::openBytes(bytes_, password, &error, &needsPassword);
+    }
     if (!doc) {
         if (needsPassword) {
             passwordBar_->show();
@@ -370,7 +388,9 @@ void View::checkFile()
     }
     const auto& doc = canvas_->document();
     if (settle_->isActive()) return;
-    if (!doc || doc->fileChanged() || retries_ > 0) open(doc != nullptr);
+    // A file read whole is not the engine's to watch: its size and time say it changed.
+    const bool changed = kReadWhole ? (size != openedSize_ || time != openedTime_) : (doc && doc->fileChanged());
+    if (!doc || changed || retries_ > 0) open(doc != nullptr);
 }
 
 void View::updatePageField()
