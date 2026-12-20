@@ -52,6 +52,12 @@ endif()
 if(PLUMACODE_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
+# libFuzzer targets for the parsers (tests/fuzz): needs a clang with libFuzzer; see the "fuzz"
+# preset and README (Tests).
+option(PLUMACODE_FUZZ "Build the libFuzzer targets (clang with -fsanitize=fuzzer)" OFF)
+if(PLUMACODE_FUZZ)
+    add_subdirectory(tests/fuzz)
+endif()
 
 # LIN-01: `cpack -G DEB` in the build folder makes the .deb (scripts/package-linux.sh deb). It
 # depends on the distribution's Qt (6.8 or later: Debian 13, Ubuntu 25.04).
