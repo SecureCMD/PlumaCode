@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Math in the text, as in Notepad3:** type `=?` after an expression to write its result (`(3+4)*5=?` gives `(3+4)*5=35`), or `=` and Enter. Select an expression to see its result in the status bar (a click copies it, a right-click shows it in hexadecimal or binary); a column of numbers gives its sum. Edit → Copy Result of Selection and Replace Selection with Result. Notepad3's operators and functions, those of its 6.25 version and of 7.26 (which changed its engine, and with it some results): percentages, `round`, `if`, `sum`, Excel's money functions and the rest. `"mathDecimalSeparator": ","` for `1,5`.
+
 ## 3.13.0
 
 The terminal everywhere (on a server, on Windows), with the theme's colours, find and links; tables and links in Markdown; pull request comments in the editor.

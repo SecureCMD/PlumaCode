@@ -55,6 +55,8 @@ qt_add_library(plumacore STATIC
     core/SyntaxHighlighter.h
     core/TextFile.cpp
     core/TextFile.h
+    core/MathExpression.cpp
+    core/MathExpression.h
     core/TextSearch.cpp
     core/TextSearch.h
     core/Theme.cpp

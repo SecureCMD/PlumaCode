@@ -5448,6 +5448,26 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Open on GitHub</source>
         <translation>Abrir en GitHub</translation>
     </message>
+    <message>
+        <source>Select an expression first.</source>
+        <translation>Selecciona antes una expresión.</translation>
+    </message>
+    <message>
+        <source>The selection is not an expression (column %1).</source>
+        <translation>La selección no es una expresión (columna %1).</translation>
+    </message>
+    <message>
+        <source>Copy Result of Selection</source>
+        <translation>Copiar el resultado de la selección</translation>
+    </message>
+    <message>
+        <source>Copied %1</source>
+        <translation>Copiado %1</translation>
+    </message>
+    <message>
+        <source>Replace Selection with Result</source>
+        <translation>Sustituir la selección por su resultado</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -8272,6 +8292,30 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>CPU %1% · %2 MB</source>
         <translation>CPU %1% · %2 MB</translation>
+    </message>
+    <message>
+        <source>Result of the selected expression</source>
+        <translation>Resultado de la expresión seleccionada</translation>
+    </message>
+    <message>
+        <source>Copied %1</source>
+        <translation>Copiado %1</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>Decimal</source>
+        <translation>Decimal</translation>
+    </message>
+    <message>
+        <source>Binary</source>
+        <translation>Binario</translation>
+    </message>
+    <message>
+        <source>%1 = %2 — click to copy it; right-click for hexadecimal or binary</source>
+        <translation>%1 = %2 — clic para copiarlo; clic derecho para verlo en hexadecimal o binario</translation>
     </message>
 </context>
 <context>

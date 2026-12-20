@@ -201,6 +201,9 @@ public:
     int caretLine() const;
     int caretColumn() const;
     qsizetype selectedCharacters() const;
+    // MA-01: the selected text, piece by piece (each selection, each line), in the code editor
+    // and the Markdown view; nothing elsewhere or above `limit` characters.
+    QStringList selectedTextPieces(qsizetype limit) const;
     void setZoom(int zoom);
     void setWordWrap(bool on);
     bool wordWrap() const;

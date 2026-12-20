@@ -905,6 +905,7 @@ void DocumentTab::applyMarkdownAppearance() {
     markdown_->setTheme(theme);
     markdown_->setAttachmentsFolder(settings_.markdown.attachmentsFolder);  // MD-10
     markdown_->setTablesWrapByDefault(settings_.markdown.wrapTables);      // TB-09
+    markdown_->setMath(settings_.mathEvaluate, settings_.mathDecimalComma ? plumacode::math::Decimal::Comma : plumacode::math::Decimal::Point);  // MA-02
     // MD-07: remote images load without asking only when the settings say so.
     if (settings_.markdown.remoteImagesAlways) markdown_->mdLayout()->setRemoteImagesAllowed(true);
 }
@@ -1642,6 +1643,15 @@ QString DocumentTab::markdownBase() const {
     return plumacode::paths::isRemote(path_) ? plumacode::paths::parent(path_) : QFileInfo(path_).absolutePath();
 }
 
+QStringList DocumentTab::selectedTextPieces(qsizetype limit) const {
+    if (largeActive_ || hexActive_ || imageActive_) return {};
+    if (!markdownActive_) return editor_->selectedTextPieces(limit);
+    QString selected = markdown_->textCursor().selectedText();
+    if (selected.isEmpty() || selected.size() > limit) return {};
+    selected.replace(QChar::ParagraphSeparator, u'\n').replace(QChar::LineSeparator, u'\n');
+    return selected.split(u'\n');
+}
+
 void DocumentTab::applySettings(const plumacode::Settings& settings, const plumacode::Theme& theme, int zoom) {
     const bool indentChanged = settings.indentUsingSpaces != indentUsingSpaces_ || settings.tabSize != tabSize_;
     indentUsingSpaces_ = settings.indentUsingSpaces;
@@ -1656,6 +1666,7 @@ void DocumentTab::applySettings(const plumacode::Settings& settings, const pluma
     editor_->setAppearance(theme, theme.editor.fontFamily.isEmpty() ? settings.fontFamily : theme.editor.fontFamily,
                            theme.editor.fontSize > 0 ? theme.editor.fontSize : settings.fontSize);
     editor_->setAutoCloseBrackets(settings.autoCloseBrackets);
+    editor_->setMath(settings.mathEvaluate, settings.mathDecimalComma ? plumacode::math::Decimal::Comma : plumacode::math::Decimal::Point);
     editor_->setBracketPairColours(settings.bracketPairColorization);
     editor_->setDisplay(settings.display);
     editor_->setZoom(zoom);

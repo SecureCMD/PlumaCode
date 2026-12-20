@@ -6,6 +6,8 @@
 #include "app/ResourceUsage.h"
 
 #include <QActionGroup>
+#include <QApplication>
+#include <QClipboard>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
@@ -91,6 +93,36 @@ StatusBar::StatusBar(QWidget* parent) : QStatusBar(parent) {
     position_ = new QLabel(this);
     addWidget(position_);
     position_->setAccessibleDescription(tr("Caret position"));
+    // MA-01: the result of the selected expression, beside the position.
+    math_ = new QToolButton(this);
+    math_->setAutoRaise(true);
+    math_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    math_->setFocusPolicy(Qt::NoFocus);
+    math_->setAccessibleDescription(tr("Result of the selected expression"));
+    math_->setContextMenuPolicy(Qt::CustomContextMenu);
+    math_->hide();
+    addWidget(math_);
+    connect(math_, &QToolButton::clicked, this, [this] {
+        if (mathResult_.isEmpty()) return;
+        QApplication::clipboard()->setText(mathResult_);
+        showMessage(tr("Copied %1").arg(mathResult_), 3000);
+    });
+    connect(math_, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        using plumacode::math::Output;
+        QMenu menu(this);
+        menu.addAction(tr("Copy"), math_, &QToolButton::click);
+        menu.addSeparator();
+        auto* group = new QActionGroup(&menu);
+        const std::pair<Output, QString> outputs[] = {
+            {Output::Decimal, tr("Decimal")}, {Output::Hexadecimal, tr("Hexadecimal")}, {Output::Binary, tr("Binary")}};
+        for (const auto& [output, name] : outputs) {
+            QAction* a = menu.addAction(name, this, [this, output] { setMathOutput(output); });
+            a->setCheckable(true);
+            a->setChecked(mathOutput_ == output);
+            group->addAction(a);
+        }
+        menu.exec(math_->mapToGlobal(at));
+    });
     // GT-45: who changed the caret's line, first at the right, before the position (as VS Code).
     blame_ = new QToolButton(this);
     blame_->setAutoRaise(true);
@@ -223,6 +255,39 @@ void StatusBar::updateConnection() {
 
 void StatusBar::updatePosition() {
     position_->setText(positionText());
+    updateMath();
+}
+
+void StatusBar::setMath(bool on, plumacode::math::Decimal decimal) {
+    mathOn_ = on;
+    mathDecimal_ = decimal;
+    updateMath();
+}
+
+void StatusBar::setMathOutput(plumacode::math::Output output) {
+    mathOutput_ = output;
+    updateMath();
+}
+
+QString StatusBar::mathText() const {
+    return math_->isHidden() ? QString() : math_->text();
+}
+
+void StatusBar::updateMath() {
+    namespace math = plumacode::math;
+    mathResult_.clear();
+    // A few thousand characters at most: this runs on every move of the selection.
+    const QStringList pieces = mathOn_ && tab_ ? tab_->selectedTextPieces(4096) : QStringList();
+    const QString expression = math::selectionExpression(pieces);
+    const math::Result result = expression.isEmpty() ? math::Result{0, 1} : math::evaluate(expression, mathDecimal_);
+    if (result.ok()) {
+        const QString shown = math::format(result, mathOutput_, mathDecimal_);
+        // A number alone is its own result: nothing to say.
+        if (shown != expression.trimmed()) mathResult_ = shown;
+    }
+    math_->setVisible(!mathResult_.isEmpty());
+    math_->setText(mathResult_.isEmpty() ? QString() : QStringLiteral("= ") + mathResult_);
+    math_->setToolTip(mathResult_.isEmpty() ? QString() : tr("%1 = %2 — click to copy it; right-click for hexadecimal or binary").arg(expression, mathResult_));
 }
 
 void StatusBar::updateFormat() {
