@@ -42,9 +42,8 @@ set(BUILD_SHARED_LIBS ${_plumacode_shared})
 
 # The substitutes for fonts a PDF names but does not embed (SIL OFL), which LaminaPDF fetched:
 # compiled into the application and written to a folder the first time a PDF opens.
-FetchContent_GetProperties(liberation_fonts)  # set in LaminaPDF's scope, not in this one
-file(GLOB PLUMACODE_PDF_FONTS "${liberation_fonts_SOURCE_DIR}/*.ttf")
+# LAMINA_SUBSTITUTE_FONT_DIR: LaminaPDF's own (a global cache entry), where it fetched them.
+file(GLOB PLUMACODE_PDF_FONTS "${LAMINA_SUBSTITUTE_FONT_DIR}/*.ttf")
 if(NOT PLUMACODE_PDF_FONTS)
-    message(FATAL_ERROR "LaminaPDF's Liberation fonts were not found (${liberation_fonts_SOURCE_DIR})")
+    message(FATAL_ERROR "LaminaPDF's substitute fonts were not found (${LAMINA_SUBSTITUTE_FONT_DIR})")
 endif()
-set(PLUMACODE_PDF_FONTS_LICENSE "${liberation_fonts_SOURCE_DIR}/LICENSE")

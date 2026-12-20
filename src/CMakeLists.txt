@@ -415,7 +415,7 @@ target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plu
 target_link_libraries(plumaapp PRIVATE LaminaPDF::laminapdf)
 qt_add_resources(plumaapp "pdf_fonts"
     PREFIX "/pdf-fonts"
-    BASE "${liberation_fonts_SOURCE_DIR}"
+    BASE "${LAMINA_SUBSTITUTE_FONT_DIR}"
     FILES ${PLUMACODE_PDF_FONTS})
 # DG-14: reading a file's version in its git repository, built in.
 include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
