@@ -2,6 +2,12 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## 3.14.1
+
+PlumaCode in Finder's Open With menu for PDFs.
+
+- **macOS:** PlumaCode is offered in Finder's **Open With** for PDF documents, as a viewer, without becoming their default application (thanks to @cHiv0rz).
+
 ## 3.14.0
 
 PDF documents in a tab, drawn by our own engine, with tools for developers; math in the text, as in Notepad3; fixes from a fuzzing session.
