@@ -60,7 +60,7 @@
         </dict>
     </array>
 
-    <!-- MAC-01: PlumaCode is offered in Finder's "Open With" for text files. "Alternate":
+    <!-- MAC-01: PlumaCode is offered in Finder's "Open With" for text files and PDFs. "Alternate":
          it is listed, but never becomes the default application on its own. -->
     <key>CFBundleDocumentTypes</key>
     <array>
@@ -184,6 +184,18 @@
                 <string>gitignore</string>
                 <string>gitattributes</string>
                 <string>editorconfig</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>PDF Document</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.adobe.pdf</string>
             </array>
         </dict>
     </array>
