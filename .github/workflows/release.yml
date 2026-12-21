@@ -209,6 +209,14 @@ jobs:
         run: |
           $setup = (Get-Item build\dist-windows\PlumaCode-*-Setup.exe).FullName
           $dir = "$env:RUNNER_TEMP\PlumaCode"
+          # #228: what versions up to 3.14.1 left (PlumaCode.File in each extension's
+          # OpenWithProgids, .bat among them) goes, and never another program's value.
+          $mdBefore = Test-Path -LiteralPath "HKCU:\Software\Classes\.md"
+          New-Item -Force "HKCU:\Software\Classes\.bat\OpenWithProgids" | Out-Null
+          New-ItemProperty -Force -LiteralPath "HKCU:\Software\Classes\.bat\OpenWithProgids" -Name "PlumaCode.File" -Value "" | Out-Null
+          New-Item -Force "HKCU:\Software\Classes\.txt\OpenWithProgids" | Out-Null
+          New-ItemProperty -Force -LiteralPath "HKCU:\Software\Classes\.txt\OpenWithProgids" -Name "PlumaCode.File" -Value "" | Out-Null
+          New-ItemProperty -Force -LiteralPath "HKCU:\Software\Classes\.txt\OpenWithProgids" -Name "Other.File" -Value "" | Out-Null
           Start-Process -Wait $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/TASKS=contextmenu", "/DIR=$dir"
           $keys = "HKCU:\Software\Classes\*\shell\PlumaCode\command", "HKCU:\Software\Classes\Directory\shell\PlumaCode\command",
                   "HKCU:\Software\Classes\Directory\Background\shell\PlumaCode\command",
@@ -218,8 +226,16 @@ jobs:
             if (-not (Test-Path -LiteralPath $key)) { throw "Missing $key" }
           }
           (Get-ItemProperty -LiteralPath $keys[0]).'(default)'
-          $progids = (Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.md\OpenWithProgids").PSObject.Properties.Name
-          if ($progids -notcontains "PlumaCode.File") { throw "PlumaCode is not in Open with for .md" }
+          $types = (Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\Applications\PlumaCode.exe\SupportedTypes").PSObject.Properties.Name
+          if ($types -notcontains ".md") { throw "PlumaCode is not in Open with for .md" }
+          if ($types -contains ".bat") { throw "PlumaCode is offered for .bat" }
+          # The installer changes no extension's own key.
+          if (-not $mdBefore -and (Test-Path -LiteralPath "HKCU:\Software\Classes\.md")) { throw "The installer made a key for .md" }
+          if (Test-Path -LiteralPath "HKCU:\Software\Classes\.bat") { throw "The installer left the old key of .bat" }
+          $progids = (Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.txt\OpenWithProgids").PSObject.Properties.Name
+          if ($progids -contains "PlumaCode.File") { throw "The installer left PlumaCode.File for .txt" }
+          if ($progids -notcontains "Other.File") { throw "The installer took another program's value for .txt" }
+          Remove-Item -Recurse -LiteralPath "HKCU:\Software\Classes\.txt"
           if (-not (Test-Path "$dir\agents\plumacode-agent-linux-x86_64")) { throw "The installer left out the agents" }
           $out = & "$dir\PlumaCode.exe" --bench-startup LICENSE | Out-String
           $out
