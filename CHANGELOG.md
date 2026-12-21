@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Git:** a crash (heap corruption) when a repository was let go while its reads waited in line and its folder was gone is fixed: one of them started on the way out and answered to the repository being destroyed.
+
 ## 3.14.0
 
 PDF documents in a tab, drawn by our own engine, with tools for developers; math in the text, as in Notepad3; fixes from a fuzzing session.

@@ -134,11 +134,17 @@ GitRunner::GitRunner(const QString& workTree, const QString& program, QObject* p
 GitRunner::~GitRunner() {
     // The processes are children: they are killed with it, and their callbacks never run. The
     // agent is asked to stop the commands on servers (RemoteJob's destructor).
-    for (QProcess* p : findChildren<QProcess*>()) {
+    // All of them out of the queue and deaf first: one ending lets the next waiting read start,
+    // and that could be one of these. Started now in a folder that is gone, it failed at once,
+    // and its callback ran on the owner being destroyed (heap corruption on macOS).
+    const QList<QProcess*> processes = findChildren<QProcess*>();
+    for (QProcess* p : processes) {
         waitingReads().removeAll(p);
-        readEnded(p);
         p->disconnect(this);
         p->disconnect();
+    }
+    for (QProcess* p : processes) {
+        readEnded(p);
         p->kill();
         p->waitForFinished(1000);
     }
