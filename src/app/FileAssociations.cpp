@@ -23,8 +23,24 @@ System* testSystem = nullptr;
 
 }  // namespace
 
+namespace {
+
+// #228: on Windows these are programs (or scripts Windows runs with a double click): PlumaCode
+// never offers to open them. The context menu's "Open with PlumaCode" edits them.
+QList<Group> withoutPrograms(QList<Group> groups) {
+#if defined(Q_OS_WIN)
+    static const QStringList programs = {QStringLiteral("bat"), QStringLiteral("cmd"), QStringLiteral("ps1"),
+                                         QStringLiteral("psm1"), QStringLiteral("js"), QStringLiteral("py"),
+                                         QStringLiteral("pyw")};
+    for (Group& g : groups) g.extensions.removeIf([](const QString& ext) { return programs.contains(ext); });
+#endif
+    return groups;
+}
+
+}  // namespace
+
 const QList<Group>& groups() {
-    static const QList<Group> all = {
+    static const QList<Group> all = withoutPrograms({
         {QT_TRANSLATE_NOOP("FileAssociations", "Text"), {QStringLiteral("txt"), QStringLiteral("text"), QStringLiteral("log")}},
         {QT_TRANSLATE_NOOP("FileAssociations", "Markdown"), {QStringLiteral("md"), QStringLiteral("markdown")}},
         {QT_TRANSLATE_NOOP("FileAssociations", "Data and configuration"),
@@ -50,7 +66,7 @@ const QList<Group>& groups() {
         {QT_TRANSLATE_NOOP("FileAssociations", "Dotfiles"),
          {QStringLiteral("gitignore"), QStringLiteral("gitattributes"), QStringLiteral("editorconfig"), QStringLiteral("bashrc"),
           QStringLiteral("zshrc"), QStringLiteral("profile"), QStringLiteral("bash_profile"), QStringLiteral("zprofile")}},
-    };
+    });
     return all;
 }
 

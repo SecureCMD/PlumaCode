@@ -5468,6 +5468,10 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Replace Selection with Result</source>
         <translation>Sustituir la selección por su resultado</translation>
     </message>
+    <message>
+        <source>Toggle &amp;Full Screen</source>
+        <translation>Pantalla completa</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>

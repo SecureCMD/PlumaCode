@@ -164,6 +164,11 @@ public:
     bool saveFolderState(bool withUnsaved);
     // Brings back the state kept with the folder, once (it is then forgotten). False if none.
     bool restoreFolderState();
+    // The window where it was, never in full screen: restored before it shows, macOS put it in
+    // full screen without its title bar's buttons, with no way out (and the dialogs it opened
+    // behind it, unseen). Full screen is entered again with View → Toggle Full Screen.
+    void restoreWindowGeometry(const QByteArray& geometry);
+    void setFullScreen(bool on);
 
     // F-08: the open folder, shown in the side bar; Goto Anything and Find in Files search it.
     // Opening another folder replaces it (each window has one).

@@ -729,13 +729,23 @@ bool MainWindow::saveFolderState(bool withUnsaved) {
     return store.save(this, withUnsaved);
 }
 
+void MainWindow::restoreWindowGeometry(const QByteArray& geometry) {
+    restoreGeometry(geometry);
+    if (windowState() & Qt::WindowFullScreen) setWindowState(windowState() & ~Qt::WindowFullScreen);
+}
+
+void MainWindow::setFullScreen(bool on) {
+    if (on == isFullScreen()) return;
+    setWindowState(on ? windowState() | Qt::WindowFullScreen : windowState() & ~Qt::WindowFullScreen);
+}
+
 bool MainWindow::restoreFolderState() {
     if (folder_.isEmpty() || !session_) return false;
     const QString root = session_->folderRoot(folder_);
     const std::optional<SessionStore::Session> saved = SessionStore(root).load();
     if (!saved) return false;
     QDir(root).removeRecursively();  // once: a later close keeps a newer state
-    if (!isVisible() && !saved->geometry.isEmpty()) restoreGeometry(saved->geometry);
+    if (!isVisible() && !saved->geometry.isEmpty()) restoreWindowGeometry(saved->geometry);
     Workspace w = saved->workspace;
     w.folder = folder_;
     restoreWorkspace(w);
@@ -2166,6 +2176,9 @@ void MainWindow::createMenus() {
     command(view, "zoom_in", tr("Zoom I&n"), [this] { zoomBy(1); });
     command(view, "zoom_out", tr("Zoom O&ut"), [this] { zoomBy(-1); });
     command(view, "reset_zoom", tr("&Actual Size"), [this] { zoomBy(0); });
+    view->addSeparator();
+    // Always a way out of full screen, also when the title bar's buttons do not show.
+    command(view, "toggle_full_screen", tr("Toggle &Full Screen"), [this] { setFullScreen(!isFullScreen()); });
     view->addSeparator();
     // U-05.
     // G-01 to G-08: groups of tabs in columns and rows.

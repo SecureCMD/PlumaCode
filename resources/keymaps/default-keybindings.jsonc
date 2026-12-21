@@ -117,6 +117,9 @@
     { "keys": "Ctrl+=", "command": "zoom_in" },
     { "keys": "Ctrl+-", "command": "zoom_out" },
     { "keys": "Ctrl+0", "command": "reset_zoom" },
+    // Full screen: Control+Command+F on macOS, as the system's own apps; F11 elsewhere.
+    { "keys": "Ctrl+Meta+F", "command": "toggle_full_screen", "platform": "macos" },
+    { "keys": "F11", "command": "toggle_full_screen", "platform": ["windows", "linux"] },
     { "keys": "Ctrl+K, Ctrl+B", "command": "toggle_side_bar" },
     // TM-01: the terminal, as JetBrains (Alt+F12) and, on macOS, as VS Code (Control+`).
     { "keys": "Alt+F12", "command": "toggle_terminal" },

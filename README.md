@@ -830,7 +830,8 @@ tick does all of it. **Check Again** reads what the system has, if it was change
   and `.yaml`) change together. Only the app in its bundle (`PlumaCode.app`) can do it.
 - **Windows:** in your user's registry. If you chose another application for a type in
   Windows itself, only Windows can change that: its "Open with" window asks, choose PlumaCode
-  with "Always".
+  with "Always". Programs and scripts Windows runs (`.bat`, `.cmd`, `.ps1`, `.js`, `.py`, `.pyw`)
+  are not in the list: edit them with **Open with PlumaCode** in the right-click menu.
 - **Linux:** in `~/.config/mimeapps.list`, as `xdg-mime` does, by MIME type. It needs
   `plumacode.desktop` installed (the `.deb` installs it).
 
@@ -851,7 +852,8 @@ tick does all of it. **Check Again** reads what the system has, if it was change
 
 ## Windows
 
-The installer adds PlumaCode to **Open with** for text and source files and, if you tick it,
+The installer lists PlumaCode in **Open with** for text and source files, without making it the
+application of any of them (that is only done by hand, in **System Integration…**) and, if you tick it,
 **Open with PlumaCode** to the right-click menu of files, folders and the background of a folder
 (on Windows 11, under **Show more options**).
 
