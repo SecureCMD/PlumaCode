@@ -55,7 +55,9 @@ public:
     QList<Item> shown() const;
     int currentRow() const;
 
-    static int maxShown() { return 200; }
+    // Above the number of commands, so that the palette with nothing typed lists all of them
+    // (with 200, the last ones, as About, were left out); Goto Anything's files stay capped.
+    static int maxShown() { return 400; }
 
 signals:
     void accepted(int id);

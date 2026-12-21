@@ -8,6 +8,7 @@
 
 #include <QAction>
 #include <QComboBox>
+#include <QDialog>
 #include <QDir>
 #include <QImage>
 #include <QCheckBox>
@@ -522,6 +523,38 @@ private slots:
         QVERIFY2(ticks >= 3, qPrintable(QString::number(ticks)));
         // The hung window is still waiting, and closes without waiting for the server.
         QVERIFY(hung.close());
+    }
+
+    // With no active window (PlumaCode in the background, a timer's git asking), the question
+    // shows over the main window, not on its own: on macOS that went to another Space, unseen
+    // behind a window in full screen.
+    void questionOverTheWindowWhenInactive() {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        {
+            // Another window active and then gone: none is active.
+            QWidget other;
+            other.show();
+            other.activateWindow();
+            QTRY_COMPARE(QApplication::activeWindow(), &other);
+        }
+        if (QApplication::activeWindow()) QSKIP("this platform made the window active again");
+        Connection::Question question;
+        question.destination = QStringLiteral("me@host");
+        question.prompt = QStringLiteral("me@host's password:");
+        question.secret = true;
+        bool answered = false;
+        askSshQuestion(question, [&](std::optional<QString>) { answered = true; });
+        QWidget* dialog = nullptr;
+        QTRY_VERIFY((dialog = [] {
+            for (QWidget* t : QApplication::topLevelWidgets())
+                if (t->objectName() == QLatin1String("sshSecret") && t->isVisible()) return t;
+            return static_cast<QWidget*>(nullptr);
+        }()));
+        QCOMPARE(dialog->parentWidget(), &w);
+        static_cast<QDialog*>(dialog)->reject();
+        QTRY_VERIFY(answered);
     }
 
     // R-03: what is typed in ssh's password question is the answer, symbols included.

@@ -4,6 +4,7 @@
 #include "ui/RemoteDialogs.h"
 
 #include <QApplication>
+#include <QMainWindow>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileInfo>
@@ -167,8 +168,28 @@ void RemoteFolderDialog::go(const QString& path) {
 
 namespace {
 
+// The window the question shows over. With PlumaCode in the background (the git or ssh that
+// asks was started by a timer) there is no active window: without a parent the dialog went to
+// another Space on macOS, and with the window in full screen nobody saw it.
+QWidget* questionParent() {
+    if (QWidget* active = QApplication::activeWindow()) return active;
+    QWidget* found = nullptr;
+    for (QWidget* w : QApplication::topLevelWidgets()) {
+        if (!w->isVisible() || !qobject_cast<QMainWindow*>(w)) continue;
+        if (!found || w->isFullScreen()) found = w;
+    }
+    return found;
+}
+
+// In front, and the Dock icon (the taskbar button) asks for attention if PlumaCode is not.
+void bringForward(QWidget* dialog) {
+    dialog->raise();
+    dialog->activateWindow();
+    QApplication::alert(dialog);
+}
+
 void ask(const Connection::Question& question, const Connection::Answer& answer, const QString& title, const QString& name) {
-    QWidget* parent = QApplication::activeWindow();
+    QWidget* parent = questionParent();
     if (!question.secret) {
         // A new host: ssh shows its key's fingerprint and asks whether to trust it.
         auto* box = new QMessageBox(QMessageBox::Question, title,
@@ -179,6 +200,7 @@ void ask(const Connection::Question& question, const Connection::Answer& answer,
             answer(result == QMessageBox::Yes ? std::optional<QString>(QStringLiteral("yes")) : std::nullopt);
         });
         box->open();
+        bringForward(box);
         return;
     }
     // A password, passphrase or code. "Show" lets the user check what they typed.
@@ -219,6 +241,7 @@ void ask(const Connection::Question& question, const Connection::Answer& answer,
     });
     field->setFocus();
     dialog->open();
+    bringForward(dialog);
 }
 
 }  // namespace
