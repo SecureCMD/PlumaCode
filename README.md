@@ -841,7 +841,7 @@ tick does all of it. **Check Again** reads what the system has, if it was change
   `.md` file opens in the live preview). macOS keeps the extension off until you turn it on:
   **PlumaCode → System Integration…** does it, and explains how to add the toolbar button.
   On the first start a bar in the window offers it. PlumaCode also appears in **Open With** for
-  text and source files, without becoming their default application unless you choose it.
+  text files, source files and PDFs, without becoming their default application unless you choose it.
 - **Terminal:** **PlumaCode → Install 'plumacode' Command…** links `/usr/local/bin/plumacode`.
   `plumacode file`, `plumacode .` (the current folder), `plumacode -n` (a new window) and
   `plumacode -w file` (waits until the tab is closed: `git config --global core.editor

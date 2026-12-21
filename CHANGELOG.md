@@ -6,6 +6,12 @@ The notes of each GitHub release come from its section here (`scripts/release-no
 
 - **Git:** a crash (heap corruption) when a repository was let go while its reads waited in line and its folder was gone is fixed: one of them started on the way out and answered to the repository being destroyed.
 
+## 3.14.1
+
+PlumaCode in Finder's Open With menu for PDFs.
+
+- **macOS:** PlumaCode is offered in Finder's **Open With** for PDF documents, as a viewer, without becoming their default application (thanks to @cHiv0rz).
+
 ## 3.14.0
 
 PDF documents in a tab, drawn by our own engine, with tools for developers; math in the text, as in Notepad3; fixes from a fuzzing session.
