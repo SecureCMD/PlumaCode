@@ -102,9 +102,9 @@
     // with its disk reads and writes, open files and the git and ssh it runs).
     "resourceUsageInStatusBar": false,
 
-    // Images (SVG, PNG, JPEG, GIF, WebP…) open in a preview; View → Toggle Image Preview
-    // (Cmd/Ctrl+E) switches to the code (SVG) or the hex editor and back. false: they open as
-    // they did before, the preview only when asked for.
+    // Images (SVG, PNG, JPEG, GIF, WebP…) and PDF documents open in a preview; View → Toggle
+    // Image Preview (Cmd/Ctrl+E) switches to the code (SVG, PDF syntax) or the hex editor and
+    // back. false: they open as they did before, the preview only when asked for.
     "imagePreview": true,
 
     // How the hex editor shows the bytes (Edit → Bytes changes it in the window): together in
@@ -150,6 +150,13 @@
     // The comments of the open pull request of the branch checked out, in the editor's margin
     // beside their lines (a click shows them), when the repository is on GitHub.
     "gitPullRequestComments": true,
+
+    // Math in the text, as in Notepad3: select an expression to see its result in the status
+    // bar (a click copies it), or type "=?" after one, or "=" and Enter, to write the result.
+    // "mathDecimalSeparator": "." (1.5, and "," between the arguments of a function) or ","
+    // (1,5, and ";" between them).
+    "mathEvaluate": true,
+    "mathDecimalSeparator": ".",
 
     // The open and save dialogs: "system" (the system's) or "dos" (PlumaCode's own: a list of
     // folders and files worked with the arrows, Enter and Backspace, as in MS-DOS programs).

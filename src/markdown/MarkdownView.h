@@ -5,6 +5,7 @@
 
 #include <QTextEdit>
 
+#include "core/MathExpression.h"
 #include "core/TextFile.h"
 #include "core/Theme.h"
 #include "markdown/MdTable.h"
@@ -57,6 +58,9 @@ public:
     void setAttachmentsFolder(const QString& folder) { attachmentsFolder_ = folder; }
     // TB-09: tables wrap the text in their cells unless their options say otherwise.
     void setTablesWrapByDefault(bool on);
+    // MA-02: "?" typed after "=", or Enter after "=", writes the result of the expression before
+    // it (Notepad3's "=?").
+    void setMath(bool on, plumacode::math::Decimal decimal) { math_ = on; mathDecimal_ = decimal; }
     QString attachmentsFolder() const { return attachmentsFolder_; }
 
     // The document text exactly as it will be saved ('\n' line endings). Unlike
@@ -145,6 +149,9 @@ protected:
     void changeEvent(QEvent* event) override;
 
 private:
+    bool writeMathResult();
+    bool math_ = true;
+    plumacode::math::Decimal mathDecimal_ = plumacode::math::Decimal::Point;
     void updateActiveRange();
     void applyTheme(const plumacode::Theme& theme);
     void toggleWrap(const QString& marker);

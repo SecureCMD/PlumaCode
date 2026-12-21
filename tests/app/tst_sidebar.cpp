@@ -474,8 +474,9 @@ private slots:
             for (QAction* a : menu.actions())
                 if (a->text() == QLatin1String("Dupli&cate")) a->trigger();
         }
+        // The copy goes on in the background: its files and its folder come in either order.
         QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a copy/b copy 2.txt")));
-        QVERIFY(QFileInfo::exists(root + QStringLiteral("/a copy/sub")));
+        QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a copy/sub")));
         // Copied elsewhere, it keeps its name.
         bar->copy({root + QStringLiteral("/c.txt")}, root + QStringLiteral("/a/sub"));
         QTRY_VERIFY(QFileInfo::exists(root + QStringLiteral("/a/sub/c.txt")));

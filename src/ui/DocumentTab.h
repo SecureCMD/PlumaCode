@@ -25,6 +25,9 @@ class EditorView;
 class HexEditor;
 class LargeTextView;
 class ImagePreview;
+namespace plumacode::pdf {
+class View;
+}
 class InfoBar;
 class MarkdownTarget;
 class TextTarget;
@@ -201,6 +204,9 @@ public:
     int caretLine() const;
     int caretColumn() const;
     qsizetype selectedCharacters() const;
+    // MA-01: the selected text, piece by piece (each selection, each line), in the code editor
+    // and the Markdown view; nothing elsewhere or above `limit` characters.
+    QStringList selectedTextPieces(qsizetype limit) const;
     void setZoom(int zoom);
     void setWordWrap(bool on);
     bool wordWrap() const;
@@ -278,13 +284,18 @@ public:
     // text as it changes.
     bool isImage() const;
     bool isImagePreview() const { return imageActive_; }
-    ImagePreview* imagePreview() const { return imageActive_ ? image_ : nullptr; }
+    ImagePreview* imagePreview() const { return imageActive_ && !pdfShown_ ? image_ : nullptr; }
+    // PDF-01: a PDF is previewed the same way, drawn by LaminaPDF.
+    bool isPdf() const;
+    plumacode::pdf::View* pdfView() const { return imageActive_ && pdfShown_ ? pdf_ : nullptr; }
     bool toggleImagePreview();
 
     // Widget that receives drops and the first paint.
     QWidget* viewport() const;
 
 signals:
+    // PDF-01: "Open in New Tab" in the PDF's side panel: text for a new document.
+    void openTextRequested(const QString& text, const QString& suffix);
     void modifiedChanged();
     void formatChanged();
     void caretMoved();
@@ -378,6 +389,7 @@ private:
     void showImage();
     void leaveImage();
     void refreshImage();
+    void refreshPdf();
     void applyImageAppearance();
     // After a file is loaded: the preview if it was shown (the same file) or if it is wanted.
     bool wantsImage(const QString& path, bool samePath) const;
@@ -425,6 +437,9 @@ private:
     bool hexActive_ = false;
     bool hexInspector_ = true;
     ImagePreview* image_ = nullptr;  // IM-01, created for the first image
+    plumacode::pdf::View* pdf_ = nullptr;  // PDF-01, created for the first PDF
+    bool pdfShown_ = false;                // the preview shown is pdf_, not image_
+    QWidget* previewWidget() const;
     bool imageActive_ = false;
     QTimer* imageTimer_ = nullptr;
     // HX-21: reading the rest of a file on a server, and what waits for it.

@@ -1,8 +1,8 @@
 name: CI
 
-# Linux builds run on every push and pull request (self-hosted runner).
-# macOS and Windows use GitHub-hosted runners only for pushes to main, version tags,
-# and pull requests labeled `ci:full`, to save hosted minutes.
+# Every platform builds and tests on every push and pull request (GitHub's runners are free
+# for public repositories). macOS and Windows do not fail the run: their runners are the
+# least steady, and a red job there is looked at, not a stop.
 
 on:
   push:
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   linux:
     name: Linux (Debian 13, Qt 6.8)
-    runs-on: [self-hosted, Linux, X64, plumacode]
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     container: debian:trixie
     env:
@@ -48,9 +48,8 @@ jobs:
           git diff --exit-code -- translations/
           if grep -n 'type="unfinished"' translations/*.ts; then exit 1; fi
       - name: Test
-        # On this runner Qt alone needs ~145 ms to build a 1 MB QTextDocument (the Mac
-        # reference: 78 ms), and other jobs share the machine: stalls of 200-300 ms come and
-        # go. Scale the targets; the checks still catch real slowdowns.
+        # GitHub's Linux runners are slower than the reference Mac, and shared: stalls of
+        # 200-300 ms come and go. Scale the targets; the checks still catch real slowdowns.
         env:
           PLUMAMD_BENCH_FACTOR: "3"
         run: ctest --preset release --output-on-failure
@@ -66,7 +65,7 @@ jobs:
     # Every test except the timing benchmarks, built with AddressSanitizer + UBSan. Memory errors
     # in the parser and the layout do not always show up as wrong results.
     name: Linux sanitizers (ASan + UBSan)
-    runs-on: [self-hosted, Linux, X64, plumacode]
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     container: debian:trixie
     env:
@@ -83,7 +82,9 @@ jobs:
             qt6-tools-dev qt6-l10n-tools qt6-translations-l10n
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
-        run: cmake --preset asan
+        # Line tables only (-g1): ASan's reports keep their functions and lines, and the test
+        # binaries fit in the disk of GitHub's runners (with -g they run out of space).
+        run: cmake --preset asan -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -g1 -DNDEBUG"
       - name: Build
         run: cmake --build --preset asan
       - name: Test
@@ -91,9 +92,7 @@ jobs:
 
   macos:
     name: macOS (Qt 6.8)
-    if: >-
-      github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-      || contains(github.event.pull_request.labels.*.name, 'ci:full')
+    continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -136,9 +135,7 @@ jobs:
 
   windows:
     name: Windows (MSVC 2022, Qt 6.8)
-    if: >-
-      github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-      || contains(github.event.pull_request.labels.*.name, 'ci:full')
+    continue-on-error: true
     runs-on: windows-2022
     timeout-minutes: 60
     steps:

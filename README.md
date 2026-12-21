@@ -192,6 +192,32 @@ name (an untracked one a U), and a folder with changes is tinted. `"gutterDiff":
 `"gutterDiffMaxSize"` (20 MB) is the largest document they are worked out for. Git is read by
 libgit2, inside PlumaCode; `"git": "system"` uses the git of the PATH (or `"gitPath"`) instead.
 
+### Math in the text
+
+As in Notepad3: type `=?` after an expression to write its result in place of the `?`
+(`(3+4)*5=?` gives `(3+4)*5=35`), or `=` and Enter to write it and go to a new line. Words in front
+are skipped (`Rent: 950 + 3*45 =?`), currency signs left out, and only what follows the last
+lone `=` counts, so results chain (`35*2=?` after it gives 70). Select an expression and its
+result shows in the status bar, beside the position: a click copies it, a right-click shows it
+in hexadecimal or binary. A column of numbers selected (several lines, or a rectangular
+selection) gives its sum. **Edit → Copy Result of Selection** and **Replace Selection with
+Result** do the same from the command palette. It works in the code editor and in the Markdown
+view.
+
+The expressions are Notepad3's, from both its 6.25 and 7.26 versions (which changed the engine,
+and with it some results): `+ - * / ^` (also `**`, `×`, `÷` and `:`), `%` as a percentage
+(`200*15%`) or, with a number after it, the remainder (`10 % 3`), `n!`, comparisons and logic
+(`== = != <> < <= > >= && & || | !`), bits (`~ << >> <<< >>>`), `0x`, `0b` and `0o` numbers, `pi`,
+`e`, `true` and `false`, `//` and `/* */` comments, and the functions (any case): `abs sqrt pow
+exp ln log log10 sin cos tan cot asin acos atan atan2 sinh cosh tanh ceil floor round trunc sign
+clamp even odd fac ncr npr tgamma min max sum average if ifs and or not iseven isodd iserr
+bitand bitor bitxor bitnot bitlshift bitrshift bitlrotate bitrrotate mod rand`, Excel's money
+functions (`pmt fv pv nper ipmt ppmt cumipmt cumprinc db effect nominal`), and `arabic`,
+`bin2dec`, `oct2dec`, `hex2dec` and `numbervalue` of a text in quotes. As in both versions,
+`2^3^2` is 64 and `-2^2` is 4. `"mathDecimalSeparator": ","` reads `1,5` (and `;` between the
+arguments of a function) and writes results with a comma; `"mathEvaluate": false` turns off
+`=?` and the status bar (the commands still work).
+
 ## Folders
 
 **File → Open Folder…**, `plumacode some/folder` or dropping a folder on the window shows it
@@ -403,6 +429,43 @@ changes the backdrop behind transparent parts: checkerboard, light or dark. Drag
 an enlarged image; pixels stay square when enlarged. The status bar shows the size in pixels and
 the zoom. SVG styles for dark mode are used on the dark backdrop. `"imagePreview": false` opens
 images as before, as code or bytes.
+
+## PDF documents
+
+PDF files open in a preview drawn by [LaminaPDF](https://github.com/SecureCMD/laminapdf), our
+own PDF engine, made for files ordinary viewers struggle with (engineering sheets with millions
+of paths, huge scans, deep transparency). Pages come in one column, sharp tiles rendered on
+several threads with a preview of every page meanwhile. The bar above them goes to a page (by
+its number or its label, such as `iv`), zooms (− and +, Cmd/Ctrl + wheel or a pinch around the
+pointer, Cmd/Ctrl + `+`, `-`, and Cmd/Ctrl+0 to fit the width), fits the width or the page,
+finds text in every page (Cmd/Ctrl+F, Enter and Shift+Enter, with the count), shows night pages,
+and hides or shows the side panel. Arrows, Page Up/Down, Space and Home/End move as in a reader.
+Drag to select text and copy it, double-click a word; links go to their page, and ask before
+opening a web address. **Toggle Image Preview** (Cmd/Ctrl+E) shows the file's bytes, as PDF
+syntax in the code editor or in the hex editor.
+
+For developers:
+
+- **The point under the pointer in PDF units** in the status bar (`page 3: 72.00, 540.25 pt`),
+  in user space with the page's rotation undone and the crop box's origin added; right-click
+  copies it.
+- **The side panel:** the outline; the document (PDF version, pages, fingerprint, encryption
+  and permissions, damage the engine repaired and how, the information dictionary, viewer
+  preferences, form scripts that are not run, and for the page its box, rotation, problems, what
+  limits left out and its images with their size and place); the fonts, with those not embedded
+  marked and the font each is drawn with (in red when there is none and the text is not drawn);
+  layers to show and hide; the page's annotations; attachments to save; signatures, with the
+  revision each signs, whether its byte range covers it and what changed afterwards (the bytes,
+  not the certificate) and the revisions of incremental updates; the structure tree of a tagged
+  file; form fields; the page's text as Markdown, JSON or plain text (**Open in New Tab**); and
+  the XMP packet. Tabs a document has nothing for are left out.
+- **Tiles:** the rendering overlay, every tile by state and the renderer's figures (render times,
+  queue, memory).
+- **Builds:** a file rewritten on disk (a LaTeX or report build) is shown again at the same
+  page, once it has stopped changing and opens without repairs; the old one stays until then.
+
+Fonts a PDF names but does not embed are drawn with the Liberation fonts, which come with
+PlumaCode. `"imagePreview": false` opens PDFs as bytes, as before.
 
 ## Hex editor
 
@@ -897,6 +960,9 @@ for macOS next to it; commit the results.
 | `tst_documenttab` | The code editor opens and saves files byte-exactly in every encoding and line ending; binaries need confirmation |
 | `tst_mainwindow` | Tabs, opening and saving, unsaved-changes prompts, the status bar and its menus, dropped files, files changed or deleted on disk |
 | `tst_textsearch` | Find and replace (plain, case, whole word, regular expressions and their groups), indentation detection, comment markers and shebangs |
+| `tst_mathexpression` | Math in the text: every operator and function, the results of Notepad3 6.25 and 7.26 side by side, errors, the decimal comma, hexadecimal and binary, `=?` chains and selections |
+| `tst_pdfview` | PDF documents: a file opens in the preview and is drawn, its source and back, find, links and the outline, the point under the pointer through rotation and crop box, the side panel (substituted fonts, the page's text, the document's facts), a file rebuilt on disk shown again at its page, a damaged one |
+| `tst_mathintext` | `=?` and `=` + Enter in the code editor and the Markdown view, the selection's result in the status bar, the commands and the settings |
 | `tst_editcommands` | Undo, auto-indentation, toggle comment, the find/replace and go-to-line bars, highlighting of every supported language, and `#RRGGBB` codes on their colour |
 | `tst_sublimeedit` | Sublime-style editing: multiple selections (next occurrence, split into lines, carets above and below), line commands (duplicate, delete, move, join, insert), auto-closed brackets and quotes, matching bracket, and code folding |
 | `tst_accessibility` | Screen readers get the editor's text in UTF-16 offsets (lines, words, characters), its caret and selections, can edit it, and hear changes; documents are named by their tab, and every button, field and list has a name in words |
@@ -964,6 +1030,22 @@ for macOS next to it; commit the results.
 
 `cmake --preset asan && cmake --build --preset asan && ctest --preset asan` runs the same tests
 (without the timing ones) under AddressSanitizer and UndefinedBehaviorSanitizer.
+
+`tests/fuzz` has libFuzzer targets for everything that reads text or bytes from elsewhere, with
+AddressSanitizer and UndefinedBehaviorSanitizer: `fuzz_math` (math in the text, a result read
+back is the same number), `fuzz_markdown`, `fuzz_jsonc` (settings, themes, a value edited in
+place), `fuzz_jsonformat` (valid JSON keeps its value), `fuzz_hex` (pattern-language templates,
+YARA rules, Intel HEX and S-records, the file format templates), `fuzz_files` (zip, VS Code and
+TextMate themes, SVG, text encodings), `fuzz_git` (status, refs, stashes, diffs and the patches
+built from them, the log, conflict markers) and `fuzz_text` (regular expressions under a
+deadline, .gitignore patterns, colour codes, line and word diffs). They need a clang with
+libFuzzer (on macOS, LLVM's: `brew install llvm`):
+
+```bash
+cmake --preset fuzz -DCMAKE_CXX_COMPILER=$(brew --prefix llvm)/bin/clang++ -DCMAKE_C_COMPILER=$(brew --prefix llvm)/bin/clang
+cmake --build --preset fuzz
+build/fuzz/tests/fuzz/fuzz_math -max_total_time=600 corpus/math
+```
 
 ```bash
 build/release/tests/plumamd-spec build/release/spec/commonmark-0.31.2.txt --verbose

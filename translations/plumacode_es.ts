@@ -5448,6 +5448,26 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
         <source>Open on GitHub</source>
         <translation>Abrir en GitHub</translation>
     </message>
+    <message>
+        <source>Select an expression first.</source>
+        <translation>Selecciona antes una expresión.</translation>
+    </message>
+    <message>
+        <source>The selection is not an expression (column %1).</source>
+        <translation>La selección no es una expresión (columna %1).</translation>
+    </message>
+    <message>
+        <source>Copy Result of Selection</source>
+        <translation>Copiar el resultado de la selección</translation>
+    </message>
+    <message>
+        <source>Copied %1</source>
+        <translation>Copiado %1</translation>
+    </message>
+    <message>
+        <source>Replace Selection with Result</source>
+        <translation>Sustituir la selección por su resultado</translation>
+    </message>
 </context>
 <context>
     <name>MenuBarExtras</name>
@@ -5583,6 +5603,13 @@ Escribe “plumacode archivo” en un terminal para abrir un archivo, “plumaco
     <message>
         <source>&amp;Create Pull Request</source>
         <translation>&amp;Crear el pull request</translation>
+    </message>
+</context>
+<context>
+    <name>PdfView</name>
+    <message>
+        <source>The PDF engine could not start.</source>
+        <translation>El motor de PDF no pudo arrancar.</translation>
     </message>
 </context>
 <context>
@@ -8273,6 +8300,38 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
         <source>CPU %1% · %2 MB</source>
         <translation>CPU %1% · %2 MB</translation>
     </message>
+    <message>
+        <source>Result of the selected expression</source>
+        <translation>Resultado de la expresión seleccionada</translation>
+    </message>
+    <message>
+        <source>Copied %1</source>
+        <translation>Copiado %1</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>Decimal</source>
+        <translation>Decimal</translation>
+    </message>
+    <message>
+        <source>Binary</source>
+        <translation>Binario</translation>
+    </message>
+    <message>
+        <source>%1 = %2 — click to copy it; right-click for hexadecimal or binary</source>
+        <translation>%1 = %2 — clic para copiarlo; clic derecho para verlo en hexadecimal o binario</translation>
+    </message>
+    <message>
+        <source>Switch between the PDF and its bytes</source>
+        <translation>Cambiar entre el PDF y sus bytes</translation>
+    </message>
+    <message>
+        <source>PDF Document</source>
+        <translation>Documento PDF</translation>
+    </message>
 </context>
 <context>
     <name>SubmitReviewDialog</name>
@@ -9323,6 +9382,821 @@ Hard: se tiran sus cambios y los de la copia de trabajo.</translation>
     <message>
         <source>Move to Editor Tabs</source>
         <translation>Mover a las pestañas del editor</translation>
+    </message>
+</context>
+<context>
+    <name>plumacode::pdf::Canvas</name>
+    <message>
+        <source>level %1 · %2 tiles, %3 previews · %4 of %5 MB
+queued %6 (screen %7, zoom %8, ahead %9, background %10), rendering %11
+tile %12 ms (p95 %13, max %14) · preview %15 ms · page load %16 ms
+rendered %17 · cancelled %18 · screen hit rate %19%</source>
+        <translation>nivel %1 · %2 teselas, %3 previas · %4 de %5 MB
+en cola %6 (pantalla %7, zoom %8, por delante %9, fondo %10), dibujando %11
+tesela %12 ms (p95 %13, máx. %14) · previa %15 ms · carga de página %16 ms
+dibujadas %17 · canceladas %18 · aciertos en pantalla %19%</translation>
+    </message>
+    <message>
+        <source>page %1: %2, %3 pt</source>
+        <translation>página %1: %2, %3 pt</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>Copy Point (%1)</source>
+        <translation>Copiar el punto (%1)</translation>
+    </message>
+    <message>
+        <source>Select All on This Page</source>
+        <translation>Seleccionar todo en esta página</translation>
+    </message>
+</context>
+<context>
+    <name>plumacode::pdf::Inspector</name>
+    <message>
+        <source>yes</source>
+        <translation>sí</translation>
+    </message>
+    <message>
+        <source>no</source>
+        <translation>no</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>desconocido</translation>
+    </message>
+    <message>
+        <source>%1 bytes</source>
+        <translation>%1 bytes</translation>
+    </message>
+    <message>
+        <source>%1 KB</source>
+        <translation>%1 KB</translation>
+    </message>
+    <message>
+        <source>%1 MB</source>
+        <translation>%1 MB</translation>
+    </message>
+    <message>
+        <source>cross-reference rebuilt by scanning the file</source>
+        <translation>referencias cruzadas reconstruidas recorriendo el archivo</translation>
+    </message>
+    <message>
+        <source>cross-reference section or startxref unreadable</source>
+        <translation>sección de referencias cruzadas o startxref ilegible</translation>
+    </message>
+    <message>
+        <source>cross-reference entry not pointing to its object</source>
+        <translation>entrada de referencias cruzadas que no apunta a su objeto</translation>
+    </message>
+    <message>
+        <source>end of the file missing</source>
+        <translation>falta el final del archivo</translation>
+    </message>
+    <message>
+        <source>no trailer</source>
+        <translation>sin trailer</translation>
+    </message>
+    <message>
+        <source>reference to a missing object</source>
+        <translation>referencia a un objeto que no está</translation>
+    </message>
+    <message>
+        <source>object with broken syntax</source>
+        <translation>objeto con la sintaxis rota</translation>
+    </message>
+    <message>
+        <source>stream /Length wrong or missing</source>
+        <translation>/Length de un stream erróneo o ausente</translation>
+    </message>
+    <message>
+        <source>object stream unreadable</source>
+        <translation>stream de objetos ilegible</translation>
+    </message>
+    <message>
+        <source>page tree damaged</source>
+        <translation>árbol de páginas dañado</translation>
+    </message>
+    <message>
+        <source>compressed stream data damaged</source>
+        <translation>datos comprimidos de un stream dañados</translation>
+    </message>
+    <message>
+        <source>unusable encryption dictionary ignored</source>
+        <translation>diccionario de cifrado inservible, ignorado</translation>
+    </message>
+    <message>
+        <source>object found more than once</source>
+        <translation>objeto encontrado más de una vez</translation>
+    </message>
+    <message>
+        <source>content syntax</source>
+        <translation>sintaxis del contenido</translation>
+    </message>
+    <message>
+        <source>missing resource</source>
+        <translation>recurso ausente</translation>
+    </message>
+    <message>
+        <source>damaged stream data</source>
+        <translation>datos de stream dañados</translation>
+    </message>
+    <message>
+        <source>missing content stream</source>
+        <translation>stream de contenido ausente</translation>
+    </message>
+    <message>
+        <source>image that cannot be decoded</source>
+        <translation>imagen que no se puede decodificar</translation>
+    </message>
+    <message>
+        <source>embedded font unreadable (substituted)</source>
+        <translation>fuente incrustada ilegible (sustituida)</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>ninguno</translation>
+    </message>
+    <message>
+        <source>mesh too large</source>
+        <translation>malla demasiado grande</translation>
+    </message>
+    <message>
+        <source>too many shadings</source>
+        <translation>demasiados sombreados</translation>
+    </message>
+    <message>
+        <source>too many dashes</source>
+        <translation>demasiados guiones</translation>
+    </message>
+    <message>
+        <source>forms nested too deep</source>
+        <translation>formularios anidados demasiado</translation>
+    </message>
+    <message>
+        <source>masks nested too deep</source>
+        <translation>máscaras anidadas demasiado</translation>
+    </message>
+    <message>
+        <source>patterns nested too deep</source>
+        <translation>patrones anidados demasiado</translation>
+    </message>
+    <message>
+        <source>groups nested too deep</source>
+        <translation>grupos anidados demasiado</translation>
+    </message>
+    <message>
+        <source>page %1</source>
+        <translation>página %1</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Título</translation>
+    </message>
+    <message>
+        <source>Property</source>
+        <translation>Propiedad</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valor</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>Fuente</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tipo</translation>
+    </message>
+    <message>
+        <source>Embedded</source>
+        <translation>Incrustada</translation>
+    </message>
+    <message>
+        <source>Subset</source>
+        <translation>Subconjunto</translation>
+    </message>
+    <message>
+        <source>Encoding</source>
+        <translation>Codificación</translation>
+    </message>
+    <message>
+        <source>Drawn With</source>
+        <translation>Dibujada con</translation>
+    </message>
+    <message>
+        <source>First Page</source>
+        <translation>Primera página</translation>
+    </message>
+    <message>
+        <source>Layer</source>
+        <translation>Capa</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Contenido</translation>
+    </message>
+    <message>
+        <source>Modified</source>
+        <translation>Modificado</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>Estado</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Descripción</translation>
+    </message>
+    <message>
+        <source>Save Attachment</source>
+        <translation>Guardar el adjunto</translation>
+    </message>
+    <message>
+        <source>Signature</source>
+        <translation>Firma</translation>
+    </message>
+    <message>
+        <source>Element</source>
+        <translation>Elemento</translation>
+    </message>
+    <message>
+        <source>Role</source>
+        <translation>Rol</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Página</translation>
+    </message>
+    <message>
+        <source>Field</source>
+        <translation>Campo</translation>
+    </message>
+    <message>
+        <source>Flags</source>
+        <translation>Opciones</translation>
+    </message>
+    <message>
+        <source>Markdown</source>
+        <translation>Markdown</translation>
+    </message>
+    <message>
+        <source>JSON</source>
+        <translation>JSON</translation>
+    </message>
+    <message>
+        <source>Plain Text</source>
+        <translation>Texto plano</translation>
+    </message>
+    <message>
+        <source>Open in New Tab</source>
+        <translation>Abrir en una pestaña nueva</translation>
+    </message>
+    <message>
+        <source>Extracted from the page as it is drawn: not the source it was made from. Tagged files give the best reading order.</source>
+        <translation>Extraído de la página tal como se dibuja: no es la fuente de la que se hizo. Los archivos etiquetados dan el mejor orden de lectura.</translation>
+    </message>
+    <message>
+        <source>Outline</source>
+        <translation>Índice</translation>
+    </message>
+    <message>
+        <source>Document</source>
+        <translation>Documento</translation>
+    </message>
+    <message>
+        <source>Fonts</source>
+        <translation>Fuentes</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Capas</translation>
+    </message>
+    <message>
+        <source>Annotations</source>
+        <translation>Anotaciones</translation>
+    </message>
+    <message>
+        <source>Attachments</source>
+        <translation>Adjuntos</translation>
+    </message>
+    <message>
+        <source>Signatures</source>
+        <translation>Firmas</translation>
+    </message>
+    <message>
+        <source>Structure</source>
+        <translation>Estructura</translation>
+    </message>
+    <message>
+        <source>Form</source>
+        <translation>Formulario</translation>
+    </message>
+    <message>
+        <source>XMP</source>
+        <translation>XMP</translation>
+    </message>
+    <message>
+        <source>The document asks for this layer not to be changed</source>
+        <translation>El documento pide que esta capa no se cambie</translation>
+    </message>
+    <message>
+        <source>Double-click to save it</source>
+        <translation>Doble clic para guardarlo</translation>
+    </message>
+    <message>
+        <source>approval</source>
+        <translation>aprobación</translation>
+    </message>
+    <message>
+        <source>certification</source>
+        <translation>certificación</translation>
+    </message>
+    <message>
+        <source>usage rights</source>
+        <translation>derechos de uso</translation>
+    </message>
+    <message>
+        <source>time stamp</source>
+        <translation>sello de tiempo</translation>
+    </message>
+    <message>
+        <source>Signature %1</source>
+        <translation>Firma %1</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>Clase</translation>
+    </message>
+    <message>
+        <source>Signed</source>
+        <translation>Firmada</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Fecha</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>Motivo</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Lugar</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Formato</translation>
+    </message>
+    <message>
+        <source>Revision signed</source>
+        <translation>Revisión firmada</translation>
+    </message>
+    <message>
+        <source>Byte range covers that revision</source>
+        <translation>El rango de bytes cubre esa revisión</translation>
+    </message>
+    <message>
+        <source>nothing changed after it</source>
+        <translation>nada cambió después</translation>
+    </message>
+    <message>
+        <source>changed afterwards, as it allows</source>
+        <translation>cambiado después, como permite</translation>
+    </message>
+    <message>
+        <source>changed afterwards, beyond what it allows</source>
+        <translation>cambiado después, más de lo que permite</translation>
+    </message>
+    <message>
+        <source>Later revisions</source>
+        <translation>Revisiones posteriores</translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation>Nota</translation>
+    </message>
+    <message>
+        <source>The bytes are checked, not the certificate: this does not say the signature is valid.</source>
+        <translation>Se comprueban los bytes, no el certificado: esto no dice que la firma sea válida.</translation>
+    </message>
+    <message>
+        <source>Revisions</source>
+        <translation>Revisiones</translation>
+    </message>
+    <message>
+        <source>Revision %1</source>
+        <translation>Revisión %1</translation>
+    </message>
+    <message>
+        <source>bytes 0–%1 · %2 objects written, %3 freed</source>
+        <translation>bytes 0–%1 · %2 objetos escritos, %3 liberados</translation>
+    </message>
+    <message>
+        <source>Language: %1</source>
+        <translation>Idioma: %1</translation>
+    </message>
+    <message>
+        <source>text</source>
+        <translation>texto</translation>
+    </message>
+    <message>
+        <source>check box</source>
+        <translation>casilla</translation>
+    </message>
+    <message>
+        <source>radio</source>
+        <translation>botón de opción</translation>
+    </message>
+    <message>
+        <source>button</source>
+        <translation>botón</translation>
+    </message>
+    <message>
+        <source>combo box</source>
+        <translation>desplegable</translation>
+    </message>
+    <message>
+        <source>list</source>
+        <translation>lista</translation>
+    </message>
+    <message>
+        <source>signature</source>
+        <translation>firma</translation>
+    </message>
+    <message>
+        <source>read-only</source>
+        <translation>solo lectura</translation>
+    </message>
+    <message>
+        <source>required</source>
+        <translation>obligatorio</translation>
+    </message>
+    <message>
+        <source>calculated by a script</source>
+        <translation>calculado por un script</translation>
+    </message>
+    <message>
+        <source>scripts</source>
+        <translation>scripts</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Archivo</translation>
+    </message>
+    <message>
+        <source>PDF version</source>
+        <translation>Versión de PDF</translation>
+    </message>
+    <message>
+        <source>not stated</source>
+        <translation>no se indica</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation>Páginas</translation>
+    </message>
+    <message>
+        <source>Fingerprint</source>
+        <translation>Huella</translation>
+    </message>
+    <message>
+        <source>Encrypted</source>
+        <translation>Cifrado</translation>
+    </message>
+    <message>
+        <source>Permissions (/P)</source>
+        <translation>Permisos (/P)</translation>
+    </message>
+    <message>
+        <source>Repairs</source>
+        <translation>Reparaciones</translation>
+    </message>
+    <message>
+        <source>cross-reference rebuilt</source>
+        <translation>referencias cruzadas reconstruidas</translation>
+    </message>
+    <message>
+        <source>none found</source>
+        <translation>ninguna</translation>
+    </message>
+    <message>
+        <source>Information</source>
+        <translation>Información</translation>
+    </message>
+    <message>
+        <source>Viewer preferences</source>
+        <translation>Preferencias de visualización</translation>
+    </message>
+    <message>
+        <source>single page</source>
+        <translation>una página</translation>
+    </message>
+    <message>
+        <source>one column</source>
+        <translation>una columna</translation>
+    </message>
+    <message>
+        <source>two columns, odd left</source>
+        <translation>dos columnas, impares a la izquierda</translation>
+    </message>
+    <message>
+        <source>two columns, odd right</source>
+        <translation>dos columnas, impares a la derecha</translation>
+    </message>
+    <message>
+        <source>two pages, odd left</source>
+        <translation>dos páginas, impares a la izquierda</translation>
+    </message>
+    <message>
+        <source>two pages, odd right</source>
+        <translation>dos páginas, impares a la derecha</translation>
+    </message>
+    <message>
+        <source>Page layout</source>
+        <translation>Disposición de página</translation>
+    </message>
+    <message>
+        <source>Right to left</source>
+        <translation>De derecha a izquierda</translation>
+    </message>
+    <message>
+        <source>Show title</source>
+        <translation>Mostrar el título</translation>
+    </message>
+    <message>
+        <source>Form and scripts</source>
+        <translation>Formulario y scripts</translation>
+    </message>
+    <message>
+        <source>hybrid (shown through its AcroForm)</source>
+        <translation>híbrido (se muestra con su AcroForm)</translation>
+    </message>
+    <message>
+        <source>XFA only (not shown)</source>
+        <translation>solo XFA (no se muestra)</translation>
+    </message>
+    <message>
+        <source>Fields</source>
+        <translation>Campos</translation>
+    </message>
+    <message>
+        <source>XFA</source>
+        <translation>XFA</translation>
+    </message>
+    <message>
+        <source>Calculated fields</source>
+        <translation>Campos calculados</translation>
+    </message>
+    <message>
+        <source>Field scripts</source>
+        <translation>Scripts de campos</translation>
+    </message>
+    <message>
+        <source>Other JavaScript</source>
+        <translation>Otro JavaScript</translation>
+    </message>
+    <message>
+        <source>Scripts are not run: computed values may be stale.</source>
+        <translation>Los scripts no se ejecutan: los valores calculados pueden estar desfasados.</translation>
+    </message>
+    <message>
+        <source>Engine</source>
+        <translation>Motor</translation>
+    </message>
+    <message>
+        <source>This page</source>
+        <translation>Esta página</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Página %1</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Número</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
+    </message>
+    <message>
+        <source>Box (crop or media)</source>
+        <translation>Caja (de recorte o de medios)</translation>
+    </message>
+    <message>
+        <source>%1 × %2 pt (%3 × %4 mm)</source>
+        <translation>%1 × %2 pt (%3 × %4 mm)</translation>
+    </message>
+    <message>
+        <source>Rotation</source>
+        <translation>Rotación</translation>
+    </message>
+    <message>
+        <source>%1°</source>
+        <translation>%1°</translation>
+    </message>
+    <message>
+        <source>Problems</source>
+        <translation>Problemas</translation>
+    </message>
+    <message>
+        <source>Left out by limits</source>
+        <translation>Omitido por límites</translation>
+    </message>
+    <message>
+        <source>Images</source>
+        <translation>Imágenes</translation>
+    </message>
+    <message>
+        <source>Image %1</source>
+        <translation>Imagen %1</translation>
+    </message>
+    <message>
+        <source>%1 × %2 px%3, at %4, %5 – %6, %7 pt</source>
+        <translation>%1 × %2 px%3, en %4, %5 – %6, %7 pt</translation>
+    </message>
+    <message>
+        <source> (stencil mask)</source>
+        <translation> (máscara de estarcido)</translation>
+    </message>
+    <message>
+        <source>(no text on this page)</source>
+        <translation>(sin texto en esta página)</translation>
+    </message>
+    <message>
+        <source>(unnamed)</source>
+        <translation>(sin nombre)</translation>
+    </message>
+    <message>
+        <source>form</source>
+        <translation>formulario</translation>
+    </message>
+    <message>
+        <source>Not embedded, and no substitute: its text is not drawn</source>
+        <translation>Sin incrustar y sin sustituta: su texto no se dibuja</translation>
+    </message>
+    <message>
+        <source>Not embedded: drawn with %1</source>
+        <translation>Sin incrustar: se dibuja con %1</translation>
+    </message>
+    <message>
+        <source>Attached file: %1 (%2)</source>
+        <translation>Archivo adjunto: %1 (%2)</translation>
+    </message>
+    <message>
+        <source>Annotations on page %1</source>
+        <translation>Anotaciones de la página %1</translation>
+    </message>
+</context>
+<context>
+    <name>plumacode::pdf::View</name>
+    <message>
+        <source>Panel</source>
+        <translation>Panel</translation>
+    </message>
+    <message>
+        <source>Show or hide the side panel</source>
+        <translation>Mostrar u ocultar el panel lateral</translation>
+    </message>
+    <message>
+        <source>Page (a number or the page&apos;s label); Enter goes there</source>
+        <translation>Página (un número o la etiqueta de la página); Intro va a ella</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Página</translation>
+    </message>
+    <message>
+        <source>Zoom out (Cmd/Ctrl -)</source>
+        <translation>Alejar (Cmd/Ctrl -)</translation>
+    </message>
+    <message>
+        <source>Fit Width</source>
+        <translation>Ajustar al ancho</translation>
+    </message>
+    <message>
+        <source>Fit Page</source>
+        <translation>Ajustar a la página</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>Zoom in (Cmd/Ctrl +)</source>
+        <translation>Acercar (Cmd/Ctrl +)</translation>
+    </message>
+    <message>
+        <source>Find in the document</source>
+        <translation>Buscar en el documento</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Previous match (Shift+Enter)</source>
+        <translation>Coincidencia anterior (Mayús+Intro)</translation>
+    </message>
+    <message>
+        <source>Next match (Enter)</source>
+        <translation>Coincidencia siguiente (Intro)</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Noche</translation>
+    </message>
+    <message>
+        <source>Night pages: dark page, light text</source>
+        <translation>Páginas de noche: página oscura, texto claro</translation>
+    </message>
+    <message>
+        <source>Tiles</source>
+        <translation>Teselas</translation>
+    </message>
+    <message>
+        <source>Rendering overlay: the tiles by state, and the renderer&apos;s figures</source>
+        <translation>Capa de render: las teselas por estado y las cifras del renderizador</translation>
+    </message>
+    <message>
+        <source>This PDF is protected with a password:</source>
+        <translation>Este PDF está protegido con contraseña:</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Contraseña</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Open Link</source>
+        <translation>Abrir el enlace</translation>
+    </message>
+    <message>
+        <source>Open %1?</source>
+        <translation>¿Abrir %1?</translation>
+    </message>
+    <message>
+        <source>Reading the file…</source>
+        <translation>Leyendo el archivo…</translation>
+    </message>
+    <message>
+        <source>That password does not open it.</source>
+        <translation>Esa contraseña no lo abre.</translation>
+    </message>
+    <message>
+        <source>This PDF cannot be shown: %1</source>
+        <translation>Este PDF no se puede mostrar: %1</translation>
+    </message>
+    <message>
+        <source>of %1</source>
+        <translation>de %1</translation>
+    </message>
+    <message>
+        <source>Not shown</source>
+        <translation>No se muestra</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>Página %1 de %2</translation>
+    </message>
+    <message>
+        <source> (%1)</source>
+        <translation> (%1)</translation>
+    </message>
+    <message>
+        <source> · %1%</source>
+        <translation> · %1%</translation>
+    </message>
+    <message>
+        <source>No matches</source>
+        <translation>Sin coincidencias</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
     </message>
 </context>
 <context>

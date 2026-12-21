@@ -677,6 +677,8 @@ void MarkdownView::keyPressEvent(QKeyEvent* event) {
         if (key != Qt::Key_Shift && key != Qt::Key_Control && key != Qt::Key_Meta && key != Qt::Key_Alt) endCellSelection();
     }
     if (!composing && !isReadOnly() && tableKey(event)) return;
+    // MA-02: "=?" gives way to the result.
+    if (!composing && !isReadOnly() && event->text() == QLatin1String("?") && writeMathResult()) return;
     if (!composing && !isReadOnly()) {
         if (event->matches(QKeySequence::Bold)) {
             toggleBold();
@@ -689,6 +691,7 @@ void MarkdownView::keyPressEvent(QKeyEvent* event) {
         const Qt::KeyboardModifiers mods = event->modifiers() & ~Qt::KeypadModifier;
         if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) &&
             (mods == Qt::NoModifier || mods == Qt::ShiftModifier)) {
+            writeMathResult();  // MA-02: "=" and Enter write the result before the new line
             newLine(mods == Qt::NoModifier);
             return;
         }
@@ -706,6 +709,20 @@ void MarkdownView::keyPressEvent(QKeyEvent* event) {
         }
     }
     QTextEdit::keyPressEvent(event);
+}
+
+bool MarkdownView::writeMathResult() {
+    QTextCursor c = textCursor();
+    if (!math_ || c.hasSelection() || c.positionInBlock() > 4096) return false;
+    const QString line = c.block().text().left(c.positionInBlock());
+    qsizetype end = line.size();
+    while (end > 0 && line[end - 1].isSpace()) --end;
+    if (end == 0 || line[end - 1] != u'=') return false;
+    const auto result = plumacode::math::evaluateBeforeEquals(QStringView(line).left(end - 1), mathDecimal_);
+    if (!result) return false;
+    c.insertText(plumacode::math::format(*result, plumacode::math::Output::Decimal, mathDecimal_));
+    setTextCursor(c);
+    return true;
 }
 
 // Wraps the selection in `marker` (or removes it when the selection already is wrapped).

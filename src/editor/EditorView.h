@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "core/MathExpression.h"
 #include "core/TextSearch.h"
 #include "core/Settings.h"
 #include "core/Theme.h"
@@ -161,6 +162,9 @@ public:
     // E-06: typing an opening bracket or quote also types its closing one (or wraps the
     // selection), typing the closing one steps over it, and Backspace deletes an empty pair.
     void setAutoCloseBrackets(bool on) { autoClose_ = on; }
+    // MA-02: "?" typed after "=", or Enter after "=", writes the result of the expression before
+    // it (Notepad3's "=?").
+    void setMath(bool on, plumacode::math::Decimal decimal) { math_ = on; mathDecimal_ = decimal; }
     bool autoCloseBrackets() const { return autoClose_; }
     // Moves the caret to the bracket that matches the one next to it.
     bool goToMatchingBracket();
@@ -196,6 +200,9 @@ public:
     // One level of indentation as the document has it: a tab or so many spaces.
     QByteArray indentUnit() const;
     qsizetype selectedCharacters() const;
+    // MA-01: the text of each selection, line by line, for the status bar's result; nothing when
+    // the selections hold more than `limit` bytes.
+    QStringList selectedTextPieces(qsizetype limit) const;
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -279,6 +286,9 @@ private:
     QString fontFamily_;
     double fontSize_ = 13;
     bool autoClose_ = true;
+    bool math_ = true;
+    plumacode::math::Decimal mathDecimal_ = plumacode::math::Decimal::Point;
+    bool writeMathResult();
     // E-31: the brackets open at every kBracketStep-th position (the first: none), as far as
     // the document has been read; cut back where it changes.
     bool bracketColours_ = true;

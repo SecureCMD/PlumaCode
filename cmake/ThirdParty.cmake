@@ -1,20 +1,27 @@
 # Third-party sources: Scintilla (editing engine) and Lexilla (lexers).
-# Downloaded from the official release tarballs and verified by SHA-256.
+# Downloaded from the official release tarballs and verified by SHA-256: from scintilla.org,
+# or SourceForge's copy of the same files when scintilla.org does not answer (CI saw it time out).
 # Both are distributed under the Scintilla license (permissive, HPND-style).
 
 include(FetchContent)
 
 set(PLUMACODE_SCINTILLA_VERSION 569)   # 5.6.9
+set(PLUMACODE_SCINTILLA_DOTTED 5.6.9)
 set(PLUMACODE_LEXILLA_VERSION 555)     # 5.5.5
+set(PLUMACODE_LEXILLA_DOTTED 5.5.5)
 
 FetchContent_Declare(scintilla
     URL https://www.scintilla.org/scintilla${PLUMACODE_SCINTILLA_VERSION}.tgz
+        https://downloads.sourceforge.net/project/scintilla/scintilla/${PLUMACODE_SCINTILLA_DOTTED}/scintilla${PLUMACODE_SCINTILLA_VERSION}.tgz
+    TIMEOUT 120
     URL_HASH SHA256=1622546ce1d3804b589292f1adae98ad1d87fa8c43bb401edc098adae12dcacb
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR do-not-add)          # no CMakeLists upstream: download only
 
 FetchContent_Declare(lexilla
     URL https://www.scintilla.org/lexilla${PLUMACODE_LEXILLA_VERSION}.tgz
+        https://downloads.sourceforge.net/project/scintilla/lexilla/${PLUMACODE_LEXILLA_DOTTED}/lexilla${PLUMACODE_LEXILLA_VERSION}.tgz
+    TIMEOUT 120
     URL_HASH SHA256=fa4093ad5c48acf49a6f3eca1b75143a5c824ef1a6f5b0ee59e8c3d6a970f229
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR do-not-add)

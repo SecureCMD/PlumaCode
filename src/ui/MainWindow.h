@@ -534,7 +534,9 @@ private:
     QStringList keymapWarnings() const;
     bool systemIsDark() const;
 
-    QTabWidget* tabs_ = nullptr;  // the current group
+    // The current group. Guarded: a timer that looks at the current document must not find a
+    // group already deleted (a crash on closing the window).
+    QPointer<QTabWidget> tabs_;
     GroupGrid* grid_ = nullptr;
     QList<QPointer<QTabWidget>> recentGroups_;
     QShortcut* restoreGroups_ = nullptr;  // Esc while a group is maximized

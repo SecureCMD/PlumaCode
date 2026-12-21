@@ -55,6 +55,8 @@ qt_add_library(plumacore STATIC
     core/SyntaxHighlighter.h
     core/TextFile.cpp
     core/TextFile.h
+    core/MathExpression.cpp
+    core/MathExpression.h
     core/TextSearch.cpp
     core/TextSearch.h
     core/Theme.cpp
@@ -133,6 +135,8 @@ include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
 include("${PROJECT_SOURCE_DIR}/cmake/Xz.cmake")
 # HX-24: and the disassembler, with Capstone.
 include("${PROJECT_SOURCE_DIR}/cmake/Capstone.cmake")
+# PDF-01: PDF documents, with LaminaPDF.
+include("${PROJECT_SOURCE_DIR}/cmake/LaminaPDF.cmake")
 qt_add_library(plumacodecs STATIC core/HexCodecs.cpp core/HexCodecs.h core/HexDisasm.cpp core/HexDisasm.h core/Zip.cpp core/Zip.h)
 target_link_libraries(plumacodecs PUBLIC plumacore PRIVATE plumacode_libgit2 liblzma capstone_static)
 target_include_directories(plumacodecs SYSTEM PRIVATE "${libgit2_SOURCE_DIR}/deps/zlib" "${xz_SOURCE_DIR}/src/liblzma/api"
@@ -302,6 +306,14 @@ qt_add_library(plumaapp STATIC
     ui/GoToLineBar.h
     ui/MarkdownTarget.cpp
     ui/MarkdownTarget.h
+    pdf/PdfDocument.cpp
+    pdf/PdfDocument.h
+    pdf/PdfCanvas.cpp
+    pdf/PdfCanvas.h
+    pdf/PdfInspector.cpp
+    pdf/PdfInspector.h
+    pdf/PdfView.cpp
+    pdf/PdfView.h
     ui/ImagePreview.cpp
     ui/ImagePreview.h
     ui/InfoBar.cpp
@@ -399,6 +411,12 @@ if(WIN32)
 endif()
 target_include_directories(plumaapp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(plumaapp PUBLIC Qt6::Widgets Qt6::Network scintilla_qt plumacore plumacodecs plumamd PRIVATE Qt6::Svg)
+# PDF-01: LaminaPDF, and the fonts it draws non-embedded fonts with.
+target_link_libraries(plumaapp PRIVATE LaminaPDF::laminapdf)
+qt_add_resources(plumaapp "pdf_fonts"
+    PREFIX "/pdf-fonts"
+    BASE "${LAMINA_SUBSTITUTE_FONT_DIR}"
+    FILES ${PLUMACODE_PDF_FONTS})
 # DG-14: reading a file's version in its git repository, built in.
 include("${PROJECT_SOURCE_DIR}/cmake/Libgit2.cmake")
 target_link_libraries(plumaapp PRIVATE plumacode_libgit2)
@@ -464,11 +482,18 @@ set_target_properties(plumacode PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/resources/macos/Info.plist.in")
+if(APPLE)
+    # NF-04: code nothing calls left out of the executable (LaminaPDF's libraries above all).
+    target_link_options(plumacode PRIVATE "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:LINKER:-dead_strip>")
+endif()
 if(UNIX AND NOT APPLE)
     # LIN-01: lowercase, as commands are on Linux (`plumacode file`).
     set_target_properties(plumacode PROPERTIES OUTPUT_NAME "plumacode")
     include(GNUInstallDirs)
     install(TARGETS plumacode RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    # PDF-01: the shared liblaminapdf (see cmake/LaminaPDF.cmake), in a folder of PlumaCode's own.
+    install(TARGETS laminapdf LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/plumacode")
+    set_target_properties(plumacode PROPERTIES INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/plumacode")
     install(FILES "${PROJECT_SOURCE_DIR}/resources/linux/plumacode.desktop"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
     install(DIRECTORY "${icons}/hicolor" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons")

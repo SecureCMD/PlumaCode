@@ -45,10 +45,22 @@ bool expired(Deadline deadline) {
     return deadline != kNoDeadline && std::chrono::steady_clock::now() > deadline;
 }
 
+// A pattern that backtracks without end ("(\\V+.)*" found by fuzz_text) stops at PCRE2's match
+// limit, by default 10 million steps: 200 ms on a 30-byte line, and Find Next goes line by line
+// without a deadline. The limit grows with the line instead: 100,000 steps (a few milliseconds)
+// plus 50 per byte, up to the default. A line that reaches it has no match.
 struct MatchData {
     pcre2_match_data* data;
-    explicit MatchData(const pcre2_code* code) : data(pcre2_match_data_create_from_pattern(code, nullptr)) {}
-    ~MatchData() { pcre2_match_data_free(data); }
+    pcre2_match_context* context;
+    MatchData(const pcre2_code* code, size_t lineLength)
+        : data(pcre2_match_data_create_from_pattern(code, nullptr)), context(pcre2_match_context_create(nullptr)) {
+        constexpr size_t kBase = 100'000, kPerByte = 50, kMax = 10'000'000;
+        pcre2_set_match_limit(context, uint32_t(std::min(kMax, kBase + kPerByte * std::min(lineLength, kMax))));
+    }
+    ~MatchData() {
+        pcre2_match_context_free(context);
+        pcre2_match_data_free(data);
+    }
 };
 
 }  // namespace
@@ -70,7 +82,10 @@ bool Matcher::setPattern(std::string_view pattern, const SearchOptions& options,
     // A whole word is not preceded or followed by a word character (\b would need the
     // pattern itself to start and end with one).
     if (options.wholeWord) source = "(?<!\\w)(?:" + source + ")(?!\\w)";
-    uint32_t flags = PCRE2_UTF | PCRE2_UCP | PCRE2_MATCH_INVALID_UTF;
+    // \C (one byte) can stop in the middle of a UTF-8 character, and a backreference to such a
+    // group read outside the text (found by fuzz_text): refused, as PCRE2 advises for patterns
+    // that come from users.
+    uint32_t flags = PCRE2_UTF | PCRE2_UCP | PCRE2_MATCH_INVALID_UTF | PCRE2_NEVER_BACKSLASH_C;
     if (!options.matchCase) flags |= PCRE2_CASELESS;
     int code = 0;
     PCRE2_SIZE offset = 0;
@@ -96,11 +111,11 @@ void Matcher::forEachInLine(std::string_view text, size_t lineStart, size_t line
                             const MatchFn& found, bool* stop) const {
     const std::string_view line = text.substr(lineStart, lineEnd - lineStart);
     const auto* subject = reinterpret_cast<PCRE2_SPTR>(line.data());
-    const MatchData match(regex_->code);
+    const MatchData match(regex_->code, line.size());
     size_t offset = from - lineStart;
     uint32_t options = 0;
     while (true) {
-        const int rc = pcre2_match(regex_->code, subject, line.size(), offset, options, match.data, nullptr);
+        const int rc = pcre2_match(regex_->code, subject, line.size(), offset, options, match.data, match.context);
         if (rc == PCRE2_ERROR_NOMATCH && options != 0) {
             // No non-empty match where the empty one was: go on one character further.
             if (offset >= line.size()) return;
@@ -217,9 +232,9 @@ std::string Matcher::replacement(std::string_view text, TextRange match, std::st
     size_t lineEnd = text.find('\n', lineStart);
     if (lineEnd == npos) lineEnd = text.size();
     const std::string_view line = text.substr(lineStart, lineEnd - lineStart);
-    const MatchData data(regex_->code);
+    const MatchData data(regex_->code, line.size());
     const int rc = pcre2_match(regex_->code, reinterpret_cast<PCRE2_SPTR>(line.data()), line.size(),
-                               match.start - lineStart, PCRE2_ANCHORED, data.data, nullptr);
+                               match.start - lineStart, PCRE2_ANCHORED, data.data, data.context);
     const PCRE2_SIZE* ov = pcre2_get_ovector_pointer(data.data);
     return expand([&](int n) -> std::string_view {
         if (rc <= 0 || n < 0 || n >= rc || ov[2 * n] == PCRE2_UNSET) return {};

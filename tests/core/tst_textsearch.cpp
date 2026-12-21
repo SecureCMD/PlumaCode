@@ -94,6 +94,36 @@ private slots:
         // The same text is fine as a plain search.
         QVERIFY(s.setPattern(QStringLiteral("(unclosed"), {}, &error));
         QCOMPARE(s.findForward("x (unclosed", 0), (TextRange{2, 11}));
+        // \C (one byte) stops inside UTF-8 characters, and with a backreference read outside the
+        // text (found by fuzz_text): refused.
+        QVERIFY(!s.setPattern(QStringLiteral("(\\X+)\\Cs*(\\X+)\\Cs*\\2"), {true, false, false}, &error));
+        QVERIFY(!s.setPattern(QStringLiteral("a\\Cb"), {true, false, false}, &error));
+        QVERIFY(s.setPattern(QStringLiteral("a\\Cb"), {}, &error));  // as plain text it is fine
+        QCOMPARE(s.findForward("xa\\Cb", 0), (TextRange{1, 5}));
+    }
+
+    // A pattern that backtracks without end stops after a few milliseconds a line, not PCRE2's
+    // 10 million steps (200 ms a line; found by fuzz_text): Find Next over fifty such lines
+    // answers at once. A long line still gets the steps it needs.
+    void runawayRegex() {
+        // The pattern and line fuzz_text found (whole word on), fifty times.
+        const QByteArray pattern = QByteArray::fromHex("285c562b2e292a0000d5a3000000000000000000000000");
+        const QByteArray line = QByteArray::fromHex("7ff500ff7ff524242424242424242424242424242424242424250825080000002920000065a30a");
+        TextSearch s;
+        QVERIFY(s.setPattern(QString::fromUtf8(pattern), {true, false, true}));
+        const QByteArray text = line.repeated(50);
+        QElapsedTimer timer;
+        timer.start();
+        int found = 0;
+        s.forEach(text, 0, -1, [&](TextRange) { return ++found < 1000; });
+        (void)s.findForward(text, 0);
+        (void)s.findBackward(text, text.size());
+        QVERIFY2(timer.elapsed() < 2000 * benchFactor(), qPrintable(QString::number(timer.elapsed())));
+        // A long line still gets the steps it needs.
+        QByteArray longLine(1 << 20, 'w');
+        longLine += "z";
+        QVERIFY(s.setPattern(QStringLiteral("\\w+z"), {true, true, false}));
+        QCOMPARE(s.findForward(longLine, 0), (TextRange{0, longLine.size()}));
     }
 
     void forwardAndBackward() {
