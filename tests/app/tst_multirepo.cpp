@@ -409,6 +409,32 @@ private slots:
 #endif
     }
 
+    // A runner destroyed with reads running and one waiting: the waiting one must not start on
+    // the way out. Its folder is gone, so it would fail at once and its callback would run on
+    // an owner half destroyed (heap corruption in tst_multirepo on macOS).
+    void runnerDestroyedWithReadsWaiting() {
+#if defined(Q_OS_WIN)
+        QSKIP("the slow git is a shell script");
+#else
+        QTemporaryDir tmp;
+        const QString slow = tmp.filePath(u"slow-git"_s);
+        QVERIFY(writeFile(slow, "#!/bin/sh\nsleep 10\n"));
+        QVERIFY(QFile::setPermissions(slow, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const QString work = tmp.filePath(u"work"_s);
+        QVERIFY(QDir().mkpath(work));
+        QTRY_COMPARE_WITH_TIMEOUT(GitRunner::readsRunning() + GitRunner::readsWaiting(), 0, kTimeout);
+        int calls = 0;
+        auto* runner = new GitRunner(work, slow);
+        for (int i = 0; i < 9; ++i) runner->read({u"status"_s}, [&calls](const GitRunner::Result&) { ++calls; });
+        QCOMPARE(GitRunner::readsWaiting(), 1);
+        QVERIFY(QDir(work).removeRecursively());
+        delete runner;
+        QCOMPARE(calls, 0);
+        QCOMPARE(GitRunner::readsRunning(), 0);
+        QCOMPARE(GitRunner::readsWaiting(), 0);
+#endif
+    }
+
     void noneFound() {
         QTemporaryDir tmp;
         QVERIFY(writeFile(tmp.path() + u"/a/b.txt"_s, "x\n"));

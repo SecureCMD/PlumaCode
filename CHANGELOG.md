@@ -2,6 +2,10 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
+## Unreleased
+
+- **Git:** a crash (heap corruption) when a repository was let go while its reads waited in line and its folder was gone is fixed: one of them started on the way out and answered to the repository being destroyed.
+
 ## 3.14.1
 
 PlumaCode in Finder's Open With menu for PDFs.
