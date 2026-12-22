@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(PlumaCode
-    VERSION 3.14.1
+    VERSION 3.14.2
     DESCRIPTION "A fast, minimal, open source code editor"
     HOMEPAGE_URL "https://github.com/SecureCMD/PlumaCode"
     LANGUAGES CXX)

@@ -2,7 +2,9 @@
 
 The notes of each GitHub release come from its section here (`scripts/release-notes.sh`).
 
-## Unreleased
+## 3.14.2
+
+The Windows installer leaves file types alone; full screen with a way out; a git crash fixed.
 
 - **Windows, file types (#228):** the installer no longer touches any file type: it only lists PlumaCode in **Open with**. Versions up to 3.14.1 added it to each type's own key, `.bat` and `.cmd` among them, and Windows could then open batch files and their shortcuts with PlumaCode; the installer takes that out again. Making PlumaCode a type's application is only done by hand, in **System Integration…**, and programs and scripts Windows runs (`.bat`, `.cmd`, `.ps1`, `.js`, `.py`, `.pyw`) are not offered there.
 - **Full screen:** a window left in full screen comes back out of it (on macOS it came back without its title bar's buttons and with no way out), **View → Toggle Full Screen** (Control+Command+F on macOS, F11 elsewhere) enters and leaves it, and ssh's and git's password questions show over the window even when PlumaCode is not the active application (they went behind it, unseen).
