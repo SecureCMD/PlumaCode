@@ -6,7 +6,8 @@
 ; /DOutputDir and /DRoot, and fills in the file types (the marker in [Registry]).
 ;
 ; Installs for the current user without administrator rights (or for everyone, if chosen),
-; adds PlumaCode to "Open with" for text and code files, and, optionally, "Open with PlumaCode"
+; lists PlumaCode in "Open with" for text and code files (without changing any file type's own
+; key: #228), and, optionally, "Open with PlumaCode"
 ; to the context menu of files, folders and the background of a folder. The uninstaller
 ; removes all of it.
 
@@ -117,11 +118,53 @@ begin
   Result := Pos(';' + Lowercase(Dir) + ';', ';' + Lowercase(Path) + ';') > 0;
 end;
 
+// #228: versions up to 3.14.1 put PlumaCode.File in the OpenWithProgids of each extension, .bat
+// and .cmd among them. That made the extension a key of its own in Software\Classes, without its
+// class, and Windows then opened .bat files (and shortcuts to them) with PlumaCode. The value goes,
+// and the keys it alone made too: never a key with anything else in it.
+function KeyIsEmpty(Root: Integer; const Key: String): Boolean;
+var
+  Names: TArrayOfString;
+  Value: String;
+begin
+  Result := False;
+  if RegGetSubkeyNames(Root, Key, Names) and (GetArrayLength(Names) > 0) then exit;
+  if RegGetValueNames(Root, Key, Names) and (GetArrayLength(Names) > 0) then exit;
+  if RegQueryStringValue(Root, Key, '', Value) and (Value <> '') then exit;
+  Result := True;
+end;
+
+procedure ForgetExtensions(Root: Integer);
+var
+  List, Ext, Key: String;
+  P: Integer;
+begin
+  List := '@PREVIOUS_EXTENSIONS@' + ' ';
+  while List <> '' do begin
+    P := Pos(' ', List);
+    Ext := Copy(List, 1, P - 1);
+    Delete(List, 1, P);
+    if Ext = '' then continue;
+    Key := 'Software\Classes\' + Ext;
+    if not RegKeyExists(Root, Key + '\OpenWithProgids') then continue;
+    RegDeleteValue(Root, Key + '\OpenWithProgids', 'PlumaCode.File');
+    if KeyIsEmpty(Root, Key + '\OpenWithProgids') then RegDeleteKeyIncludingSubkeys(Root, Key + '\OpenWithProgids');
+    if KeyIsEmpty(Root, Key) then RegDeleteKeyIncludingSubkeys(Root, Key);
+  end;
+end;
+
+procedure ForgetAllExtensions;
+begin
+  ForgetExtensions(HKEY_CURRENT_USER);
+  if IsAdminInstallMode then ForgetExtensions(HKEY_LOCAL_MACHINE);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Root: Integer;
   Key, Path, Dir: String;
 begin
+  if CurStep = ssPostInstall then ForgetAllExtensions;
   if (CurStep <> ssPostInstall) or not WizardIsTaskSelected('addtopath') then exit;
   Key := PathKey(Root);
   Dir := ExpandConstant('{app}\bin');
@@ -137,6 +180,7 @@ var
   Key, Path, Dir: String;
 begin
   if CurUninstallStep <> usPostUninstall then exit;
+  ForgetAllExtensions;
   Key := PathKey(Root);
   Dir := ExpandConstant('{app}\bin');
   if not RegQueryStringValue(Root, Key, 'Path', Path) then exit;

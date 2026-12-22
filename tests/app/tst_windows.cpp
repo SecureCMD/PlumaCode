@@ -94,6 +94,29 @@ private slots:
         QCOMPARE(w.commands().action(QStringLiteral("configure_tasks"))->menuRole(), QAction::NoRole);
     }
 
+    // A window that was in full screen comes back out of it (restored before it shows, macOS
+    // left it in full screen without its title bar's buttons), and View → Toggle Full Screen
+    // always gets out.
+    void fullScreenIsNotRestored() {
+        QByteArray geometry;
+        {
+            MainWindow w;
+            w.show();
+            QAction* toggle = w.commands().action(QStringLiteral("toggle_full_screen"));
+            QVERIFY(toggle);
+            toggle->trigger();
+            QTRY_VERIFY(w.isFullScreen());
+            geometry = w.saveGeometry();
+            toggle->trigger();
+            QTRY_VERIFY(!w.isFullScreen());
+        }
+        MainWindow again;
+        again.restoreWindowGeometry(geometry);
+        again.show();
+        QVERIFY(!again.isFullScreen());
+        QVERIFY(!(again.windowState() & Qt::WindowFullScreen));
+    }
+
     // AB-01: About, in the Help menu, says the version and where it runs.
     void aboutInHelp() {
         MainWindow w;

@@ -194,7 +194,7 @@ int main(int argc, char* argv[]) {
     QList<MainWindow*> opened{&window};
     for (qsizetype i = 1; i < saved.size(); ++i) opened.append(windows.newWindow());
     for (qsizetype i = 0; i < saved.size(); ++i)
-        if (!saved[i].geometry.isEmpty()) opened[i]->restoreGeometry(saved[i].geometry);
+        if (!saved[i].geometry.isEmpty()) opened[i]->restoreWindowGeometry(saved[i].geometry);
 
     // Files and folders given on the command line go to the first window; the session's folder
     // opens unless one was given (before the window shows, so that the side bar does not pop

@@ -88,18 +88,24 @@ if (-not $InnoSetup) {
     Write-Warning "Inno Setup 6 not found: no installer. Install it from https://jrsoftware.org/isinfo.php"
 } else {
     Write-Host "==> Installer"
-    # The file types PlumaCode offers in "Open with".
+    # The file types PlumaCode offers in "Open with" (Applications\PlumaCode.exe\SupportedTypes),
+    # which only lists it there: the installer changes no extension's own key (#228). Programs
+    # and scripts Windows runs (.bat, .cmd, .ps1, .js, .py...) are not among them.
     $extensions = ".txt .text .md .markdown .log .csv .tsv .json .jsonc .xml .yaml .yml .toml .ini .cfg .conf .env " +
-                  ".c .h .cc .cpp .cxx .hh .hpp .hxx .cs .java .kt .go .rs .swift .py .rb .php .pl .lua .r .sql " +
-                  ".js .mjs .cjs .ts .tsx .jsx .css .scss .html .htm .vue .svelte .sh .bash .zsh .fish .ps1 .psm1 .bat .cmd " +
+                  ".c .h .cc .cpp .cxx .hh .hpp .hxx .cs .java .kt .go .rs .swift .rb .php .pl .lua .r .sql " +
+                  ".mjs .cjs .ts .tsx .jsx .css .scss .html .htm .vue .svelte .sh .bash .zsh .fish " +
                   ".cmake .mk .gradle .properties .diff .patch .gitignore .gitattributes .editorconfig " +
-                  ".xsd .xsl .plist .mts .cts .ipp .m .mm .pyw .pyi .ksh .bashrc .zshrc .profile .bash_profile .zprofile"
+                  ".xsd .xsl .plist .mts .cts .ipp .m .mm .pyi .ksh .bashrc .zshrc .profile .bash_profile .zprofile"
+    # Versions up to 3.14.1 put PlumaCode.File in each one's OpenWithProgids, also for .bat and
+    # .cmd, and that made a key of their own in Software\Classes: with no class of its own there,
+    # Windows opened .bat files and their shortcuts with PlumaCode. Taken out again (see [Code]).
+    $previous = $extensions + " .py .pyw .js .ps1 .psm1 .bat .cmd"
     $lines = foreach ($ext in $extensions.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)) {
-        "Root: HKA; Subkey: `"Software\Classes\$ext\OpenWithProgids`"; ValueType: string; ValueName: `"PlumaCode.File`"; ValueData: `"`"; Flags: uninsdeletevalue"
         "Root: HKA; Subkey: `"Software\Classes\Applications\PlumaCode.exe\SupportedTypes`"; ValueType: string; ValueName: `"$ext`"; ValueData: `"`""
     }
+    $previousList = ($previous.Split(" ", [StringSplitOptions]::RemoveEmptyEntries) -join " ")
     $iss = "$dist\plumacode.iss"
-    (Get-Content "$root\resources\windows\plumacode.iss" -Raw).Replace(";@EXTENSIONS@", ($lines -join "`r`n")) |
+    (Get-Content "$root\resources\windows\plumacode.iss" -Raw).Replace(";@EXTENSIONS@", ($lines -join "`r`n")).Replace("@PREVIOUS_EXTENSIONS@", $previousList) |
         Set-Content -Path $iss -Encoding UTF8
     Invoke-Checked $InnoSetup /Q "/DVersion=$version" "/DSourceDir=$stage" "/DOutputDir=$dist" "/DRoot=$root" $iss
     $setup = "$dist\PlumaCode-$version-Windows-x64-Setup.exe"
